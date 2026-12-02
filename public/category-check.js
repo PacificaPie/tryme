@@ -4,6 +4,7 @@
 //
 // suggestCategory(html) → {suggestion:'website'|'game'|'other'|null, scores, reasons}
 // categoryMismatch(html, chosen) → null, or {suggestion, reasons} when the evidence clearly points elsewhere.
+// mismatchFrom(result, chosen) does the same from an earlier suggestCategory result.
 //
 // Reasons are Chinese message keys for t().
 
@@ -98,11 +99,12 @@ export function suggestCategory(input) {
   return { suggestion, scores, reasons: suggestion ? reasons[suggestion].slice(0, 3) : [] };
 }
 
-export function categoryMismatch(html, chosen) {
-  if (!['website', 'game', 'other'].includes(chosen)) return null;
-  const result = suggestCategory(html);
+// From a result of suggestCategory, so a file is scanned once however often the chosen category changes.
+export function mismatchFrom(result, chosen) {
+  if (!result || !['website', 'game', 'other'].includes(chosen)) return null;
   if (!result.suggestion || result.suggestion === chosen) return null;
   // Only speak up when the chosen category has little going for it as well.
   if (result.scores[chosen] >= result.scores[result.suggestion] - 1.5) return null;
   return { suggestion: result.suggestion, reasons: result.reasons };
 }
+export const categoryMismatch = (html, chosen) => mismatchFrom(suggestCategory(html), chosen);
