@@ -3,7 +3,7 @@
 // A save is exactly what a web page would otherwise keep in localStorage: a flat map of strings.
 // The whole save is replaced on every write, so one limit on its serialized size bounds storage.
 export const SAVE_MAX_BYTES = 48 * 1024;
-export const SAVE_MAX_KEYS = 200;
+export const SAVE_MAX_KEYS = 1000;
 export const SAVE_MAX_KEY_LENGTH = 256;
 
 const encoder = new TextEncoder();

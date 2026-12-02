@@ -68,7 +68,7 @@ const read = (key, fallback) => { try { return JSON.parse(sessionStorage.getItem
 const write = (key,value) => { try { sessionStorage.setItem(key,JSON.stringify(value)); } catch {} };
 const storage = {publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
 const storageBase={...storage};let draftOwner=null,fileScope='';
-let startPending=false, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
+let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
 let publishFailure=null,publishRelatedWorks=[];
 let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null;
 const scrolls=new Map();
@@ -784,7 +784,10 @@ function gameLoadReady(session){
 // auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
 // cover, and a failure brings out the start control instead of leaving an empty frame.
 async function startGame(work,{auto=false}={}){
-  if(startPending)return;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
+  // One start at a time. A page that opens by itself has no button to press again, so when it arrives while
+  // an earlier start is still settling (the visitor moved from one website to another), it waits its turn.
+  if(startPending){if(auto)queuedStart={work,route:routeNumber};return;}
+  queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
     const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
@@ -801,7 +804,7 @@ async function startGame(work,{auto=false}={}){
     if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
     else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
   }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
-  finally{startPending=false;}
+  finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
 function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
 // What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks

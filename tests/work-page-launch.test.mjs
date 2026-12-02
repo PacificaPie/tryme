@@ -55,3 +55,10 @@ test('the frame toolbar shows the title only; a website has no exit control and 
   assert.match(start,/catch\(error\)\{if\(originRoute===routeNumber\)\{notify\(error\.message\);[^\n]*b\.hidden=false;[^\n]*\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=false;\}\);/,'A failed automatic opening brings the start control out');
   assert.match(start,/sandbox="allow-scripts allow-pointer-lock"/,'The sandbox of the frame is unchanged');
 });
+
+test('a website that arrives while another start is settling is opened afterwards, if its page is still showing',()=>{
+  const start=site.slice(site.indexOf('async function startGame('),site.indexOf('function restoreGameCover('));
+  assert.match(start,/if\(startPending\)\{if\(auto\)queuedStart=\{work,route:routeNumber\};return;\}/,'A manual start is still simply ignored while one is pending');
+  assert.match(start,/finally\{startPending=false;const next=queuedStart;queuedStart=null;if\(next&&next\.route===routeNumber\)void startGame\(next\.work,\{auto:true\}\);\}/);
+  assert.match(start,/queuedStart=null;const previousCover=/,'Starting anything clears an older queued start');
+});
