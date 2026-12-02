@@ -8,7 +8,7 @@ import { normalizeSave } from './game-save-rules.js';
 // work is closed. The work never talks to the server itself and never chooses where its save goes: the
 // address is fixed here from the work the player opened.
 //
-// States, reported through onState: idle (nothing kept), saved, failed (will try again), too-large.
+// States, reported through onState: idle (nothing kept), saved, failed (will try again), too-large (cannot be kept).
 export function createSaveSync({ api, workId, interval = 2500, setTimer = setTimeout, clearTimer = clearTimeout, onState = () => {} }) {
   const path = '/api/works/' + encodeURIComponent(workId) + '/save';
   let pending = null, stored = null, timer = null, sending = null, closed = false, failures = 0, state = 'idle';
@@ -43,7 +43,8 @@ export function createSaveSync({ api, workId, interval = 2500, setTimer = setTim
       if (closed || !message || typeof message !== 'object') return;
       if (message.tooLarge === true) { pending = null; stop(); change('too-large'); return; }
       const save = normalizeSave(message.data);
-      if (!save.ok) { if (save.reason === 'size') { pending = null; stop(); change('too-large'); } return; }
+      // Too big, too many keys or otherwise not storable: say so once instead of silently keeping nothing.
+      if (!save.ok) { pending = null; stop(); change('too-large'); return; }
       if (save.json === stored && !sending) { pending = null; stop(); return; }
       pending = save; if (failures >= 5) failures = 4; schedule();
     },
@@ -58,7 +59,8 @@ export function createSaveSync({ api, workId, interval = 2500, setTimer = setTim
       closed = true; pending = null; stop();
       if (sending) { try { await sending; } catch { /* the reset below supersedes it */ } }
       pending = null;
-      await api(path, { method: 'POST', body: { reset: true } });
+      // If the reset does not go through, the work keeps running and must keep being listened to.
+      try { await api(path, { method: 'POST', body: { reset: true } }); } catch (error) { closed = false; throw error; }
       stored = null; change('idle');
     },
   };

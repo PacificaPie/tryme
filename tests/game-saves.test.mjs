@@ -74,6 +74,7 @@ test('every way of writing behaves like localStorage, and each change is reporte
   // Built-in names stay methods even if a game stores a key with the same name.
   local.setItem('getItem','x');local.length='9';assert.equal(typeof local.getItem,'function');assert.equal(local.getItem('getItem'),'x');assert.equal(local.length,2);
   local.setItem('__proto__','p');assert.equal(local.getItem('__proto__'),'p');assert.equal(typeof local.setItem,'function');
+  f.run();const reported=f.messages.at(-1).message.save.data;assert.equal(Object.getOwnPropertyDescriptor(reported,'__proto__')?.value,'p','A key named __proto__ is reported like any other');
 });
 
 test('sessionStorage works in memory and is never reported; funtrack.save and load keep one JSON value in the same save',()=>{
@@ -208,6 +209,7 @@ test('a failed write is retried with the newest data; a save that is too large i
   large.saves.receive({data:{level:'1'}});await large.tick(2500);assert.deepEqual(large.states,['too-large']);await large.tick(60000);assert.equal(large.calls.length,1);
   const announced=sync();announced.saves.receive({data:{level:'1'}});announced.saves.receive({tooLarge:true});assert.deepEqual(announced.states,['too-large']);await announced.tick(60000);assert.equal(announced.calls.length,0);
   const exact=sync();exact.saves.receive({data:{world:'中'.repeat(SAVE_MAX_BYTES)}});assert.deepEqual(exact.states,['too-large'],'The page checks bytes before sending');
+  const crowded=sync();crowded.saves.receive({data:Object.fromEntries(Array.from({length:SAVE_MAX_KEYS+1},(_,index)=>['k'+index,'v']))});assert.deepEqual(crowded.states,['too-large'],'Too many keys is said as well, not silently dropped');await crowded.tick(60000);assert.equal(crowded.calls.length,0);
 });
 
 test('closing writes what is still waiting, once; resetting discards it, removes the save and accepts nothing more',async()=>{
@@ -220,4 +222,14 @@ test('closing writes what is still waiting, once; resetting discards it, removes
   slow.saves.receive({data:{level:'2'}});const resetting=slow.saves.reset();slow.saves.receive({data:{level:'3'}});release({});await resetting;await slow.tick(60000);
   assert.equal(slow.calls.length,2);assert.deepEqual(slow.calls[1].body,{reset:true},'The reset is the last word');assert.equal(slow.saves.state,'idle');
   await slow.saves.close();assert.equal(slow.calls.length,2);
+});
+
+test('a reset that fails leaves the work being listened to, so later progress is still kept',async()=>{
+  let failReset=true;const f=sync(async call=>{if(call.body.reset&&failReset){const error=new Error('offline');error.code='NETWORK';throw error;}return {};});
+  f.saves.receive({data:{level:'2'}});await f.tick(2500);assert.equal(f.calls.length,1);
+  await assert.rejects(f.saves.reset(),/offline/);
+  f.saves.receive({data:{level:'3'}});await f.tick(2500);
+  assert.deepEqual({...f.calls.at(-1).body.data},{level:'3'},'Saving continues after the failed reset');assert.equal(f.saves.state,'saved');
+  failReset=false;await f.saves.reset();f.saves.receive({data:{level:'4'}});await f.tick(60000);
+  assert.deepEqual(f.calls.at(-1).body,{reset:true},'After a successful reset this frame is no longer heard');
 });
