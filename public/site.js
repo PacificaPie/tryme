@@ -1,3 +1,4 @@
+import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
 import { createOpening } from './opening.js';
@@ -99,6 +100,7 @@ async function api(path, options={}) {
   return data;
 }
 const notificationCenter=createNotificationCenter({header:$('#notification-entry'),api,esc,notify,onSessionChanged:()=>{me=null;authChecked=false;identity();}});
+const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner});
 function signinURL(){return authURL('sign-in','/site.html'+(location.hash||'#/'));}
 function signinLink(label=t("登录")){return `<a class="button primary" href="${esc(signinURL())}" target="_top">${esc(label)}</a>`;}
 function identity(){
@@ -116,6 +118,7 @@ function identity(){
         <p class="account-group-label" id="account-personal-label">${t('个人与浏览')}</p>
         <a href="#/author/${encodeURIComponent(me.id)}">${t('个人主页')}</a>
         <a href="#/following">${t('关注列表')}</a>
+        <a href="#/favorites">${t('我的收藏')}</a>
         <button type="button" data-edit-profile>${t('编辑个人资料')}</button>
       </div>
       <div class="account-group" role="group" aria-labelledby="account-creation-label">
@@ -235,6 +238,7 @@ async function renderRoute(options={}){
     else if(r.path==='/feed')await renderDiscover(r,number);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
     else if(r.path==='/following'||(r.path==='/cards'&&r.params.get('following')==='1'))await renderFollowing(r,number);
+    else if(r.path==='/favorites')renderFavorites(number);
     else if(r.path==='/cards')await renderCards(number);
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
     else if(r.path==='/publish')renderPublish(number);
@@ -297,6 +301,10 @@ function renderTemplateExperience(r,number){
 async function renderFollowing(r,number){
   if(!applyHTML('<div class="page creator-directory-page"></div>',number))return;
   creatorPanel=mountCreatorDirectory($('.creator-directory-page'),{api,esc,me});
+}
+function renderFavorites(number){
+  if(!applyHTML('<div class="page favorites-page"></div>',number))return;
+  discoveryPanel=mountFavorites($('.favorites-page'),{api,workTile,syncSocial,userId:me.id});
 }
 async function renderCreator(r,number){
   const id=decodeURIComponent(r.path.split('/')[2]);
@@ -698,12 +706,13 @@ async function renderCard(r,number,countView=true){
 }
 
 function syncSocial(work,requestedAt=performance.now()){
+  favorites.sync(work,requestedAt);
   if(likePending.has(work.id)||(socialState.get(work.id)?.confirmedAt||0)>requestedAt)return;
   if(typeof work.likesCount==='number'&&typeof work.likedByMe==='boolean'){socialState.set(work.id,{liked:work.likedByMe,likesCount:work.likesCount});likeRetry.delete(work.id);}
 }
 function heartIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.9a5.3 5.3 0 0 0-7.5 0L12 6l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.5-8.6a5.3 5.3 0 0 0 0-7.5Z"/></svg>';}
 function shareIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg>';}
-function socialControls(work,{share=true,comments=false}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
+function socialControls(work,{share=true,comments=false,favorite=share}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${favorite?favorites.button(work):''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
 function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':'';});}
 function acceptLike(id,response){if(response.workId!==id||typeof response.liked!=='boolean'||!Number.isInteger(response.likesCount)||response.likesCount<0)throw new Error(t("暂时没有收到点赞结果。"));socialState.set(id,{liked:response.liked,likesCount:response.likesCount,confirmedAt:performance.now()});}
 async function toggleLike(id){

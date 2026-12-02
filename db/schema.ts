@@ -59,6 +59,11 @@ export const workEditOperations = sqliteTable('ft_work_edit_operations', {
 export const workLikes = sqliteTable('ft_work_likes', {
   workId: text('work_id').notNull().references(()=>works.id), actorId: text('actor_id').notNull(), createdAt: text('created_at').notNull(),
 }, t => [primaryKey({columns:[t.workId,t.actorId]}),index('ft_work_likes_work_created').on(t.workId,t.createdAt)]);
+// Private bookmarks, read only by their own account. Deliberately no triggers:
+// a favourite adds no count, notification, ranking credit or analytics row.
+export const workFavorites = sqliteTable('ft_work_favorites', {
+  workId: text('work_id').notNull().references(()=>works.id), actorId: text('actor_id').notNull(), createdAt: text('created_at').notNull(),
+}, t => [primaryKey({columns:[t.workId,t.actorId]}),index('ft_work_favorites_actor_created').on(t.actorId,t.createdAt,t.workId)]);
 export const versions = sqliteTable('ft_work_versions', {
   id: text('id').primaryKey(), workId: text('work_id').notNull().references(()=>works.id), version: text('version').notNull(),
   gameKey: text('game_key'), provenanceJson: text('provenance_json'), coverKey: text('cover_key'), coverMime: text('cover_mime'), createdAt: text('created_at').notNull(),
