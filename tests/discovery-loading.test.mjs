@@ -128,18 +128,20 @@ test('changing a filter aborts the prior query; its late success cannot overwrit
   assert.equal(f.results().innerHTML,html);assert.equal(f.status().textContent,status);assert.equal(f.results().getAttribute('aria-busy'),'false');assert.equal(f.timers.size,0);
 });
 
-test('categories start unselected, switch exclusively, and toggle off without losing other Feed filters',async t=>{
+test('categories start on 全部作品, switch exclusively, and picking the active one again returns to 全部作品 without losing other Feed filters',async t=>{
   const f=fixture(t);await f.mount({mixed:true,initial:{type:'works',q:'rain',sort:'likes',following:'1'}});
   const filters=f.root.querySelectorAll('[data-filter]'),selected=()=>filters.filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
   const category=id=>filters.find(button=>button.dataset.filter===id);
-  assert.deepEqual(filters.map(button=>button.dataset.filter),['website','game','other']);
-  assert.deepEqual(selected(),[]);assert(filters.every(button=>!button.classes.has('active')));
+  const active=()=>filters.filter(button=>button.classes.has('active')).map(button=>button.dataset.filter);
+  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','website','game','other']);
+  assert.deepEqual(selected(),['all']);assert.deepEqual(active(),['all']);
   assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'all');
-  category('website').fire('click');assert.deepEqual(selected(),['website']);
+  category('all').fire('click');assert.equal(f.calls.length,1,'全部作品 is already selected: no new request');assert.deepEqual(f.queries,[]);
+  category('website').fire('click');assert.deepEqual(selected(),['website']);assert.deepEqual(active(),['website']);
   category('game').fire('click');assert.deepEqual(selected(),['game']);assert(!category('website').classes.has('active'));
   const old=f.calls.at(-1),search=f.root.querySelector('#work-search');search.value=' rain garden ';search.fire('input');
   category('game').fire('click');
-  assert.equal(old.signal.aborted,true);assert.deepEqual(selected(),[]);assert(filters.every(button=>!button.classes.has('active')));
+  assert.equal(old.signal.aborted,true);assert.deepEqual(selected(),['all']);assert.deepEqual(active(),['all']);
   const expected={q:'rain garden',source:'all',category:'all',sort:'likes',following:'1',type:'works'};
   assert.deepEqual(f.queries.at(-1),expected);
   assert.deepEqual(Object.fromEntries(new URL(f.calls.at(-1).url,'https://site.test').searchParams),{...expected,limit:'12'});
@@ -147,10 +149,12 @@ test('categories start unselected, switch exclusively, and toggle off without lo
   f.calls.at(-1).resolve(empty());await settle();const html=f.results().innerHTML;
   old.resolve({works:[{id:'stale-game'}],total:1,nextCursor:null});await settle();assert.equal(f.results().innerHTML,html);
   f.refresh().fire('click');assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'all');
-  assert.deepEqual(selected(),[]);
+  assert.deepEqual(selected(),['all']);
+  category('other').fire('click');assert.deepEqual(selected(),['other']);
+  category('all').fire('click');assert.deepEqual(selected(),['all']);assert.equal(f.queries.at(-1).category,'all');
 });
 
-test('category links and restored visits keep the same selection, including no category after toggling off',async t=>{
+test('category links and restored visits keep the same selection, including 全部作品 after toggling a category off',async t=>{
   const f=fixture(t),initial={type:'works',category:'other',sort:'newest'};
   const panel=await f.mount({mixed:true,initial});
   const selected=root=>root.querySelectorAll('[data-filter]').filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
@@ -160,10 +164,10 @@ test('category links and restored visits keep the same selection, including no c
   const returnedRoot=new Element(),returned=await f.mount({mixed:true,initial},returnedRoot);
   assert.equal(f.calls.length,1,'Returning restores the matching category cache');assert.deepEqual(selected(returnedRoot),['other']);
   returnedRoot.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='other').fire('click');
-  const cleared={...f.queries.at(-1)};assert.equal(cleared.category,'all');assert.deepEqual(selected(returnedRoot),[]);
+  const cleared={...f.queries.at(-1)};assert.equal(cleared.category,'all');assert.deepEqual(selected(returnedRoot),['all']);
   f.calls.at(-1).resolve({works:[{id:'other-work'},{id:'game-work'}],total:2,nextCursor:null});await settle();returned.dispose();
   const restoredRoot=new Element();await f.mount({mixed:true,initial:cleared},restoredRoot);
-  assert.equal(f.calls.length,2);assert.deepEqual(selected(restoredRoot),[]);
+  assert.equal(f.calls.length,2);assert.deepEqual(selected(restoredRoot),['all']);
   assert.equal(restoredRoot.querySelector('.feed-grid').children.length,2,'The unfiltered visit must not restore the old category results');
 });
 
@@ -207,7 +211,7 @@ test('following empty state leads to creators; clearing filters retains followin
   f.results().fire('click',f.results().querySelector('[data-clear]'));
   const params=new URL(f.calls[1].url,'https://funtrack.test').searchParams;
   assert.equal(params.get('following'),'1');assert.equal(params.get('q'),'');assert.equal(params.get('source'),'all');assert.equal(params.get('sort'),'likes');assert.equal(params.get('category'),'all');
-  assert(f.root.querySelectorAll('[data-filter]').every(button=>button.getAttribute('aria-pressed')==='false'&&!button.classes.has('active')));
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').filter(button=>button.getAttribute('aria-pressed')==='true'&&button.classes.has('active')).map(button=>button.dataset.filter),['all'],'Clearing filters returns to 全部作品');
   assert.equal(f.root.querySelector('#work-search').value,'');
   f.calls[1].resolve(empty());await settle();
   assert.match(f.results().innerHTML,/关注的人还没有公开作品/);assert.match(f.results().innerHTML,/href="#\/feed"/);assert.match(f.results().innerHTML,/发现作品/);
@@ -255,27 +259,46 @@ test('empty worksOnly author view remains a clean public portfolio empty state',
   assert.equal(f.root.querySelector('#load-works').hidden,true);assert.equal(f.results().getAttribute('aria-busy'),'false');
 });
 
-test('mixed Feed routes creator cards to public cards, namespaces IDs, and records social state only for works',async t=>{
+test('Feed opens on works with its sub-filters; creator cards are the second view, with namespaced IDs and social state only for works',async t=>{
   const f=fixture(t);await f.mount({mixed:true,userId:null});
-  assert.equal(f.root.querySelector('.filters').hidden,true,'Categories belong to the works view');
-  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('type'),'all');
+  const types=f.root.querySelectorAll('[data-feed-type]'),pressed=()=>types.filter(x=>x.getAttribute('aria-pressed')==='true').map(x=>x.dataset.feedType);
+  assert.deepEqual(types.map(x=>x.dataset.feedType),['works','cards'],'There is no mixed 全部内容 view any more');assert.deepEqual(pressed(),['works']);
+  assert.equal(f.root.querySelector('.filters').hidden,false,'The works view opens with 全部作品 and the category chips');
+  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('type'),'works');assert.deepEqual(f.queries,[],'Opening the default view does not rewrite the address');
+  // The renderer still namespaces works and cards, should one response ever carry both.
   const work={type:'work',id:'same-id',name:'Work'},card={type:'card',id:'same-id',name:'Creator',works:[{name:'Saved title',version:'v1',coverUrl:''}]};
   f.calls[0].resolve({items:[work,card],works:[work],total:4,nextCursor:'next'});await settle();
   const tiles=f.root.querySelector('.feed-grid').children;
   assert.equal(tiles.length,2);assert.equal(tiles[0].dataset.workId,'same-id');assert.equal(tiles[1].dataset.cardId,'same-id');assert.equal(tiles[1].dataset.workId,undefined);
   assert.match(tiles[1].getAttribute('class'),/feed-card-tile/);assert.deepEqual(f.social,[]);
+  assert.equal(f.root.querySelector('.feed-count').textContent,'4 件作品');
   f.root.querySelector('#load-works').fire('click');
   f.calls[1].resolve({items:[work,card,{...card,id:'another-card'},{...card,id:'another-card'}],works:[work],total:3,nextCursor:null});await settle();
   assert.equal(f.root.querySelector('.feed-grid').children.length,3,'append deduplicates within and between pages');
-  const types=f.root.querySelectorAll('[data-feed-type]');types.find(x=>x.dataset.feedType==='cards').fire('click');
-  let params=new URL(f.calls[2].url,'https://site.test').searchParams;assert.equal(params.get('type'),'cards');assert.equal(f.root.querySelector('.filters').hidden,true);
+  types.find(x=>x.dataset.feedType==='cards').fire('click');assert.deepEqual(pressed(),['cards']);
+  let params=new URL(f.calls[2].url,'https://site.test').searchParams;assert.equal(params.get('type'),'cards');assert.equal(f.root.querySelector('.filters').hidden,true,'Categories belong to the works view');
   f.calls[2].resolve({items:[],works:[],total:0,nextCursor:null});await settle();
-  assert.match(f.results().innerHTML,/还没有公开名片/);assert.match(f.results().innerHTML,/查看全部内容/);assert.doesNotMatch(f.results().innerHTML,/发布作品|href="#\/publish"/);
+  assert.match(f.results().innerHTML,/还没有公开名片/);assert.match(f.results().innerHTML,/去看作品/);assert.doesNotMatch(f.results().innerHTML,/全部内容|发布作品|href="#\/publish"/);
   f.root.querySelectorAll('[data-sort]').find(x=>x.dataset.sort==='likes').fire('click');
   params=new URL(f.calls[3].url,'https://site.test').searchParams;assert.equal(params.get('type'),'works');assert.equal(params.get('sort'),'likes');assert.equal(f.root.querySelector('.filters').hidden,false);
-  types.find(x=>x.dataset.feedType==='all').fire('click');params=new URL(f.calls[4].url,'https://site.test').searchParams;assert.equal(params.get('type'),'all');assert.equal(params.get('sort'),'recommended');assert.equal(f.root.querySelector('.filters').hidden,true);
+  types.find(x=>x.dataset.feedType==='cards').fire('click');params=new URL(f.calls[4].url,'https://site.test').searchParams;assert.equal(params.get('type'),'cards');assert.equal(params.get('sort'),'recommended');assert.equal(f.root.querySelector('.filters').hidden,true);
+  f.calls[4].resolve({items:[card,{...card,id:'another-card'}],works:[],total:2,nextCursor:null});await settle();assert.equal(f.root.querySelector('.feed-count').textContent,'2 张名片');
+  const search=f.root.querySelector('#work-search');search.value='nobody';search.fire('input');f.tick(250);
+  f.calls.at(-1).resolve({items:[],works:[],total:0,nextCursor:null});await settle();assert.match(f.results().innerHTML,/没有找到名片/);search.value='';
   types.find(x=>x.dataset.feedType==='works').fire('click');assert.equal(f.root.querySelector('.filters').hidden,false);
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').filter(x=>x.getAttribute('aria-pressed')==='true').map(x=>x.dataset.filter),['all']);
   f.root.querySelectorAll('[data-filter]').find(x=>x.dataset.filter==='game').fire('click');params=new URL(f.calls.at(-1).url,'https://site.test').searchParams;assert.equal(params.get('type'),'works');assert.equal(params.get('category'),'game');
+});
+
+test('old links that asked for the mixed view, or for cards together with a works-only filter, open the works view',async t=>{
+  const f=fixture(t);
+  const type=async initial=>{const root=new Element(),count=f.calls.length;await f.mount({mixed:true,initial},root);assert.equal(f.calls.length,count+1);return {type:new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('type'),filtersHidden:root.querySelector('.filters').hidden};};
+  assert.deepEqual(await type({type:'all'}),{type:'works',filtersHidden:false});
+  assert.deepEqual(await type({}),{type:'works',filtersHidden:false});
+  assert.deepEqual(await type({type:'unknown'}),{type:'works',filtersHidden:false});
+  assert.deepEqual(await type({type:'cards'}),{type:'cards',filtersHidden:true});
+  assert.deepEqual(await type({type:'cards',category:'game'}),{type:'works',filtersHidden:false});
+  assert.deepEqual(await type({type:'cards',sort:'likes'}),{type:'works',filtersHidden:false});
 });
 
 test('mixed Feed ignores card data in social updates and preserves type in visit cache',async t=>{
