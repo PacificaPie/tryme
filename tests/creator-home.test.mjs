@@ -134,3 +134,27 @@ test('leaving the creator page prevents stale DOM updates but still reports a co
   assert.equal(f.followers.textContent,'');assert.equal(f.changed.length,1);assert.equal(f.root.listeners.size,0);
   const before=f.calls.length;await f.root.fire(f.button);assert.equal(f.calls.length,before);
 });
+
+test('only the owner gets a way to publish under an empty portfolio, and the no-card prompt stays a short row', () => {
+  const mine=creatorHomeMarkup({creator,card:null,me:{id:creator.id}}),visitor=creatorHomeMarkup({creator,card:null,me:{id:'visitor'}}),signedOut=creatorHomeMarkup({creator,card:null,me:null});
+  assert.match(mine,/<section class="creator-home-works discovery-page"[^>]*data-creator-works><\/section><div class="creator-home-publish"><p>发布后的作品会出现在这里。<\/p><a class="button primary" href="#\/publish">发布作品<\/a><\/div>$/,'The hint follows the works region, which the works list is free to rewrite');
+  for(const html of [visitor,signedOut]){assert(!html.includes('creator-home-publish'));assert(!html.includes('href="#/publish"'));}
+  assert.match(mine,/<span class="creator-card-empty-paper" aria-hidden="true">.*?<\/span><div class="creator-card-empty-copy"><h2>制作我的名片<\/h2><p>[^<]+<\/p><a class="button" href="#\/cards\/me">制作名片<\/a><\/div><\/section>/);
+  const withCard=creatorHomeMarkup({creator,card,me:{id:creator.id}});assert(withCard.includes('creator-home-publish'),'Owning a card does not remove the publish hint');assert(!withCard.includes('creator-card-empty-copy'));
+});
+
+test('profile layout: the card column has its own size, phones stack with full-width actions, and the publish hint depends on the empty notice', async () => {
+  const {readFile}=await import('node:fs/promises');
+  const css=await readFile(new URL('../public/creator-home.css',import.meta.url),'utf8');
+  assert.match(css,/\.creator-home-hero\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(300px,392px\);align-items:start;/,'The card no longer takes half the page');
+  assert.match(css,/\.creator-home-identity\{display:flex;align-items:flex-start;gap:26px;/);assert.match(css,/\.creator-home-avatar\.profile-avatar\{width:92px;height:92px;/);
+  assert.match(css,/\.creator-home-publish\{display:none;/);assert.match(css,/\.creator-home-works:has\(\.illustrated-empty\)\+\.creator-home-publish\{display:flex\}/,'Shown only beside the empty notice, never while loading or after a load error');
+  assert.match(css,/\.creator-home-works \.illustrated-empty\{min-height:0;/,'An empty portfolio is a short notice, not a slab');
+  const phone=css.slice(css.indexOf('@media(max-width:700px){'),css.indexOf('@media(max-width:370px){'));
+  assert.match(phone,/\.creator-home-hero\{display:block;/);assert.match(phone,/\.creator-home-copy\{display:contents\}/);
+  assert.match(phone,/\.creator-home-identity\{display:grid;grid-template-columns:auto minmax\(0,1fr\);gap:0 16px;/,'No inherited row gap between name, headline and counts');
+  for(const part of ['creator-home-bio','creator-home-actions','creator-follow-status'])assert.match(phone,new RegExp('\\.creator-home-copy>\\.'+part+'\\{grid-column:1/-1;'),part+' uses the full width on a phone');
+  assert.match(phone,/\.creator-home-actions \.button\{flex:1 1 0;min-width:0;min-height:44px;/);
+  assert.match(css,/@media\(pointer:coarse\)\{[^}]*min-height:44px/,'Touch screens of any width get 44px controls');
+  assert.doesNotMatch(css,/min-height:340px/,'The oversized stage and empty box are gone');
+});

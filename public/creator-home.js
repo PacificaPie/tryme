@@ -18,6 +18,7 @@ registerMessages({
   '还没有公开名片': 'No public card yet', '重新制作': 'Make a new card', '删除名片': 'Delete card',
   '个人网址': 'Website', '墨黑': 'Ink', '象牙白': 'Ivory', '钴蓝': 'Cobalt',
   '全部作品': 'All works', '返回': 'Back',
+  '发布后的作品会出现在这里。': 'Works you publish will appear here.', '发布作品': 'Publish work',
   '更新名片封面':'Update card covers',
 });
 
@@ -75,8 +76,8 @@ export function creatorHomeMarkup({ creator, card, me, esc = escape, safeCover, 
       ? `<div class="creator-home-card-actions creator-card-owner-actions"><a class="text-link" href="#/cards/me">${t('重新制作')}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t('更新名片封面')}</a><button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button></div>`
       : `<div class="creator-home-card-actions creator-card-visitor-actions"><a class="text-link" href="#${esc(cardRemixPath(card.id))}">${t('用同款制作')}</a></div>`;
     exhibit = `<section class="creator-home-card" aria-label="${esc(t('名片陈列'))}"><a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(label)}">${creatorCardPreview(card, { esc, safeCover })}</a><div class="creator-card-caption"><div><h2>${esc(label)}</h2><p>${esc(template ? t(template.name) : t('创作者名片'))} · ${esc(t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) }))}</p></div><a class="text-link" href="${esc(href)}">${t('看看名片')} <span aria-hidden="true">↗</span></a></div>${cardActions}</section>`;
-  } else if (own) exhibit = `<section class="creator-home-card creator-home-card-empty" aria-label="${esc(t('名片陈列'))}"><span class="creator-card-empty-paper" aria-hidden="true"><span>TRYME</span><b>＋</b></span><h2>${t('制作我的名片')}</h2><p>${t('选几件作品，制作一张属于你的名片。')}</p><a class="button" href="#/cards/me">${t('制作名片')}</a></section>`;
-  return `<a class="back" href="${esc(back)}">← ${t('返回')}</a><div class="creator-home-hero ${exhibit ? '' : 'without-card'}">${identity}${exhibit}</div><section class="creator-home-works discovery-page" aria-label="${esc(t('全部作品'))}" data-creator-works></section>`;
+  } else if (own) exhibit = `<section class="creator-home-card creator-home-card-empty" aria-label="${esc(t('名片陈列'))}"><span class="creator-card-empty-paper" aria-hidden="true"><span>TRYME</span><b>＋</b></span><div class="creator-card-empty-copy"><h2>${t('制作我的名片')}</h2><p>${t('选几件作品，制作一张属于你的名片。')}</p><a class="button" href="#/cards/me">${t('制作名片')}</a></div></section>`;
+  return `<a class="back" href="${esc(back)}">← ${t('返回')}</a><div class="creator-home-hero ${exhibit ? '' : 'without-card'}">${identity}${exhibit}</div><section class="creator-home-works discovery-page" aria-label="${esc(t('全部作品'))}" data-creator-works></section>${own ? `<div class="creator-home-publish"><p>${t('发布后的作品会出现在这里。')}</p><a class="button primary" href="#/publish">${t('发布作品')}</a></div>` : ''}`;
 }
 
 export async function updateCreatorFollow(api, creatorId, following) {
