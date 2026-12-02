@@ -7,8 +7,8 @@ LC.PROFILE={name:'TryMe',no:'',latin:''};
 LC.backGlyphs=function(){return '作品就是名片发现灵感亲手试玩认识创作者让作品被看见';};
 LC.cardBack=function(W,H){
   var cv=document.createElement('canvas');cv.width=W;cv.height=H;
-  var g=cv.getContext('2d'),light=window.OpeningTheme&&window.OpeningTheme.card==='light';
-  var ink=light?'#252c34':'#ebeff3',paper=light?'#e8ecf1':'#10151b';
+  var g=cv.getContext('2d');
+  var ink='#ebeff3',paper='#10151b';   // the film has one look: night
   var mono='ui-monospace,Menlo,monospace',sans='"Jost",system-ui,sans-serif';
   var serif='"Noto Serif SC","Songti SC",serif';
   g.scale(W/1280,H/800);g.fillStyle=paper;g.fillRect(0,0,1280,800);
