@@ -605,7 +605,11 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .discovery-page .feed-search input{padding:12px 0}
   .feed-type-row{flex-basis:100%;gap:8px}
   .feed-type-row .feed-count{margin-left:auto}
-  .discovery-page .feed-sort{flex-basis:100%;justify-content:flex-end}
+  /* The sub-filters sit right under the 作品 / 名片 switch and stay on one line; a longer set scrolls sideways to the screen edge. */
+  .discovery-page .feed-controls .filters{order:2;flex:0 0 calc(100% + 40px);min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
+  .discovery-page .feed-controls .filters::-webkit-scrollbar{display:none}
+  .discovery-page .filters .filter{flex:0 0 auto}
+  .discovery-page .feed-sort{order:3;flex-basis:100%;justify-content:flex-end}
   .feed-following{margin-right:auto}
   .feed-grid,.feed-skeleton{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}
   .feed-grid .cover{border-radius:12px}
@@ -616,7 +620,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}
   .feed-grid .cover.empty-cover{padding:16px}
 }
-@media(max-width:420px){.page.discovery-page{padding-inline:16px}.discovery-page .feed-types .filter{padding-inline:10px}.feed-types{gap:4px}}
+@media(max-width:420px){.page.discovery-page{padding-inline:16px}.discovery-page .feed-types .filter{padding-inline:10px}.feed-types{gap:4px}.discovery-page .feed-controls .filters{flex-basis:calc(100% + 32px);margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}}
 @media(max-width:359px){.feed-grid,.feed-skeleton{grid-template-columns:1fr}.feed-type-row{flex-wrap:wrap}}
 @media(pointer:coarse){.feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}.feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr)}}
 
