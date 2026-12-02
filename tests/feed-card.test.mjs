@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {feedCardTile,mountCardDiscovery} from '../public/feed-card.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-test('creator card has one public destination, escaped text, fixed snapshot labels and no play/preview/social surface',()=>{
+test('creator card has one public destination, escaped text, no version label and no play/preview/social surface',()=>{
   const html=feedCardTile({id:'creator-card',name:'<script>person</script>',bio:'<img onerror=bad>',headline:'Maker',works:[{name:'<old title>',version:'v1',coverUrl:'https://private.example/asset'}]},{esc});
-  assert.match(html,/href="\/c\/creator-card"/);assert.match(html,/打开名片/);assert.match(html,/&lt;old title&gt;/);assert.match(html,/v1/);
+  assert.match(html,/href="\/c\/creator-card"/);assert.match(html,/打开名片/);assert.match(html,/&lt;old title&gt;/);assert.doesNotMatch(html,/v1|<small>/,'Version numbers are for creators, not for people browsing');
   assert.doesNotMatch(html,/<script>|<img onerror|private.example|data-work-id|preview|like|试玩|\/work\//);
 });
 function fixture(){
