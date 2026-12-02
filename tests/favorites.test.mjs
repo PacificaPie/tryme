@@ -27,7 +27,8 @@ test('migration 0024 is additive: existing works, interactions, cards and notifi
   const tables=objects('table'),triggers=objects('trigger'),rows=()=>tables.map(name=>f.database.prepare(`SELECT * FROM "${name}"`).all());
   assert(!tables.includes('ft_work_favorites'));assert(f.count('ft_notifications')>0,'The fixture holds real pre-existing interactions');
   const before=rows();
-  f.migrate();
+  // Apply 0024 alone, so this stays a statement about this migration whichever later ones exist.
+  f.database.exec(readFileSync('drizzle/0024_work_favorites.sql','utf8'));
   assert.deepEqual(rows(),before);assert.deepEqual(objects('trigger'),triggers,'Favourites add no trigger, so nothing can notify or count');
   assert.deepEqual(objects('table').filter(name=>!tables.includes(name)),['ft_work_favorites']);
   assert.deepEqual(f.database.prepare('PRAGMA table_info(ft_work_favorites)').all().map(column=>[column.name,column.type.toLowerCase(),column.notnull,column.pk]),[['work_id','text',1,1],['actor_id','text',1,2],['created_at','text',1,0]]);
