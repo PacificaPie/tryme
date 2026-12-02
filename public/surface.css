@@ -114,25 +114,25 @@ h2{font-size:18px;letter-spacing:-.3px}
 .discussion-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:25px}
 .discussion-head h2{font-size:18px;margin:0}
 .discussion-head h2>span{font-size:13px;color:var(--text-tertiary);font-weight:400;margin-left:6px}
-.comment-composer{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+/* 评论区是一条平铺的列表，没有外框：输入是一条浅色圆角条，开始写字时右边出现"发布"；每条评论只有头像、名字、正文、时间和回复 */
+.comment-composer{display:flex;align-items:flex-end;gap:12px;margin-bottom:12px}
 .comment-avatar{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;background:#eceff3;color:#7e8794;border-radius:50%;font-size:12px}
-.comment-composer>.comment-avatar{margin-top:6px}
-.composer-main{flex:1;min-width:0;background:#f6f7f9;border:1px solid transparent;border-radius:12px;padding:3px 12px;transition:background .15s,border-color .15s}
-.comment-composer.expanded .composer-main{background:#fff;border-color:#d7dce3}
-.comment-composer textarea{resize:none;min-height:42px;padding:9px 0;border:0;background:transparent;border-radius:0;line-height:1.6;font-size:13px;box-shadow:none;outline:none;max-height:180px}
+.comment-composer>.comment-avatar{margin-bottom:5px}
+.composer-main{flex:1;min-width:0;background:#f6f7f9;border:0;border-radius:21px;padding:0 16px;transition:box-shadow .15s}
+/* 焦点只用圆角条内侧一圈很淡的线来表示。全站给 textarea 的粗焦点框在这里会套出第二个框，所以单独关掉 */
+.composer-main:focus-within{box-shadow:inset 0 0 0 1px var(--border,#d7dce3)}
+.comment-composer textarea{display:block;width:100%;resize:none;min-height:42px;padding:10px 0;border:0;background:transparent;border-radius:0;line-height:1.6;font-size:13px;box-shadow:none;outline:none;max-height:180px}
+.comment-composer .composer-main textarea:focus,.comment-composer .composer-main textarea:focus-visible{outline:0;box-shadow:none;border-color:transparent}
 .comment-composer textarea::placeholder{color:var(--text-tertiary)}
-.composer-footer{display:none;align-items:center;justify-content:space-between;gap:12px;padding:5px 0 10px}
-.expanded .composer-footer{display:flex}
-.composer-visibility{font-size:12px;color:var(--text-tertiary)}
-.composer-footer .button{padding:6px 15px;font-size:12px;min-height:32px;border-radius:7px}
+.comment-composer .composer-send{display:none;flex:none;margin-bottom:5px;padding:0 16px;font-size:12px;min-height:32px;border-radius:16px}
+.comment-composer.expanded .composer-send{display:inline-flex;align-items:center}
 .reply-target{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-secondary);padding:9px 0 3px}
 .reply-target button{border:0;background:transparent;padding:0 4px;min-height:24px;font-size:17px;color:#929ba8}
 .comment-status{font-size:12px;color:#8d5a47;margin:0 0 12px;padding-left:44px;line-height:1.5}
 .comment-status:empty{display:none}
 .comment-loading,.discussion-empty{color:var(--text-tertiary);font-size:12px;margin:30px 0 40px;text-align:center}
 .comment-list{margin-top:28px}
-.comment-thread{padding:0 0 22px;margin-bottom:20px;border-bottom:1px solid #f0f1f4}
-.comment-thread:last-child{border-bottom:0}
+.comment-thread{margin-bottom:26px}
 .comment{display:flex;align-items:flex-start;gap:12px}
 .comment-main{flex:1;min-width:0}
 .comment-byline{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);min-height:21px}
@@ -293,9 +293,12 @@ h2{font-size:18px;letter-spacing:-.3px}
 .work-facts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:10px 25px;font-size:11px;margin-bottom:22px}
 .work-facts>div{gap:8px}
 .work-facts dt{min-width:0}
+/* 窄屏：试玩按钮、互动一行、作品信息各占一整行。它们在标题和简介之间穿插着排，不能再按"按钮在左、互动在右"的两列自动落位，
+   否则作品信息会被挤进右边那一小列 */
+.work-summary>.work-launch,.work-summary>.detail-social,.work-summary>.work-metadata{grid-column:1/-1}
 .work-launch{min-width:150px}
 .work-launch .play-launch{min-height:44px}
-.detail-social{margin:0;gap:5px;justify-content:flex-end}
+.detail-social{margin:0;gap:5px}
 .discussion-jump span{display:none}
 .work-lower{display:block;margin-top:28px;padding-top:28px}
 .related-works{margin-top:38px}
@@ -305,7 +308,7 @@ h2{font-size:18px;letter-spacing:-.3px}
 .game-result{flex-wrap:wrap}
 .game-result p{flex-basis:100%}
 .comment-composer textarea{font-size:14px}
-.composer-footer .button{min-height:36px}
+.comment-composer .composer-send{min-height:36px;border-radius:18px;margin-bottom:3px}
 .comment-body{font-size:13px}
 .comment-meta button,.replies-more{min-height:32px}
 .comment-like{min-height:40px;flex-basis:30px}
@@ -655,7 +658,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(max-width:650px){.account-menu>summary{padding:6px;justify-content:center}.account-chevron{display:none}.account-options{width:264px}}
 
 /* Version labels describe the comment context, never a claim that it was played. */
-.comment-meta{flex-wrap:wrap}.comment-version{font-size:11px;line-height:1.5;color:var(--text-secondary,var(--muted));white-space:nowrap}
+.comment-meta{flex-wrap:wrap}
 .comment-context{margin:24px 0 30px;padding:18px 20px;border:1px solid var(--border,var(--line));border-radius:12px;background:var(--soft)}
 .comment-context[hidden]{display:none}.comment-context-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:12px}.comment-context-head h3{font-size:12px;font-weight:550;color:var(--text-secondary,var(--muted))}.comment-context-head button{background:transparent;border:0;padding:6px 0;font-size:11px;white-space:normal;text-align:right}.comment-context .comment-thread{border-bottom:0;padding-bottom:0}.comment-context .comment-highlight{border-radius:8px}.comment-context .comment-status{margin:12px 0}.comment-context .comments-retry{margin:4px 0 0}
 @media(max-width:600px){.comment-context{padding:14px 12px}.comment-context-head{gap:12px}.comment-context .comment-replies{margin-left:20px}}

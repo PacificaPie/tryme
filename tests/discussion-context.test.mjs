@@ -43,7 +43,8 @@ test('versioned comments keep profile avatars in the composer, discussion and ex
   assert.match(view.element.innerHTML,/src="\/avatars\/moon\.svg"/);
   for(const markup of [view.list.innerHTML,view.context.innerHTML]){
     assert.match(markup,/src="\/avatars\/sprout\.svg"/);
-    assert.match(markup,/class="comment-version"/);assert.match(markup,/>v1<\/span>/);
+    // The public list is plain: no version chip next to a comment.
+    assert.doesNotMatch(markup,/comment-version|>v1</);
     assert(markup.includes('#/author/'+u.id));
   }
   assert(view.context.querySelector(`[id="context-comment-${root.id}"]`).focused);
@@ -86,7 +87,8 @@ test('reply records the current page version, independently of its older root',a
   const view=mounted({work:w,user:u,api});await tick();
   await view.list.emit('click',eventFor('[data-reply]',{reply:root.id}));view.input.value='Reply from v2';await view.form.emit('input');await view.form.emit('submit');
   assert.deepEqual(posted,{body:'Reply from v2',parentId:root.id,versionId:'version-v2',expectedAuthorId:u.id});
-  assert.match(view.list.innerHTML,/Comment version|评论版本/);assert.match(view.list.innerHTML,/>v1<.*>v2</s);
+  // Versions stay in the data (asserted above) but are not shown to readers.
+  assert.doesNotMatch(view.list.innerHTML,/Comment version|评论版本|>v1<|>v2</);
 });
 
 test('a mismatched version receipt is not shown as saved and preserves the draft/key',async t=>{
