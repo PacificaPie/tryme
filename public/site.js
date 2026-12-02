@@ -13,6 +13,7 @@ import { mountCoverReview } from './cover-review.js';
 import { previewMarkup, previewButton, mountVideoPreviews, mountAutoPreview } from './video-preview.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
+import { createSaveSync } from './game-saves.js';
 import { publicCardPath, legacyPublicCardPath } from './public-card-links.js';
 import {discoveryPath,discoveryState,changeVisibility,renderDiscoverySettings,disposePublicationControls,hasPendingPublicationControl,publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
 import './site.messages.js';
@@ -742,6 +743,7 @@ function endSession(reason='exit'){
   const session=activeSession;if(!session)return;activeSession=null;
   clearGameLoad(session);
   session.display?.dispose();
+  void session.saves?.close();
   if(!session.ended){session.ended=true;enqueueSession(session.queue,'session_end',session.clock.finish());}session.queue.closed=true;if(!session.queue.pending.length&&!session.queue.sending)sessionQueues.delete(session.queue);
 }
 function clearGameLoad(session){
@@ -781,8 +783,9 @@ async function startGame(work,{auto=false}={}){
     const gameUrl=new URL(session.gameUrl,location.origin);if(gameUrl.origin!==location.origin)throw new Error(t("作品地址不正确，请重试。"));
     const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
-    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions"><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
+    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
     const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    activeSession.saves=mountSaveSync(activeSession);
     watchGameLoad(activeSession);frame.src=gameUrl.href;
     $('#exit-game')?.addEventListener('click',()=>restoreGameCover(work,coverHTML));
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
@@ -792,8 +795,32 @@ async function startGame(work,{auto=false}={}){
   finally{startPending=false;}
 }
 function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+// What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
+// only when there is something to say, and offers a way to start over once a save exists.
+function mountSaveSync(session){
+  const note=$('.game-save-state',session.shell),reset=$('#reset-save',session.shell),path='/api/works/'+encodeURIComponent(session.work.id)+'/save';
+  const paint=state=>{
+    if(!note||!session.shell.isConnected)return;
+    note.textContent=state==='too-large'?t("存档过大，进度不会保存到账号"):state==='failed'?t("进度暂时没能保存"):state==='saved'?t("进度已保存"):'';
+    note.hidden=!note.textContent;note.dataset.saveState=state;if(state==='saved')reset.hidden=false;
+  };
+  const saves=createSaveSync({api,workId:session.work.id,onState:paint});
+  // Learn what is already stored: it tells whether "重置进度" has anything to reset, and avoids rewriting identical data.
+  api(path).then(({save})=>{if(!save)return;saves.prime(save.data);if(reset&&activeSession===session)reset.hidden=false;}).catch(()=>{});
+  let armed=null;
+  reset?.addEventListener('click',async()=>{
+    // Two clicks, a few seconds apart at most: progress cannot be brought back.
+    if(armed===null){reset.textContent=t("确认重置？");armed=setTimeout(()=>{armed=null;if(reset.isConnected)reset.textContent=t("重置进度");},4000);return;}
+    clearTimeout(armed);armed=null;reset.disabled=true;
+    try{await saves.reset();}catch(error){notify(error.message);if(reset.isConnected){reset.disabled=false;reset.textContent=t("重置进度");}return;}
+    if(activeSession!==session)return;
+    restoreGameCover(session.work,session.coverHTML);void startGame(session.work,{auto:session.auto});
+  });
+  return saves;
+}
 function receiveGame(event){
   const session=activeSession,message=event.data;if(!session||event.source!==session.frame.contentWindow||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
+  if(message.type==='save'){session.saves?.receive(message.save);return;}
   if(message.type==='ready')gameLoadReady(session);
   else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
   else if(message.type==='complete'&&session.started&&!session.completed&&!session.ended){
