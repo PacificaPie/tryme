@@ -97,3 +97,17 @@ test('failure and completion wording follow the category of the work',()=>{
     replay.dispatchEvent(new Event('click'));assert.deepEqual(f.actions,[['start',s.work]]);
   }
 });
+
+test('a save report goes to the save sync of the current frame only, and is neither readiness nor a play',()=>{
+  const f=fixture(),s=f.session(),received=[];let closed=0;s.saves={receive:save=>received.push(save),close:()=>{closed++;}};f.activate(s);
+  const report=(session,save,overrides={})=>f.message(session,'save',{data:{channel:'funtrack-game',version:1,bridge:session.bridge,type:'save',save},...overrides});
+  report(s,{data:{level:'2'}});
+  assert.deepEqual(received,[{data:{level:'2'}}]);assert.equal(s.ready,false,'Saving does not reveal the frame');assert.equal(s.clock.starts,0);assert.deepEqual(f.events,[]);assert.equal(f.timers.size,1,'The load watch keeps running');
+  report(s,{data:{level:'3'}},{origin:'https://example.test'});report(s,{data:{level:'3'}},{source:{}});
+  f.message(s,'save',{data:{channel:'funtrack-game',version:1,bridge:'wrong',type:'save',save:{data:{level:'3'}}}});
+  assert.equal(received.length,1,'Another origin, another window or another bridge is ignored');
+  f.message(s,'ready');f.message(s,'input');report(s,{tooLarge:true});assert.deepEqual(received.at(-1),{tooLarge:true});assert.deepEqual(f.events,[{type:'play_start',result:undefined}]);
+  f.scope.endSession('exit');assert.equal(closed,1,'Leaving writes what is still waiting');
+  report(s,{data:{level:'9'}});assert.equal(received.length,2,'A closed frame is no longer heard');
+  const plain=f.session();f.activate(plain);report(plain,{data:{level:'1'}});f.scope.endSession('exit');assert.equal(f.scope.activeSession,null,'A session without save sync still works');
+});
