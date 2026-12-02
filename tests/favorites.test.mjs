@@ -292,3 +292,21 @@ test('a page reads the per-account index in order instead of sorting every favou
   const mark=marks.find(statement=>/FROM ft_work_favorites/.test(statement.query));assert(mark);
   assert.doesNotMatch(f.database.prepare('EXPLAIN QUERY PLAN '+mark.query).all(...mark.values).map(step=>step.detail).join('\n'),/SCAN/);
 });
+
+test('code deployed ahead of the migration keeps the Feed and work pages working; only favourites fail',async t=>{
+  // through:23 stops before 0024, the state of a database whose migration has not run yet.
+  const f=fixture(t,{through:23}),{work}=await f.publish({cover:true});
+  const feed=await f.api('/api/discover');assert.equal(feed.status,200,JSON.stringify(feed.error));assert.equal(feed.works.length,1);assert.equal(feed.works[0].favoritedByMe,false);
+  const page=await f.api('/api/works/'+work.id);assert.equal(page.status,200);assert.equal(page.work.favoritedByMe,false);assert.equal(page.work.likedByMe,false);
+  assert.equal((await f.api('/api/works?mine=1')).status,200);
+  assert((await f.api('/api/favorites')).status>=500,'The feature itself reports the problem');
+  assert((await f.api('/api/works/'+work.id+'/favorite',{method:'POST',body:{favorite:true}})).status>=500);
+  f.migrate();
+  assert.deepEqual(await f.api('/api/works/'+work.id+'/favorite',{method:'POST',body:{favorite:true}}),{status:200,workId:work.id,favorite:true});
+  assert.equal((await f.api('/api/discover')).works[0].favoritedByMe,true);
+  // Any other failure of the flag is not hidden.
+  const service=createFavoriteService({db:()=>({prepare:()=>({bind:()=>({all:async()=>{throw new Error('D1_ERROR: database is locked');}})})}),bodyJSON:async()=>({}),json:value=>value,getWork:async()=>({}),readWorks:async()=>[]});
+  await assert.rejects(service.marks('account',['work-12345']),/database is locked/);
+  const absent=createFavoriteService({db:()=>({prepare:()=>({bind:()=>({all:async()=>{throw new Error('D1_ERROR: no such table: ft_work_favorites: SQLITE_ERROR');}})})}),bodyJSON:async()=>({}),json:value=>value,getWork:async()=>({}),readWorks:async()=>[]});
+  assert.equal((await absent.marks('account',['work-12345'])).size,0);
+});
