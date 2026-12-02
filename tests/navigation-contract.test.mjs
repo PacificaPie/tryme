@@ -110,6 +110,7 @@ test('the avatar menu exposes personal profile and following separately from car
   setLocale('zh-CN');const f=siteFixture();f.context.identity();const html=f.identity.innerHTML;
   assert.match(html,/<a href="#\/author\/my%2Fid">个人主页<\/a>/);
   assert.match(html,/<a href="#\/following">关注列表<\/a>/);
+  assert.match(html,/<a href="#\/following">关注列表<\/a>\s*<a href="#\/favorites">我的收藏<\/a>\s*<button type="button" data-edit-profile>/,'Favourites sit with the personal entries, not under creation');
   assert.match(html,/data-edit-profile/);assert.match(html,/href="#\/studio\/works"/);
   assert.match(html,/\/avatars\/moon\.svg/);assert.match(html,/Profile &lt;name&gt;/);
   assert.doesNotMatch(html,/#\/cards\?following|#\/creators/);
@@ -120,7 +121,7 @@ test('the avatar menu exposes personal profile and following separately from car
   assert.match(f.identity.innerHTML,/#\/studio\/works/);assert.match(f.identity.innerHTML,/#\/cards/);
   f.context.onboardingState={creatorReady:false,needsCreatorProfile:true};f.context.identity();
   assert.match(f.identity.innerHTML,/#\/welcome/,'New creators retain the optional introduction');
-  f.context.me=null;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/account-menu|#\/following|#\/author\//);
+  f.context.me=null;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/account-menu|#\/following|#\/favorites|#\/author\//);
 });
 
 test('the following route mounts its own directory without replacing the card renderer',async()=>{

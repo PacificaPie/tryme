@@ -1,3 +1,4 @@
+import { createFavoriteService } from './favorite-service.mjs';
 import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
@@ -73,17 +74,26 @@ async function withWorkStats(works:Row[],user:User|null) {
   // Keep each statement below D1's bound-parameter limit, including a full
   // 200-work discovery response. Counts are live data, not card snapshot data.
   const batches:Row[][]=[];for(let at=0;at<works.length;at+=80)batches.push(works.slice(at,at+80));
-  const [counts,commentCounts,profiles]=await Promise.all([
+  // favoritedByMe is the viewer's own private bookmark. It is read only for a
+  // signed-in viewer, so anonymous DTOs never carry the field at all.
+  const [counts,commentCounts,profiles,favorited]=await Promise.all([
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n,MAX(CASE WHEN actor_id=? THEN 1 ELSE 0 END) liked FROM ft_work_likes WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,user?.id||'',...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n FROM ft_comments WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT * FROM ft_profiles WHERE id IN (${batch.map(()=>'?').join(',')})`,...batch.map(w=>w.authorId)))).then(groups=>groups.flat()),
+    user?favorites.marks(user.id,works.map(w=>w.id)):null,
   ]);
   const byId=new Map(counts.map(row=>[row.work_id,row]));
   const commentsById=new Map(commentCounts.map(row=>[row.work_id,row.n]));
   const profilesById=new Map(profiles.map(row=>[row.id,row]));
-  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0)})),user?.id);
+  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})})),user?.id);
 }
 function likeJSON(workId:string,row:Row) {return {workId,liked:Boolean(row.liked),likesCount:Number(row.n||0)};}
+// Signed-in Feed DTOs for known IDs, in the caller's order; missing rows are skipped.
+async function worksByIds(ids:string[],user:User) {
+  if(!ids.length)return [];
+  const byId=new Map((await rows(WORK_QUERY+` WHERE w.id IN (${ids.map(()=>'?').join(',')})`,...ids)).map(w=>[w.id,w]));
+  return withWorkStats(ids.flatMap(id=>byId.has(id)?[workJSON(byId.get(id)!)]:[]),user);
+}
 async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Promise<any> {
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
@@ -179,6 +189,7 @@ const publicSharing=createPublicSharingService({db,bucket,origin:()=>(env as unk
 const cardFeed=createCardFeedService({db,bodyJSON,json,sharing:publicSharing});
 const discoverFeed=createMixedFeedService({db,readWorks:discover,cardFeed,json});
 const creators=createCreatorService({db,bucket,bodyJSON,readForm:readPublicationForm,json});
+const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksByIds});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
 const handleWorkEditAPI=createWorkEditService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm});
 const handleVersionAPI=createVersionService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished});
@@ -465,6 +476,7 @@ export async function handleAPI(request:Request) {
     const notificationResponse=await notificationAPI(request,user);if(notificationResponse)return notificationResponse;
     const onboardingResponse=await onboarding.handle(request,user);if(onboardingResponse)return onboardingResponse;
     const creatorResponse=await creators.handle(request,user);if(creatorResponse)return creatorResponse;
+    const favoriteResponse=await favorites.handle(request,user);if(favoriteResponse)return favoriteResponse;
     const publishDraftResponse=await publishDrafts.handle(request,user);if(publishDraftResponse)return publishDraftResponse;
     const draftCoverResponse=await coverDrafts.handle(request,user);if(draftCoverResponse)return draftCoverResponse;
     const externalCoverResponse=await coverReviews.handle(request,user);if(externalCoverResponse)return externalCoverResponse;

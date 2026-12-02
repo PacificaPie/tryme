@@ -36,7 +36,7 @@ function routeFixture(path,{authFailure=false}={}){
 }
 test('signed-out Feed renders while publishing, cards, work play and followed Feed keep their login gate and return context',async()=>{
   const feed=routeFixture('/feed?q=rain&sort=newest');await feed.context.renderRoute();assert.equal(feed.discovered.length,1);assert.deepEqual(feed.rendered,[]);
-  for(const path of ['/publish','/cards','/cards/me','/work/game-1234?from=%2Ffeed%3Fq%3Drain','/feed?following=1','/studio/works','/notifications','/studio/feedback']){
+  for(const path of ['/publish','/cards','/cards/me','/work/game-1234?from=%2Ffeed%3Fq%3Drain','/feed?following=1','/studio/works','/notifications','/studio/feedback','/favorites']){
     const f=routeFixture(path);await f.context.renderRoute();assert.deepEqual(f.rendered,['error:401'],path);assert.deepEqual(f.discovered,[]);
     const target='/site.html#'+path;assert.equal(safeAuthReturnTo(target,'https://site.test'),target);
   }
