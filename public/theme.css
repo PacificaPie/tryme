@@ -53,7 +53,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .illustrated-empty h2,.sign-in-copy h1,.steps span.active{color:var(--text)}
 .feed-search,.discovery-page .feed-search,.composer-main,.comments-more,.comments-retry,.build-panel,.cover-picker,.import-availability-panel,.work-edit-cover,.empty-state{background:var(--soft);border-color:var(--border)}
 .feed-search input,.comment-composer textarea{background:transparent}
-.feed-search:focus-within,.comment-composer.expanded .composer-main{background:var(--surface);border-color:var(--focus)}
+.feed-search:focus-within{background:var(--surface);border-color:var(--focus)}
 .feed-search svg{stroke:var(--text-tertiary)}
 .filter,.feed-controls .filter,.feed-controls select{color:var(--text-secondary)}
 .filter.active,.feed-controls .filter.active,.studio-nav a.active{background:var(--soft);color:var(--text)}

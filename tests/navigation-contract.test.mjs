@@ -46,6 +46,13 @@ test('header uses the brand to return home and keeps creation in its dedicated m
   assert.match(shell,/id="creation-menu"/);
 });
 
+test('the creation menu leads to the publish flow and to the card workspace, not into the middle of the card builder',async()=>{
+  const {creationMenuMarkup}=await import('../public/creation-menu.js');
+  const markup=creationMenuMarkup();
+  assert.match(markup,/<a href="#\/publish">/);assert.match(markup,/<a href="#\/cards">/);
+  assert.doesNotMatch(markup,/#\/cards\/me/);
+});
+
 test('the card tab loads only the current owner card and passes sharing details into its workspace',async()=>{
   const f=siteFixture(),pending=f.context.renderCards(1);
   assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);

@@ -60,7 +60,7 @@ function mountPublicPage(root) {
     const work=card?.works.find(item=>item.id===workId);if(!work)return;
     selectedWork=work.id;lastFocused=document.activeElement;
     const cover=publicCoverPath(work.coverUrl,card.id,work.id);
-    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}${work.version?' · '+escape(work.version):''}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(publicPlaySignInPath(card.id,work.id))}">${t('登录后试玩')} ↗</a></div>`;
+    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(publicPlaySignInPath(card.id,work.id))}">${t('登录后试玩')} ↗</a></div>`;
     modal.querySelector('button').addEventListener('click',closeWork);
     if(!modal.open)modal.showModal();
   }
