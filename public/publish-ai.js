@@ -21,6 +21,23 @@ export function pageTextFromHTML(html){
     .replace(/\s+/g,' ').trim().slice(0,PAGE_TEXT_MAX);
 }
 
+// A cover may be at most 2 MiB; a drawn one can come back larger. It is re-encoded, then made
+// smaller, until it fits, so accepting it never ends in a size error the creator did not cause.
+export const COVER_MAX_BYTES=2*1024*1024;
+export async function fitCoverFile(file,{limit=COVER_MAX_BYTES,decode=source=>createImageBitmap(source),createCanvas=()=>document.createElement('canvas')}={}){
+  if(file.size<=limit)return file;
+  const image=await decode(file);
+  try{
+    for(const [scale,quality] of [[1,.9],[1,.8],[.8,.8],[.6,.75],[.45,.7]]){
+      const canvas=createCanvas();canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      if(blob&&blob.size<=limit)return new File([blob],'ai-cover.jpg',{type:'image/jpeg'});
+    }
+  }finally{image.close?.();}
+  throw Error('AI_BAD_OUTPUT');
+}
+
 export function publishPolishMarkup(){
   return `<div id="publish-polish" class="publish-ai" hidden><button type="button" class="button small" data-ai-run>${t('帮我润色')}</button><div class="publish-ai-result" hidden><p data-ai-text></p><p data-ai-questions hidden></p><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这段')}</button><button type="button" class="button small" data-ai-again>${t('再来一次')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
 }
@@ -50,7 +67,7 @@ function helper(root,{run,show,use,clear=()=>{}}){
 
 // api: the page's signed-in request helper. getFile: the chosen HTML file, if any.
 // getCoverSource: the picture a cover is redrawn from (a Blob) or null. applyCover: takes the accepted File.
-export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true}){
+export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile}){
   const polishRoot=form.querySelector('#publish-polish'),coverRoot=form.querySelector('#publish-ai-cover');
   if(!polishRoot||!coverRoot)return {dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
@@ -80,7 +97,8 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
       if(!alive())return null;
       const bytes=Uint8Array.from(atob(image.base64),char=>char.charCodeAt(0)),extension={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[image.mime];
       if(!extension)throw Error('AI_BAD_OUTPUT');
-      const file=new File([bytes],'ai-cover.'+extension,{type:image.mime}),url=URL.createObjectURL(file);urls.add(url);
+      const file=await fitCover(new File([bytes],'ai-cover.'+extension,{type:image.mime}));if(!alive())return null;
+      const url=URL.createObjectURL(file);urls.add(url);
       return {file,url};
     },
     show(value,result){result.querySelector('[data-ai-image]').src=value.url;},

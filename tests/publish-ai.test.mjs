@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PAGE_TEXT_MAX,pageTextFromHTML,publishPolishMarkup,publishAiCoverMarkup,mountPublishAi} from '../public/publish-ai.js';
+import {COVER_MAX_BYTES,PAGE_TEXT_MAX,fitCoverFile,pageTextFromHTML,publishPolishMarkup,publishAiCoverMarkup,mountPublishAi} from '../public/publish-ai.js';
 import {setLocale} from '../public/i18n.js';
 
 // A stand-in for the two helper blocks: just enough of an element to click, hide and read.
@@ -101,4 +101,17 @@ test('a cover is redrawn from the work’s own picture and only becomes the cove
   const bad=page({answers:{'/api/ai/cover':{image:{mime:'text/html',base64:'PGI+'}}}});
   mountPublishAi(bad.form,{api:bad.api,getCoverSource:async()=>source,applyCover:file=>bad.applied.push(file)});await settle();
   await bad.cover.parts['[data-ai-run]'].click();assert.equal(bad.cover.parts['.publish-ai-result'].hidden,true);assert.deepEqual(bad.applied,[]);
+});
+
+test('a drawn cover larger than a cover may be is re-encoded, then shrunk, until it fits',async()=>{
+  const small=new File([new Uint8Array(1000)],'ai-cover.png',{type:'image/png'});
+  assert.equal(await fitCoverFile(small,{decode(){throw new Error('A cover that fits is not touched');}}),small);
+  const big=new File([new Uint8Array(COVER_MAX_BYTES+1)],'ai-cover.png',{type:'image/png'}),tries=[];let closed=0;
+  // Each attempt "encodes" to a size that depends on the canvas area and the quality asked for.
+  const createCanvas=()=>({width:0,height:0,getContext:()=>({drawImage(){}}),toBlob(done,type,quality){tries.push([this.width,this.height,type,quality]);done(new Blob([new Uint8Array(Math.round(this.width*this.height*quality*2.6))],{type}));}});
+  const fitted=await fitCoverFile(big,{decode:async()=>({width:1280,height:800,close(){closed++;}}),createCanvas});
+  assert.deepEqual(tries,[[1280,800,'image/jpeg',.9],[1280,800,'image/jpeg',.8],[1024,640,'image/jpeg',.8]]);
+  assert.equal(fitted.type,'image/jpeg');assert.equal(fitted.name,'ai-cover.jpg');assert(fitted.size<=COVER_MAX_BYTES);assert.equal(closed,1);
+  // Something that never fits is refused rather than handed to the form.
+  await assert.rejects(fitCoverFile(big,{decode:async()=>({width:9000,height:9000}),createCanvas}),/AI_BAD_OUTPUT/);
 });
