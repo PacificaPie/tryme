@@ -4,6 +4,8 @@ import {mountCategoryHint,categoryHintMarkup,fileKey} from '../public/category-h
 import {suggestCategory} from '../public/category-check.js';
 import {workCategoryLabel} from '../public/work-categories.js';
 import {t,setLocale} from '../public/i18n.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 const game=`<!doctype html><canvas id="c"></canvas><p>得分 0 · 最高分 0</p><button>再来一次</button><script>const x=c.getContext('2d');addEventListener('keydown',e=>{if(e.code==='ArrowUp')up();});function loop(){if(dead)alert('游戏结束');requestAnimationFrame(loop)}loop();</script>`;
 const site=`<!doctype html><nav><a href="#a">作品</a><a href="#b">关于我</a></nav><header><h1>作品集</h1></header>${'<section><h2>手记</h2><p>'+'沿着河走到尽头，有一家只在周三开门的旧书店。'.repeat(40)+'</p></section>'.repeat(4)}<footer>联系方式 · 版权所有</footer>`;
@@ -60,4 +62,14 @@ test('the note escapes what it prints and reads naturally in English',()=>{
   }finally{setLocale('zh-CN');}
   assert.equal(categoryHintMarkup(null,'website'),'');
   assert.doesNotMatch(categoryHintMarkup({suggestion:'game',reasons:['<img src=x onerror=1>']},'website'),/<img/);
+});
+
+test('the publish page hands the check a file only when the chosen source has one',()=>{
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),found=/getFile:\(\)=>([^,]+),getCategory/.exec(site);
+  assert(found,'category hint wiring');
+  const file={name:'game.html'},pick=draft=>vm.runInNewContext(found[1],{publishDraft:draft,publishFile:file});
+  assert.equal(pick({source:'html'}),file);assert.equal(pick({source:'folder'}),file);
+  assert.equal(pick({source:'github',githubImport:{commitSha:'abc'}}),file);assert.equal(pick({source:'github'}),null);
+  // A link has nothing to read; a file left over in another tab must not be judged in its place.
+  assert.equal(pick({source:'url',url:'https://example.com/'}),null);
 });
