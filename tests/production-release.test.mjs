@@ -16,6 +16,9 @@ test('production release refuses staging resources, changed domains and plaintex
     config => { config.d1_databases[0].database_id = '69196d4d-4dac-4cf4-b2b2-a04a7f22f078'; },
     config => { config.r2_buckets[0].bucket_name = 'funtrack-staging'; },
     config => { config.vars.CLERK_SECRET_KEY = 'must-not-be-a-plain-var'; },
+    // The AI helpers' provider keys are Worker secrets too; the name alone is refused.
+    config => { config.vars.OPENAI_API_KEY = 'must-not-be-a-plain-var'; },
+    config => { config.vars.ARK_API_KEY = 'must-not-be-a-plain-var'; },
     config => { config.services[0].service = 'funtrack-builder-staging'; },
     config => { config.vars.CLERK_PUBLISHABLE_KEY = 'pk_test_invalid'; },
   ]) {
