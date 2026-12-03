@@ -258,11 +258,11 @@ test('the public page, profile and workspace keep each saved layout’s own rend
   }
 });
 
-test('the workspace no longer lists layouts: one entry shows what the city card looks like',()=>{
+test('the workspace lists no layouts and no sample: its one entry makes the card',()=>{
   for(const options of [{user:{id:'author'}},{user:{id:'author'},card:savedCard('fold',{authorId:'author'})},{user:{id:'author'},card:savedCard('city',{authorId:'author'}),hasDraft:true}]){
     const html=renderCardWorkspace(options);
-    assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),['city']);
-    assert.match(html,/看看名片长什么样/);assert.doesNotMatch(html,/探索模板|体验模板|card-workspace-template-grid/);
+    assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),[]);
+    assert.doesNotMatch(html,/看看名片长什么样|探索模板|体验模板|card-workspace-template-grid|card-workspace-sample/);
     for(const template of OLD)assert.doesNotMatch(html,new RegExp('card-workspace-schematic-'+template+'|card-workspace-sketch-(?:paper|room|stack|reel)'),template);
   }
   assert.doesNotMatch(renderCardWorkspace({user:{id:'author'}}),/喜欢的模板/);
@@ -325,7 +325,7 @@ test('the pages that hold the city card give it a dark stage in either site them
 
 test('every new visible string has an English entry',()=>{
   const keys=['资料与形象','这些资料会印在你的灯城名片上。','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
-    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','看看名片长什么样','选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。'];
+    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。'];
   const previous=getLocale();setLocale('en');
   try{
     for(const key of keys){assert.notEqual(t(key),key,key);assert.doesNotMatch(t(key),/[\u3400-\u9fff]/,key);}
