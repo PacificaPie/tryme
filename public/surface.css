@@ -487,8 +487,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .work-origin span{display:block;font:11px/1.8 ui-monospace,monospace;margin-top:4px}
 .work-media[data-built-project="true"] .game-frame{height:660px}
 /* A website is read, not played: give it most of the window height. Full screen still takes the whole display. */
-.work-media[data-work-category="website"] .game-frame{height:clamp(460px,calc(100vh - 230px),860px);height:clamp(460px,calc(100dvh - 230px),860px)}
-@media(max-width:720px){.work-origin{grid-column:1/-1}.work-media[data-built-project="true"] .game-frame{height:640px}.work-media[data-work-category="website"] .game-frame{height:clamp(430px,calc(100vh - 210px),720px);height:clamp(430px,calc(100dvh - 210px),720px)}.github-input{flex-wrap:wrap}.github-input input{flex-basis:100%}}
+.work-media[data-work-category="website"] .game-frame,.work-media .outside-site .game-frame{height:clamp(460px,calc(100vh - 230px),860px);height:clamp(460px,calc(100dvh - 230px),860px)}
+@media(max-width:720px){.work-origin{grid-column:1/-1}.work-media[data-built-project="true"] .game-frame{height:640px}.work-media[data-work-category="website"] .game-frame,.work-media .outside-site .game-frame{height:clamp(430px,calc(100vh - 210px),720px);height:clamp(430px,calc(100dvh - 210px),720px)}.github-input{flex-wrap:wrap}.github-input input{flex-basis:100%}}
 
 /* Immutable versions: one main action, with secondary work in context. */
 [data-action-menu]{position:relative;font-size:13px;color:var(--text-secondary)}
