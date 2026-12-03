@@ -3,6 +3,7 @@
 :root{--text:#25282d;--text-secondary:#626a75;--text-tertiary:#717985;--radius-sm:8px;--radius-md:12px;--radius-lg:16px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--ink:#22252a;--muted:var(--text-secondary);--line:#e7e8eb;--soft:#f5f6f7;--accent:#c45843;color:#25282d;background:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 
 body{line-height:1.5}
+@media(max-width:640px){.back{min-height:44px;min-width:44px}}
 button,input,textarea,select{font-size:14px}
 button,.button{border-radius:8px;transition:background .15s,color .15s,border-color .15s}
 .button.primary{background:#25282d;border-color:#25282d}

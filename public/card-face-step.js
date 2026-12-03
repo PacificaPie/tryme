@@ -14,6 +14,8 @@ registerMessages({
   '用这张':'Use this one', '再来一张':'Draw another', '不用了':'Discard',
   '正在处理图片…':'Preparing the picture…', '正在保存形象…':'Saving the portrait…', '正在画，大约半分钟…':'Drawing, about half a minute…',
   '形象已更新。':'Portrait updated.', '形象已去掉。':'Portrait removed.',
+  '这是预览，点「用这张」后才会保存。':'This is a preview. Choose “Use this one” to save it.',
+  '先点「用这张」保存形象，或点「不用了」保留原图。':'Choose “Use this one” to save the portrait, or “Discard” to keep the original.',
   '这张图片无法读取，请换一张。':'This image could not be read. Choose another image.',
   '请上传 PNG、JPG 或 WebP 图片。':'Choose a PNG, JPG or WebP image.', '图片不能超过 12 MiB。':'Images must be no larger than 12 MiB.',
   '今天的次数用完了，明天再来，或者直接用照片。':'No drawings left today. Come back tomorrow, or use the photo as it is.',
@@ -88,7 +90,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     const {image}=await api('/api/ai/portrait',{method:'POST',body:form,signal:AbortSignal.timeout(150000)});
     const bytes=Uint8Array.from(atob(image.base64),char=>char.charCodeAt(0));
     candidate=await preparePortrait(new Blob([bytes],{type:image.mime}));
-    if(!alive())return;say('');controls();repaint();
+    if(!alive())return;say('这是预览，点「用这张」后才会保存。');controls();repaint();
   }
   async function run(task){
     if(busy)return;setBusy(true);
@@ -105,7 +107,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     const problem=portraitFileError(chosen);if(problem){say(problem);return;}
     if(mode==='ai'){photo=chosen;run(draw);return;}
     // The prepared picture is shown on the card first; nothing is saved until it is accepted.
-    run(async()=>{say('正在处理图片…');const prepared=await preparePortrait(chosen);if(!alive())return;candidate=prepared;say('');controls();repaint();});
+    run(async()=>{say('正在处理图片…');const prepared=await preparePortrait(chosen);if(!alive())return;candidate=prepared;say('这是预览，点「用这张」后才会保存。');controls();repaint();});
   });
   q('[data-candidate-use]').addEventListener('click',()=>run(()=>store(candidate.blob)));
   q('[data-candidate-again]').addEventListener('click',()=>run(draw));
@@ -124,6 +126,11 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   }).catch(()=>{});
   loadFigure();controls();repaint();
   return {
+    canSubmit(){
+      if(!alive()||busy)return false;
+      if(candidate){say('先点「用这张」保存形象，或点「不用了」保留原图。');q('[data-candidate-use]').focus();return false;}
+      return true;
+    },
     update(next){person={...person,...next};loadFigure();controls();repaint();},
     dispose(){disposed=true;observer?.disconnect();if(frame)cancelAnimationFrame(frame);},
   };
