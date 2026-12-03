@@ -7,7 +7,8 @@ import { portraitFileError, preparePortrait, shrinkPhoto } from './portrait-prep
 
 registerMessages({
   '名片正面预览':'Preview of the front of your card',
-  '形象':'Portrait', '上传照片':'Upload a photo', '换一张照片':'Use another photo', 'AI 画成卡通':'Draw me as a cartoon', '去掉':'Remove',
+  '形象':'Portrait', '上传照片':'Upload a photo', '换一张照片':'Use another photo', '去掉':'Remove',
+  '上传照片，画成卡通':'Upload a photo, draw a cartoon', '直接用照片':'Use the photo as it is', '先勾选下面这句说明。':'Tick the note below first.',
   '一句话':'One line', '写一句印在名片上的话':'A line printed on your card',
   '照片会发给第三方模型用于画像，平台不保存原图。':'The photo is sent to a third-party model to draw the portrait. The original is not kept.',
   '用这张':'Use this one', '再来一张':'Draw another', '不用了':'Discard',
@@ -15,7 +16,7 @@ registerMessages({
   '形象已更新。':'Portrait updated.', '形象已去掉。':'Portrait removed.',
   '这张图片无法读取，请换一张。':'This image could not be read. Choose another image.',
   '请上传 PNG、JPG 或 WebP 图片。':'Choose a PNG, JPG or WebP image.', '图片不能超过 12 MiB。':'Images must be no larger than 12 MiB.',
-  '今天的次数用完了，明天再来，或者直接上传一张照片。':'No drawings left today. Come back tomorrow or upload a photo.',
+  '今天的次数用完了，明天再来，或者直接用照片。':'No drawings left today. Come back tomorrow, or use the photo as it is.',
 });
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,7 +29,7 @@ export function previewAuthor(user,signature,origin){
 
 export function cardFaceStepMarkup({signature='',person=''}={}){
   return `<section class="card-face-maker"><div class="card-face-preview"><canvas data-face-canvas width="1600" height="1013" role="img" aria-label="${t('名片正面预览')}"></canvas></div>
-    <div class="card-face-tools"><div class="card-face-portrait"><strong>${t('形象')}</strong><div class="card-face-actions"><button type="button" class="button small" data-portrait-upload>${t('上传照片')}</button><button type="button" class="button small" data-portrait-ai hidden>${t('AI 画成卡通')}</button><button type="button" class="button small quiet" data-portrait-remove hidden>${t('去掉')}</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-portrait-file></div>
+    <div class="card-face-tools"><div class="card-face-portrait"><strong>${t('形象')}</strong><div class="card-face-actions"><button type="button" class="button small primary" data-portrait-ai hidden>${t('上传照片，画成卡通')}</button><button type="button" class="button small" data-portrait-upload>${t('上传照片')}</button><button type="button" class="button small quiet" data-portrait-remove hidden>${t('去掉')}</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-portrait-file></div>
     <label class="card-face-consent" hidden><input type="checkbox" data-portrait-consent><span>${t('照片会发给第三方模型用于画像，平台不保存原图。')}</span></label>
     <div class="card-face-candidate" hidden><button type="button" class="button small primary" data-candidate-use>${t('用这张')}</button><button type="button" class="button small" data-candidate-again>${t('再来一张')}</button><button type="button" class="button small quiet" data-candidate-drop>${t('不用了')}</button></div>
     <p class="card-face-status" role="status" aria-live="polite"></p></div>${person}
@@ -39,7 +40,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   const q=selector=>root.querySelector(selector),canvas=q('[data-face-canvas]'),status=q('.card-face-status'),file=q('[data-portrait-file]');
   const signature=q('#card-signature'),candidateBar=q('.card-face-candidate'),consent=q('.card-face-consent'),consentBox=q('[data-portrait-consent]');
   const uploadButton=q('[data-portrait-upload]'),aiButton=q('[data-portrait-ai]'),removeButton=q('[data-portrait-remove]');
-  let person=user,figure=null,figureSource='',candidate=null,photo=null,mode='upload',busy=false,disposed=false,frame=0;
+  let person=user,figure=null,figureSource='',candidate=null,photo=null,mode='upload',busy=false,disposed=false,frame=0,drawing=false;
   const alive=()=>!disposed&&isCurrent()&&root.isConnected;
   const say=(message='')=>{if(alive())status.textContent=message?t(message):'';};
   function paint(){
@@ -61,12 +62,13 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   }
   const submit=root.querySelector('button[type="submit"]');
   function controls(){
-    uploadButton.textContent=t(person.portraitUrl?'换一张照片':'上传照片');
+    // The intended way in: a photo is drawn as a cartoon first, then dotted. Where drawing is available it is the
+    // first button, and using the photo as it is becomes the plain alternative beside it.
+    uploadButton.textContent=t(drawing?'直接用照片':person.portraitUrl?'换一张照片':'上传照片');
     removeButton.hidden=!person.portraitUrl||!!candidate;candidateBar.hidden=!candidate;
     // Only a drawing can be drawn again; a prepared photo is used or dropped.
     q('[data-candidate-again]').hidden=mode!=='ai';
     for(const button of [uploadButton,aiButton,removeButton,...candidateBar.querySelectorAll('button')])button.disabled=busy;
-    aiButton.disabled=busy||!consentBox.checked;
     // The preview is generated from the saved profile, so it waits for a save in flight.
     if(submit)submit.disabled=busy;
   }
@@ -91,12 +93,13 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   async function run(task){
     if(busy)return;setBusy(true);
     try{await task();}
-    catch(error){if(alive())status.textContent=error?.code==='AI_LIMIT'?t('今天的次数用完了，明天再来，或者直接上传一张照片。'):/^IMAGE_/.test(error?.message||'')?t('这张图片无法读取，请换一张。'):t(error?.message||'这张图片无法读取，请换一张。');}
+    catch(error){if(alive())status.textContent=error?.code==='AI_LIMIT'?t('今天的次数用完了，明天再来，或者直接用照片。'):/^IMAGE_/.test(error?.message||'')?t('这张图片无法读取，请换一张。'):t(error?.message||'这张图片无法读取，请换一张。');}
     finally{setBusy(false);}
   }
   uploadButton.addEventListener('click',()=>{mode='upload';file.click();});
-  aiButton.addEventListener('click',()=>{mode='ai';file.click();});
-  consentBox.addEventListener('change',controls);
+  // The photo leaves the browser for a third-party model, so the note beside it is agreed to first.
+  aiButton.addEventListener('click',()=>{if(!consentBox.checked){say('先勾选下面这句说明。');consentBox.focus?.();return;}mode='ai';file.click();});
+  consentBox.addEventListener('change',()=>{if(consentBox.checked&&!busy)say('');});
   file.addEventListener('change',()=>{
     const chosen=file.files?.[0];file.value='';if(!chosen)return;
     const problem=portraitFileError(chosen);if(problem){say(problem);return;}
@@ -117,7 +120,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   // The drawing entry only exists when the site has it switched on and today's allowance is not used up.
   api('/api/ai/capabilities').then(result=>{
     const portrait=result?.capabilities?.portrait;if(!alive()||!portrait?.enabled||!(portrait.remaining>0))return;
-    aiButton.hidden=false;consent.hidden=false;controls();
+    drawing=true;aiButton.hidden=false;consent.hidden=false;controls();
   }).catch(()=>{});
   loadFigure();controls();repaint();
   return {

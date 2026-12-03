@@ -5,7 +5,7 @@ import jsQR from 'jsqr';
 import {FACE,drawPortraitFace,faceProfile,formatCount,initialPortrait,qrRows} from '../public/lit-city/portrait-face.js';
 import {cleanCardFace,cleanCityCard,cityView,portraitFirst} from '../public/lit-city/data.js';
 import {BACKGROUND_SIDE_SHARE,portraitCrop,portraitFileError,preparePortraitPixels} from '../public/portrait-prep.js';
-import {previewAuthor} from '../public/card-face-step.js';
+import {cardFaceStepMarkup,previewAuthor} from '../public/card-face-step.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
 
 const origin='https://trymecard.test';
@@ -193,4 +193,19 @@ test('an uploaded photo is shown on the card first and saved only when accepted'
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/me=\{\.\.\.me,latinName:face\.latin\|\|'',portraitUrl:face\.portraitUrl\|\|'',profileUrl:face\.profileUrl\|\|'',serial:face\.serial\?\?null,since:face\.since\|\|'',stats:face\.stats\|\|null\}/);
   assert.match(site,/const portraitFirst=card\.template==='city'&&!\['ivory','cobalt'\]\.includes\(card\.backStyle\);/);
+});
+
+test('where drawing is available, a photo is drawn as a cartoon first and using it as it is becomes the alternative',()=>{
+  const markup=cardFaceStepMarkup(),step=readFileSync(new URL('../public/card-face-step.js',import.meta.url),'utf8');
+  // The drawing is the first and the filled button, hidden until the site reports it available.
+  const draw=markup.indexOf('data-portrait-ai'),plain=markup.indexOf('data-portrait-upload');assert(draw>0&&draw<plain);
+  assert.match(markup,/<button type="button" class="button small primary" data-portrait-ai hidden>上传照片，画成卡通<\/button>/);
+  assert.match(markup,/<label class="card-face-consent" hidden>/);
+  assert.match(step,/drawing=true;aiButton\.hidden=false;consent\.hidden=false;controls\(\);/);
+  assert.match(step,/uploadButton\.textContent=t\(drawing\?'直接用照片':person\.portraitUrl\?'换一张照片':'上传照片'\);/);
+  // The photo goes to a third-party model, so nothing is picked or sent before the note is ticked.
+  assert.match(step,/aiButton\.addEventListener\('click',\(\)=>\{if\(!consentBox\.checked\)\{say\('先勾选下面这句说明。'\);consentBox\.focus\?\.\(\);return;\}mode='ai';file\.click\(\);\}\);/);
+  assert.match(step,/form\.set\('consent','1'\)/);
+  // What comes back is prepared the same way as any picture and shown before it is saved.
+  assert.match(step,/candidate=await preparePortrait\(new Blob\(\[bytes\],\{type:image\.mime\}\)\);/);
 });
