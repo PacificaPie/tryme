@@ -3,7 +3,7 @@ import {avatarMarkup} from './avatars.js';
 
 registerMessages({
   '创作者名片': 'Creator cards', '制作名片': 'Create a card', '我的已保存名片': 'My saved card',
-  '制作步骤': 'Card steps', '选作品': 'Choose works', '资料与签名': 'Profile & signature', '生成名片': 'Generate card',
+  '制作步骤': 'Card steps', '选作品': 'Choose works', '资料与签名': 'Profile & signature', '资料与形象': 'Profile & portrait', '生成名片': 'Generate card',
   '作品顺序': 'Work order', '调整作品顺序': 'Arrange works', '已选 {count} 件': '{count} selected',
   '你的名片': 'Your card', '返回名片': 'Back to cards', '保存并分享': 'Save and share',
   '灯城名片':'Lit city','作品点亮一座城，翻面认识你':'A city of works, your identity on the back',

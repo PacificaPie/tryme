@@ -14,6 +14,6 @@ const WORDING = Object.freeze({
 // Works published before categories existed are stored as "other", so that is also the fallback here.
 export const playWording = category => typeof category === 'string' && Object.hasOwn(WORDING, category) ? WORDING[category] : WORDING.other;
 
-// Only platform-hosted website works open by themselves. An external-link work cannot be shown inside the
-// platform (the other site decides whether it may be framed), so it keeps its outbound link.
+// Only platform-hosted website works open by themselves here. An external-link work is shown in place too, but
+// only when its own site allows framing; the work page asks the server and decides that (site-frame.js).
 export const opensInline = work => Boolean(work) && work.source === 'html' && work.category === 'website';

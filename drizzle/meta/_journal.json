@@ -176,6 +176,20 @@
       "when": 1796260000025,
       "tag": "0025_game_saves",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796270000026,
+      "tag": "0026_creator_card_face",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1796280000027,
+      "tag": "0027_ai_attempts",
+      "breakpoints": true
     }
   ]
 }

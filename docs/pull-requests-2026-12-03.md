@@ -1,8 +1,20 @@
 # 这一批分支的合并请求说明 · 2026-12-03
 
-这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。顺序、需要手动处理的地方和两个迁移见 `docs/handoff-2026-12-02.md`。
+**2026-12-03 更新：1 到 11 已经由维护者合并并上线。** 合并请求 60 号把 `integration/2026-12-02` 整条合进了 `main`（13:57 UTC），自动部署随后发布；`https://trymecard.com/deployment.json` 在 16:30 UTC 报告的提交是 `892085c`。下面 1 到 11 的说明留作记录。
 
-想整体对照或整体合并，分支 `integration/2026-12-02` 是全部合好的结果（872 项测试、检查和独立构建都通过）。
+**还没有合并的是 13 到 17**：13 到 15 是 12-03 新做的名片正面、AI 服务端、AI 入口；16 是「作品可以从公共库地址加载」，它改的是作品沙箱的约定，单独一条分支，请单独看；17 是「外链网站在作品页里直接打开」，产品负责人要求做完就推，已经并进集成分支。所有讨论过但还没上线的事，汇总在 `docs/open-items-2026-12-03.md`。另外还有 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
+
+这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。第一批的顺序和迁移见 `docs/handoff-2026-12-02.md`。
+
+想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
+
+13 到 15 和 17 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（已并入 14:06 UTC 的 `main`；959 项测试、检查和独立构建都通过）。想一次合完，直接从这条分支开一个合并请求即可，做法和 60 号一样。
+
+16 号 `feat/work-public-libraries` 不在这条集成分支里，基线是 `main`（888 项测试）。它和集成分支合在一起没有冲突，12-03 在并入 17 之前跑过一遍：952 项测试、检查和独立构建都通过。
+
+还没上线的迁移有两个，都只增不改：`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。`0024`、`0025` 已经随第一批上线。
+
+一件要知道的事：产品负责人的 GitHub 账号被平台隐藏，他推送或合并不会触发 Actions（45 号就是他合并的，当时没有任何运行启动），他开的合并请求别人也看不到。所以仍然需要维护者来开合并请求并合并。
 
 | # | 分支 | 基线 | 备注 |
 | --- | --- | --- | --- |
@@ -18,6 +30,11 @@
 | 10 | `feat/publish-category-check` | `feat/publish-folder-and-prompts` | 叠在上传那条上，先合 9 |
 | 11 | `fix/publish-storage-wording` | `feat/publish-category-check` | 依赖 6 和 10，等它们合并后再开 |
 | 12 | `docs/designs-2026-12-03` | `main` | 只有文档 |
+| 13 | `feat/default-card-face` | `main` | 12-03 新做的。迁移 0026 |
+| 14 | `feat/ai-assist` | `main` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
+| 15 | `feat/ai-assist-ui` | `main`（等 13、14 合并后） | 12-03 新做的。发布页上的两个 AI 入口和接线测试。这条分支里已经并入 13 和 14，等它们合并以后再开，差异就只剩前端这一部分 |
+| 16 | `feat/work-public-libraries` | `main` | 12-03 新做的，和 13 到 15 互不依赖。改的是作品沙箱的约定，说明里有实测和两个原本就有的口子，请先看 |
+| 17 | `feat/external-site-inline` | `main` | 12-03 新做的。没有迁移；新增一个只读接口。已并进 `integration/2026-12-03` |
 
 ## 1. `fix/opening-original-pacing-dark-only`
 
@@ -402,4 +419,184 @@ Documents only.
 Three proposals would change existing agreements and need the maintainer's decision: a public endpoint grouped by creator (keyed by a public code, never the account id), one public aggregate for favourites, and user content served as several files, possibly from a separate hostname.
 
 Nothing here changes code.
+```
+
+## 13. `feat/default-card-face`
+
+基线：`main`
+
+标题：
+
+```text
+feat(card): portrait face with live numbers and an account QR
+```
+
+说明：
+
+```markdown
+The default (city, ink) card now opens on a portrait face drawn like the opening film's card: a dithered figure, name, latin name, headline, one line, three live numbers, two lines of biography and a QR. The works city is the other side; its intro plays the first time the card is turned to it. Cards saved with ivory or cobalt paper, and the five earlier layouts, are unchanged.
+
+What changes for people
+- The cards page keeps one entry, making the card. The sample block under it ("Lit city / See what a card looks like") is removed at the product owner's request; `/cards/templates/` still opens for old links.
+- Step two of the card maker is "profile and portrait": a live preview of the face with this account's real numbers, a portrait, and the one line printed on the card. The intended portrait path is photo -> a model draws a greyscale cartoon -> code dots it; where that capability is available it is the first button, and using the photo as it is (prepared in the browser: plain background removed, greyscale, levels) is the alternative. Either way the result is saved only after it is accepted in the preview.
+- The first look at the works side is a soft cut into the entrance; later turns are real flips. City cards saved with ivory or cobalt paper behave exactly as before.
+- A portrait that is replaced or removed is deleted (row and stored bytes) and its address stops answering.
+- Every account gets a stable public code. `GET /u/<code>` redirects to the creator's current public card; an unknown code and a creator without a card answer alike.
+- The share image of a city card is its own front. "Share profile" copies the account address when the creator has a card.
+- The profile has an optional latin name.
+
+Data
+- Migration `0026_creator_card_face.sql`, additive: five columns on `ft_profiles`, a per-creator play counter `ft_creator_stats`, and four triggers (public code on profile insert, creator number on the first saved card, a count of other people's `play_start`). Existing rows are backfilled. A Worker deployed before the migration keeps working.
+- Opened cards carry `latin`, `serial`, `since`, `portraitUrl`, `profileUrl` and `stats {works, plays, favorites}`. Lists carry no live numbers.
+
+Needs a decision from the maintainer
+- The public card DTO gains those six fields. `profileUrl` is the public code, never the account id.
+- Favourites: an opened card may now read ONE aggregate, the number of distinct people who bookmarked any of the creator's works. Who bookmarked what stays private; the Feed still never reads the favourites table. The two tests that pinned "never" now pin "only this total".
+- `/u/*` is a new dynamic path. After deploying, please check anonymously that it reaches the Worker and not the static fallback, as was done for `/c/*`.
+
+Not included: self-hosted fonts (the face uses system fonts), the AI portrait, the signed-out profile page.
+
+Verification: `npm run check`, `npm test` (898), `npm run build:standalone`; headless Chrome at 1440 and 390 wide and Safari in the iOS simulator through the card page, the first look and later flips, the maker, portrait upload, confirm and removal, the public page, `/u/`, the share image, and an earlier ivory card. An independent reviewer read the change: nothing found in the migration or the security surface; the eleven behaviour findings are fixed and covered by tests. Not verified: scanning the QR with a real phone (inside the 3D card on a phone it is only about 45 px wide; the share image and share dialog carry a large one), fonts on Windows and Android, the migration on production D1.
+
+Details: `docs/default-card-face-2026-12-03.md`.
+```
+
+## 14. `feat/ai-assist`
+
+基线：`main`
+
+标题：
+
+```text
+feat(ai): optional description polish, cover and portrait helpers behind per-region providers
+```
+
+说明：
+
+```markdown
+Server side only. Without a configured key every endpoint answers "unavailable" and the site behaves exactly as it does today.
+
+Endpoints (signed-in only)
+- `GET /api/ai/capabilities`: which helpers are available to this caller and how many are left today.
+- `POST /api/ai/polish`: name, type, draft and page text in; a suggested description and up to two questions out.
+- `POST /api/ai/cover`: a picture of the work in; a redrawn 16:10 cover out.
+- `POST /api/ai/portrait`: a photo (with consent) in; a greyscale cartoon bust on black out.
+
+Nothing is stored: no photo, screenshot, prompt material or output. The only write is one row per attempt in the quota ledger.
+
+Providers
+- Requests from mainland China, Hong Kong and Macau go to Volcengine Ark and never to OpenAI. Everyone else goes to OpenAI when its key exists, else Ark. There is no fallback from one provider to the other after an upstream error.
+- Keys are Worker secrets, set by whoever deploys: `OPENAI_API_KEY`, `ARK_API_KEY`. They are NOT added to `secrets.required`, so a deployment without them is valid. The plaintext-vars guard now also refuses names containing `API_KEY`.
+- Models, base URLs, daily limits and a kill switch (`FUNTRACK_AI_DISABLED`) are optional vars with defaults. See `docs/ai-assist-2026-12-03.md`.
+
+Data
+- Migration `0027_ai_attempts.sql`, additive: `ft_ai_attempts` and two indexes. Limits count finished attempts and attempts possibly still in flight; failed attempts do not count.
+
+Also included: a script that runs the service in a local Workers runtime with local D1 (`tests/integration/ai-assist-workerd.mjs`, not part of `npm test`), and the same plaintext-variable guard in `scripts/production-release.mjs`.
+
+Not verified, on purpose: no real call to either provider was made and no key was used. Request fields were checked against both providers' references by reading only; the prompts are untried, and the two default Ark model names may need the dated ids from the Ark console (`FUNTRACK_AI_ARK_IMAGE_MODEL`, `FUNTRACK_AI_ARK_TEXT_MODEL`). `diagnostics/ai-smoke.mjs` makes one text and one image call per configured provider from keys in the environment and prints status, latency and size, never a key. Please run it once with fresh keys before enabling the helpers. The full list of open points is in `docs/ai-assist-2026-12-03.md`.
+```
+
+## 15. `feat/ai-assist-ui`
+
+基线：`main`，等 13 和 14 合并以后再开（分支里已经并入这两条）
+
+标题：
+
+```text
+feat(publish): optional AI helpers for the description and the cover
+```
+
+说明：
+
+```markdown
+Two blocks inside the publish form, shown only when `GET /api/ai/capabilities` reports the feature enabled with allowance left. A deployment without keys looks exactly as it does today.
+
+- "Polish": sends the name, type, draft and the visible words of the chosen HTML page. The suggestion is written into the field only when the creator accepts it, the way typing would write it.
+- "Draw a cover": redraws the picture already chosen, else the screenshot taken of the work. The accepted result becomes the cover through the same checks and saving as a picked file.
+
+The card maker's "upload a photo, draw a cartoon" entry (in the card face branch) uses the same capability check; it is the default way to make a portrait whenever the capability is available.
+
+A drawn cover larger than the 2 MiB a cover may be is re-encoded in the browser until it fits.
+
+Depends on the server side in `feat/ai-assist`, which is merged into this branch together with the card face branch.
+
+Verification: `npm test` (947 on the integration branch), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
+```
+
+## 16. `feat/work-public-libraries`
+
+基线：`main`
+
+标题：
+
+```text
+feat(works): a work may load from a fixed list of public hosts
+```
+
+说明：
+
+```markdown
+A hosted work could fetch nothing at all. A page that takes three.js, Tailwind, React or a web font from a CDN, as most generated single-page works do, uploaded fine and then showed nothing. The product owner asked for such works to open.
+
+- A work may load from a short fixed list in `public/work-network.js`: seven library hosts (jsDelivr, unpkg, cdnjs, esm.sh, the Tailwind CDN, code.jquery.com), Google Fonts, and five picture and file hosts. https only. Scripts come from the library hosts only. No socket address is listed.
+- Every other address still fails, so a work still cannot contact a server of its author's.
+- `'unsafe-eval'` and `'wasm-unsafe-eval'` are allowed. Every script in a work is already the author's own, so this gives it nothing new; Vue templates, PixiJS shaders and WebAssembly libraries need it.
+- `GAME_CSP` and the preview before publishing are built from the one list. The folder packer keeps listed addresses as written, accepts an import map that points only at them, and no longer warns about eval or WebAssembly. The prompts for authors and the packer messages say what loads.
+
+Unchanged on purpose
+- The cloud browser that takes cover screenshots stays offline, so a work that loads from these hosts may get an empty candidate cover. Opening it up means changing the capture policy, the request interception and `guardrails.allowedDomains`; the last one could not be tried locally.
+- GitHub import and the cloud build still require self-contained output (`scripts/build-toolkit/self-contained.mjs` is untouched; the builder image does not change).
+- Workers, frames, popups and form submission.
+
+Measured in headless Chrome 158 on the real work page
+- A probe work using Tailwind, three.js through an import map, React with Babel, Vue in-page templates, GSAP, Google Fonts, a picture, a fetch from jsDelivr, `new Function` and WebAssembly: all ten load.
+- A second probe tries 36 kinds of web request, 4 kinds of popup and top navigation, 5 ways of navigating its own frame, and WebRTC, against two servers that are not listed; the server counts what arrives. With no sandbox the 36 request kinds do arrive (control). On the work page, under the old policy and under the new one, the result is identical: none of the 36 requests and none of the popups or top navigations arrive.
+
+Two gaps that predate this change (present on production today)
+- A work can navigate its own frame to any address (location, a link, meta refresh, a download link), carrying data in the address. The sandbox stops forms, popups and top navigation, not this. Closing it needs `frame-src` on the page that embeds the work, checked against real sign-in, so it is not done here.
+- WebRTC is outside the content policy. `webrtc 'block'` was tried and did not stop the connection in Chrome 158.
+
+So the no-network rule stopped ordinary works and not a determined one. This change does not make that worse; whether and how to close the two gaps is the maintainer's call.
+
+Mainland China: the listed hosts are not reliably reachable there, so the prompts still tell authors to embed whatever they can.
+
+Open product question: letting a work reach its author's own server (multiplayer, leaderboards, APIs). Suggested shape if wanted: the author declares the hosts at publish time, the policy is issued per work, and the work page tells the player.
+
+**Validation.** `npm run check`; `npm test` 888 passing (883 on main); `npm run build:standalone`. Combined with `integration/2026-12-03`: 952 passing.
+
+**Migration.** None. No API change.
+
+Details: `docs/work-public-libraries-2026-12-03.md`.
+```
+
+## 17. `feat/external-site-inline`
+
+基线：`main`
+
+标题：
+
+```text
+feat(work): an external site opens inside its page when it allows framing
+```
+
+说明：
+
+```markdown
+An external-link work showed a cover and a button that opened the site in a new tab. The product owner wants websites to open in place like hosted ones: the page itself, with full screen.
+
+Whether a site may be framed is that site's decision, and a page cannot read those headers across origins, so the server asks once.
+
+- `GET /api/works/:id/embed` (signed-in, read-only) answers `{embed:{allowed}}` and nothing else. The server requests the work's address once and reads `X-Frame-Options` and `frame-ancestors`, with the same guards as the cover screenshot: public https only, DNS checked, redirects not followed automatically and re-checked at every hop, no credentials, a 6 s limit. The answer is kept in memory for ten minutes; no answer means no.
+- On a yes the work page replaces the cover with the framed site, a full-screen control and a small "open in new window" link; the big button on the right is hidden. On a no nothing changes.
+- The frame: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock"`, `referrerpolicy="no-referrer"`. It cannot navigate the top page, so a site that tries to break out of frames does nothing here. An address on this site or on a host above or below it is never framed (checked on the server and on the page). The sandbox of uploaded works is untouched.
+- No play session is created and nothing is counted for showing a site in place. Only a real click on the link out is an outbound click, as before, so that number will drop for link works.
+
+**Validation.** `npm run check`; `npm test` 895 passing (883 on main); `npm run build:standalone`. Headless Chrome at 1440 and 390 wide against real sites: threejs.org, Wikipedia and example.com are shown in place (frame 836x670 on desktop, 356x634 on a phone; full screen in and out); GitHub and MDN refuse and keep the cover and the button. Production `/site` currently sends no CSP or X-Frame-Options, so nothing of ours blocks the frame.
+
+**Migration.** None.
+
+**Not verified.** Real phones and Safari (third-party cookies are blocked there, so a site that needs sign-in will want the new-window link). The server's request leaves from this machine locally and from Cloudflare in production; a site that answers data-centre addresses differently will read as a no. While the answer is on its way (a second or two the first time) the page shows the cover; showing the site at once would need the answer stored at publish time, which needs a migration.
+
+Details: `docs/external-site-inline-2026-12-03.md`.
 ```

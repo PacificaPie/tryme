@@ -1,5 +1,7 @@
 import qrcode from './vendor/qrcode-generator.mjs';
 import { isCardId, publicCoverPath } from './public-card-links.js';
+import { cleanCardFace, localMedia } from './lit-city/data.js';
+import { FACE, drawPortraitFace, faceProfile, initialPortrait, qrRows } from './lit-city/portrait-face.js';
 
 export function exportCardTarget(value, origin = globalThis.location?.origin) {
   try {
@@ -49,15 +51,20 @@ function wrappedText(ctx, value, x, y, width, lineHeight, maxLines) {
 }
 
 async function loadPublicCover(work, card, signal) {
-  const url = publicCoverPath(work.coverUrl, card.id, work.id, location.origin);
+  return loadPublicImage(publicCoverPath(work.coverUrl, card.id, work.id, location.origin), signal);
+}
+
+// preset: the site's own illustration avatars are SVG; everything a person uploaded is a bitmap.
+async function loadPublicImage(url, signal, { preset = false } = {}) {
   if (!url) return null;
   try {
     const response = await fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal });
     if (!response.ok) return null;
     const blob = await response.blob();
-    if (blob.size > 4 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(blob.type)) return null;
-    if (typeof createImageBitmap === 'function') return await createImageBitmap(blob);
-    // Older Safari can still decode a same-origin Blob into a canvas-safe image.
+    const vector = preset && blob.type === 'image/svg+xml';
+    if (blob.size > 4 * 1024 * 1024 || !(vector || /^image\/(png|jpeg|webp)$/.test(blob.type))) return null;
+    if (typeof createImageBitmap === 'function' && !vector) return await createImageBitmap(blob);
+    // Older Safari, and every browser for an SVG, decode a same-origin Blob through an image element.
     const objectURL = URL.createObjectURL(blob);
     try {
       return await new Promise((resolve, reject) => {
@@ -73,8 +80,31 @@ async function loadPublicCover(work, card, signal) {
   } catch { return null; }
 }
 
-// A deliberately flat share poster, not a screenshot of the interactive/3D template.
-export async function renderCardPoster({ card, url, canvas, signal, locale = 'zh-CN' }) {
+// The default card shares its own front: the portrait face, drawn by the same code as
+// the card, on an ink sheet. The code on it is the account's, so it outlives this card.
+export const FACE_POSTER = Object.freeze({ width: 2248, height: 1497, margin: 100 });
+export function isPortraitFaceCard(card) { return card?.template === 'city' && !['ivory', 'cobalt'].includes(card.backStyle); }
+async function renderFacePoster({ card, url, canvas, signal, locale, createCanvas }) {
+  const { width, height, margin } = FACE_POSTER, origin = location.origin, english = locale === 'en';
+  const author = { name: card.name, headline: card.headline, bio: card.bio, signature: card.signature, ...cleanCardFace(card, origin) };
+  const avatar = card.avatarUrl ? localMedia(card.avatarUrl, origin) : '';
+  let portrait = null;
+  for (const source of [author.portraitUrl, avatar]) { if (!source || portrait) continue; portrait = await loadPublicImage(source, signal, { preset: source === avatar && /^\/avatars\/[a-z]+\.svg$/.test(new URL(source).pathname) }); }
+  try {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const face = createCanvas(); face.width = width - margin * 2; face.height = height - margin * 2;
+    drawPortraitFace(face, faceProfile(author, english), { portrait: portrait || initialPortrait(card.name, createCanvas), qr: qrRows(author.profileUrl || url), createCanvas });
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw Error('CANVAS_UNAVAILABLE');
+    ctx.fillStyle = FACE.ink; ctx.fillRect(0, 0, width, height); ctx.drawImage(face, margin, margin);
+    return canvas;
+  } finally { portrait?.close?.(); }
+}
+
+// Cards saved with an earlier layout keep the flat share poster, not a screenshot of the interactive/3D template.
+export async function renderCardPoster({ card, url, canvas, signal, locale = 'zh-CN', createCanvas = () => document.createElement('canvas') }) {
+  if (isPortraitFaceCard(card)) return renderFacePoster({ card, url, canvas, signal, locale, createCanvas });
   canvas.width = 1200; canvas.height = 1440;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error('CANVAS_UNAVAILABLE');

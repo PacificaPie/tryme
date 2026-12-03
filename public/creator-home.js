@@ -89,7 +89,10 @@ export async function updateCreatorFollow(api, creatorId, following) {
 export function mountCreatorHome(root, options) {
   const { creator, api, onEditProfile, onFollowChange } = options;
   const origin = globalThis.location?.origin;
-  const profileURL = options.profileURL || (origin ? origin + creatorProfilePath(creator.id) : '');
+  // A creator with a card is shared by the account address inside their QR: it carries no account id
+  // and opens without signing in. Without a card that address has nowhere to land yet.
+  const publicPath = options.card && /^\/u\/[0-9a-f]{10}$/.test(creator.profileUrl || '') ? creator.profileUrl : '';
+  const profileURL = options.profileURL || (origin ? origin + (publicPath || creatorProfilePath(creator.id)) : '');
   root.classList.add('creator-home-page');
   root.innerHTML = creatorHomeMarkup({ ...options, profileURL });
   let disposed = false, pending = false, following = Boolean(creator.followedByMe);

@@ -50,7 +50,7 @@ export function validateStandaloneStaging(config, secretKey, protectedResources 
   if (typeof secretKey !== 'string' || !/^sk_test_[A-Za-z0-9_-]+$/.test(secretKey)) errors.push('Staging requires a Clerk sk_test secret key supplied privately to this process.');
   const auth = standaloneAuthConfig({ ...vars, CLERK_SECRET_KEY: secretKey });
   if (!auth.configured || auth.environment !== 'test') errors.push('Clerk settings must pass the same test configuration validation as the Worker.');
-  if (Object.keys(vars).some(name => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY/i.test(name))) errors.push('Secret material must use encrypted Worker secrets, never config.vars.');
+  if (Object.keys(vars).some(name => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY|API_KEY/i.test(name))) errors.push('Secret material must use encrypted Worker secrets, never config.vars.');
   const databases = config.d1_databases || [], buckets = config.r2_buckets || [];
   const database = databases.find(value => value.binding === 'DB'), bucket = buckets.find(value => value.binding === 'BUCKET');
   const stagingName = value => typeof value === 'string' && /(?:^|[-_])staging(?:[-_]|$)/.test(value) && !/(?:^|[-_])(?:prod|production|local|placeholder|replace|site-creator)(?:[-_]|$)/i.test(value);
@@ -82,7 +82,7 @@ export function validateStandaloneProduction(config, secretKey) {
   if (typeof secretKey !== 'string' || !/^sk_live_[A-Za-z0-9_-]+$/.test(secretKey)) errors.push('CLERK_SECRET_KEY must be a production sk_live key supplied privately to this process.');
   const auth = standaloneAuthConfig({ ...vars, CLERK_SECRET_KEY: secretKey });
   if (!auth.configured || auth.environment !== 'production') errors.push('Clerk settings must pass the same production configuration validation as the Worker.');
-  if (Object.keys(vars).some(name => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY/i.test(name))) errors.push('Secret material must use encrypted Worker secrets, never config.vars.');
+  if (Object.keys(vars).some(name => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY|API_KEY/i.test(name))) errors.push('Secret material must use encrypted Worker secrets, never config.vars.');
   const databases = config.d1_databases || [], buckets = config.r2_buckets || [];
   const database = databases.find(value => value.binding === 'DB'), bucket = buckets.find(value => value.binding === 'BUCKET');
   if (databases.length !== 1 || !database || typeof database.database_id !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(database.database_id) || database.database_id === placeholderDatabaseId || /^0+-/.test(database.database_id)) errors.push('DB must identify one real, separately created D1 database; the local placeholder cannot be deployed.');

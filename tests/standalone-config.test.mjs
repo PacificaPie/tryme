@@ -115,6 +115,34 @@ test('staging never permits config secrets or a Sites entry/binding', () => {
   }
 });
 
+test('provider API keys are refused as plaintext vars; the AI settings that are not secrets are accepted', () => {
+  for (const name of ['OPENAI_API_KEY', 'ARK_API_KEY', 'openai_api_key', 'VENDOR_API_KEY_2']) {
+    const stage = staging(); stage.vars[name] = 'synthetic-plaintext-value';
+    const stageErrors = validateStandaloneStaging(stage, testSecret);
+    assert.deepEqual(stageErrors, ['Secret material must use encrypted Worker secrets, never config.vars.'], name);
+    const live = production(); live.vars[name] = 'synthetic-plaintext-value';
+    const liveErrors = validateStandaloneProduction(live, liveSecret);
+    assert.deepEqual(liveErrors, ['Secret material must use encrypted Worker secrets, never config.vars.'], name);
+    assert.ok(![...stageErrors, ...liveErrors].join('\n').includes('synthetic-plaintext-value'));
+  }
+  // Every optional AI setting is an address, a model name, a switch or a count: none is caught by the rule.
+  const settings = {
+    FUNTRACK_AI_OPENAI_BASE_URL: 'https://api.openai.com/v1', FUNTRACK_AI_OPENAI_IMAGE_MODEL: 'gpt-image-2.6-sunburst', FUNTRACK_AI_OPENAI_TEXT_MODEL: 'gpt-6-luna',
+    FUNTRACK_AI_ARK_BASE_URL: 'https://ark.cn-beijing.volces.com/api/v3', FUNTRACK_AI_ARK_IMAGE_MODEL: 'doubao-seedream-5.5', FUNTRACK_AI_ARK_TEXT_MODEL: 'deepseek-v4.1-flash',
+    FUNTRACK_AI_DISABLED: 'portrait', FUNTRACK_AI_POLISH_DAILY: '10', FUNTRACK_AI_COVER_DAILY: '3', FUNTRACK_AI_PORTRAIT_DAILY: '3',
+    FUNTRACK_AI_SITE_IMAGE_DAILY: '300', FUNTRACK_AI_SITE_TEXT_DAILY: '3000',
+  };
+  const stage = staging(); Object.assign(stage.vars, settings);
+  assert.deepEqual(validateStandaloneStaging(stage, testSecret), []);
+  const live = production(); Object.assign(live.vars, settings);
+  assert.deepEqual(validateStandaloneProduction(live, liveSecret), []);
+  // The checked-in configs stay deployable without any AI key: the keys are optional, never "required".
+  for (const file of ['wrangler.standalone.jsonc', 'wrangler.standalone.staging.jsonc', 'wrangler.standalone.production.jsonc']) {
+    const config = readStandaloneConfig(`${standaloneRoot}/${file}`);
+    assert.ok(![...(config.secrets?.required || []), ...Object.keys(config.vars || {})].some(name => /API_KEY/i.test(name)), file);
+  }
+});
+
 test('production rules remain strict and do not accept the staging mode', () => {
   assert.deepEqual(validateStandaloneProduction(production(), liveSecret), []);
   assert.ok(validateStandaloneProduction(staging(), testSecret).length);

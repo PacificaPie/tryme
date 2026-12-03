@@ -126,7 +126,9 @@ test('saving an old card preview preserves the live profile and returns current 
   assert.equal(card.name,'Current name');assert.equal(card.bio,'Current bio');assert.equal(card.avatarUrl,'/avatars/wave.svg');
   const stored=JSON.parse(f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json);
   assert.equal(stored.name,'Old preview name');assert.equal(stored.bio,'Old preview bio');
-  assert.deepEqual((await f.api('/api/me')).user,current.user);
+  // Saving a first card assigns the creator number and month printed on the card; nothing else moves.
+  assert.equal(current.user.serial,null);assert.equal(current.user.since,'');
+  assert.deepEqual((await f.api('/api/me')).user,{...current.user,serial:1,since:card.createdAt.slice(0,7).replace('-','.')});
   assert.equal((await creator(f,OWNER)).creator.name,'Current name');
   assert.equal((await f.api('/api/discover?q=Current%20name')).total,1);
 });

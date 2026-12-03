@@ -1,4 +1,5 @@
 import { createFavoriteService } from './favorite-service.mjs';
+import { createAiService } from './ai-service.mjs';
 import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
@@ -9,6 +10,7 @@ import { env } from 'cloudflare:workers';
 import { PUBLICATION_MAX_BYTES } from './limits.mjs';
 import { createCoverDraftService } from './cover-draft-service.mjs';
 import { captureExternalCover } from './external-cover-capture.mjs';
+import { createEmbedCheck } from './external-embed.mjs';
 import { createCoverReviewService } from './cover-review-service.mjs';
 import { createAutoCoverService } from './auto-cover-service.mjs';
 import { captureHostedHTML } from './auto-cover-capture.mjs';
@@ -68,6 +70,9 @@ const notificationAPI=createNotificationService({db,bodyJSON,json});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
 function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
 async function getWork(id:unknown):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
+// Whether an external-link work may be shown inside its page: the other site decides (external-embed.mjs).
+const embedCheck=createEmbedCheck();
+async function workEmbed(request:Request,id:unknown) {const w=await getWork(id);const allowed=w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed;return json({embed:{allowed}});}
 async function ownWork(id:unknown,user:User) {const w=await getWork(id);if(w.author_id!==user.id)throw new ApiError(403,'NOT_OWNER','只能访问自己的作品数据');return w;}
 async function userProfile(user:User) {return creators.me(user);}
 async function withWorkStats(works:Row[],user:User|null) {
@@ -191,6 +196,7 @@ const cardFeed=createCardFeedService({db,bodyJSON,json,sharing:publicSharing});
 const discoverFeed=createMixedFeedService({db,readWorks:discover,cardFeed,json});
 const creators=createCreatorService({db,bucket,bodyJSON,readForm:readPublicationForm,json});
 const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksByIds});
+const ai=createAiService({db,env:()=>env,bodyJSON,readForm:readPublicationForm,json});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
 const handleWorkEditAPI=createWorkEditService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm});
 const handleVersionAPI=createVersionService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished});
@@ -478,6 +484,7 @@ export async function handleAPI(request:Request) {
     const onboardingResponse=await onboarding.handle(request,user);if(onboardingResponse)return onboardingResponse;
     const creatorResponse=await creators.handle(request,user);if(creatorResponse)return creatorResponse;
     const favoriteResponse=await favorites.handle(request,user);if(favoriteResponse)return favoriteResponse;
+    const aiResponse=await ai.handle(request,user);if(aiResponse)return aiResponse;
     const publishDraftResponse=await publishDrafts.handle(request,user);if(publishDraftResponse)return publishDraftResponse;
     const draftCoverResponse=await coverDrafts.handle(request,user);if(draftCoverResponse)return draftCoverResponse;
     const externalCoverResponse=await coverReviews.handle(request,user);if(externalCoverResponse)return externalCoverResponse;
@@ -496,6 +503,7 @@ export async function handleAPI(request:Request) {
       if(parts[0]==='discover'&&parts.length===1)return await discoverFeed(url,user);
       if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+DISCOVERY_ELIGIBLE+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
       if(parts[0]==='works'&&parts.length===2)return json({work:(await withWorkStats([workJSON(await getWork(parts[1]))],user))[0]});
+      if(parts[0]==='works'&&parts.length===3&&parts[2]==='embed')return await workEmbed(request,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='like')return await workLike(request,user,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='comments')return await workComments(url,user,parts[1]);
       if(parts[0]==='comments'&&parts.length===1)return await commentInbox(url,user);
@@ -535,6 +543,10 @@ export async function handleAPI(request:Request) {
 
 export async function publicCardPageResponse(request:Request,id:string) {
   try{return await publicSharing.page(request,id);}catch(e){return errorResponse(e);}
+}
+// /u/<public code>: the address inside every account's QR.
+export async function publicProfileResponse(request:Request,code:string) {
+  try{return await publicSharing.profile(request,code);}catch(e){return errorResponse(e);}
 }
 export async function mediaResponse(request:Request,id:string) {
   try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await bucket().get(v.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}

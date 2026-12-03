@@ -22,17 +22,17 @@ test('foreign cards and ambiguous ownership never render identity, covers, share
   for(const options of [{user:{id:'someone-else'},card},{user,card:{...card,authorId:undefined}},{user:undefined,card:{...card,authorId:undefined}},{user:{id:''},card:{...card,authorId:''}},{user,card:{...card,id:''}}]){
     const html=renderCardWorkspace({...options,shareURL,shareText:'FOREIGN SHARE'});
     assert.match(html,/制作你的第一张名片/);assert.doesNotMatch(html,/My saved card|Small things I made|FOREIGN SHARE|data-delete-card|data-share-url|\/media\/version-one/);
-    assert.equal((html.match(/class="card-workspace-sample-link"/g)||[]).length,1);
+    assert.doesNotMatch(html,/card-workspace-sample|#\/cards\/templates\//);
   }
 });
 
-// New cards have one layout: the catalog of six became one entry to its sample.
-test('empty workspace explains own-card creation and offers exactly one look at the card that will be made',()=>{
+// The page has one entry: making the card. It lists no template and links to no sample.
+test('empty workspace explains own-card creation and offers one entry, making the card',()=>{
   const html=renderCardWorkspace({user,card:null});
   assert.match(html,/选几件自己的作品/);assert.match(html,/保存后，你的名片就会出现在这里/);assert.match(html,/href="#\/cards\/me">制作名片/);
-  assert.equal((html.match(/class="card-workspace-sample-link"/g)||[]).length,1);
-  assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),[NEW_CARD_TEMPLATE.id]);
-  assert(html.includes(NEW_CARD_TEMPLATE.name));assert(html.includes(NEW_CARD_TEMPLATE.description));assert.match(html,/看看名片长什么样/);
+  assert.doesNotMatch(html,/card-workspace-sample|card-workspace-sketch|#\/cards\/templates\/|看看名片长什么样/);
+  assert(!html.includes(NEW_CARD_TEMPLATE.description));
+  assert.deepEqual([...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map(match=>match[1]),['#/cards/me','#/publish']);
   for(const template of CARD_TEMPLATES)if(template!==NEW_CARD_TEMPLATE){assert(!html.includes(template.name),template.id);assert(!html.includes(template.description),template.id);}
   assert.doesNotMatch(html,/<iframe|data-delete-card|data-share-url|\/api\/cards|\/api\/creators|收藏名片|购买|付费/);
 });
@@ -58,18 +58,17 @@ test('workspace actions stay accessible and do not reuse the legacy hover-only c
   assert(classes.includes('card-workspace-actions'));assert(!classes.includes('creator-card-actions'));
   assert.equal((html.match(/<h1>/g)||[]).length,1);assert.match(html,/aria-labelledby="card-workspace-current-title"/);assert.match(html,/id="card-workspace-current-title"/);
   assert.match(html,/role="group" aria-label="名片操作"/);
-  assert.match(html,/<section class="card-workspace-sample" aria-labelledby="card-workspace-sample-title">/);assert.match(html,/<h2 id="card-workspace-sample-title">灯城名片<\/h2>/);
-  assert.equal((html.match(/<h2/g)||[]).length,2);assert.equal((html.match(/<h3/g)||[]).length,0);
+  assert.equal((html.match(/<section\b/g)||[]).length,1);
+  assert.equal((html.match(/<h2/g)||[]).length,1);assert.equal((html.match(/<h3/g)||[]).length,0);
   for(const button of html.matchAll(/<button([^>]*)>/g))assert.match(button[1],/type="button"/);
   for(const link of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g))assert.doesNotMatch(link[1],/<button|<a\b/);
-  const sketches=[...html.matchAll(/<span class="card-workspace-sample-art"[^>]*>/g)];assert.equal(sketches.length,1);assert.match(sketches[0][0],/aria-hidden="true"/);
 });
 
-test('workspace, its card sample and an earlier saved layout’s name localize while the user’s saved identity stays literal',()=>{
+test('workspace and an earlier saved layout’s name localize while the user’s saved identity stays literal',()=>{
   const previous=getLocale();setLocale('en');
   try{
     const empty=renderCardWorkspace({user}),saved=renderCardWorkspace({user,card:{...card,name:'制作名片 {name}'},shareURL,hasDraft:true});
-    assert.match(empty,/<h1>Cards<\/h1>/);assert.match(empty,/See what a card looks like/);assert.match(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
+    assert.match(empty,/<h1>Cards<\/h1>/);assert.doesNotMatch(empty,/See what a card looks like/);assert.match(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
     assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/Gallery card · 1 works in this card/);
   }finally{setLocale(previous);}
 });

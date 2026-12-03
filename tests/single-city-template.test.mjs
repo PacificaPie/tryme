@@ -14,6 +14,7 @@ import {createTemplateSample,renderTemplateSample} from '../public/card-template
 import {creatorHomeMarkup} from '../public/creator-home.js';
 import {renderPublicCard} from '../public/public-card.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
+import {cardFaceStepMarkup} from '../public/card-face-step.js';
 import {prepareCardPreview,previewReferences,isPinnedPreview} from '../public/versioning-state.js';
 import {avatarMarkup} from '../public/avatars.js';
 import {cardShareText} from '../public/sharing.js';
@@ -78,7 +79,7 @@ test('a draft starts as a city card with the ink back, and one kept from before 
 });
 
 function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
-  const html=[],navigations=[],writes=[],element=()=>({disabled:false,textContent:'',innerHTML:'',listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},querySelector:()=>null});
+  const html=[],navigations=[],writes=[],mounts=[],element=()=>({disabled:false,textContent:'',innerHTML:'',listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},querySelector:()=>null});
   const form=Object.assign(element(),{elements:{signature:{value:draft.signature||''}}}),nodes=new Map([['#card-profile',form]]);
   const me={id:'mine',name:'My profile',bio:'Profile bio',headline:'Profile role',website:'',avatarUrl:'/avatars/sun.svg'};let uid=0;
   const context=vm.createContext({t,NEW_CARD_STYLE,CARD_TEMPLATES,avatarMarkup,esc,withCardIdentity,cardPreviewFingerprint,prepareCardPreview,isPinnedPreview,structuredClone,URLSearchParams,
@@ -89,21 +90,25 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
     applyHTML:(value,number)=>{if(number!==context.routeNumber)return false;html.push(value);return true;},safeCover:()=>'',
     $:selector=>{if(!nodes.has(selector))nodes.set(selector,element());return nodes.get(selector);},$$:()=>[],
     syncCardPreview(){},cardMarkup:card=>`<div data-preview-template="${card.template}" data-preview-back="${card.backStyle}"></div>`,mountCard(){},saveCard(){},
+    cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {dispose(){}};},getLocale,ApiError,identity(){},notify(){},
   });
   vm.runInContext([constant('steps'),...['renderBuilder','cardsPage','cardBuilderTop','head','invalidatePreview','saveCardDraft'].map(declaration)].join('\n'),context);
-  return {context,html,navigations,writes,form,nodes,render:()=>context.renderBuilder({path,raw:path,params:new URLSearchParams()},1)};
+  return {context,html,navigations,writes,form,nodes,mounts,render:()=>context.renderBuilder({path,raw:path,params:new URLSearchParams()},1)};
 }
 
-test('the builder has no layout or back choice: step two is profile and signature and always previews a city card',async()=>{
+test('the builder has no layout or back choice: step two is profile and portrait and always previews a city card',async()=>{
   for(const template of [...OLD,'city'])for(const locale of ['zh-CN','en']){
     setLocale(locale);
     try{
       const f=builderFixture({path:'/cards/me/template',draft:{ids:['work-a','work-b'],template,signature:'A line',backStyle:'cobalt'}});await f.render();
       const page=f.html.at(-1);
       assert.doesNotMatch(page,/data-template=|template-grid|name="backStyle"|data-fold-options/,'No picker for a layout or a card back');
-      assert.match(page,/id="card-profile"/);assert.match(page,/<details class="personalization">/);assert.match(page,/id="card-signature" name="signature"/);assert.match(page,/data-edit-profile/);
-      assert.match(page,new RegExp('<h1>'+t('资料与签名').replace('&','&amp;')+'</h1>'));assert.equal((page.match(/aria-current="step"/g)||[]).length,1);
-      for(const label of ['选作品','资料与签名','生成名片'])assert(page.includes(t(label)),label);
+      assert.match(page,/id="card-profile"/);assert.match(page,/id="card-signature" name="signature"/);assert.match(page,/data-edit-profile/);
+      // The step shows the portrait face being made: a preview, the picture, the one line. No style controls.
+      assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="range"|type="color"/);
+      assert.equal(f.mounts.length,1);assert.equal(f.mounts[0].user.id,'mine');assert.equal(f.mounts[0].english,locale==='en');
+      assert.match(page,new RegExp('<h1>'+t('资料与形象').replace('&','&amp;')+'</h1>'));assert.equal((page.match(/aria-current="step"/g)||[]).length,1);
+      for(const label of ['选作品','资料与形象','生成名片'])assert(page.includes(t(label)),label);
       assert.doesNotMatch(page,/选模板|Choose a layout|Choose template/);
       if(locale==='en')assert.doesNotMatch(page,/[\u3400-\u9fff]/);
       assert.deepEqual(plain(f.context.cardDraft),{ids:['work-a','work-b'],template:'city',signature:'A line',backStyle:'ink'});
@@ -123,13 +128,13 @@ test('a preview generated with an earlier layout or back is made again and can n
   }
   const current=builderFixture({path:'/cards/me/preview',draft:{ids:['work-a'],template:'city',signature:'',backStyle:'ink'},preview:preview('city','ink')});await current.render();
   assert.equal(current.context.preview.saveKey,'old-save');assert.deepEqual(current.navigations,[]);assert.match(current.html.at(-1),/data-preview-template="city" data-preview-back="ink"/);
-  assert(current.html.at(-1).includes(t('← 返回资料与签名')));assert.doesNotMatch(current.html.at(-1),/返回选模板/);
+  assert(current.html.at(-1).includes(t('← 返回资料与形象')));assert.doesNotMatch(current.html.at(-1),/返回选模板/);
 });
 
-test('the first step leads to profile and signature, not to a layout choice',async()=>{
+test('the first step leads to profile and portrait, not to a layout choice',async()=>{
   const f=builderFixture({path:'/cards/me',draft:{ids:['work-a'],template:'city',signature:'',backStyle:'ink'}});await f.render();
   assert.match(f.html.at(-1),/id="to-template"[^>]*>下一步 →<\/button>/);assert.doesNotMatch(f.html.at(-1),/选择模板|选模板/);
-  for(const label of ['选作品','资料与签名','生成名片'])assert(f.html.at(-1).includes(label),label);
+  for(const label of ['选作品','资料与形象','生成名片'])assert(f.html.at(-1).includes(label),label);
   f.nodes.get('#to-template').listeners.click();assert.deepEqual(f.navigations,['/cards/me/template']);
 });
 
@@ -253,11 +258,11 @@ test('the public page, profile and workspace keep each saved layout’s own rend
   }
 });
 
-test('the workspace no longer lists layouts: one entry shows what the city card looks like',()=>{
+test('the workspace lists no layouts and no sample: its one entry makes the card',()=>{
   for(const options of [{user:{id:'author'}},{user:{id:'author'},card:savedCard('fold',{authorId:'author'})},{user:{id:'author'},card:savedCard('city',{authorId:'author'}),hasDraft:true}]){
     const html=renderCardWorkspace(options);
-    assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),['city']);
-    assert.match(html,/看看名片长什么样/);assert.doesNotMatch(html,/探索模板|体验模板|card-workspace-template-grid/);
+    assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),[]);
+    assert.doesNotMatch(html,/看看名片长什么样|探索模板|体验模板|card-workspace-template-grid|card-workspace-sample/);
     for(const template of OLD)assert.doesNotMatch(html,new RegExp('card-workspace-schematic-'+template+'|card-workspace-sketch-(?:paper|room|stack|reel)'),template);
   }
   assert.doesNotMatch(renderCardWorkspace({user:{id:'author'}}),/喜欢的模板/);
@@ -319,8 +324,8 @@ test('the pages that hold the city card give it a dark stage in either site them
 });
 
 test('every new visible string has an English entry',()=>{
-  const keys=['资料与签名','这些资料会印在你的灯城名片上。','下一步 →','← 返回资料与签名','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
-    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','看看名片长什么样','选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。'];
+  const keys=['资料与形象','这些资料会印在你的灯城名片上。','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
+    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。'];
   const previous=getLocale();setLocale('en');
   try{
     for(const key of keys){assert.notEqual(t(key),key,key);assert.doesNotMatch(t(key),/[\u3400-\u9fff]/,key);}

@@ -18,7 +18,10 @@ test('anonymous reads project each saved template without exposing account, mode
     const saved=await save(f,work,template,{signature:'Keep making',headline:'Game maker',website:'https://example.test/about',backStyle:'cobalt'});assert.equal(saved.status,201);
     const path=publicPath(saved.card),result=await get(path);assert.equal(result.status,200);
     const card=result.data.card;
-    assert.deepEqual(Object.keys(card).sort(),['id','template','name','bio','headline','signature','website','backStyle','createdAt','avatarUrl','works'].sort());
+    assert.deepEqual(Object.keys(card).sort(),['id','template','name','bio','headline','signature','website','backStyle','createdAt','avatarUrl','works','latin','serial','since','portraitUrl','profileUrl','stats'].sort());
+    // The portrait face: a public code instead of the account id, a creator number, and totals only.
+    assert.match(card.profileUrl,/^\/u\/[0-9a-f]{10}$/);assert.equal(card.serial,1);assert.match(card.since,/^\d{4}\.\d{2}$/);assert.equal(card.latin,'');assert.equal(card.portraitUrl,'');
+    assert.deepEqual(card.stats,{works:1,plays:0,favorites:0});
     assert.equal(card.template,template);assert.equal(card.name,'Creator');assert.equal(card.signature,'Keep making');
     assert.deepEqual(Object.keys(card.works[0]).sort(),['id','name','desc','authorName','authorAvatarUrl','source','version','versionId','coverUrl'].sort());
     assert.equal(card.works[0].versionId,work.versionId);assert.equal(card.works[0].coverUrl,path+'/works/'+work.id+'/cover');
@@ -40,9 +43,12 @@ test('shared card and original cover remain fixed after edits, version updates a
   const v2=await f.version(work.id,{revision:edited.work.revision});assert.equal(v2.status,201);
   const current=(await f.get(work.id)).work;
   assert.equal((await f.api('/api/works/'+work.id+'/archive',{method:'POST',body:{action:'archive',expectedRevision:current.revision}})).status,200);
-  const after=await get(publicPath(card));assert.deepEqual(after.data,before.data);
+  // The saved card is frozen; the creator's numbers on it are live, so the archived work leaves the count.
+  const frozen=({stats,...rest})=>rest;
+  const after=await get(publicPath(card));assert.deepEqual(frozen(after.data.card),frozen(before.data.card));
+  assert.equal(before.data.card.stats.works,1);assert.equal(after.data.card.stats.works,0);
   const covered=await handleAPI(anonymous(coverURL));assert.equal(covered.status,200);assert.equal(covered.headers.get('content-type'),'image/png');assert.deepEqual(await covered.arrayBuffer(),originalCover);
-  assert.deepEqual((await f.api('/api/cards/'+card.id)).card,card);
+  assert.deepEqual(frozen((await f.api('/api/cards/'+card.id)).card),frozen(card));
   assert.equal(f.count('ft_events'),0);assert.equal(f.count('ft_play_sessions'),0);
 });
 

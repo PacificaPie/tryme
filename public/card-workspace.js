@@ -1,5 +1,5 @@
 import {t,registerMessages,localeNumber} from './i18n.js';
-import {CARD_TEMPLATES,NEW_CARD_TEMPLATE} from './card-templates.js';
+import {CARD_TEMPLATES} from './card-templates.js';
 import {creatorCardPreview} from './creator-home.js';
 
 registerMessages({
@@ -15,7 +15,6 @@ registerMessages({
   '你有一份未完成的名片草稿。':'You have an unfinished card draft.',
   '继续你的草稿':'Continue your draft',
   '制作中的草稿不会改变这张已保存的名片。':'Your draft does not change this saved card.',
-  '看看名片长什么样':'See what a card looks like',
   '白墙画展':'White wall','平铺浏览作品':'An open collection of your works',
   '卡中展厅':'Gallery card','展开名片，进入展厅':'Unfold your card into a gallery',
   '点亮收藏':'Desk collection','桌面卡片，轻触试玩':'A desk of cards, ready to play',
@@ -25,13 +24,6 @@ registerMessages({
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const arrow='<span aria-hidden="true">↗</span>';
-
-// New cards have one layout, so there is nothing to browse: a single entry
-// opens its interactive sample. The sketch is decorative and shows no one's
-// identity or works.
-function cardSample(esc){
-  return `<section class="card-workspace-sample" aria-labelledby="card-workspace-sample-title"><a class="card-workspace-sample-link" href="#/cards/templates/${encodeURIComponent(NEW_CARD_TEMPLATE.id)}"><span class="card-workspace-sample-art" aria-hidden="true"><span class="card-workspace-sketch-city"><i></i><i></i><i></i><i></i><i></i><i></i></span></span><div class="card-workspace-sample-copy"><h2 id="card-workspace-sample-title">${esc(t(NEW_CARD_TEMPLATE.name))}</h2><span class="card-workspace-sample-description">${esc(t(NEW_CARD_TEMPLATE.description))}</span><span class="card-workspace-sample-action">${t('看看名片长什么样')} ${arrow}</span></div></a></section>`;
-}
 
 export function renderCardWorkspace({card,user,esc=escape,safeCover,shareURL='',shareText='',hasDraft=false}={}){
   const ownCard=typeof user?.id==='string'&&Boolean(user.id)&&card?.authorId===user.id&&typeof card.id==='string'&&card.id?card:null;
@@ -43,5 +35,5 @@ export function renderCardWorkspace({card,user,esc=escape,safeCover,shareURL='',
   }else{
     current=`<section class="card-workspace-current card-workspace-empty" aria-labelledby="card-workspace-current-title"><div class="card-workspace-stage" aria-hidden="true"><span class="card-workspace-blank-card"><span>TRYME</span><i></i><i></i><b>＋</b></span></div><div class="card-workspace-current-copy"><h2 id="card-workspace-current-title">${t('制作你的第一张名片')}</h2><p class="card-workspace-empty-description">${t('选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。')}</p>${hasDraft?`<p class="card-workspace-draft-note">${t('你有一份未完成的名片草稿。')}</p>`:''}<div class="card-workspace-actions"><a class="button primary" href="#/cards/me">${t(hasDraft?'继续草稿':'制作名片')} ${arrow}</a><a class="button quiet" href="#/publish">${t('发布作品')}</a></div></div></section>`;
   }
-  return `<header class="card-workspace-heading"><h1>${t('名片')}</h1><p>${t('用自己的作品，做一张有你风格的名片。')}</p></header>${current}${cardSample(esc)}`;
+  return `<header class="card-workspace-heading"><h1>${t('名片')}</h1><p>${t('用自己的作品，做一张有你风格的名片。')}</p></header>${current}`;
 }

@@ -147,6 +147,7 @@ registerMessages({
   "名片预览": "Card preview",
   "这份预览来自旧版，请重新生成后保存。": "This preview uses an older format. Generate it again before saving.",
   "← 返回资料与签名": "← Profile & signature",
+  "← 返回资料与形象": "← Profile & portrait",
   "正在保存…": "Saving…",
   "重新生成预览": "Generate preview again",
   "重试保存": "Retry save",
