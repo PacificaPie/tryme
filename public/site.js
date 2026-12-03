@@ -9,12 +9,14 @@ import { mountPublishMedia, sourceForm } from './publish-media.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
+import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
 import { mountCategoryHint } from './category-hint.js';
 import { mountCoverReview } from './cover-review.js';
 import { previewMarkup, previewButton, mountVideoPreviews, mountAutoPreview } from './video-preview.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
+import { createSaveSync } from './game-saves.js';
 import { publicCardPath, legacyPublicCardPath } from './public-card-links.js';
 import {discoveryPath,discoveryState,changeVisibility,renderDiscoverySettings,disposePublicationControls,hasPendingPublicationControl,publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
 import './site.messages.js';
@@ -68,7 +70,7 @@ const read = (key, fallback) => { try { return JSON.parse(sessionStorage.getItem
 const write = (key,value) => { try { sessionStorage.setItem(key,JSON.stringify(value)); } catch {} };
 const storage = {publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
 const storageBase={...storage};let draftOwner=null,fileScope='';
-let startPending=false, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
+let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
 let publishFailure=null,publishRelatedWorks=[];
 let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null;
 const scrolls=new Map();
@@ -318,18 +320,20 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   else work=(await api('/api/works/'+encodeURIComponent(id))).work;
   const from=r.params.get('from')||'/feed',href=work.source==='url'?safeExternal(work.url):'';
   if(typeof work.likedByMe!=='boolean'){try{const live=(await api('/api/works/'+encodeURIComponent(id))).work;syncSocial(live);}catch{}}else syncSocial(work);
-  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t("开始试玩")}</button>`;
+  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t(playWording(work.category).start)}</button>`;
+  // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
+  const inline=opensInline(work);
   const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
   const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${t("← 返回")}</a>
     <div class="work-detail">
-      <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${workImage(work)}</div></div>
+      <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
       <aside class="work-summary">
-        ${pinned?`<p class="work-pinned">${esc(pinned)} · ${esc(work.version)}</p>`:''}
+        ${pinned?`<p class="work-pinned">${esc(pinned)}</p>`:''}
         <h1>${esc(work.name)}</h1>
         <a class="detail-author" href="#/author/${encodeURIComponent(work.authorId)}">${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}</a>
-        <div class="work-launch">${action}</div>
+        <div class="work-launch"${inline?' hidden':''}>${action}</div>
         ${work.desc?`<p class="work-description">${esc(work.desc)}</p>`:''}
         <div class="detail-social">${socialControls(work)}<button class="discussion-jump" data-action="discussion" aria-label="${t("查看讨论")}">${commentIcon()}<span>${t("讨论")}</span></button></div>
         <details class="work-metadata"><summary>${t('作品信息')}<span>${esc(work.version)}</span></summary>
@@ -343,12 +347,13 @@ async function renderWork(r,number,countView=true,autoPlay=true){
     <div class="work-browse-back"><a class="button quiet" href="#${esc(from)}">← ${t('继续浏览')}</a></div>
   </div>`,number))return;
   if(countView){postAction('work_view',{workId:id,versionId:work.versionId});visitRecorded=true;}
-  $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work)));
+  $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work,{auto:inline})));
   $('[data-action="discussion"]').addEventListener('click',()=>{$('#discussion').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#comment-input')?.focus({preventScroll:true});});
   const discussionOwner=me.id;
   discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});
   api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${esc(w.name)}</strong><p>${esc(w.desc)}</p></div></a>`).join('')}`;}).catch(()=>{});
-  if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
+  if(inline)startGame(work,{auto:true});
+  else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
 
@@ -754,6 +759,7 @@ function endSession(reason='exit'){
   const session=activeSession;if(!session)return;activeSession=null;
   clearGameLoad(session);
   session.display?.dispose();
+  void session.saves?.close();
   if(!session.ended){session.ended=true;enqueueSession(session.queue,'session_end',session.clock.finish());}session.queue.closed=true;if(!session.queue.pending.length&&!session.queue.sending)sessionQueues.delete(session.queue);
 }
 function clearGameLoad(session){
@@ -771,8 +777,8 @@ function failGameLoad(session){
   endSession('load_error');
   session.frame.removeAttribute('src');
   session.shell.dataset.gameStatus='failed';session.shell.setAttribute('aria-busy','false');
-  session.loadState.innerHTML=`<p>${t("试玩暂时未能加载")}</p><button class="button primary" type="button" data-game-retry>${t("重试打开")}</button>`;
-  $('[data-game-retry]',session.loadState).addEventListener('click',()=>{restoreGameCover(session.work,session.coverHTML);void startGame(session.work);},{once:true});
+  session.loadState.innerHTML=`<p>${t(playWording(session.work.category).failed)}</p><button class="button primary" type="button" data-game-retry>${t("重试打开")}</button>`;
+  $('[data-game-retry]',session.loadState).addEventListener('click',()=>{restoreGameCover(session.work,session.coverHTML);void startGame(session.work,{auto:session.auto});},{once:true});
 }
 function gameLoadReady(session){
   if(activeSession!==session||session.ready)return;
@@ -782,8 +788,13 @@ function gameLoadReady(session){
   const button=$('#expand-game',session.shell);button.hidden=false;
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }
-async function startGame(work){
-  if(startPending)return;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner;
+// auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
+// cover, and a failure brings out the start control instead of leaving an empty frame.
+async function startGame(work,{auto=false}={}){
+  // One start at a time. A page that opens by itself has no button to press again, so when it arrives while
+  // an earlier start is still settling (the visitor moved from one website to another), it waits its turn.
+  if(startPending){if(auto)queuedStart={work,route:routeNumber};return;}
+  queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
     const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
@@ -791,24 +802,50 @@ async function startGame(work){
     const gameUrl=new URL(session.gameUrl,location.origin);if(gameUrl.origin!==location.origin)throw new Error(t("作品地址不正确，请重试。"));
     const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
-    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)} · ${esc(work.version)}</span><div class="game-tool-actions"><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button><button class="button quiet small" id="exit-game" type="button">${t("退出试玩")}</button></div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t("正在加载试玩…")}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
-    const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
+    const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    activeSession.saves=mountSaveSync(activeSession);
     watchGameLoad(activeSession);frame.src=gameUrl.href;
-    $('#exit-game').addEventListener('click',()=>restoreGameCover(work,coverHTML));
+    $('#exit-game')?.addEventListener('click',()=>restoreGameCover(work,coverHTML));
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
-    area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.textContent=t("重试打开");});}}
-  finally{startPending=false;}
+    if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
+    else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
+  finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
-function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t("开始试玩");});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+// What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
+// only when there is something to say, and offers a way to start over once a save exists.
+function mountSaveSync(session){
+  const note=$('.game-save-state',session.shell),reset=$('#reset-save',session.shell),path='/api/works/'+encodeURIComponent(session.work.id)+'/save';
+  const paint=state=>{
+    if(!note||!session.shell.isConnected)return;
+    note.textContent=state==='too-large'?t("存档过大，进度不会保存到账号"):state==='failed'?t("进度暂时没能保存"):state==='saved'?t("进度已保存"):'';
+    note.hidden=!note.textContent;note.dataset.saveState=state;if(state==='saved')reset.hidden=false;
+  };
+  const saves=createSaveSync({api,workId:session.work.id,onState:paint});
+  // Learn what is already stored: it tells whether "重置进度" has anything to reset, and avoids rewriting identical data.
+  api(path).then(({save})=>{if(!save)return;saves.prime(save.data);if(reset&&activeSession===session)reset.hidden=false;}).catch(()=>{});
+  let armed=null;
+  reset?.addEventListener('click',async()=>{
+    // Two clicks, a few seconds apart at most: progress cannot be brought back.
+    if(armed===null){reset.textContent=t("确认重置？");armed=setTimeout(()=>{armed=null;if(reset.isConnected)reset.textContent=t("重置进度");},4000);return;}
+    clearTimeout(armed);armed=null;reset.disabled=true;
+    try{await saves.reset();}catch(error){notify(error.message);if(reset.isConnected){reset.disabled=false;reset.textContent=t("重置进度");}return;}
+    if(activeSession!==session)return;
+    restoreGameCover(session.work,session.coverHTML);void startGame(session.work,{auto:session.auto});
+  });
+  return saves;
+}
 function receiveGame(event){
   const session=activeSession,message=event.data;if(!session||event.source!==session.frame.contentWindow||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
+  if(message.type==='save'){session.saves?.receive(message.save);return;}
   if(message.type==='ready')gameLoadReady(session);
   else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
   else if(message.type==='complete'&&session.started&&!session.completed&&!session.ended){
     session.completed=true;const result={};if(message.result&&typeof message.result==='object'){if(typeof message.result.score==='number'&&Number.isFinite(message.result.score))result.score=message.result.score;if(typeof message.result.label==='string')result.label=message.result.label.slice(0,120);}
     const timing=session.clock.finish();enqueueSession(session.queue,'game_complete',result);session.ended=true;enqueueSession(session.queue,'session_end',timing);session.queue.closed=true;
-    const area=$('#game-result');if(area){area.hidden=false;area.innerHTML=`<p>${t("本次试玩已结束")}${typeof result.score==='number'?` · ${esc(t("{score} 分",{score:result.score}))}`:''}</p><button class="button small" id="replay-game">${t("再玩一次")}</button><button class="button quiet small" id="to-feedback">${t("参与讨论")}</button>`;$('#replay-game').addEventListener('click',()=>startGame(session.work));$('#to-feedback').addEventListener('click',async()=>{await session.display?.exit({restoreFocus:false,restoreScroll:false});$('#comment-input')?.focus();$('#discussion')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});});}
+    const area=$('#game-result');if(area){area.hidden=false;const wording=playWording(session.work.category);area.innerHTML=`<p>${t(wording.ended)}${typeof result.score==='number'?` · ${esc(t("{score} 分",{score:result.score}))}`:''}</p><button class="button small" id="replay-game">${t(wording.again)}</button><button class="button quiet small" id="to-feedback">${t("参与讨论")}</button>`;$('#replay-game').addEventListener('click',()=>startGame(session.work,{auto:session.auto}));$('#to-feedback').addEventListener('click',async()=>{await session.display?.exit({restoreFocus:false,restoreScroll:false});$('#comment-input')?.focus();$('#discussion')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});});}
   }
 }
 function receiveGallery(event){

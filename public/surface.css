@@ -483,7 +483,9 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .work-origin a{text-decoration:underline;text-underline-offset:3px}
 .work-origin span{display:block;font:11px/1.8 ui-monospace,monospace;margin-top:4px}
 .work-media[data-built-project="true"] .game-frame{height:660px}
-@media(max-width:720px){.work-origin{grid-column:1/-1}.work-media[data-built-project="true"] .game-frame{height:640px}.github-input{flex-wrap:wrap}.github-input input{flex-basis:100%}}
+/* A website is read, not played: give it most of the window height. Full screen still takes the whole display. */
+.work-media[data-work-category="website"] .game-frame{height:clamp(460px,calc(100vh - 230px),860px);height:clamp(460px,calc(100dvh - 230px),860px)}
+@media(max-width:720px){.work-origin{grid-column:1/-1}.work-media[data-built-project="true"] .game-frame{height:640px}.work-media[data-work-category="website"] .game-frame{height:clamp(430px,calc(100vh - 210px),720px);height:clamp(430px,calc(100dvh - 210px),720px)}.github-input{flex-wrap:wrap}.github-input input{flex-basis:100%}}
 
 /* Immutable versions: one main action, with secondary work in context. */
 [data-action-menu]{position:relative;font-size:13px;color:var(--text-secondary)}
@@ -621,6 +623,9 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* Fullscreen retains the existing iframe, session and game state. */
 .game-tools{gap:12px;min-height:48px;height:auto;flex-shrink:0;padding:6px 12px}
 .game-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Saved-progress note in the frame toolbar: quiet when all is well, visible when progress is not being kept. */
+.game-save-state{font-size:11px;color:var(--text-tertiary);white-space:nowrap;align-self:center;margin-right:4px}
+.game-save-state[data-save-state=failed],.game-save-state[data-save-state=too-large]{color:var(--danger,#b4532a);white-space:normal;text-align:right;line-height:1.3}
 .game-tool-actions{display:flex;gap:4px;align-items:center;flex-shrink:0}
 .game-display-open,.game-display-open body{overflow:hidden;overscroll-behavior:none}
 .game-display-open .page{animation:none!important;transform:none!important}
@@ -631,7 +636,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .work-media .game-shell.game-display-active .game-frame{flex:1;min-height:0;height:0;width:100%;border-radius:0}
 .game-display-active .game-tools{padding-top:max(6px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
 .game-display-active .game-result{flex-shrink:0;max-height:30dvh;overflow:auto;padding-bottom:max(15px,env(safe-area-inset-bottom))}
-@media(max-width:480px){.game-tools{gap:6px;padding-inline:8px}.game-tools .button.small{padding:7px 9px}.game-title{font-size:11px}}
+@media(max-width:480px){.game-tools{gap:6px;padding-inline:8px}.game-tools .button.small{padding:7px 9px}.game-title{font-size:11px}.game-save-state[data-save-state=saved]{display:none}}
 
 .account-menu{position:relative;flex-shrink:0}
 .account-menu>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:4px 8px;border-radius:24px;color:var(--text-secondary)}
