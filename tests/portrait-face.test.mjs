@@ -53,6 +53,10 @@ test('long names, roles and lines shrink, then end with an ellipsis; nothing is 
     const latin=face.drawn.text.filter(item=>item.text==='L'),nameY=compact?318*1.6:430;
     assert(latin.length>0&&latin.every(item=>item.y<nameY-50),'Latin name joins the small line above');
   }
+  // The introduction wraps Chinese anywhere and keeps a word written in letters whole.
+  const words=paint(author({bio:'I make small browser toys at night. Most of them are about weather and trains.'}));
+  const first=words.line(996),second=words.line(1048);assert(first.length>10&&second.length>10);assert.match(first,/[a-z.]$/);assert(('I make small browser toys at night. Most of them are about weather and trains.').startsWith(first+' '+second.replace(/…$/,'').split(' ')[0]),first+' | '+second);
+  const chinese=paint(author({bio:'把日常的小小灵感做成可以亲手探索的世界再把它们一个一个放到网上给大家玩'}));assert(chinese.line(996).length>=14&&chinese.line(1048).length>0);
   const short=paint(author({name:'阿成',latin:'A CHENG'}));
   const name=short.drawn.text.find(item=>item.text==='阿'),latin=short.drawn.text.find(item=>item.text==='A'&&item.y===name.y);
   assert(latin&&latin.x>name.x,'A short name keeps the latin name beside it');assert.equal(name.size,196);
