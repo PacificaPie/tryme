@@ -46,6 +46,7 @@ import { mountDiscussion, commentHref, commentVersionLabel } from './discussion.
 import { createPlayClock } from './play-clock.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
+import { mountSiteFrame, frameableAddress } from './site-frame.js';
 import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
 import { mountAnalytics } from './analytics.js';
 import { renderVersioning, disposeVersioning, hasPendingVersionMutation } from './versioning.js';
@@ -73,7 +74,7 @@ const storage = {publish:'funtrack.real.publish',card:'funtrack.real.card',previ
 const storageBase={...storage};let draftOwner=null,fileScope='';
 let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
 let publishFailure=null,publishRelatedWorks=[];
-let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null;
+let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null, siteFrame=null;
 const scrolls=new Map();
 const galleryViews=new Map(Object.entries(read(storage.views,{})));
 const feedbackDrafts=read(storage.feedback,{});
@@ -225,7 +226,7 @@ async function renderRoute(options={}){
   if(!options.localeOnly)visitRecorded=false;
   onboardingPanel?.dispose();onboardingPanel=null;
   notificationPage?.dispose();notificationPage=null;notificationCenter.onRoute();
-  const r=route(),number=++routeNumber;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishCoverDraft?.dispose();publishCoverDraft=null;publishedExternalCover?.dispose();publishedExternalCover=null;publishedAutoCover?.dispose();publishedAutoCover=null;publishedAutoPreview?.dispose();publishedAutoPreview=null;publishedVideos?.dispose();publishedVideos=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
+  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishCoverDraft?.dispose();publishCoverDraft=null;publishedExternalCover?.dispose();publishedExternalCover=null;publishedAutoCover?.dispose();publishedAutoCover=null;publishedAutoPreview?.dispose();publishedAutoPreview=null;publishedVideos?.dispose();publishedVideos=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
@@ -366,6 +367,9 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${esc(w.name)}</strong><p>${esc(w.desc)}</p></div></a>`).join('')}`;}).catch(()=>{});
   if(inline)startGame(work,{auto:true});
   else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
+  // An external site is shown in place when it allows framing. Until the server answers, and whenever the answer is no, the cover and the outbound link stay.
+  const outside=work.source==='url'?frameableAddress(href,location.origin):'';
+  if(outside){const owner=me.id;api('/api/works/'+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
 
