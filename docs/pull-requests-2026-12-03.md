@@ -4,7 +4,7 @@
 
 想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
 
-13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（941 项测试、检查和独立构建都通过）。它们还没有经过产品负责人在线上环境的验收，建议先合 1 到 12。
+13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（939 项测试、检查和独立构建都通过）。它们还没有经过产品负责人在线上环境的验收，建议先合 1 到 12。
 
 迁移一共四个，都只增不改：`0024`、`0025`（第一批，见交接说明），`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。
 
@@ -512,5 +512,5 @@ A drawn cover larger than the 2 MiB a cover may be is re-encoded in the browser 
 
 Depends on the server side in `feat/ai-assist`, which is merged into this branch together with the card face branch.
 
-Verification: `npm test` (941), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
+Verification: `npm test` (939), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
 ```
