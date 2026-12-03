@@ -137,3 +137,15 @@ test('the prompt block shows the prompt for the selected source and copies it, w
     assert.equal(manual.nodes.button.disabled,false);assert.equal(manual.nodes.area.value,publishPrompt('html','zh-CN'));
   }
 });
+
+test('a link needs no packaging, so that source shows no prompt',()=>{
+  for(const source of PROMPT_SOURCES)assert.doesNotMatch(publishPromptsMarkup(source),/<section id="publish-prompts"[^>]* hidden>/,source);
+  assert.match(publishPromptsMarkup('url'),/<section id="publish-prompts"[^>]* hidden>/);
+  // Choosing the link source hides the block; choosing a packaged source brings its prompt back.
+  const listeners={},root={dataset:{promptSource:'html'},hidden:false,innerHTML:'',addEventListener(){},removeEventListener(){}};
+  const form={addEventListener:(type,handler)=>{listeners[type]=handler;},removeEventListener(){}};
+  mountPublishPrompts(root,{form,clipboard:()=>null,timers:{setTimeout:()=>0,clearTimeout(){}}});
+  listeners.input({target:{name:'source',value:'url'}});assert.equal(root.hidden,true);assert.equal(root.dataset.promptSource,'url');
+  listeners.input({target:{name:'source',value:'folder'}});assert.equal(root.hidden,false);assert(root.innerHTML.includes('data-prompt-copy'));
+  listeners.input({target:{name:'name',value:'x'}});assert.equal(root.hidden,false);
+});

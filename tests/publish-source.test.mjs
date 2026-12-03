@@ -35,31 +35,34 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
     return html;
   }finally{setLocale('zh-CN');}
 }
-test('the publish form offers a single HTML file, a folder or a GitHub project, and no link',()=>{
+test('the publish form offers a single HTML file, a folder, a GitHub project or a live website',()=>{
   const zh=publishForm('zh-CN');
   const sources=[...zh.matchAll(/<label><input type="radio" name="source" value="([^"]+)" ([^>]*)>([^<]+)<\/label>/g)].map(match=>[match[1],match[3],match[2].trim()]);
-  assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目','']]);
-  for(const id of ['html-field','folder-field','github-field','game-file','folder-input','github-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
-  // Nothing of the retired link source is left: no field, no hint, no value.
-  assert.doesNotMatch(zh,/value="url"|url-field|publish-url|name="url"|已有网站|作品链接|已部署的网站|新窗口打开|placeholder="https:\/\/"/);
+  assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','已有网站','']]);
+  for(const id of ['html-field','folder-field','github-field','url-field','game-file','folder-input','github-url','publish-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
   assert.match(zh,/<input id="folder-input" type="file" webkitdirectory multiple>/);assert.match(zh,/<input id="game-file" type="file" accept="\.html,\.htm,text\/html">/);
+  assert.match(zh,/<label for="publish-url">作品链接<\/label><input id="publish-url" name="url" type="url" placeholder="https:\/\/" value=""><small>已部署的网站（含 GitHub Pages），将在新窗口打开。<\/small>/);
   // The prompt block follows the selected source of the draft.
-  assert(zh.includes(esc(publishPrompt('html','zh-CN'))));
+  assert(zh.includes(esc(publishPrompt('html','zh-CN'))));assert.doesNotMatch(zh,/<section id="publish-prompts"[^>]* hidden>/);
   assert(publishForm('zh-CN',{name:'',desc:'',source:'folder',key:'k'}).includes(esc(publishPrompt('folder','zh-CN'))));
   assert(publishForm('zh-CN',{name:'',desc:'',source:'github',key:'k'}).includes(esc(publishPrompt('github','zh-CN'))));
   assert.match(publishForm('zh-CN',{name:'',desc:'',source:'folder',key:'k'}),/value="folder" checked/);
+  // A link needs no packaging, so that source shows its address and no prompt.
+  const link=publishForm('zh-CN',{name:'',desc:'',source:'url',url:'https://my-site.vercel.app/?a=1&b="2"',key:'k'});
+  assert.match(link,/value="url" checked/);assert.match(link,/<section id="publish-prompts"[^>]* hidden>/);
+  assert(link.includes('value="https://my-site.vercel.app/?a=1&amp;b=&quot;2&quot;"'));
   // Every label of the form has an English version.
   const en=publishForm('en');
-  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project']]);
+  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project'],['url','Live website']]);
   assert.doesNotMatch(en,chinese);assert(en.includes(esc(publishPrompt('html','en'))));
 });
 
-test('whatever the draft says, the form sends a hosted HTML file or a build, never a link',async()=>{
+test('a file source sends the hosted HTML file, a GitHub import its build, a link only its address',async()=>{
   const file=new File(['<!doctype html><html></html>'],'site.html',{type:'text/html'}),state={build:null,ready:false};
   const context=vm.createContext({publishDraft:{},publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
   vm.runInContext(production('publishMediaSource'),context);
   const keys=[];
-  for(const source of ['html','folder','url',undefined,'zip']){
+  for(const source of ['html','folder',undefined,'zip']){
     context.publishDraft={source,url:'https://my-site.vercel.app/',name:'x'};
     const input=context.publishMediaSource();
     assert.deepEqual({...input},{source:'html',buildId:null,file});assert.equal('url' in input,false);
@@ -69,6 +72,13 @@ test('whatever the draft says, the form sends a hosted HTML file or a build, nev
   }
   // The same bytes keep one private draft when the creator moves between the file and folder tabs.
   assert.equal(new Set(keys).size,1);assert.match(keys[0],/^html:[0-9a-f]{64}$/);
+  // A link sends its address and nothing of a file chosen earlier in another tab.
+  context.publishDraft={source:'url',url:' https://my-site.vercel.app/ ',name:'x'};
+  const link=context.publishMediaSource();
+  assert.deepEqual({...link},{source:'url',url:' https://my-site.vercel.app/ ',buildId:null,file:null});
+  const sent=sourceForm(link);
+  assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);assert.equal(sent.has('buildId'),false);
+  assert.match(await publishSourceKey(link),/^url:/);assert.notEqual(await publishSourceKey(link),keys[0]);
   context.publishDraft={source:'github',url:'https://my-site.vercel.app/'};state.build={status:'ready',id:'build-1'};state.ready=true;
   assert.deepEqual({...context.publishMediaSource()},{source:'github',buildId:'build-1',file:null});
   assert.equal(sourceForm(context.publishMediaSource()).get('buildId'),'build-1');assert.equal(sourceForm(context.publishMediaSource()).has('url'),false);
@@ -77,18 +87,18 @@ test('whatever the draft says, the form sends a hosted HTML file or a build, nev
 });
 
 function submission(draft,file){
-  const requests=[],context=vm.createContext({FormData,File,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
+  const requests=[],context=vm.createContext({FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
     draftOwner:'owner',me:{id:'owner'},uid:()=>'next-key',htmlFileError,sourceForm,matchingBuild:()=>null,githubReady:()=>false,
     publishCoverDraft:{canPublish:true,choices:{draftId:'draft-1',coverChoice:'skip',videoChoice:'skip'}},publishedCardPrompt:{published(){}},
     api:async(path,options)=>{requests.push({path,options});return {work:{id:'work-12345678',authorId:'owner'}};},
     stopBuildPolling(){},refreshPublishState(){},refreshCoverPreview(){},savePublish(){},fileStore:async()=>{},clearDiscovery(){},
     route:()=>({path:'/publish'}),go(){},notify(){},t:value=>value,importErrorText:error=>error.message});
-  vm.runInContext(production('publishMediaSource','submitPublish'),context);
+  vm.runInContext(production('safeExternal','publishMediaSource','submitPublish'),context);
   return {context,requests};
 }
-test('submitting a folder publishes its packed file; a stale link draft can only ever publish a file',async()=>{
+test('submitting publishes the packed file of a folder, or the address of a link',async()=>{
   const packed=new File(['<!doctype html><html><body>packed</body></html>'],'coin-game.html',{type:'text/html'});
-  for(const source of ['folder','html','url']){
+  for(const source of ['folder','html']){
     const f=submission({source,name:' 金币小游戏 ',desc:' 介绍 ',category:'game',key:'request-key',url:'https://my-site.vercel.app/'},packed);
     await f.context.submitPublish();
     assert.equal(f.requests.length,1,source);
@@ -96,13 +106,24 @@ test('submitting a folder publishes its packed file; a stale link draft can only
     assert.equal(path,'/api/works');assert.equal(options.headers['Idempotency-Key'],'request-key');
     assert.equal(body.get('source'),'html',source);assert.equal(body.has('url'),false,source);assert.equal(await body.get('file').text(),await packed.text());
     assert.deepEqual([body.get('name'),body.get('desc'),body.get('category'),body.get('draftId')],['金币小游戏','介绍','game','draft-1']);
-    // After publishing the draft starts again as a file upload, with no leftover link field.
-    assert.deepEqual({...f.context.publishDraft},{name:'',desc:'',source:'html',key:'next-key'});
+    // After publishing the draft starts again as an empty file upload.
+    assert.deepEqual({...f.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'next-key'});
   }
-  for(const [source,message] of [['folder','请先选择作品文件夹。'],['html','请先选择 HTML 游戏文件。'],['url','请先选择 HTML 游戏文件。'],['github','请先完成当前 GitHub 项目的导入。']]){
-    const f=submission({source,name:'x',desc:'y',category:'game',key:'k',url:'https://my-site.vercel.app/'},null);
+  // A link is published as an address; a file selected earlier in another tab is not sent with it.
+  const link=submission({source:'url',name:' 我的网站 ',desc:' 介绍 ',category:'website',key:'request-key',url:'https://my-site.vercel.app/'},packed);
+  await link.context.submitPublish();
+  assert.equal(link.requests.length,1);
+  const sent=link.requests[0].options.body;
+  assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);
+  assert.deepEqual([sent.get('name'),sent.get('desc'),sent.get('category'),sent.get('draftId')],['我的网站','介绍','website','draft-1']);
+  assert.deepEqual({...link.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'next-key'});
+  const cases=[[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 游戏文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
+    [{source:'url',url:''},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'example.com'},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'https://user:secret@example.com/'},'请输入完整的 http:// 或 https:// 链接。'],
+    [{source:'url',url:'https://github.com/owner/repo'},'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。']];
+  for(const [draft,message] of cases){
+    const f=submission({name:'x',desc:'y',category:'game',key:'k',...draft},null);
     await f.context.submitPublish();
-    assert.deepEqual(f.requests,[],source);assert.equal(f.context.publishError,message,source);
+    assert.deepEqual(f.requests,[],JSON.stringify(draft));assert.equal(f.context.publishError,message,JSON.stringify(draft));
     setLocale('en');try{assert.doesNotMatch(t(message),chinese,message);}finally{setLocale('zh-CN');}
   }
 });
@@ -118,27 +139,24 @@ function activation(stored,file=null){
   vm.runInContext(production('savePublish','activateDrafts'),context);
   return {context,session};
 }
-test('a stored link draft is reset when the account loads: no crash, no link kept, one notice pending',async()=>{
-  const stale={name:'我的网站',desc:'部署在 Vercel 的网站',category:'website',source:'url',url:'https://my-site.vercel.app/',key:'old-key',step:2,media:{key:'url:https://my-site.vercel.app/',id:'d1',coverChoice:'candidate'}};
-  const f=activation({'funtrack.real.publish:owner-1':stale});
+test('a stored link draft comes back as it was when the account loads',async()=>{
+  const link={name:'我的网站',desc:'部署在 Vercel 的网站',category:'website',source:'url',url:'https://my-site.vercel.app/',key:'old-key',step:2,media:{key:'url:https://my-site.vercel.app/',id:'d1',coverChoice:'candidate'}};
+  const f=activation({'funtrack.real.publish:owner-1':link});
   await f.context.activateDrafts({id:'owner-1'});
-  assert.deepEqual({...f.context.publishDraft},{name:'我的网站',desc:'部署在 Vercel 的网站',source:'html',key:'old-key',category:'website',step:0,retiredSource:'url'});
-  // What is stored again is the reset draft, so a later page cannot find the link either.
-  const saved=JSON.parse(f.session.get('funtrack.real.publish:owner-1'));
-  assert.deepEqual(saved,{...f.context.publishDraft});assert.equal(f.session.get('funtrack.real.publish:owner-1').includes('vercel.app'),false);
-  // The text that was kept can still be resumed; a draft that held only a link has nothing to resume.
+  assert.deepEqual({...f.context.publishDraft},link);
   assert.match(publishResumeMarkup(f.context.publishDraft,null),/href="#\/publish"/);
+  // A draft that holds only an address is progress that can be resumed too.
   const only=activation({'funtrack.real.publish:owner-2':{source:'url',url:'https://only-link.example/',key:'k'}});
   await only.context.activateDrafts({id:'owner-2'});
-  assert.deepEqual({...only.context.publishDraft},{name:'',desc:'',source:'html',key:'k',step:0,retiredSource:'url'});
-  assert.equal(publishResumeMarkup(only.context.publishDraft,null),'');
-  // A draft from before per-account storage is treated the same way.
-  const legacy=activation({'funtrack.real.publish':{name:'旧草稿',source:'url',url:'https://legacy.example/'}});
-  await legacy.context.activateDrafts({id:'owner-3'});
-  assert.equal(legacy.context.publishDraft.source,'html');assert.equal(legacy.context.publishDraft.retiredSource,'url');assert.equal('url' in legacy.context.publishDraft,false);
-  // No stored draft: a clean default with nothing to announce.
+  assert.deepEqual({...only.context.publishDraft},{name:'',desc:'',source:'url',url:'https://only-link.example/',key:'k'});
+  assert.match(publishResumeMarkup(only.context.publishDraft,null),/href="#\/publish"/);
+  // A source this page does not know starts again as a file upload, with its text kept.
+  const unknown=activation({'funtrack.real.publish:owner-3':{name:'旧草稿',source:'zip',step:2,media:{key:'zip:1'}}});
+  await unknown.context.activateDrafts({id:'owner-3'});
+  assert.deepEqual({...unknown.context.publishDraft},{name:'旧草稿',desc:'',source:'html',url:'',key:'fresh-key',step:0});
+  // No stored draft: a clean default.
   const empty=activation({});await empty.context.activateDrafts({id:'owner-4'});
-  assert.deepEqual({...empty.context.publishDraft},{name:'',desc:'',source:'html',key:'fresh-key'});
+  assert.deepEqual({...empty.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'fresh-key'});
 });
 
 test('a packed folder comes back after a reload as the same file with its saved summary',async()=>{

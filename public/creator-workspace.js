@@ -37,8 +37,7 @@ export function creatorWorkspace(content, {route, user} = {}) {
   return `<div class="page creator-workspace"><header class="creator-workspace-header"><p class="creator-workspace-title">${t('创作工作台')}</p><div class="creator-workspace-links"><a href="#/feed">← ${t('浏览 Feed')}</a><a href="#/author/${encodeURIComponent(user.id)}" title="${t('访客看到的个人资料与公开作品')}">${t('公开个人主页')} ↗</a><button type="button" data-edit-profile>${t('编辑个人资料')}</button></div></header><nav class="creator-workspace-nav" aria-label="${t('工作台导航')}">${sections.map(([id,href,label])=>`<a href="#${href}"${active===id?' class="active" aria-current="page"':''}><span>${t(label)}</span></a>`).join('')}</nav><div class="creator-workspace-body">${content}</div></div>`;
 }
 
-// A link typed into an older page is not kept, so it is not progress to resume.
 export function publishResumeMarkup(draft = {}, file = null) {
-  if (!file && !['name','desc','githubURL','html'].some(key => typeof draft[key] === 'string' && draft[key].trim())) return '';
+  if (!file && !['name','desc','url','githubURL','html'].some(key => typeof draft[key] === 'string' && draft[key].trim())) return '';
   return `<aside class="workspace-resume"><div><strong>${t('继续发布草稿')}</strong><p>${t('已保留上次填写的内容')}</p></div><a class="button quiet" href="#/publish">${t('继续草稿')} →</a></aside>`;
 }
