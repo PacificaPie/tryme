@@ -204,7 +204,7 @@ test('where drawing is available, a photo is drawn as a cartoon first and using 
   assert.match(step,/drawing=true;aiButton\.hidden=false;consent\.hidden=false;controls\(\);/);
   assert.match(step,/uploadButton\.textContent=t\(drawing\?'直接用照片':person\.portraitUrl\?'换一张照片':'上传照片'\);/);
   // The photo goes to a third-party model, so nothing is picked or sent before the note is ticked.
-  assert.match(step,/aiButton\.addEventListener\('click',\(\)=>\{if\(!consentBox\.checked\)\{say\('先勾选下面这句说明。'\);consentBox\.focus\?\.\(\);return;\}mode='ai';file\.click\(\);\}\);/);
+  assert.match(step,/aiButton\.addEventListener\('click',\(\)=>\{if\(!consentBox\.checked\)\{say\('先勾选上面这句说明。'\);consentBox\.focus\?\.\(\);return;\}mode='ai';file\.click\(\);\}\);/);
   assert.match(step,/form\.set\('consent','1'\)/);
   // What comes back is prepared the same way as any picture and shown before it is saved.
   assert.match(step,/candidate=await preparePortrait\(new Blob\(\[bytes\],\{type:image\.mime\}\)\);/);

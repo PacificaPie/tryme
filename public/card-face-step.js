@@ -8,7 +8,7 @@ import { portraitFileError, preparePortrait, shrinkPhoto } from './portrait-prep
 registerMessages({
   '名片正面预览':'Preview of the front of your card',
   '形象':'Portrait', '上传照片':'Upload a photo', '换一张照片':'Use another photo', '去掉':'Remove',
-  '上传照片，画成卡通':'Upload a photo, draw a cartoon', '直接用照片':'Use the photo as it is', '先勾选下面这句说明。':'Tick the note below first.',
+  '上传照片，画成卡通':'Upload a photo, draw a cartoon', '直接用照片':'Use the photo as it is', '先勾选上面这句说明。':'Tick the note above first.',
   '一句话':'One line', '写一句印在名片上的话':'A line printed on your card',
   '照片会发给第三方模型用于画像，平台不保存原图。':'The photo is sent to a third-party model to draw the portrait. The original is not kept.',
   '用这张':'Use this one', '再来一张':'Draw another', '不用了':'Discard',
@@ -98,7 +98,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   }
   uploadButton.addEventListener('click',()=>{mode='upload';file.click();});
   // The photo leaves the browser for a third-party model, so the note beside it is agreed to first.
-  aiButton.addEventListener('click',()=>{if(!consentBox.checked){say('先勾选下面这句说明。');consentBox.focus?.();return;}mode='ai';file.click();});
+  aiButton.addEventListener('click',()=>{if(!consentBox.checked){say('先勾选上面这句说明。');consentBox.focus?.();return;}mode='ai';file.click();});
   consentBox.addEventListener('change',()=>{if(consentBox.checked&&!busy)say('');});
   file.addEventListener('change',()=>{
     const chosen=file.files?.[0];file.value='';if(!chosen)return;
