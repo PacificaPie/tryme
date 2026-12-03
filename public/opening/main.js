@@ -61,9 +61,9 @@ function boot(imgs,portrait){
   var hall=SP.createHall(core),works=SP.createWorks(core,hall,{imgs:imgs,lives:lives}),R=hall.rooms,NW=works.pieces.length;
   cam.rotation.order='YXZ';
 
-  /* 开屏使用 TryMe 品牌；创作者的实际资料仍由站内名片渲染器负责。 */
-  LC.PROFILE.name=LC.CFG.OWNER.name=R[0].name;LC.PROFILE.no=R[0].no;LC.CFG.OWNER.latin='';
-  LC.CFG.OWNER.line='作品，让你被看见';
+  /* 名字只有一个出处：展廊里的展签。名片正反两面跟着它；名片上写的作品数就是展廊里挂着的件数 */
+  LC.PROFILE.name=LC.CFG.OWNER.name=R[0].name;LC.PROFILE.no=R[0].no;LC.CFG.OWNER.latin=LC.PROFILE.latin;
+  LC.CFG.OWNER.line='独立创作者 · '+NW+' 件作品，都能玩';LC.PROFILE.stats[0][0]=String(NW);
   try{world=LC.createWorld(cvB);dots=FX.createDots(cvC);}catch(e){console.error(e);return fail();}
   world.setBack(portrait,LC.QR||null);
   var TT=world.TT;
