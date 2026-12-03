@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never interrupt an in-flight production migration or deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -39,5 +40,97 @@ jobs:
         run: npm run check
       - name: Run automated tests
         run: npm test
+      - name: Check cloud builder runner
+        run: node --test cloud-builder/tests/runner.test.mjs
       - name: Build the standalone local target
         run: npm run build:standalone
+
+  deploy-production:
+    name: Deploy trymecard.com
+    needs: check
+    if: github.repository == 'PacificaPie/tryme' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://trymecard.com
+    concurrency:
+      group: trymecard-production
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      CLOUDFLARE_CF_FETCH_ENABLED: 'false'
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_WRITE_LOGS: 'false'
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Skip a superseded main commit
+        id: current
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          latest="$(git ls-remote https://github.com/PacificaPie/tryme.git refs/heads/main | cut -f1)"
+          test -n "$latest"
+          if [ "$latest" = "$EXPECTED_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+            echo 'A newer main commit exists; this release was skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Use Node.js 22
+        if: steps.current.outputs.deploy == 'true'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloud-builder/package-lock.json
+      - name: Install locked dependencies
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          npm run install:ci
+          npm ci --prefix cloud-builder --ignore-scripts --no-audit --no-fund
+      - name: Prepare and build the production target
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          node scripts/production-release.mjs prepare
+          node scripts/standalone.mjs build --config wrangler.standalone.production.jsonc
+          node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js deploy --dry-run --config dist-standalone/server/wrangler.json
+          npm --prefix cloud-builder run check -- --config wrangler.production.jsonc --containers-rollout none
+      - name: Check remote resources and record previous versions
+        if: steps.current.outputs.deploy == 'true'
+        id: release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/production-release.mjs preflight
+      - name: Record database recovery bookmark and apply pending migrations
+        if: steps.current.outputs.deploy == 'true' && steps.release.outputs.migrations_pending == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 time-travel info DB --config wrangler.standalone.production.jsonc --json > .preview/production-d1-bookmark.json
+          node scripts/production-release.mjs record-bookmark
+          node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --remote --config wrangler.standalone.production.jsonc
+      - name: Deploy changed cloud builder and container image
+        if: steps.current.outputs.deploy == 'true' && steps.release.outputs.builder_changed == 'true'
+        working-directory: cloud-builder
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node ./node_modules/wrangler/bin/wrangler.js deploy --config wrangler.production.jsonc --tag "$RELEASE_SHA" --message "GitHub main $RELEASE_SHA"
+      - name: Deploy the website
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js deploy --config dist-standalone/server/wrangler.json --tag "$RELEASE_SHA" --message "GitHub main $RELEASE_SHA"
+      - name: Verify the published commit and public endpoints
+        if: steps.current.outputs.deploy == 'true'
+        run: node scripts/production-release.mjs verify
