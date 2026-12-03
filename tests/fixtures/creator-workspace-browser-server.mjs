@@ -50,7 +50,7 @@ const server=http.createServer(async(req,res)=>{
     // Cards saved from the builder are now the 3D city card, whose frame is a directory URL (/lit-city/).
     let pathname=['/','/site'].includes(url.pathname)?'/site.html':url.pathname;if(pathname.endsWith('/'))pathname+='index.html';
     const file=path.resolve(root,'.'+decodeURIComponent(pathname));if(!file.startsWith(root))return send(res,'Not found','text/plain',404);
-    const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml'};
+    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml'};
     send(res,await readFile(file),types[path.extname(file)]||'application/octet-stream');
   }catch(error){send(res,{error:{message:error.message}},'application/json',500);}
 });

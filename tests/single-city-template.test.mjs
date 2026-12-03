@@ -90,7 +90,7 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
     applyHTML:(value,number)=>{if(number!==context.routeNumber)return false;html.push(value);return true;},safeCover:()=>'',
     $:selector=>{if(!nodes.has(selector))nodes.set(selector,element());return nodes.get(selector);},$$:()=>[],
     syncCardPreview(){},cardMarkup:card=>`<div data-preview-template="${card.template}" data-preview-back="${card.backStyle}"></div>`,mountCard(){},saveCard(){},
-    cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {dispose(){}};},getLocale,ApiError,identity(){},notify(){},
+    cardFaceStep:null,cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {canSubmit:()=>true,dispose(){}};},getLocale,ApiError,identity(){},notify(){},
   });
   vm.runInContext([constant('steps'),...['renderBuilder','cardsPage','cardBuilderTop','head','invalidatePreview','saveCardDraft'].map(declaration)].join('\n'),context);
   return {context,html,navigations,writes,form,nodes,mounts,render:()=>context.renderBuilder({path,raw:path,params:new URLSearchParams()},1)};

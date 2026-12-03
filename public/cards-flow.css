@@ -134,3 +134,8 @@
 .card-face-status{min-height:18px;margin:0;font-size:12px;color:var(--text-secondary)}
 .card-face-tools .card-profile-source{margin:0;padding:16px 0;flex-wrap:wrap;gap:12px}
 @media(max-width:860px){.card-face-maker{grid-template-columns:1fr;gap:20px}}
+@media(max-width:640px){
+  .card-face-tools .button,.card-builder-page .steps>a{min-height:44px}
+  /* Keep the next-step bar from covering the portrait's accept/discard controls. */
+  .card-builder-footer{position:static}
+}
