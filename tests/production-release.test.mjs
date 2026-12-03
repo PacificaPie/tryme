@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readStandaloneConfig } from '../scripts/standalone-config.mjs';
-import { validateTarget, requireRemoteSecrets, pendingMigrations, verifyRelease } from '../scripts/production-release.mjs';
+import { validateTarget, requireRemoteSecrets, pendingMigrations, verifyRelease, siteFetch } from '../scripts/production-release.mjs';
 
 const site = () => readStandaloneConfig(fileURLToPath(new URL('../wrangler.standalone.production.jsonc', import.meta.url)));
 const builder = () => readStandaloneConfig(fileURLToPath(new URL('../cloud-builder/wrangler.production.jsonc', import.meta.url)));
@@ -40,6 +40,22 @@ test('migration preflight preserves the existing ledger and detects missing hist
   assert.deepEqual(pendingMigrations(['0001.sql', '0002.sql'], ['0001.sql']), ['0002.sql']);
   assert.deepEqual(pendingMigrations(['0001.sql'], ['0001.sql']), []);
   assert.throws(() => pendingMigrations(['0002.sql'], ['0001.sql']), /Applied migration is missing/);
+});
+
+test('HTTP probes preserve API query contracts and only cache-bust the release marker', async () => {
+  const requests = [];
+  const transport = async (url, options) => {
+    requests.push(new URL(url));
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers['Cache-Control'], 'no-cache');
+    return new Response('{}');
+  };
+  for (const resource of ['/api/public/discover?limit=1', '/api/auth/config', '/api/me', '/site', '/deployment.json']) {
+    await siteFetch(resource, transport);
+  }
+  assert.equal(requests[0].href, 'https://trymecard.com/api/public/discover?limit=1');
+  for (const request of requests.slice(1, 4)) assert.equal(request.search, '');
+  assert.match(requests[4].searchParams.get('release_check'), /^\d+$/);
 });
 
 function responses(overrides = {}) {
