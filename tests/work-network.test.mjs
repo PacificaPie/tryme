@@ -38,7 +38,7 @@ test('an address is open only as https, on the default port, on exactly a listed
   assert.equal(assetKind('https://fonts.gstatic.com/s/a.WOFF2?v=1'),'font');assert.equal(assetKind('https://cdn.jsdelivr.net/gh/me/a@1/theme.mp3#t=1'),'media');assert.equal(assetKind('https://picsum.photos/seed/a/800/600'),'image');
 });
 
-test('a published work, its preview and nothing else share one fetch policy with no way to a server',()=>{
+test('a published work and its preview share one fetch policy that names every outside host',()=>{
   const game=directives(GAME_CSP),fetching=directives(WORK_FETCH_POLICY);
   assert.equal(GAME_CSP,'sandbox allow-scripts allow-pointer-lock; '+WORK_FETCH_POLICY+"; frame-ancestors 'self'");assert.equal(LOCAL_PREVIEW_CSP,WORK_FETCH_POLICY);
   assert(localPreviewHTML('<p>x</p>').startsWith('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+WORK_FETCH_POLICY+'">'));
