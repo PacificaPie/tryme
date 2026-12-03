@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newVersionDraft,editVersionDraft,rebaseVersionDraft,versionWork,previewReferences,isPinnedPreview,prepareCardPreview,frozenAction,localPreviewHTML} from '../public/versioning-state.js';
+import {newVersionDraft,editVersionDraft,rebaseVersionDraft,versionWork,previewReferences,isPinnedPreview,prepareCardPreview,frozenAction,localPreviewHTML,LOCAL_PREVIEW_CSP} from '../public/versioning-state.js';
+import {GAME_CSP} from '../lib/funtrack/rules.mjs';
 
 test('editing and retrying a draft keep its original concurrency baseline until explicit rebase',()=>{
   const work={revision:2,version:'v2'};
@@ -52,7 +53,9 @@ test('card saving references previewed versions and event retries retain their o
 test('unpublished file preview starts with restrictive CSP and introduces no telemetry bridge',()=>{
   const html=localPreviewHTML('<html><script>window.test=1</script></html>');
   assert(html.indexOf('Content-Security-Policy')<html.indexOf('window.test'));
-  assert(html.includes("connect-src 'none'"));assert(html.includes("default-src 'none'"));
+  assert(html.includes('content="'+LOCAL_PREVIEW_CSP+'"'));assert(html.includes("default-src 'none'"));
+  // The preview fetches exactly what the published work may, and nothing more.
+  assert.equal(GAME_CSP,'sandbox allow-scripts allow-pointer-lock; '+LOCAL_PREVIEW_CSP+"; frame-ancestors 'self'");
   assert(!html.includes('funtrack-game'));assert(!html.includes('allow-same-origin'));
 });
 test('legacy card previews retain their original save key until explicit regeneration',()=>{

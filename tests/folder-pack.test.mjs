@@ -70,8 +70,8 @@ test('a classic multi-file site becomes one document the platform accepts',()=>{
   assert(html.includes("<script>var inline='kept';</script>"));
   assert(html.indexOf('window.Vendor=')<html.indexOf('const hero='));assert.doesNotMatch(html,/<script[^>]*\ssrc=/);
   assert.doesNotMatch(html,/(?:src|href)="(?!data:|#)/);
-  // Nothing is fetched, so the platform's policy has nothing to block.
-  assert(GAME_CSP.includes("img-src data: blob:")&&GAME_CSP.includes("script-src 'unsafe-inline'")&&GAME_CSP.includes("connect-src 'none'"));
+  // Nothing in it is fetched: every address left in the document is a data: URL, which the policy allows.
+  assert(GAME_CSP.includes("img-src data: blob:")&&GAME_CSP.includes("script-src 'unsafe-inline'"));
 });
 
 test('size accounting lists every inlined file once, with its uses, and matches the encoded result',()=>{
@@ -283,7 +283,7 @@ const unsupported=[
   ['a worker file',script('const w=new Worker("worker.js");',{'worker.js':'postMessage(1)'}),'error','WORKER_FILE',/app\.js 要启动 Web Worker（worker\.js）/],
   ['a worker built at run time',script('const w=new Worker(URL.createObjectURL(blob));'),'warning','WORKER',/app\.js 里有创建 Web Worker 的代码/],
   ['a service worker',script('if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");',{'sw.js':'self.x=1'}),'warning','SERVICE_WORKER',/app\.js 会注册 Service Worker.*navigator\.serviceWorker 会直接报错/],
-  ['fetch of a local file',script('fetch("data/levels.json").then(r=>r.json());',{'data/levels.json':'[]'}),'error','NETWORK_PATH',/app\.js 用网络请求读取 data\/levels\.json。站内不能联网/],
+  ['fetch of a local file',script('fetch("data/levels.json").then(r=>r.json());',{'data/levels.json':'[]'}),'error','NETWORK_PATH',/app\.js 用网络请求读取 data\/levels\.json。作品在站内连不了服务器/],
   ['fetch of a backend path',script('fetch("/api/score",{method:"POST"});'),'error','NETWORK_PATH',/app\.js 用网络请求读取 \/api\/score/],
   ['fetch of an external URL',script('fetch("https://api.example.test/v1/scores");'),'warning','NETWORK_URL',/app\.js 会访问 https:\/\/api\.example\.test\/v1\/scores/],
   ['a WebSocket',script('const socket=new WebSocket("wss://play.example.test/room");'),'warning','NETWORK_URL',/app\.js 会访问 wss:\/\/play\.example\.test\/room/],
@@ -295,7 +295,7 @@ const unsupported=[
   ['a protocol-relative script',body('<script src="//cdn.example.test/lib.js"></script>'),'error','EXTERNAL_SCRIPT',/\/\/cdn\.example\.test\/lib\.js/],
   ['a stylesheet from a CDN',{'index.html':page('<p>x</p>','<link rel="stylesheet" href="https://cdn.example.test/bootstrap.min.css">')},'error','EXTERNAL_STYLE',/index\.html 从外部网址加载样式：https:\/\/cdn\.example\.test\/bootstrap\.min\.css/],
   ['an external @import',{'index.html':page('<p>x</p>','<link rel="stylesheet" href="a.css">'),'a.css':'@import url("https://cdn.example.test/reset.css");p{}'},'error','EXTERNAL_STYLE',/a\.css 从外部网址加载样式/],
-  ['a web font stylesheet',{'index.html':page('<p>x</p>','<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">')},'warning','EXTERNAL_FONT',/已去掉外部字体样式 https:\/\/fonts\.googleapis\.com\/css2\?family=Inter&display=swap/],
+  ['a web font stylesheet',{'index.html':page('<p>x</p>','<link rel="preconnect" href="https://fonts.bunny.net" crossorigin><link href="https://fonts.bunny.net/css?family=inter&display=swap" rel="stylesheet">')},'warning','EXTERNAL_FONT',/已去掉外部字体样式 https:\/\/fonts\.bunny\.net\/css\?family=inter&display=swap/],
   ['an external image',body('<img src="https://images.example.test/hero.jpg">'),'warning','EXTERNAL_ASSET',/index\.html 引用了外部网址 https:\/\/images\.example\.test\/hero\.jpg/],
   ['an external image in CSS',{'index.html':page('<p>x</p>','<style>body{background:url(https://images.example.test/bg.jpg)}</style>')},'warning','EXTERNAL_ASSET',/https:\/\/images\.example\.test\/bg\.jpg/],
   ['an embedded local page',body('<iframe src="game.html"></iframe>',{'game.html':page('<p>game</p>')}),'error','FRAME_PAGE',/index\.html 用 iframe、object 或 embed 嵌入了 game\.html/],
@@ -313,9 +313,7 @@ const unsupported=[
   ['a file that is not UTF-8',{'index.html':page('<script src="gbk.js"></script>'),'gbk.js':bytes(0x76,0x61,0x72,0x20,0x61,0x3d,0x22,0xd6,0xd0,0xce,0xc4,0x22)},'error','NOT_UTF8',/gbk\.js 不是 UTF-8 编码/],
   ['a script that must be transpiled in the browser',body('<script type="text/babel">const App=()=><div/>;</script>'),'error','SCRIPT_TRANSPILE',/需要在浏览器里现场转译的脚本（type="text\/babel"）/],
   ['storage that does not exist in the sandbox',script('const db=indexedDB.open("save");document.cookie="best=3";'),'warning','STORAGE',/app\.js 用了 indexedDB, document\.cookie。站内访问它们会直接报错；存档请改用 localStorage/],
-  ['eval',script('const f=new Function("return 1");eval("2");'),'warning','EVAL',/app\.js 用了 new Function, eval。站内禁止把字符串当代码执行/],
   ['system dialogs',script('if(confirm("重新开始？"))alert("好");'),'warning','DIALOG',/app\.js 用了 confirm, alert。站内不会弹出这些系统对话框/],
-  ['WebAssembly',script('WebAssembly.instantiate(bytes);'),'warning','WASM',/app\.js 用到了 WebAssembly/],
   ['a form',body('<form id="guess"><input name="word"><button>提交</button></form>'),'warning','FORM',/index\.html 里有表单（<form>）。站内提交表单不会有任何反应（不触发 submit 事件）/],
   ['a page-level content security policy',{'index.html':page('<p>x</p>',`<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`)},'warning','META_CSP',/已去掉 index\.html 自带的 Content-Security-Policy/],
   ['a link to a local file',body('<a href="manual.pdf">manual</a>',{'manual.pdf':bytes(37,80,68,70)}),'warning','LOCAL_LINK',/index\.html 链接到了 manual\.pdf/],
@@ -341,8 +339,8 @@ test('constructs the sandbox cannot run are reported with their file, never pack
 });
 
 test('warnings describe what was changed in the packed document',()=>{
-  const fonts=pack({'index.html':page('<p>x</p>','<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">\n<link rel="stylesheet" href="a.css">\n<link rel="manifest" href="app.webmanifest"><link rel="canonical" href="https://example.test/">'),'a.css':'@import url(https://fonts.googleapis.com/css?family=Lato);p{font-family:Inter}','app.webmanifest':'{}'});
-  assert.deepEqual(codes(fonts.warnings),['EXTERNAL_FONT','EXTERNAL_FONT']);assert.doesNotMatch(fonts.html,/<link|googleapis|gstatic|@import/);accepted(fonts);
+  const fonts=pack({'index.html':page('<p>x</p>','<link rel="preconnect" href="https://fonts.bunny.net" crossorigin>\n<link href="https://fonts.bunny.net/css?family=inter" rel="stylesheet">\n<link rel="stylesheet" href="a.css">\n<link rel="manifest" href="app.webmanifest"><link rel="canonical" href="https://example.test/">'),'a.css':'@import url(https://use.typekit.net/abc1def.css);p{font-family:Inter}','app.webmanifest':'{}'});
+  assert.deepEqual(codes(fonts.warnings),['EXTERNAL_FONT','EXTERNAL_FONT']);assert.doesNotMatch(fonts.html,/<link|bunny|typekit|@import/);accepted(fonts);
   const policy=pack({'index.html':page('<p>x</p>',`<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`)});
   assert.doesNotMatch(policy.html,/Content-Security-Policy/);accepted(policy);
   // Links back to the entry page keep working as in-page links.

@@ -1,3 +1,4 @@
+import {WORK_FETCH_POLICY} from './work-network.js';
 // State shared by the update form and its retries. A new baseline is explicit.
 export function newVersionDraft(work,key){return {key,expectedRevision:work.revision,baseVersion:work.version,source:'html',releaseNotes:'',githubURL:'',attempted:false};}
 export function editVersionDraft(draft,values,key){return {...draft,...values,key,attempted:false};}
@@ -15,5 +16,6 @@ export function isPinnedPreview(preview){return preview?.payloadSchema===2||prev
 // remain attached to their original workIds-only request until that action.
 export function prepareCardPreview(previous,next,key){return previous?.payloadSchema===3&&previous.fingerprint===next.fingerprint?previous:{...next,payloadSchema:3,saveKey:key};}
 export function frozenAction(eventId,type,fields){return Object.freeze({eventId,type,...structuredClone(fields)});}
-export const LOCAL_PREVIEW_CSP="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; child-src 'none'; form-action 'none'; base-uri 'none'";
+// The same fetch rules as a published work, so the preview fails where the work would.
+export const LOCAL_PREVIEW_CSP=WORK_FETCH_POLICY;
 export function localPreviewHTML(html){return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+LOCAL_PREVIEW_CSP+'">'+html;}

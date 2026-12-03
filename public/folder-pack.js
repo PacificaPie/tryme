@@ -1,12 +1,15 @@
 // Packs a folder of static files into ONE self-contained HTML document, in the
 // browser, so that a multi-file site can use the existing single-HTML pipeline.
 // The result must run under the sandbox and CSP of /game/:versionId
-// (lib/funtrack/rules.mjs GAME_CSP): inline scripts and styles only, images,
-// fonts and media as data: URLs, and no network, workers or frames. Of the storage APIs only localStorage and
-// sessionStorage exist.
+// (lib/funtrack/rules.mjs GAME_CSP): the folder's own scripts, styles, images,
+// fonts and media are written into the document, and no server, worker or
+// frame can be reached. An address on one of the public hosts in
+// ./work-network.js loads at run time and is kept as written. Of the storage
+// APIs only localStorage and sessionStorage exist.
 // Everything here is pure (path -> bytes in, a result object out) so it runs
 // unchanged in Node tests. public/folder-upload.js is the DOM shell around it.
 import { scanScript, escapeInlineScript } from './script-scan.js';
+import { isOpenAddress, assetKind } from './work-network.js';
 
 // Same idea as scripts/build-toolkit/bundle.mjs: only these types become data: URLs.
 export const ASSET_TYPES = Object.freeze({
@@ -54,6 +57,19 @@ function base64(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(binary);
+}
+// The names an import map defines when every address in it is a public one; otherwise null.
+function openImportMap(text) {
+  let map;
+  try { map = JSON.parse(text); } catch { return null; }
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
+  const tables = [map.imports, ...Object.values(map.scopes && typeof map.scopes === 'object' ? map.scopes : {})].filter(table => table !== undefined);
+  const names = [];
+  for (const table of tables) {
+    if (!table || typeof table !== 'object' || Array.isArray(table)) return null;
+    for (const [name, address] of Object.entries(table)) { if (typeof address !== 'string' || !isOpenAddress(address, 'script')) return null; names.push(name); }
+  }
+  return names;
 }
 const decodeEntities = value => value.includes('&') ? value.replace(/&(?:#(x[0-9a-f]+|\d+);?|(amp|lt|gt|quot|apos|colon|tab|newline);)/gi, (match, number, name) => {
   if (number) { const point = number[0].toLowerCase() === 'x' ? parseInt(number.slice(1), 16) : Number(number); return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match; }
@@ -235,7 +251,7 @@ function packEntry(files, entry) {
   function asset(reference, from, base = null) {
     const target = resolve(reference, from, base);
     if (target.kind === 'skip') return '';
-    if (target.kind === 'external') { warn('EXTERNAL_ASSET', { file: display(from), detail: target.url.slice(0, 160) }); return ''; }
+    if (target.kind === 'external') { if (!isOpenAddress(target.url, assetKind(target.url))) warn('EXTERNAL_ASSET', { file: display(from), detail: target.url.slice(0, 160) }); return ''; }
     if (target.kind === 'outside') { error('OUTSIDE_FOLDER', { file: display(from), detail: target.reference }); return ''; }
     if (!target.path) { warn('ASSET_MISSING', { file: display(from), detail: target.reference }); return ''; }
     referenced.add(target.path);
@@ -244,22 +260,32 @@ function packEntry(files, entry) {
     if (url) count(target.path, 'data', byteLength(files.get(target.path)));
     return url;
   }
+  // True when the address is on a public host: it loads at run time and stays as written.
   function external(kind, url, from) {
+    if (isOpenAddress(url, kind)) return true;
     if (kind === 'script') error('EXTERNAL_SCRIPT', { file: display(from), detail: url.slice(0, 160) });
     else if (FONT_HOST.test(url)) warn('EXTERNAL_FONT', { file: display(from), detail: url.slice(0, 160) });
     else error('EXTERNAL_STYLE', { file: display(from), detail: url.slice(0, 160) });
+    return false;
   }
 
   // url(...) and @import inside a stylesheet resolve against that stylesheet.
   // Comments and other strings pass through untouched.
-  function css(source, from, stack = [], base = null) {
+  // A kept @import of a public address only works ahead of every rule, so one
+  // found inside an imported sheet is lifted to the start of the outermost sheet.
+  function css(source, from, stack = [], base = null, lifted = null) {
+    const own = lifted || [];
     const pattern = /\/\*[\s\S]*?\*\/|@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)|"([^"]*)"|'([^']*)')([^;{}]*);?|url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s][^)\s]*)?)\s*\)|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/gi;
-    return source.replace(/^\s*@charset\s+"[^"]*"\s*;/i, '').replace(pattern, (match, i1, i2, i3, i4, i5, condition, u1, u2, u3) => {
+    const result = source.replace(/^\s*@charset\s+"[^"]*"\s*;/i, '').replace(pattern, (match, i1, i2, i3, i4, i5, condition, u1, u2, u3) => {
       const lead = match.slice(0, 4).toLowerCase();
       if (lead.startsWith('@imp')) {
         const reference = i1 ?? i2 ?? i3 ?? i4 ?? i5 ?? '', target = resolve(reference, from, base);
         if (target.kind === 'skip') return match;
-        if (target.kind === 'external') { external('style', target.url, from); return ''; }
+        if (target.kind === 'external') {
+          if (!external('style', target.url, from)) return '';
+          if (!lifted) return match;
+          own.push(/;\s*$/.test(match) ? match.trim() : match.trim() + ';'); return '';
+        }
         if (target.kind === 'outside') { error('OUTSIDE_FOLDER', { file: display(from), detail: target.reference }); return ''; }
         if (!target.path) { error('FILE_MISSING', { file: display(from), detail: target.reference }); return ''; }
         referenced.add(target.path);
@@ -267,7 +293,7 @@ function packEntry(files, entry) {
         const imported = text(target.path, from);
         if (imported === null) return '';
         count(target.path, 'style', byteLength(files.get(target.path)));
-        const body = css(imported, target.path, [...stack, target.path]), media = condition.trim();
+        const body = css(imported, target.path, [...stack, target.path], null, own), media = condition.trim();
         if (!media) return body + '\n';
         if (/\b(?:layer|supports)\b/i.test(media)) { warn('CSS_IMPORT_CONDITION', { file: display(from), detail: display(target.path) }); return body + '\n'; }
         return '@media ' + media + '{' + body + '}\n';
@@ -278,6 +304,7 @@ function packEntry(files, entry) {
       }
       return match;
     });
+    return lifted || !own.length ? result : own.join('\n') + '\n' + result;
   }
 
   // Literal paths in scripts resolve against the document, as at run time.
@@ -287,6 +314,9 @@ function packEntry(files, entry) {
     return target.kind === 'local' ? target.path : '';
   };
   const network = new Map();
+  // Specifiers an import map sends to public addresses: exact names, and prefixes that end with '/'.
+  let mapped = [];
+  const openImport = specifier => isOpenAddress(specifier, 'script') || mapped.some(name => name === specifier || (name.endsWith('/') && specifier.startsWith(name)));
   function script(source, from, module) {
     const scan = scanScript(source, { module, mark: /\burl\(/g }), claimed = new Set(), file = display(from);
     if (!scan.ok) warn('SCRIPT_UNREAD', { file });
@@ -299,7 +329,7 @@ function packEntry(files, entry) {
       if (path) { claimed.add(path); referenced.add(path); }
       if (use.kind === 'import') {
         if (use.literal === null) warn('DYNAMIC_IMPORT', { file });
-        else error('MODULE_IMPORT', { file, detail: use.literal.slice(0, 160) });
+        else if (!openImport(use.literal)) error('MODULE_IMPORT', { file, detail: use.literal.slice(0, 160) });
       } else if (use.kind === 'worker') {
         if (use.literal !== null && local) error('WORKER_FILE', { file, detail: use.literal.slice(0, 160) });
         else warn('WORKER', { file });
@@ -308,15 +338,14 @@ function packEntry(files, entry) {
         if (use.literal === null) { if (!network.has(use.api)) network.set(use.api, new Set()); network.get(use.api).add(file); }
         else if (/^data:/i.test(use.literal)) error('NETWORK_PATH', { file, detail: 'data:' });
         else if (local) error('NETWORK_PATH', { file, detail: use.literal.slice(0, 160) });
-        else warn('NETWORK_URL', { file, detail: use.literal.slice(0, 160) });
-      } else if (use.kind === 'wasm') warn('WASM', { file });
+        else if (!isOpenAddress(use.literal, 'connect')) warn('NETWORK_URL', { file, detail: use.literal.slice(0, 160) });
+      }
     }
     // localStorage and sessionStorage work in the sandbox (TryMe provides them and keeps localStorage with the
     // player's account); IndexedDB and cookies still throw.
     const storage = [...new Set(scan.uses.filter(use => use.kind === 'storage' && !['localStorage', 'sessionStorage'].includes(use.api)).map(use => use.api))].join(', ');
-    const evaluated = apis('eval'), dialogs = apis('dialog');
+    const dialogs = apis('dialog');
     if (storage) warn('STORAGE', { file, detail: storage });
-    if (evaluated) warn('EVAL', { file, detail: evaluated });
     if (dialogs) warn('DIALOG', { file, detail: dialogs });
     // As in bundle.mjs, a quoted string that is exactly the path of a packed
     // asset becomes its data: URL. Any other file named this way would have to
@@ -353,6 +382,8 @@ function packEntry(files, entry) {
   const removeAttribute = attribute => edits.push({ start: attribute.start, end: attribute.end, text: '' });
   const removeTag = token => edits.push({ start: token.start, end: token.closeEnd ?? token.end, text: '' });
   const baseToken = tokens.find(token => token.type === 'start' && token.name === 'base');
+  // Babel loaded from a public address turns the page's own text/babel scripts into JavaScript as it opens.
+  const browserBabel = tokens.some(token => token.type === 'start' && token.name === 'script' && /babel/i.test(value(token, 'src')) && isOpenAddress(value(token, 'src'), 'script'));
   if (baseToken) {
     const target = get(baseToken, 'href') ? resolve(value(baseToken, 'href').replace(/[^/]*$/, '') + 'x', entryFile) : null;
     if (target?.kind === 'external') error('EXTERNAL_BASE', { file: display(entryFile), detail: target.url.slice(0, 160) });
@@ -377,7 +408,7 @@ function packEntry(files, entry) {
       // styles have no load event, so both become a plain stylesheet.
       const late = get(token, 'onload'), preloaded = rel.includes('preload') && value(token, 'as').toLowerCase() === 'style' && /stylesheet/i.test(late?.value || '');
       if ((rel.includes('stylesheet') || preloaded) && !rel.includes('alternate') && !get(token, 'disabled')) {
-        if (target.kind === 'external') { external('style', target.url, entryFile); removeTag(token); }
+        if (target.kind === 'external') { if (!external('style', target.url, entryFile)) removeTag(token); }
         else if (target.kind === 'outside') { error('OUTSIDE_FOLDER', { file: display(entryFile), detail: target.reference }); }
         else if (target.kind === 'local' && !target.path) error('FILE_MISSING', { file: display(entryFile), detail: target.reference });
         else if (target.kind === 'local') {
@@ -400,8 +431,12 @@ function packEntry(files, entry) {
       }
     } else if (name === 'script') {
       const type = value(token, 'type').trim().toLowerCase(), module = type === 'module', source = get(token, 'src');
-      if (type === 'importmap') { error('IMPORT_MAP', { file: display(entryFile) }); continue; }
-      if (type && !module && !JAVASCRIPT_TYPE.test(type)) { if (TRANSPILED_TYPE.test(type)) error('SCRIPT_TRANSPILE', { file: display(entryFile), detail: type }); continue; }
+      if (type === 'importmap') {
+        const names = source ? null : openImportMap(html.slice(token.rawStart, token.rawEnd));
+        if (names) mapped = names; else error('IMPORT_MAP', { file: display(entryFile) });
+        continue;
+      }
+      if (type && !module && !JAVASCRIPT_TYPE.test(type)) { if (TRANSPILED_TYPE.test(type) && !(browserBabel && /babel|jsx/.test(type) && !source)) error('SCRIPT_TRANSPILE', { file: display(entryFile), detail: type }); continue; }
       if (module) sawModule = true;
       if (!source) {
         const code = html.slice(token.rawStart, token.rawEnd), next = script(code, entryFile + ' <script ' + (++inlineScripts) + '>', module);

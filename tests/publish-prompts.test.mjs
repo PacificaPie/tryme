@@ -7,6 +7,7 @@ import {ASSET_TYPES} from '../public/folder-pack.js';
 import {setLocale,t} from '../public/i18n.js';
 import {GAME_CSP,gameDocument} from '../lib/funtrack/rules.mjs';
 import {SAVE_MAX_BYTES} from '../public/game-save-rules.js';
+import {LIBRARY_HOSTS,FONT_HOSTS,ASSET_HOSTS} from '../public/work-network.js';
 import {HTML_MAX_BYTES as SERVER_HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
 import {REPOSITORY_LIMITS} from '../scripts/build-toolkit/limits.mjs';
 import {LIMITS} from '../scripts/repo-builder.mjs';
@@ -41,10 +42,17 @@ test('each source has a Chinese and an English prompt that states the real uploa
 
 test('the sandbox rules in the prompts are the ones the game policy enforces',()=>{
   const directives=Object.fromEntries(GAME_CSP.split(';').map(part=>part.trim().split(/\s+/)).map(([name,...values])=>[name,values]));
+  // The outside hosts a directive names. Anything broader than a named https host fails the test here.
+  const hosts=name=>directives[name].filter(value=>!/^(?:'[a-z-]+'|data:|blob:)$/.test(value)).map(value=>{assert.match(value,/^https:\/\/[a-z0-9.-]+$/,name+' '+value);return value.slice(8);});
+  const same=(a,b)=>a.length===b.length&&[...a].sort().join()===[...b].sort().join();
   // Each statement in the prompt is tied to the directive that makes it true.
   const claims=[
-    [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
-    [/动态 import\(\)、动态插入 <script src>/,()=>directives['script-src'].join()==="'unsafe-inline'"],
+    // Only listed https hosts: no server of the author's, and no socket address at all.
+    [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>same(hosts('connect-src'),[...LIBRARY_HOSTS,...ASSET_HOSTS])],
+    [new RegExp('库、样式、字体和数据文件可以来自 '+LIBRARY_HOSTS.join('、').replaceAll('.','\\.')+'；'),()=>same(hosts('script-src'),LIBRARY_HOSTS)&&same(hosts('style-src'),[...LIBRARY_HOSTS,FONT_HOSTS.style])],
+    [new RegExp('在线字体可以用 Google Fonts（'+[FONT_HOSTS.style,FONT_HOSTS.files].join('、').replaceAll('.','\\.')+'）'),()=>same(hosts('font-src'),[...LIBRARY_HOSTS,FONT_HOSTS.files])],
+    [new RegExp('图片、音频和数据文件还可以来自 '+ASSET_HOSTS.join('、').replaceAll('.','\\.')+'。其他网址一律加载不到'),()=>same(hosts('img-src'),[...LIBRARY_HOSTS,...ASSET_HOSTS])&&same(hosts('media-src'),[...LIBRARY_HOSTS,...ASSET_HOSTS])],
+    [/运行时加载代码也只能来自上面的公共库地址（<script src>、import、动态 import\(\) 都一样）/,()=>same(hosts('script-src'),LIBRARY_HOSTS)],
     [/Web Worker、Service Worker 都不行/,()=>directives['child-src'].join()==="'none'"&&!('worker-src' in directives)],
     [/IndexedDB 和 cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
     // The page that runs the work gives it localStorage and sessionStorage, and reports localStorage for saving.
@@ -53,14 +61,20 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
     [new RegExp('整份存档不能超过 '+SAVE_MAX_BYTES/1024+' KB'),()=>PROMPT_FACTS.saveKB===SAVE_MAX_BYTES/1024&&Number.isInteger(PROMPT_FACTS.saveKB)],
     [/alert、confirm、prompt 不会弹出/,()=>!directives.sandbox.includes('allow-modals')],
     [/<form> 提交没有反应/,()=>!directives.sandbox.includes('allow-forms')&&directives['form-action'].join()==="'none'"],
-    [/eval、new Function、WebAssembly 会被拦截/,()=>!directives['script-src'].some(value=>/unsafe-eval|wasm-unsafe-eval/.test(value))],
     [/不能打开新窗口/,()=>!directives.sandbox.some(value=>value.startsWith('allow-popups')||value.startsWith('allow-top-navigation'))],
     [/不能用 iframe/,()=>directives['child-src'].join()==="'none'"&&directives['default-src'].join()==="'none'"],
-    [/图片、字体、音频、视频都转成 data: 地址/,()=>['img-src','font-src','media-src'].every(name=>directives[name].includes('data:'))&&directives['style-src'].join()==="'unsafe-inline'"],
+    [/图片、字体、音频、视频都转成 data: 地址/,()=>['img-src','font-src','media-src'].every(name=>directives[name].includes('data:'))&&directives['style-src'].includes("'unsafe-inline'")],
   ];
   const zh=publishPrompt('html','zh-CN');
   for(const [statement,holds] of claims){assert.match(zh,statement);assert.equal(holds(),true,String(statement));}
-  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,12))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,-1))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  // Running text as code and WebAssembly are allowed, so no prompt may still say they are blocked.
+  assert(directives['script-src'].includes("'unsafe-eval'")&&directives['script-src'].includes("'wasm-unsafe-eval'"));
+  for(const name of PROMPT_SOURCES)for(const locale of ['zh-CN','en'])assert.doesNotMatch(publishPrompt(name,locale),/eval|WebAssembly|不能联网的沙箱|sandbox with no network access/,name+' '+locale);
+  // English states the same hosts.
+  for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');for(const host of [...LIBRARY_HOSTS,FONT_HOSTS.style,FONT_HOSTS.files,...ASSET_HOSTS])assert(en.includes(host),name+' '+host);}
+  // A GitHub import is checked more strictly than the sandbox itself, and its prompt says so.
+  assert.match(publishPrompt('github','zh-CN'),/从 GitHub 导入时检查得更严：生成的 HTML 里一个外部网址都不能有/);assert.match(publishPrompt('github','en'),/may not contain a single external address/);
   for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');assert.match(en,new RegExp('Save with localStorage: TryMe keeps it with the player.s account'));assert(en.includes('under '+SAVE_MAX_BYTES/1024+' KB'),name);assert.doesNotMatch(en,/Nothing can be stored/);}
   assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
   // The page SDK and the automatic cover and preview behave as described.

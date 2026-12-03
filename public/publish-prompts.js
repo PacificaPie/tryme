@@ -8,6 +8,7 @@
 import { t, getLocale, registerMessages } from './i18n.js';
 import { HTML_MAX_BYTES, HTML_RECOMMENDED_BYTES } from './import-status.js';
 import { SAVE_MAX_BYTES } from './game-save-rules.js';
+import { LIBRARY_HOSTS, FONT_HOSTS, ASSET_HOSTS } from './work-network.js';
 
 const MiB = 1024 * 1024;
 export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
@@ -22,6 +23,8 @@ export const PROMPT_FACTS = Object.freeze({
   coverSeconds: 5, startLabel: '开始游戏', startLabelEnglish: 'Start game',
   // What a work may keep with a player's account (public/game-save-rules.js).
   saveKB: SAVE_MAX_BYTES / 1024,
+  // The only outside addresses a work can load from (public/work-network.js).
+  libraryHosts: LIBRARY_HOSTS, fontHosts: [FONT_HOSTS.style, FONT_HOSTS.files], assetHosts: ASSET_HOSTS,
 });
 
 registerMessages({
@@ -42,21 +45,21 @@ const INTRO = {
 
 // What the sandbox denies, observed in Chrome with the real GAME_CSP.
 const sandbox = {
-  'zh-CN': facts => `- 不能联网，也读不到其他文件：fetch、XMLHttpRequest、WebSocket 都会失败（连读取本地 JSON 也不行），需要的数据直接写在脚本里。
-- 不能在运行时再加载代码：动态 import()、动态插入 <script src>、Web Worker、Service Worker 都不行。
+  'zh-CN': facts => `- 不能连接服务器，也读不到其他文件：fetch、XMLHttpRequest、WebSocket 都会失败（连读取本地 JSON 也不行），需要的数据直接写在脚本里。唯一的例外是下一条列出的公共地址。
+- 只有这些公共地址能加载（都必须是 https）：库、样式、字体和数据文件可以来自 ${facts.libraryHosts.join('、')}；在线字体可以用 Google Fonts（${facts.fontHosts.join('、')}）；图片、音频和数据文件还可以来自 ${facts.assetHosts.join('、')}。其他网址一律加载不到。这些地址在有些地区打不开，所以能内嵌的尽量内嵌。
+- 运行时加载代码也只能来自上面的公共库地址（<script src>、import、动态 import() 都一样）。Web Worker、Service Worker 都不行。
 - 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${facts.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写仍然要用 try/catch 包住。sessionStorage 可以用，但不会保存；IndexedDB 和 cookie 一访问就报错，不要用。
 - alert、confirm、prompt 不会弹出，请用页面里的提示代替。
 - <form> 提交没有反应（不触发 submit 事件），请用按钮的 click 事件和输入框的 keydown 事件。
-- eval、new Function、WebAssembly 会被拦截。
 - 不能打开新窗口、不能跳转到其他页面、不能用 iframe，也调用不了浏览器的全屏接口（TryMe 自带全屏按钮）。
 - 页面地址由 TryMe 决定，不要用依赖网址路径或 # 的前端路由；用页面内的状态来切换界面。
 - 没有后端：不依赖服务器、登录、数据库或任何接口，也不要把密钥写进文件。`,
-  en: facts => `- No network and no other files: fetch, XMLHttpRequest and WebSocket all fail, even for a local JSON file. Put the data the work needs directly in the script.
-- No code can be loaded at run time: dynamic import(), injected <script src>, Web Workers and Service Workers do not work.
+  en: facts => `- No server and no other files: fetch, XMLHttpRequest and WebSocket all fail, even for a local JSON file. Put the data the work needs directly in the script. The only exception is the public addresses in the next item.
+- Only these public addresses load, and only over https: libraries, stylesheets, fonts and data files from ${facts.libraryHosts.join(', ')}; web fonts from Google Fonts (${facts.fontHosts.join(', ')}); images, audio and data files also from ${facts.assetHosts.join(', ')}. Every other address fails. These hosts cannot be reached everywhere, so embed whatever you can.
+- Code loaded at run time can only come from the public library addresses above, whether by <script src>, import or dynamic import(). Web Workers and Service Workers do not work.
 - Save with localStorage: TryMe keeps it with the player's account, so progress is still there next time and on another device. The whole save must stay under ${facts.saveKB} KB, so store only what is needed (level, score, settings) and save at moments such as finishing a level, not every frame. Still wrap reads and writes in try/catch. sessionStorage works but is not kept. IndexedDB and cookies throw an error as soon as they are accessed; do not use them.
 - alert, confirm and prompt do not open. Show messages inside the page instead.
 - Submitting a <form> does nothing and no submit event fires. Use button click handlers and keydown on inputs.
-- eval, new Function and WebAssembly are blocked.
 - No new windows, no navigation to another page, no iframes, and the browser fullscreen API is unavailable (TryMe has its own fullscreen button).
 - TryMe decides the page address. Do not use a client-side router that depends on the URL path or the # fragment; switch screens with in-page state.
 - No backend: do not depend on a server, sign-in, database or any API, and never put secret keys in the files.`,
@@ -72,11 +75,11 @@ const experience = {
 
 const prompts = {
   html: {
-    'zh-CN': f => `请把这个项目整理成一个可以直接上传到 TryMe 的 HTML 文件（index.html）。TryMe 会把作品放进一个不能联网的沙箱里运行，请严格按下面的要求来。
+    'zh-CN': f => `请把这个项目整理成一个可以直接上传到 TryMe 的 HTML 文件（index.html）。TryMe 会把作品放进一个连不了服务器的沙箱里运行，请严格按下面的要求来。
 
 一、只交付一个文件
 - 所有 CSS 写进 <style>，所有 JavaScript 写进页面里的 <script>，图片、字体、音频、视频都转成 data: 地址（base64）内嵌。
-- 不要引用任何其他文件、外部网址、CDN 或在线字体。
+- 不要引用其他文件。库和字体最好也内嵌进来；确实要从网上加载的，只能用第二部分列出的公共地址。
 - 文件用 UTF-8 编码，以 <!doctype html> 开头。
 - 大小不能超过 ${f.htmlMiB} MiB，尽量控制在 ${f.recommendedMiB} MiB 以内（越小加载越快）。图片和音频先压缩再内嵌。
 
@@ -87,11 +90,11 @@ ${sandbox['zh-CN'](PROMPT_FACTS)}
 ${experience['zh-CN'](f)}
 
 做完后请告诉我：最终文件有多大、内嵌了哪些资源、为了满足上面的要求改动或去掉了哪些功能。`,
-    en: f => `Turn this project into one HTML file (index.html) that can be uploaded to TryMe as it is. TryMe runs each work in a sandbox with no network access, so follow these requirements exactly.
+    en: f => `Turn this project into one HTML file (index.html) that can be uploaded to TryMe as it is. TryMe runs each work in a sandbox that cannot reach a server, so follow these requirements exactly.
 
 1. Deliver a single file
 - Put all CSS in <style>, all JavaScript in <script> elements inside the page, and embed images, fonts, audio and video as data: URLs (base64).
-- Do not refer to any other file, external URL, CDN or web font.
+- Do not refer to any other file. Prefer to embed libraries and fonts too; anything that must load from the web can only use the public addresses listed in part 2.
 - Encode the file as UTF-8 and begin it with <!doctype html>.
 - It must not exceed ${f.htmlMiB} MiB; aim for ${f.recommendedMiB} MiB or less, because smaller files load faster. Compress images and audio before embedding them.
 
@@ -104,13 +107,13 @@ ${experience.en(f)}
 When you finish, tell me the final file size, which assets you embedded, and which features you changed or removed to meet these requirements.`,
   },
   folder: {
-    'zh-CN': f => `请把这个项目整理成一个可以上传到 TryMe 的静态文件夹。我会在 TryMe 的发布页选择这个文件夹，浏览器会自动把里面的文件合并成一个 HTML，再放进不能联网的沙箱里运行。请严格按下面的要求来。
+    'zh-CN': f => `请把这个项目整理成一个可以上传到 TryMe 的静态文件夹。我会在 TryMe 的发布页选择这个文件夹，浏览器会自动把里面的文件合并成一个 HTML，再放进连不了服务器的沙箱里运行。请严格按下面的要求来。
 
 一、文件夹的样子
 - 根目录要有 index.html。整件作品只有这一个页面，不要链接到别的 HTML 页面。
 - 只放可以直接运行的静态文件：HTML、CSS、JavaScript、图片、字体、音频、视频。如果项目用了 TypeScript、JSX、Vue、Sass 等需要构建的东西，请先构建，只交付构建结果（比如 dist 文件夹里的内容），不要交付源码和 node_modules。
 - 所有引用都用相对路径（比如 css/style.css、img/hero.png），而且要写成完整的固定路径。不要用代码拼接路径："img/" + name + ".png" 这样加载的文件不会被合并进去。脚本里的路径从 index.html 所在的位置算起。
-- 不要引用任何外部网址、CDN 或在线字体；需要的库和字体下载到文件夹里再引用。
+- 需要的库和字体最好下载到文件夹里再引用；确实要从网上加载的，只能用第二部分列出的公共地址。
 - JavaScript 用普通的 <script src> 引入。如果用了构建工具，请把脚本打成一个文件并关闭代码分割；脚本之间不要用 import 互相加载。
 - 所有文本文件用 UTF-8 编码。
 - 合并后的 HTML 不能超过 ${f.htmlMiB} MiB，而图片、音频内嵌后会增大约三分之一，所以整个文件夹最好不超过 ${f.folderMiB} MiB。图片和音频先压缩。
@@ -122,13 +125,13 @@ ${sandbox['zh-CN'](PROMPT_FACTS)}
 ${experience['zh-CN'](f)}
 
 做完后请告诉我：文件夹里有哪些文件、总大小是多少、为了满足上面的要求改动或去掉了哪些功能。`,
-    en: f => `Turn this project into a static folder that can be uploaded to TryMe. I will choose the folder on the TryMe publish page; the browser then merges its files into one HTML file, which runs in a sandbox with no network access. Follow these requirements exactly.
+    en: f => `Turn this project into a static folder that can be uploaded to TryMe. I will choose the folder on the TryMe publish page; the browser then merges its files into one HTML file, which runs in a sandbox that cannot reach a server. Follow these requirements exactly.
 
 1. Shape of the folder
 - index.html is at the top level. The whole work is this one page; do not link to other HTML pages.
 - Include only static files that run as they are: HTML, CSS, JavaScript, images, fonts, audio and video. If the project uses TypeScript, JSX, Vue, Sass or anything else that needs a build, build it first and deliver only the output (for example the contents of dist), without source files or node_modules.
 - Use relative paths everywhere (css/style.css, img/hero.png) and write each one out in full. Do not build paths in code: a file loaded as "img/" + name + ".png" is not merged in. Paths in scripts are relative to index.html.
-- Do not refer to any external URL, CDN or web font. Download the libraries and fonts into the folder and refer to those copies.
+- Prefer to download libraries and fonts into the folder and refer to those copies; anything that must load from the web can only use the public addresses listed in part 2.
 - Load JavaScript with plain <script src>. If you use a build tool, produce a single script file with code splitting off; scripts must not import each other.
 - Encode every text file as UTF-8.
 - The merged HTML must not exceed ${f.htmlMiB} MiB, and embedded images and audio grow by about one third, so keep the whole folder under ${f.folderMiB} MiB. Compress images and audio first.
@@ -142,7 +145,7 @@ ${experience.en(f)}
 When you finish, tell me which files are in the folder, their total size, and which features you changed or removed to meet these requirements.`,
   },
   github: {
-    'zh-CN': f => `请帮我把这个项目整理成可以被 TryMe 从 GitHub 导入的仓库。TryMe 会读取公开仓库默认分支的最新提交，生成一个 HTML 文件，再放进不能联网的沙箱里运行。请按下面的要求检查并修改。
+    'zh-CN': f => `请帮我把这个项目整理成可以被 TryMe 从 GitHub 导入的仓库。TryMe 会读取公开仓库默认分支的最新提交，生成一个 HTML 文件，再放进连不了服务器的沙箱里运行。请按下面的要求检查并修改。
 
 一、仓库
 - 必须是公开仓库。导入时填写仓库主页地址：https://github.com/用户名/仓库名 。
@@ -168,13 +171,14 @@ B. Vite 静态项目（由 TryMe 构建）
 如果项目本来就是 Vite 项目，请按 B 检查；否则按 A，把作品打包成一个自包含的 HTML。
 
 三、沙箱里的限制（两种形式都一样）
+- 从 GitHub 导入时检查得更严：生成的 HTML 里一个外部网址都不能有，下面列出的公共地址也不行，库、字体和图片都要打包进去。
 ${sandbox['zh-CN'](PROMPT_FACTS)}
 
 四、体验
 ${experience['zh-CN'](f)}
 
 做完后请告诉我：用的是 A 还是 B、改了哪些文件、我还需要自己做什么（比如把仓库设为公开）。`,
-    en: f => `Help me make this project a repository that TryMe can import from GitHub. TryMe reads the latest commit on the default branch of a public repository, produces one HTML file from it, and runs that file in a sandbox with no network access. Check and change the project to meet these requirements.
+    en: f => `Help me make this project a repository that TryMe can import from GitHub. TryMe reads the latest commit on the default branch of a public repository, produces one HTML file from it, and runs that file in a sandbox that cannot reach a server. Check and change the project to meet these requirements.
 
 1. Repository
 - It must be public. The address to import is the repository home page: https://github.com/owner/repository .
@@ -200,6 +204,7 @@ B. A static Vite project (TryMe builds it)
 If the project already uses Vite, check form B. Otherwise use form A and bundle the work into one self-contained HTML file.
 
 3. Limits of the sandbox (both forms)
+- GitHub import checks more strictly: the HTML it produces may not contain a single external address, not even the public ones listed below. Bundle libraries, fonts and images in.
 ${sandbox.en(PROMPT_FACTS)}
 
 4. Experience
