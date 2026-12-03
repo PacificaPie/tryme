@@ -33,7 +33,9 @@ function wrap(g,text,width,maxLines,track){
   for(const ch of glyphs(String(text??'').replace(/\s*\n\s*/g,'\n').trim())){
     if(ch!=='\n'&&(!line||spaced(g,line+ch,null,0,track)<=width)){line+=ch;continue;}
     if(lines.length===maxLines-1)return [...lines,clip(g,line.trimEnd()+'…',width,track)];
-    lines.push(line.trimEnd());line=ch==='\n'?'':ch;
+    // A word written in letters moves to the next line whole; Chinese breaks anywhere.
+    const space=/[A-Za-z0-9]/.test(ch)&&/[A-Za-z0-9]$/.test(line)?line.lastIndexOf(' '):-1,carry=space>0?line.slice(space+1):'';
+    lines.push((space>0?line.slice(0,space):line).trimEnd());line=ch==='\n'?carry:carry+ch;
   }
   if(line)lines.push(line.trimEnd());
   return lines;
