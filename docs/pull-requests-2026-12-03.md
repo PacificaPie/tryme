@@ -2,15 +2,15 @@
 
 **2026-12-03 更新：1 到 11 已经由维护者合并并上线。** 合并请求 60 号把 `integration/2026-12-02` 整条合进了 `main`（13:57 UTC），自动部署随后发布；`https://trymecard.com/deployment.json` 在 16:30 UTC 报告的提交是 `892085c`。下面 1 到 11 的说明留作记录。
 
-**还没有合并的是 13 到 16**：13 到 15 是 12-03 新做的名片正面、AI 服务端、AI 入口；16 是「作品可以从公共库地址加载」，它改的是作品沙箱的约定，单独一条分支，请单独看。另外还有 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
+**还没有合并的是 13 到 17**：13 到 15 是 12-03 新做的名片正面、AI 服务端、AI 入口；16 是「作品可以从公共库地址加载」，它改的是作品沙箱的约定，单独一条分支，请单独看；17 是「外链网站在作品页里直接打开」，产品负责人要求做完就推，已经并进集成分支。所有讨论过但还没上线的事，汇总在 `docs/open-items-2026-12-03.md`。另外还有 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
 
 这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。第一批的顺序和迁移见 `docs/handoff-2026-12-02.md`。
 
 想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
 
-13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（已并入 14:06 UTC 的 `main`；947 项测试、检查和独立构建都通过）。想一次合完，直接从这条分支开一个合并请求即可，做法和 60 号一样。
+13 到 15 和 17 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（已并入 14:06 UTC 的 `main`；959 项测试、检查和独立构建都通过）。想一次合完，直接从这条分支开一个合并请求即可，做法和 60 号一样。
 
-16 号 `feat/work-public-libraries` 不在这条集成分支里，基线是 `main`（888 项测试）。两条合在一起也跑过：952 项测试、检查和独立构建都通过，没有冲突。
+16 号 `feat/work-public-libraries` 不在这条集成分支里，基线是 `main`（888 项测试）。它和集成分支合在一起没有冲突，12-03 在并入 17 之前跑过一遍：952 项测试、检查和独立构建都通过。
 
 还没上线的迁移有两个，都只增不改：`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。`0024`、`0025` 已经随第一批上线。
 
@@ -34,6 +34,7 @@
 | 14 | `feat/ai-assist` | `main` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
 | 15 | `feat/ai-assist-ui` | `main`（等 13、14 合并后） | 12-03 新做的。发布页上的两个 AI 入口和接线测试。这条分支里已经并入 13 和 14，等它们合并以后再开，差异就只剩前端这一部分 |
 | 16 | `feat/work-public-libraries` | `main` | 12-03 新做的，和 13 到 15 互不依赖。改的是作品沙箱的约定，说明里有实测和两个原本就有的口子，请先看 |
+| 17 | `feat/external-site-inline` | `main` | 12-03 新做的。没有迁移；新增一个只读接口。已并进 `integration/2026-12-03` |
 
 ## 1. `fix/opening-original-pacing-dark-only`
 
@@ -567,4 +568,35 @@ Open product question: letting a work reach its author's own server (multiplayer
 **Migration.** None. No API change.
 
 Details: `docs/work-public-libraries-2026-12-03.md`.
+```
+
+## 17. `feat/external-site-inline`
+
+基线：`main`
+
+标题：
+
+```text
+feat(work): an external site opens inside its page when it allows framing
+```
+
+说明：
+
+```markdown
+An external-link work showed a cover and a button that opened the site in a new tab. The product owner wants websites to open in place like hosted ones: the page itself, with full screen.
+
+Whether a site may be framed is that site's decision, and a page cannot read those headers across origins, so the server asks once.
+
+- `GET /api/works/:id/embed` (signed-in, read-only) answers `{embed:{allowed}}` and nothing else. The server requests the work's address once and reads `X-Frame-Options` and `frame-ancestors`, with the same guards as the cover screenshot: public https only, DNS checked, redirects not followed automatically and re-checked at every hop, no credentials, a 6 s limit. The answer is kept in memory for ten minutes; no answer means no.
+- On a yes the work page replaces the cover with the framed site, a full-screen control and a small "open in new window" link; the big button on the right is hidden. On a no nothing changes.
+- The frame: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock"`, `referrerpolicy="no-referrer"`. It cannot navigate the top page, so a site that tries to break out of frames does nothing here. An address on this site or on a host above or below it is never framed (checked on the server and on the page). The sandbox of uploaded works is untouched.
+- No play session is created and nothing is counted for showing a site in place. Only a real click on the link out is an outbound click, as before, so that number will drop for link works.
+
+**Validation.** `npm run check`; `npm test` 895 passing (883 on main); `npm run build:standalone`. Headless Chrome at 1440 and 390 wide against real sites: threejs.org, Wikipedia and example.com are shown in place (frame 836x670 on desktop, 356x634 on a phone; full screen in and out); GitHub and MDN refuse and keep the cover and the button. Production `/site` currently sends no CSP or X-Frame-Options, so nothing of ours blocks the frame.
+
+**Migration.** None.
+
+**Not verified.** Real phones and Safari (third-party cookies are blocked there, so a site that needs sign-in will want the new-window link). The server's request leaves from this machine locally and from Cloudflare in production; a site that answers data-centre addresses differently will read as a no. While the answer is on its way (a second or two the first time) the page shows the cover; showing the site at once would need the answer stored at publish time, which needs a migration.
+
+Details: `docs/external-site-inline-2026-12-03.md`.
 ```
