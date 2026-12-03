@@ -202,6 +202,14 @@ export const coverReviewAttempts = sqliteTable('ft_cover_review_attempts', {
   id: text('id').primaryKey(), jobId: text('job_id').notNull().references(()=>coverReviewJobs.id), reservedSeconds: integer('reserved_seconds').notNull(), elapsedMs: integer('elapsed_ms'), outcome: text('outcome'), createdAt: text('created_at').notNull(),
 }, t=>[index('ft_cover_review_budget_time').on(t.createdAt)]);
 
+// Quota ledger for the AI helpers (0027). One row per attempt: who, which helper, provider, model and how it ended.
+// No prompt, photo, screenshot or generated result is stored, here or anywhere else.
+export const aiAttempts = sqliteTable('ft_ai_attempts', {
+  id: text('id').primaryKey(), ownerId: text('owner_id').notNull(), kind: text('kind').notNull(), status: text('status').notNull(),
+  provider: text('provider').notNull(), model: text('model').notNull(), reason: text('reason'),
+  createdAt: text('created_at').notNull(), finishedAt: text('finished_at'),
+}, t=>[index('ft_ai_attempts_owner_kind_created').on(t.ownerId,t.kind,t.createdAt),index('ft_ai_attempts_created').on(t.createdAt)]);
+
 export const coverDrafts = sqliteTable('ft_cover_drafts', {
  id:text('id').primaryKey(), ownerId:text('owner_id').notNull(), url:text('url').notNull(), waitMs:integer('wait_ms').notNull(),
  status:text('status').notNull(), objectKey:text('object_key'), reason:text('reason'), reservedSeconds:integer('reserved_seconds').notNull(),

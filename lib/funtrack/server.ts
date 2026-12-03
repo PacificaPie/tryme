@@ -1,4 +1,5 @@
 import { createFavoriteService } from './favorite-service.mjs';
+import { createAiService } from './ai-service.mjs';
 import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
@@ -190,6 +191,7 @@ const cardFeed=createCardFeedService({db,bodyJSON,json,sharing:publicSharing});
 const discoverFeed=createMixedFeedService({db,readWorks:discover,cardFeed,json});
 const creators=createCreatorService({db,bucket,bodyJSON,readForm:readPublicationForm,json});
 const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksByIds});
+const ai=createAiService({db,env:()=>env,bodyJSON,readForm:readPublicationForm,json});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
 const handleWorkEditAPI=createWorkEditService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm});
 const handleVersionAPI=createVersionService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished});
@@ -477,6 +479,7 @@ export async function handleAPI(request:Request) {
     const onboardingResponse=await onboarding.handle(request,user);if(onboardingResponse)return onboardingResponse;
     const creatorResponse=await creators.handle(request,user);if(creatorResponse)return creatorResponse;
     const favoriteResponse=await favorites.handle(request,user);if(favoriteResponse)return favoriteResponse;
+    const aiResponse=await ai.handle(request,user);if(aiResponse)return aiResponse;
     const publishDraftResponse=await publishDrafts.handle(request,user);if(publishDraftResponse)return publishDraftResponse;
     const draftCoverResponse=await coverDrafts.handle(request,user);if(draftCoverResponse)return draftCoverResponse;
     const externalCoverResponse=await coverReviews.handle(request,user);if(externalCoverResponse)return externalCoverResponse;
