@@ -93,7 +93,7 @@
 - GitHub 提示词里的仓库 64 / 256 / 32 MiB、5000 项、Vite 5–7、锁文件 v2 / v3、安装 4 分钟、构建 3 分钟、总共 8 分钟、可用的资源格式、LICENSE、npm 官方源、不运行安装脚本、读不到 `.env`，分别对照 `scripts/build-toolkit/limits.mjs`、`scripts/repo-builder.mjs`、`scripts/build-toolkit/bundle.mjs`。
 - 「打开约 5 秒后自动截图作候选封面」「文字是『开始游戏』的按钮会在录制预览时被点击」「`window.funtrack?.complete({score, label})` 会记录结果并显示分数」分别对照 `publish-draft-service.mjs`、`preview-interaction.mjs`、`rules.mjs` 和 `site.js`。最后一条在浏览器里实测过。
 
-没有承诺平台没有的功能（存档同步、排行榜、联机等）。复制用剪贴板接口；用不了或被拒绝时，提示词会展开并全选，并写明请手动复制。
+没有承诺平台没有的功能（排行榜、联机等）。关于存档的那一条在 `fix/publish-storage-wording` 里随存档功能一起改了，见 `docs/publish-storage-wording-2026-12-02.md`。复制用剪贴板接口；用不了或被拒绝时，提示词会展开并全选，并写明请手动复制。
 
 ## 接入点（给后续改动）
 

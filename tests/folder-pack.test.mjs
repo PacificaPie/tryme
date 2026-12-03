@@ -312,7 +312,7 @@ const unsupported=[
   ['an asset type that cannot be embedded',body('<img src="scan.tiff">',{'scan.tiff':bytes(73,73,42,0)}),'warning','ASSET_TYPE',/scan\.tiff 不是能内嵌的图片、字体、音频或视频格式/],
   ['a file that is not UTF-8',{'index.html':page('<script src="gbk.js"></script>'),'gbk.js':bytes(0x76,0x61,0x72,0x20,0x61,0x3d,0x22,0xd6,0xd0,0xce,0xc4,0x22)},'error','NOT_UTF8',/gbk\.js 不是 UTF-8 编码/],
   ['a script that must be transpiled in the browser',body('<script type="text/babel">const App=()=><div/>;</script>'),'error','SCRIPT_TRANSPILE',/需要在浏览器里现场转译的脚本（type="text\/babel"）/],
-  ['browser storage',script('const best=localStorage.getItem("best");sessionStorage.x=1;'),'warning','STORAGE',/app\.js 用了 localStorage, sessionStorage。站内访问它们会直接报错/],
+  ['storage that does not exist in the sandbox',script('const db=indexedDB.open("save");document.cookie="best=3";'),'warning','STORAGE',/app\.js 用了 indexedDB, document\.cookie。站内访问它们会直接报错；存档请改用 localStorage/],
   ['eval',script('const f=new Function("return 1");eval("2");'),'warning','EVAL',/app\.js 用了 new Function, eval。站内禁止把字符串当代码执行/],
   ['system dialogs',script('if(confirm("重新开始？"))alert("好");'),'warning','DIALOG',/app\.js 用了 confirm, alert。站内不会弹出这些系统对话框/],
   ['WebAssembly',script('WebAssembly.instantiate(bytes);'),'warning','WASM',/app\.js 用到了 WebAssembly/],
@@ -366,8 +366,11 @@ test('warnings describe what was changed in the packed document',()=>{
   const entities=pack({'index.html':page('<div style="background:url(&#39;a.png&#39;);content:&quot;&amp;&quot;" title="x"></div><img src="a.png?x=1&amplitude=2&amp;b=3">'),'a.png':png});
   assert(entities.html.includes('<div style="background:url('+data('image/png',png)+');content:&quot;&amp;&quot;" title="x"></div><img src="'+data('image/png',png)+'">'));
   // Several findings are all listed, so one round of fixes can address them.
-  const many=pack({'index.html':page('<script src="https://cdn.example.test/a.js"></script><script src="b.js"></script><iframe src="c.html"></iframe>'),'b.js':'fetch("d.json");localStorage.x=1;','c.html':page('<p>c</p>'),'d.json':'{}'});
+  const many=pack({'index.html':page('<script src="https://cdn.example.test/a.js"></script><script src="b.js"></script><iframe src="c.html"></iframe>'),'b.js':'fetch("d.json");indexedDB.open("x");','c.html':page('<p>c</p>'),'d.json':'{}'});
   assert.deepEqual(codes(many.errors),['EXTERNAL_SCRIPT','NETWORK_PATH','FRAME_PAGE']);assert.deepEqual(codes(many.warnings),['STORAGE']);
+  // localStorage and sessionStorage are provided by the platform, so using them is nothing to warn about.
+  const saving=pack({'index.html':page('<script src="b.js"></script>'),'b.js':'const best=localStorage.getItem("best");sessionStorage.tab="1";localStorage.setItem("best","3");'});
+  assert.equal(saving.ok,true);assert.deepEqual(codes(saving.warnings),[]);
 });
 
 test('reading HTML follows the browser: comments and raw text hold no tags, and odd attributes are read as written',()=>{

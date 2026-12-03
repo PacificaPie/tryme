@@ -7,6 +7,7 @@
 // not enforce, or promise a feature the platform does not have.
 import { t, getLocale, registerMessages } from './i18n.js';
 import { HTML_MAX_BYTES, HTML_RECOMMENDED_BYTES } from './import-status.js';
+import { SAVE_MAX_BYTES } from './game-save-rules.js';
 
 const MiB = 1024 * 1024;
 export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
@@ -19,6 +20,8 @@ export const PROMPT_FACTS = Object.freeze({
   viteFrom: 5, viteTo: 7, lockfiles: [2, 3], installMinutes: 4, buildMinutes: 3, totalMinutes: 8,
   assetTypes: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'avif', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'ogg', 'wav', 'mp4', 'webm'],
   coverSeconds: 5, startLabel: '开始游戏', startLabelEnglish: 'Start game',
+  // What a work may keep with a player's account (public/game-save-rules.js).
+  saveKB: SAVE_MAX_BYTES / 1024,
 });
 
 registerMessages({
@@ -39,18 +42,18 @@ const INTRO = {
 
 // What the sandbox denies, observed in Chrome with the real GAME_CSP.
 const sandbox = {
-  'zh-CN': () => `- 不能联网，也读不到其他文件：fetch、XMLHttpRequest、WebSocket 都会失败（连读取本地 JSON 也不行），需要的数据直接写在脚本里。
+  'zh-CN': facts => `- 不能联网，也读不到其他文件：fetch、XMLHttpRequest、WebSocket 都会失败（连读取本地 JSON 也不行），需要的数据直接写在脚本里。
 - 不能在运行时再加载代码：动态 import()、动态插入 <script src>、Web Worker、Service Worker 都不行。
-- 不能保存数据：localStorage、sessionStorage、IndexedDB、cookie 一访问就报错。存档只能放在内存里（刷新后清空）；如果保留这些代码，必须用 try/catch 包住并提供兜底。
+- 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${facts.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写仍然要用 try/catch 包住。sessionStorage 可以用，但不会保存；IndexedDB 和 cookie 一访问就报错，不要用。
 - alert、confirm、prompt 不会弹出，请用页面里的提示代替。
 - <form> 提交没有反应（不触发 submit 事件），请用按钮的 click 事件和输入框的 keydown 事件。
 - eval、new Function、WebAssembly 会被拦截。
 - 不能打开新窗口、不能跳转到其他页面、不能用 iframe，也调用不了浏览器的全屏接口（TryMe 自带全屏按钮）。
 - 页面地址由 TryMe 决定，不要用依赖网址路径或 # 的前端路由；用页面内的状态来切换界面。
 - 没有后端：不依赖服务器、登录、数据库或任何接口，也不要把密钥写进文件。`,
-  en: () => `- No network and no other files: fetch, XMLHttpRequest and WebSocket all fail, even for a local JSON file. Put the data the work needs directly in the script.
+  en: facts => `- No network and no other files: fetch, XMLHttpRequest and WebSocket all fail, even for a local JSON file. Put the data the work needs directly in the script.
 - No code can be loaded at run time: dynamic import(), injected <script src>, Web Workers and Service Workers do not work.
-- Nothing can be stored: localStorage, sessionStorage, IndexedDB and cookies throw an error as soon as they are accessed. Keep saves in memory (they are lost on reload). If such code stays, wrap it in try/catch with a fallback.
+- Save with localStorage: TryMe keeps it with the player's account, so progress is still there next time and on another device. The whole save must stay under ${facts.saveKB} KB, so store only what is needed (level, score, settings) and save at moments such as finishing a level, not every frame. Still wrap reads and writes in try/catch. sessionStorage works but is not kept. IndexedDB and cookies throw an error as soon as they are accessed; do not use them.
 - alert, confirm and prompt do not open. Show messages inside the page instead.
 - Submitting a <form> does nothing and no submit event fires. Use button click handlers and keydown on inputs.
 - eval, new Function and WebAssembly are blocked.
@@ -78,7 +81,7 @@ const prompts = {
 - 大小不能超过 ${f.htmlMiB} MiB，尽量控制在 ${f.recommendedMiB} MiB 以内（越小加载越快）。图片和音频先压缩再内嵌。
 
 二、沙箱里的限制
-${sandbox['zh-CN']()}
+${sandbox['zh-CN'](PROMPT_FACTS)}
 
 三、体验
 ${experience['zh-CN'](f)}
@@ -93,7 +96,7 @@ ${experience['zh-CN'](f)}
 - It must not exceed ${f.htmlMiB} MiB; aim for ${f.recommendedMiB} MiB or less, because smaller files load faster. Compress images and audio before embedding them.
 
 2. Limits of the sandbox
-${sandbox.en()}
+${sandbox.en(PROMPT_FACTS)}
 
 3. Experience
 ${experience.en(f)}
@@ -113,7 +116,7 @@ When you finish, tell me the final file size, which assets you embedded, and whi
 - 合并后的 HTML 不能超过 ${f.htmlMiB} MiB，而图片、音频内嵌后会增大约三分之一，所以整个文件夹最好不超过 ${f.folderMiB} MiB。图片和音频先压缩。
 
 二、沙箱里的限制
-${sandbox['zh-CN']()}
+${sandbox['zh-CN'](PROMPT_FACTS)}
 
 三、体验
 ${experience['zh-CN'](f)}
@@ -131,7 +134,7 @@ ${experience['zh-CN'](f)}
 - The merged HTML must not exceed ${f.htmlMiB} MiB, and embedded images and audio grow by about one third, so keep the whole folder under ${f.folderMiB} MiB. Compress images and audio first.
 
 2. Limits of the sandbox
-${sandbox.en()}
+${sandbox.en(PROMPT_FACTS)}
 
 3. Experience
 ${experience.en(f)}
@@ -165,7 +168,7 @@ B. Vite 静态项目（由 TryMe 构建）
 如果项目本来就是 Vite 项目，请按 B 检查；否则按 A，把作品打包成一个自包含的 HTML。
 
 三、沙箱里的限制（两种形式都一样）
-${sandbox['zh-CN']()}
+${sandbox['zh-CN'](PROMPT_FACTS)}
 
 四、体验
 ${experience['zh-CN'](f)}
@@ -197,7 +200,7 @@ B. A static Vite project (TryMe builds it)
 If the project already uses Vite, check form B. Otherwise use form A and bundle the work into one self-contained HTML file.
 
 3. Limits of the sandbox (both forms)
-${sandbox.en()}
+${sandbox.en(PROMPT_FACTS)}
 
 4. Experience
 ${experience.en(f)}

@@ -126,11 +126,11 @@ test('the field packs a chosen folder, shows the result and hands over the file'
 test('a folder that cannot be packed lists every finding and keeps the earlier file selected',async()=>{
   const earlier=new File(['<html></html>'],'earlier.html'),state={file:earlier,pack:null,busy:false},packed=[],field=fakeField();
   const mounted=mountFolderUpload(field.root,{getState:()=>state,onPacked:async file=>{packed.push(file);},onRemove(){}});
-  field.choose(picked('site',{'index.html':'<!doctype html><html><body><script src="app.js"></script><iframe src="https://example.test/"></iframe></body></html>','app.js':'fetch("levels.json");localStorage.best=1;','levels.json':'[]'}));
+  field.choose(picked('site',{'index.html':'<!doctype html><html><body><script src="app.js"></script><iframe src="https://example.test/"></iframe></body></html>','app.js':'fetch("levels.json");indexedDB.open("best");','levels.json':'[]'}));
   await tick(120);
   assert.deepEqual(packed,[]);assert.equal(state.file,earlier);
   assert.match(field.output.innerHTML,/<div class="folder-panel is-error" role="alert"><p class="folder-panel-title">这个文件夹还不能上传<\/p>/);
-  assert.match(field.output.innerHTML,/app\.js 用网络请求读取 levels\.json/);assert.match(field.output.innerHTML,/另外还需要留意：/);assert.match(field.output.innerHTML,/app\.js 用了 localStorage/);
+  assert.match(field.output.innerHTML,/app\.js 用网络请求读取 levels\.json/);assert.match(field.output.innerHTML,/另外还需要留意：/);assert.match(field.output.innerHTML,/app\.js 用了 indexedDB/);
   assert.match(field.output.innerHTML,/改用「GitHub 项目」导入，或复制下面的提示词/);assert.match(field.output.innerHTML,/当前文件：earlier\.html/);
   // The explanation survives a re-render of the same page (a language switch remounts the field).
   mounted.dispose();const remounted=fakeField();setLocale('en');

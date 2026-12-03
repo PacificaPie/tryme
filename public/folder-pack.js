@@ -2,7 +2,8 @@
 // browser, so that a multi-file site can use the existing single-HTML pipeline.
 // The result must run under the sandbox and CSP of /game/:versionId
 // (lib/funtrack/rules.mjs GAME_CSP): inline scripts and styles only, images,
-// fonts and media as data: URLs, and no network, workers, frames or storage.
+// fonts and media as data: URLs, and no network, workers or frames. Of the storage APIs only localStorage and
+// sessionStorage exist.
 // Everything here is pure (path -> bytes in, a result object out) so it runs
 // unchanged in Node tests. public/folder-upload.js is the DOM shell around it.
 import { scanScript, escapeInlineScript } from './script-scan.js';
@@ -310,7 +311,10 @@ function packEntry(files, entry) {
         else warn('NETWORK_URL', { file, detail: use.literal.slice(0, 160) });
       } else if (use.kind === 'wasm') warn('WASM', { file });
     }
-    const storage = apis('storage'), evaluated = apis('eval'), dialogs = apis('dialog');
+    // localStorage and sessionStorage work in the sandbox (TryMe provides them and keeps localStorage with the
+    // player's account); IndexedDB and cookies still throw.
+    const storage = [...new Set(scan.uses.filter(use => use.kind === 'storage' && !['localStorage', 'sessionStorage'].includes(use.api)).map(use => use.api))].join(', ');
+    const evaluated = apis('eval'), dialogs = apis('dialog');
     if (storage) warn('STORAGE', { file, detail: storage });
     if (evaluated) warn('EVAL', { file, detail: evaluated });
     if (dialogs) warn('DIALOG', { file, detail: dialogs });

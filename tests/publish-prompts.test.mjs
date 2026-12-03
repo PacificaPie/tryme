@@ -5,7 +5,8 @@ import {publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PR
 import {HTML_MAX_BYTES,HTML_RECOMMENDED_BYTES} from '../public/import-status.js';
 import {ASSET_TYPES} from '../public/folder-pack.js';
 import {setLocale,t} from '../public/i18n.js';
-import {GAME_CSP} from '../lib/funtrack/rules.mjs';
+import {GAME_CSP,gameDocument} from '../lib/funtrack/rules.mjs';
+import {SAVE_MAX_BYTES} from '../public/game-save-rules.js';
 import {HTML_MAX_BYTES as SERVER_HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
 import {REPOSITORY_LIMITS} from '../scripts/build-toolkit/limits.mjs';
 import {LIMITS} from '../scripts/repo-builder.mjs';
@@ -24,8 +25,8 @@ test('each source has a Chinese and an English prompt that states the real uploa
     for(const text of [zh,en]){assert(text.includes(limit),name);assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{/,name);assert(text.length>600&&text.length<6000,name);}
     // A prompt is sent with a project, so it must name the platform and end by asking for a report.
     assert.match(zh,/TryMe/);assert.match(zh,/做完后请告诉我/);assert.match(en,/TryMe/);assert.match(en,/When you finish, tell me/);
-    // Nothing the platform does not have is promised.
-    assert.doesNotMatch(zh,/云存档|同步|排行榜|登录玩家|账号里/);assert.doesNotMatch(en,/cloud save|sync|leaderboard/i);
+    // Nothing the platform does not have is promised. Saves kept with the account do exist (see the next test).
+    assert.doesNotMatch(zh,/排行榜|联机|多人/);assert.doesNotMatch(en,/leaderboard|multiplayer/i);
   }
   // The interface language picks the prompt; an unknown source or language falls back safely.
   setLocale('en');try{assert.equal(publishPrompt('folder'),publishPrompt('folder','en'));}finally{setLocale('zh-CN');}
@@ -45,7 +46,11 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
     [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
     [/动态 import\(\)、动态插入 <script src>/,()=>directives['script-src'].join()==="'unsafe-inline'"],
     [/Web Worker、Service Worker 都不行/,()=>directives['child-src'].join()==="'none'"&&!('worker-src' in directives)],
-    [/localStorage、sessionStorage、IndexedDB、cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
+    [/IndexedDB 和 cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
+    // The page that runs the work gives it localStorage and sessionStorage, and reports localStorage for saving.
+    [/存档用 localStorage：TryMe 会让它跟着玩家的账号保存/,()=>{const sdk=gameDocument('','https://tryme.example');return sdk.includes("expose('localStorage',local.view)")&&sdk.includes("send('save',null,{data:out})");}],
+    [/sessionStorage 可以用，但不会保存/,()=>gameDocument('','https://tryme.example').includes("expose('sessionStorage',session.view)")],
+    [new RegExp('整份存档不能超过 '+SAVE_MAX_BYTES/1024+' KB'),()=>PROMPT_FACTS.saveKB===SAVE_MAX_BYTES/1024&&Number.isInteger(PROMPT_FACTS.saveKB)],
     [/alert、confirm、prompt 不会弹出/,()=>!directives.sandbox.includes('allow-modals')],
     [/<form> 提交没有反应/,()=>!directives.sandbox.includes('allow-forms')&&directives['form-action'].join()==="'none'"],
     [/eval、new Function、WebAssembly 会被拦截/,()=>!directives['script-src'].some(value=>/unsafe-eval|wasm-unsafe-eval/.test(value))],
@@ -55,7 +60,8 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
   ];
   const zh=publishPrompt('html','zh-CN');
   for(const [statement,holds] of claims){assert.match(zh,statement);assert.equal(holds(),true,String(statement));}
-  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,9))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,12))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');assert.match(en,new RegExp('Save with localStorage: TryMe keeps it with the player.s account'));assert(en.includes('under '+SAVE_MAX_BYTES/1024+' KB'),name);assert.doesNotMatch(en,/Nothing can be stored/);}
   assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
   // The page SDK and the automatic cover and preview behave as described.
   const rules=source('lib/funtrack/rules.mjs'),preview=source('lib/funtrack/preview-interaction.mjs');
