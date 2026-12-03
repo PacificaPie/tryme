@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {createOpening, OPENING_SEEN_KEY} from '../public/opening.js';
 
 const source = file => readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
@@ -45,15 +45,31 @@ function harness(t,{guard=true,reduced=false}={}) {
     resolve:(extra={})=>opening.resolve({path:'/feed',authenticated:false,checked:true,...extra})};
 }
 
-test('gallery is 20% slower; front gets 2.5 seconds before a complete 1.3-second flip',()=>{
+test('the film plays at its original pace; the front rests two seconds before one 0.85-second flip',()=>{
   const context={window:{},URLSearchParams};vm.runInNewContext(source('opening/timing.js'),context);
   const timing=context.window.OpeningTiming,s=timing.resolve();
-  assert.equal(6/s.gallery,.8);
+  assert.equal(s.preset,'original');assert.ok(Math.abs(s.gallery-9.3/.9)<1e-12);
+  // Nothing is sped up: until the card has settled, film time equals elapsed time.
   const settled=s.gallery+s.morph+s.city+s.settle;
-  assert.equal(s.hold,2.5);assert.equal(timing.flipAt(settled+2.49,s),0);
-  assert.ok(Math.abs(timing.flipAt(settled+2.5+.65,s)-Math.PI/2)<1e-10);
+  for(const elapsed of [.5,5,10,12,16,20,settled-.01])assert.ok(Math.abs(timing.sourceAt(elapsed,s)-elapsed)<1e-9,String(elapsed));
+  // The card stops moving 0.6 s before `settle` ends; with the hold the front is still for 2 s.
+  assert.equal(s.hold,1.4);assert.equal(timing.flipAt(settled+1.39,s),0);
+  assert.ok(Math.abs(timing.flipAt(settled+1.4+.425,s)-Math.PI/2)<1e-10);
   assert.equal(timing.flipAt(timing.duration(s),s),Math.PI);
   assert.equal(timing.sourceAt(timing.duration(s)+60,s),timing.sourceAt(settled,s));
+  assert.match(source('opening/bridge.js'),/preset=original/);
+});
+
+test('the film is night-only: no theme files, and its cover, logo and buttons ignore the site theme',()=>{
+  assert.doesNotMatch(source('opening/index.html'),/theme-init\.js|theme\.css|theme\.js/);
+  for(const file of ['theme-init.js','theme.js','theme.css'])assert.equal(existsSync(new URL('../public/opening/'+file,import.meta.url)),false,file);
+  assert.doesNotMatch(source('opening/card/back.js'),/OpeningTheme/);
+  const css=source('opening.css');
+  assert.match(css,/#site-opening\{[^}]*background:#0b0b0d/);assert.match(css,/\.opening-boot\{[^}]*background:#0b0b0d/);
+  assert.doesNotMatch(css,/\[data-theme="dark"\]\s*(#site-opening|\.opening-boot|\.opening-explore)/);
+  const shell=source('site.html');
+  assert.match(shell,/html\.opening-pending::before\{[^}]*background:#0b0b0d/);
+  assert.doesNotMatch(shell,/\[data-theme="dark"\]\.opening-pending/);
 });
 
 test('ready keeps the logo through warmup and the fade before starting playback',t=>{

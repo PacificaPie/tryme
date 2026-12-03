@@ -1,3 +1,4 @@
+import { createFavoriteService } from './favorite-service.mjs';
 import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
@@ -28,6 +29,7 @@ import { createCreatorService } from './creator-service.mjs';
 import { safeAvatarURL } from './avatar-rules.mjs';
 import { cardIdentity,cardRowIdentities } from './card-identity.mjs';
 import { createCardCoverService } from './card-cover-service.mjs';
+import { createSaveService } from './save-service.mjs';
 import { cardWorkRefs } from './version-rules.mjs';
 import { analyticsResponse } from './analytics';
 import { ApiError, fail, authenticate, verifyWrite, verifyExpectedUser, requiredText, eventId, safeURL, coverType, htmlSource, sessionEvents, GAME_CSP, gameDocument, likedState, cardDetails, cardTemplate, commentInput, validateCommentParent, commentPageLimit, encodeCommentCursor, decodeCommentCursor, discoverQuery, encodeDiscoverCursor, decodeDiscoverCursor, workCategory } from './rules.mjs';
@@ -72,17 +74,26 @@ async function withWorkStats(works:Row[],user:User|null) {
   // Keep each statement below D1's bound-parameter limit, including a full
   // 200-work discovery response. Counts are live data, not card snapshot data.
   const batches:Row[][]=[];for(let at=0;at<works.length;at+=80)batches.push(works.slice(at,at+80));
-  const [counts,commentCounts,profiles]=await Promise.all([
+  // favoritedByMe is the viewer's own private bookmark. It is read only for a
+  // signed-in viewer, so anonymous DTOs never carry the field at all.
+  const [counts,commentCounts,profiles,favorited]=await Promise.all([
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n,MAX(CASE WHEN actor_id=? THEN 1 ELSE 0 END) liked FROM ft_work_likes WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,user?.id||'',...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n FROM ft_comments WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT * FROM ft_profiles WHERE id IN (${batch.map(()=>'?').join(',')})`,...batch.map(w=>w.authorId)))).then(groups=>groups.flat()),
+    user?favorites.marks(user.id,works.map(w=>w.id)):null,
   ]);
   const byId=new Map(counts.map(row=>[row.work_id,row]));
   const commentsById=new Map(commentCounts.map(row=>[row.work_id,row.n]));
   const profilesById=new Map(profiles.map(row=>[row.id,row]));
-  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0)})),user?.id);
+  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})})),user?.id);
 }
 function likeJSON(workId:string,row:Row) {return {workId,liked:Boolean(row.liked),likesCount:Number(row.n||0)};}
+// Signed-in Feed DTOs for known IDs, in the caller's order; missing rows are skipped.
+async function worksByIds(ids:string[],user:User) {
+  if(!ids.length)return [];
+  const byId=new Map((await rows(WORK_QUERY+` WHERE w.id IN (${ids.map(()=>'?').join(',')})`,...ids)).map(w=>[w.id,w]));
+  return withWorkStats(ids.flatMap(id=>byId.has(id)?[workJSON(byId.get(id)!)]:[]),user);
+}
 async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Promise<any> {
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
@@ -173,10 +184,12 @@ const duplicates=createDuplicateService({db});
 const recommendations=createRecommendationService({db,bodyJSON});
 const handleDiscoveryAPI=createDiscoveryService({db,ownWork,getWork,workJSON,bodyJSON});
 const handleArchiveAPI=createArchiveService({db,ownWork,workJSON,bodyJSON});
+const saves=createSaveService({db,getWork,bodyJSON});
 const publicSharing=createPublicSharingService({db,bucket,origin:()=>(env as unknown as {APP_ORIGIN?:string}).APP_ORIGIN||''});
 const cardFeed=createCardFeedService({db,bodyJSON,json,sharing:publicSharing});
 const discoverFeed=createMixedFeedService({db,readWorks:discover,cardFeed,json});
 const creators=createCreatorService({db,bucket,bodyJSON,readForm:readPublicationForm,json});
+const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksByIds});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
 const handleWorkEditAPI=createWorkEditService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm});
 const handleVersionAPI=createVersionService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished});
@@ -463,6 +476,7 @@ export async function handleAPI(request:Request) {
     const notificationResponse=await notificationAPI(request,user);if(notificationResponse)return notificationResponse;
     const onboardingResponse=await onboarding.handle(request,user);if(onboardingResponse)return onboardingResponse;
     const creatorResponse=await creators.handle(request,user);if(creatorResponse)return creatorResponse;
+    const favoriteResponse=await favorites.handle(request,user);if(favoriteResponse)return favoriteResponse;
     const publishDraftResponse=await publishDrafts.handle(request,user);if(publishDraftResponse)return publishDraftResponse;
     const draftCoverResponse=await coverDrafts.handle(request,user);if(draftCoverResponse)return draftCoverResponse;
     const externalCoverResponse=await coverReviews.handle(request,user);if(externalCoverResponse)return externalCoverResponse;
@@ -471,6 +485,7 @@ export async function handleAPI(request:Request) {
     const previewMatch=/^\/api\/works\/([A-Za-z0-9_-]{8,128})\/preview\/([A-Za-z0-9_-]{8,128})$/.exec(url.pathname);
     if(previewMatch&&['GET','HEAD'].includes(request.method))return await autoPreviews.media(request,previewMatch[1],previewMatch[2],user);
     const archiveResponse=await handleArchiveAPI(request,user);if(archiveResponse)return archiveResponse;
+    const saveResponse=await saves.handle(request,user);if(saveResponse)return saveResponse;
     const discoveryResponse=await handleDiscoveryAPI(request,user);if(discoveryResponse)return discoveryResponse;
     const editResponse=await handleWorkEditAPI(request,user);if(editResponse)return editResponse;
     const buildResponse=await handleBuildAPI(request,user);if(buildResponse)return buildResponse;
@@ -524,5 +539,7 @@ export async function mediaResponse(request:Request,id:string) {
   try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await bucket().get(v.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }
 export async function gameResponse(request:Request,id:string) {
-  try{authenticate(request.headers);const v=await first('SELECT game_key FROM ft_work_versions WHERE id=?',id);if(!v?.game_key)throw new ApiError(404,'GAME_NOT_FOUND','游戏不存在');const object=await bucket().get(v.game_key);if(!object)throw new ApiError(404,'GAME_NOT_FOUND','游戏文件不存在');return new Response(gameDocument(await object.text(),new URL(request.url).origin),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
+  try{const user=authenticate(request.headers);const v=await first('SELECT game_key FROM ft_work_versions WHERE id=?',id);if(!v?.game_key)throw new ApiError(404,'GAME_NOT_FOUND','游戏不存在');const object=await bucket().get(v.game_key);if(!object)throw new ApiError(404,'GAME_NOT_FOUND','游戏文件不存在');
+    // The player's own save for this work travels inside the document, so the game can read it as it starts.
+    return new Response(gameDocument(await object.text(),new URL(request.url).origin,await saves.forVersion(user.id,id)),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }

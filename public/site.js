@@ -1,17 +1,23 @@
+import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
 import { createOpening } from './opening.js';
 import { renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
-import { mountPublishWizard, publishProgress } from './publish-wizard.js';
+import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishMedia, sourceForm } from './publish-media.js';
+import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
+import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
+import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
+import { mountCategoryHint } from './category-hint.js';
 import { mountCoverReview } from './cover-review.js';
 import { previewMarkup, previewButton, mountVideoPreviews, mountAutoPreview } from './video-preview.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
+import { createSaveSync } from './game-saves.js';
 import { publicCardPath, legacyPublicCardPath } from './public-card-links.js';
 import {discoveryPath,discoveryState,changeVisibility,renderDiscoverySettings,disposePublicationControls,hasPendingPublicationControl,publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
 import './site.messages.js';
@@ -30,11 +36,11 @@ import { hasCardDraft } from './card-addition.js';
 import { creatorWorkspace, publishResumeMarkup } from './creator-workspace.js';
 import { renderCardCoverUpdates } from './card-cover-updates.js';
 import { mountTemplateExperience } from './card-template-experience.js';
-import { createRemixDraft, remixStyle } from './card-remix.js';
+import { createRemixDraft, remixStyle, remixActionLabel } from './card-remix.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
-import { CARD_TEMPLATES, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
+import { CARD_TEMPLATES, NEW_CARD_TEMPLATE, NEW_CARD_STYLE, earlierTemplateNotice, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
 import { syncNavigation } from './navigation.js';
 import { mountDiscussion, commentHref, commentVersionLabel } from './discussion.js';
 import { createPlayClock } from './play-clock.js';
@@ -65,14 +71,15 @@ const read = (key, fallback) => { try { return JSON.parse(sessionStorage.getItem
 const write = (key,value) => { try { sessionStorage.setItem(key,JSON.stringify(value)); } catch {} };
 const storage = {publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
 const storageBase={...storage};let draftOwner=null,fileScope='';
-let startPending=false, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
+let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
 let publishFailure=null,publishRelatedWorks=[];
 let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null;
 const scrolls=new Map();
 const galleryViews=new Map(Object.entries(read(storage.views,{})));
 const feedbackDrafts=read(storage.feedback,{});
-let publishDraft={name:'',desc:'',source:'html',url:'',key:uid(),...read(storage.publish,{})},publishFile=null,coverFile=null,coverPreview='',publishPending=false,publishError='',githubPending=false,githubJob=0,buildPollTimer,buildPollRevision=0,buildCancelPending=false,buildPollError='';
-let cardDraft={ids:[],template:'wall',signature:'',backStyle:'ink',...read(storage.card,{})},preview=read(storage.preview,null),cardPending=false,cardError='',cardKey=uid();
+let publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...read(storage.publish,{})}),publishFile=null,coverFile=null,coverPreview='',publishPending=false,publishError='',githubPending=false,githubJob=0,buildPollTimer,buildPollRevision=0,buildCancelPending=false,buildPollError='';
+// A draft is always a new card: whatever was stored, it has the one layout and back made now.
+let cardDraft={ids:[],signature:'',...read(storage.card,{}),...NEW_CARD_STYLE},preview=read(storage.preview,null),cardPending=false,cardError='',cardKey=uid();
 let sessionQueues=new Set(),actionQueue=new Map();
 const socialState=new Map(),likePending=new Set(),likeRetry=new Map();
 class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code;} }
@@ -99,6 +106,7 @@ async function api(path, options={}) {
   return data;
 }
 const notificationCenter=createNotificationCenter({header:$('#notification-entry'),api,esc,notify,onSessionChanged:()=>{me=null;authChecked=false;identity();}});
+const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner});
 function signinURL(){return authURL('sign-in','/site.html'+(location.hash||'#/'));}
 function signinLink(label=t("登录")){return `<a class="button primary" href="${esc(signinURL())}" target="_top">${esc(label)}</a>`;}
 function identity(){
@@ -116,6 +124,7 @@ function identity(){
         <p class="account-group-label" id="account-personal-label">${t('个人与浏览')}</p>
         <a href="#/author/${encodeURIComponent(me.id)}">${t('个人主页')}</a>
         <a href="#/following">${t('关注列表')}</a>
+        <a href="#/favorites">${t('我的收藏')}</a>
         <button type="button" data-edit-profile>${t('编辑个人资料')}</button>
       </div>
       <div class="account-group" role="group" aria-labelledby="account-creation-label">
@@ -197,8 +206,8 @@ async function activateDrafts(user){
   const legacyOwner=read('funtrack.real.owner',null),canMigrate=(!legacyOwner||legacyOwner===user.id)&&!read('funtrack.real.migrated:'+user.id,false);
   draftOwner=user.id;cardPending=false;cardError='';stopBuildPolling();githubJob++;githubPending=false;clearDiscovery();socialState.clear();likePending.clear();likeRetry.clear();fileScope=user.id+':';Object.keys(storage).forEach(key=>storage[key]=storageBase[key]+':'+user.id);
   const stored=(key,fallback)=>read(storage[key],canMigrate?read(storageBase[key],fallback):fallback);
-  publishDraft={name:'',desc:'',source:'html',url:'',key:uid(),...stored('publish',{})};
-  cardDraft={ids:[],template:'wall',signature:'',backStyle:'ink',...stored('card',{})};
+  publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...stored('publish',{})});
+  cardDraft={ids:[],signature:'',...stored('card',{}),...NEW_CARD_STYLE};
   preview=stored('preview',null);if(preview&&!preview.fingerprint&&typeof preview.signature==='string'){preview.fingerprint=preview.signature;preview.signature='';}Object.keys(feedbackDrafts).forEach(key=>delete feedbackDrafts[key]);Object.assign(feedbackDrafts,stored('feedback',{}));Object.values(feedbackDrafts).forEach(d=>d.pending=false);
   syncCardPreview(user);galleryViews.clear();Object.entries(stored('views',{})).forEach(([key,value])=>galleryViews.set(key,value));
   [publishFile,coverFile]=await Promise.all([fileStore('get','game'),fileStore('get','cover')]);
@@ -235,6 +244,7 @@ async function renderRoute(options={}){
     else if(r.path==='/feed')await renderDiscover(r,number);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
     else if(r.path==='/following'||(r.path==='/cards'&&r.params.get('following')==='1'))await renderFollowing(r,number);
+    else if(r.path==='/favorites')renderFavorites(number);
     else if(r.path==='/cards')await renderCards(number);
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
     else if(r.path==='/publish')renderPublish(number);
@@ -270,7 +280,7 @@ async function renderDiscover(r,number){
   });
   const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
     if(number!==routeNumber)return;
-    const params=new URLSearchParams();if(query.type&&query.type!=='all')params.set('type',query.type);if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
+    const params=new URLSearchParams();if(query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
@@ -283,10 +293,13 @@ async function renderCards(number){
   applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,hasDraft:hasCardDraft(cardDraft,preview,card),shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}</div>`,number);
 }
 function renderTemplateExperience(r,number){
-  const id=r.path.split('/')[3],template=CARD_TEMPLATES.find(item=>item.id===id);
-  if(!template||r.path!=='/cards/templates/'+id)throw new ApiError(t('这个名片模板不存在。'),404,'TEMPLATE_NOT_FOUND');
+  const id=r.path.split('/')[3],template=NEW_CARD_TEMPLATE;
+  if(!CARD_TEMPLATES.some(item=>item.id===id)||r.path!=='/cards/templates/'+id)throw new ApiError(t('这个名片模板不存在。'),404,'TEMPLATE_NOT_FOUND');
   const owner=me.id,current=()=>number===routeNumber&&me?.id===owner&&draftOwner===owner;
-  if(!current()||!applyHTML('<div class="page card-template-experience-page"></div>',number))return;
+  if(!current())return;
+  // Links to the five earlier layouts still arrive; they lead to the one card that can be made now.
+  if(id!==template.id){location.replace('#/cards/templates/'+template.id);return;}
+  if(!applyHTML('<div class="page card-template-experience-page"></div>',number))return;
   templateExperiencePanel=mountTemplateExperience($('.card-template-experience-page'),{template,user:me,onUse:()=>{
     if(!current())return;
     cardDraft={...cardDraft,template:template.id};preview=null;write(storage.preview,null);cardError='';cardKey=uid();saveCardDraft();
@@ -297,6 +310,10 @@ function renderTemplateExperience(r,number){
 async function renderFollowing(r,number){
   if(!applyHTML('<div class="page creator-directory-page"></div>',number))return;
   creatorPanel=mountCreatorDirectory($('.creator-directory-page'),{api,esc,me});
+}
+function renderFavorites(number){
+  if(!applyHTML('<div class="page favorites-page"></div>',number))return;
+  discoveryPanel=mountFavorites($('.favorites-page'),{api,workTile,syncSocial,userId:me.id});
 }
 async function renderCreator(r,number){
   const id=decodeURIComponent(r.path.split('/')[2]);
@@ -315,21 +332,23 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   else work=(await api('/api/works/'+encodeURIComponent(id))).work;
   const from=r.params.get('from')||'/feed',href=work.source==='url'?safeExternal(work.url):'';
   if(typeof work.likedByMe!=='boolean'){try{const live=(await api('/api/works/'+encodeURIComponent(id))).work;syncSocial(live);}catch{}}else syncSocial(work);
-  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t("开始试玩")}</button>`;
+  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t(playWording(work.category).start)}</button>`;
+  // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
+  const inline=opensInline(work);
   const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
   const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${t("← 返回")}</a>
     <div class="work-detail">
-      <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${workImage(work)}</div></div>
+      <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
       <aside class="work-summary">
-        ${pinned?`<p class="work-pinned">${esc(pinned)} · ${esc(work.version)}</p>`:''}
+        ${pinned?`<p class="work-pinned">${esc(pinned)}</p>`:''}
         <h1>${esc(work.name)}</h1>
         <a class="detail-author" href="#/author/${encodeURIComponent(work.authorId)}">${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}</a>
-        <div class="work-launch">${action}</div>
+        <div class="work-launch"${inline?' hidden':''}>${action}</div>
         ${work.desc?`<p class="work-description">${esc(work.desc)}</p>`:''}
         <div class="detail-social">${socialControls(work)}<button class="discussion-jump" data-action="discussion" aria-label="${t("查看讨论")}">${commentIcon()}<span>${t("讨论")}</span></button></div>
-        <details class="work-metadata"><summary>${t('作品信息')}<span>${esc(work.version)}</span></summary>
+        <details class="work-metadata"><summary>${t('作品信息')}</summary>
           <dl class="work-facts"><div><dt>${t('作品类型')}</dt><dd>${t(workCategoryLabel(work.category))}</dd></div><div><dt>${t("版本")}</dt><dd>${esc(work.version)}</dd></div>${work.createdAt?`<div><dt>${t("发布日期")}</dt><dd>${date(work.createdAt)}</dd></div>`:''}</dl>
           ${work.build?`<p class="work-origin">${t("来源")} <a href="${esc(safeExternal(work.build.sourceUrl||'https://github.com/'+work.build.repository+'/tree/'+work.build.commitSha))}" target="_blank" rel="noopener noreferrer">${esc(work.build.repository)}</a><span>${esc((work.build.commitSha||'').slice(0,7))}</span></p>`:''}
           ${ownerActions}
@@ -340,12 +359,13 @@ async function renderWork(r,number,countView=true,autoPlay=true){
     <div class="work-browse-back"><a class="button quiet" href="#${esc(from)}">← ${t('继续浏览')}</a></div>
   </div>`,number))return;
   if(countView){postAction('work_view',{workId:id,versionId:work.versionId});visitRecorded=true;}
-  $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work)));
+  $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work,{auto:inline})));
   $('[data-action="discussion"]').addEventListener('click',()=>{$('#discussion').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#comment-input')?.focus({preventScroll:true});});
   const discussionOwner=me.id;
   discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});
   api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${esc(w.name)}</strong><p>${esc(w.desc)}</p></div></a>`).join('')}`;}).catch(()=>{});
-  if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
+  if(inline)startGame(work,{auto:true});
+  else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
 
@@ -360,7 +380,7 @@ async function renderMyWorks(r,number){
       : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}<a href="#${discoveryPath(w.id)}">${t('展示设置')}</a>${d.canHide?`<button type="button" data-discovery-visibility="hide" data-work-id="${esc(w.id)}">${t('从 Feed 隐藏')}</button>`:d.canRestore?`<button type="button" data-discovery-visibility="restore" data-work-id="${esc(w.id)}">${t('恢复到 Feed')}</button>`:''}`;
     return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/studio/feedback?tab=history&work=${id}">${t("互动")}</a><a href="${esc(workHref(w))}">${t("打开作品")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}">${t('加入或更新名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:''}</div></details></div></article>`;
   }).join('');
-  const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 小游戏，或放入已经部署好的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
+  const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
   if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t("件已发布作品")}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${!archived?publishResumeMarkup(publishDraft,publishFile):''}${rows||none}`,'works'),number))return;
   $$('[data-discovery-visibility]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeVisibility(work,button.dataset.discoveryVisibility,publicationHelpers(number));});
   $$('[data-work-archive]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeArchive(work,button.dataset.workArchive,publicationHelpers(number));});
@@ -412,14 +432,15 @@ function activeBuild(build=matchingBuild()){return Boolean(build&&buildSteps.inc
 const githubFileLink=isGithubHTMLURL;
 function githubReady(){return matchingBuild()?.status==='ready'||Boolean(publishFile&&publishDraft.githubImport?.url&&publishDraft.githubImport?.commitSha&&publishDraft.githubImport.url===publishDraft.githubURL?.trim());}
 function stopBuildPolling(){clearTimeout(buildPollTimer);buildPollRevision++;}
-function publishMediaSource(){const d=publishDraft;return {source:d.source,url:d.source==='url'?d.url:'',buildId:d.source==='github'&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:d.source==='html'?publishFile:d.source==='github'&&githubReady()&&!matchingBuild()?publishFile:null};}
+// A packed folder is a local HTML file from here on. A link sends only its address.
+function publishMediaSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
 function refreshPublishState(){
   const form=$('#publish-form');if(!form)return;
   const d=publishDraft,build=matchingBuild(),building=activeBuild(build),ready=githubReady(),isFile=githubFileLink(d.githubURL),availability=publishAvailability?.state||{status:'checking'},blocked=repositoryImportBlocked(availability,d.githubURL);
-  for(const source of ['html','url','github'])$('#'+source+'-field').hidden=d.source!==source;
+  for(const source of ['html','folder','github','url'])$('#'+source+'-field').hidden=d.source!==source;
   $$('input,textarea,select',form).forEach(input=>input.disabled=publishPending);
-  $('#publish-url').disabled=publishPending||d.source!=='url';
   $('#github-url').disabled=publishPending||d.source!=='github'||building;
+  $('#publish-url').disabled=publishPending||d.source!=='url';
   const readButton=$('#github-read');readButton.disabled=publishPending||githubPending||building||!d.githubURL?.trim()||blocked;readButton.textContent=githubPending?t("正在导入…"):building?t("构建中…"):isFile?t("读取文件"):build?.status==='failed'||build?.status==='cancelled'?t("重新构建"):t("导入并构建");
   readButton.classList.toggle('primary',d.source==='github'&&!ready&&!blocked);
   const availabilityNode=$('#publish-import-availability');availabilityNode.hidden=d.source!=='github';
@@ -474,14 +495,16 @@ function renderPublish(number){
     <form id="publish-form" class="form">
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required>${esc(d.desc)}</textarea></div>
-      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${WORK_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
-      <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("本地 HTML")],['github','GitHub'],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
+      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${WORK_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small><div id="publish-category-hint" class="category-hint" role="status" aria-live="polite" hidden></div></div>
+      <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("游戏文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small>${t(HTML_UPLOAD_HINT)}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除游戏文件")}" hidden>${t("移除")}</button></div></div>
+      ${folderFieldMarkup()}
       <div class="field" id="github-field"><label for="github-url">${t("GitHub 链接")}</label><div class="github-input"><input id="github-url" name="githubURL" type="url" placeholder="${t("https://github.com/作者/仓库")}" value="${esc(d.githubURL||'')}"><button id="github-read" class="button" type="button">${t("导入并构建")}</button></div><p id="github-status" class="file-selected" role="status"></p><section id="github-build-panel" class="build-panel" hidden><progress id="build-progress" max="5" aria-label="${t("构建进度")}"></progress><div class="build-actions"><a id="build-preview" class="button small" target="_blank" rel="noopener">${t("预览试玩 ↗")}</a><button id="build-cancel" class="button quiet small" type="button">${t("取消构建")}</button></div><details class="build-details"><summary>${t("构建记录")}</summary><p id="build-source"></p><pre id="build-logs"></pre></details><p id="build-poll-error" class="error" role="status"></p></section></div>
-      <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url)}"><small>${t("已部署的网站（含 GitHub Pages），将在新窗口打开。")}</small></div>
+      <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small>${t("已部署的网站（含 GitHub Pages），将在新窗口打开。")}</small></div>
       <section id="publish-cover-draft" class="external-cover" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
+      ${publishPromptsMarkup(d.source)}
       <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><small id="cover-upload-hint">${t("PNG、JPG 或 WebP，最大 2 MiB。")}</small></div>
       <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><a class="button quiet" href="#/studio/works">${t("保存草稿并返回")}</a></div>
       <details class="sample-links"><summary>${t("示例文件")}</summary><div><a class="text-link" href="/examples/more.html" target="_blank" rel="noopener">${t("浏览 9 个可玩示例 ↗")}</a></div></details>
@@ -490,6 +513,17 @@ function renderPublish(number){
   const form=$('#publish-form');
   publishCoverDraft=mountPublishMedia($('#publish-cover-draft'),{api,saved:publishDraft.media,onPersist:value=>{publishDraft.media=value;savePublish();},onChange:()=>refreshPublishState(),onChoice:(kind)=>{publishDraft.key=uid();if(kind==='cover'){coverFile=null;refreshCoverPreview();void fileStore('delete','cover');}}});
   if(coverFile)publishCoverDraft.manual(true);
+  // A local HTML file and a packed folder are stored and published the same way;
+  // `pack` is the folder summary shown beside the file it describes.
+  const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
+  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:selectGameFile,onRemove:()=>$('#game-file-remove').click()});
+  const prompts=mountPublishPrompts($('#publish-prompts'),{form});
+  // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
+  // GitHub is in the browser and is checked like a local one; a project built in the cloud is not here to read.
+  // Confirmed pairs are kept with the draft.
+  const categoryHint=mountCategoryHint($('#publish-category-hint'),{getFile:()=>publishDraft.source==='url'||(publishDraft.source==='github'&&!publishDraft.githubImport)?null:publishFile,getCategory:()=>publishDraft.category||'',
+    setCategory:value=>{const select=$('#publish-category');if(!select)return;select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}));},
+    kept:publishDraft.categoryKept||(publishDraft.categoryKept={}),onKeep:()=>savePublish()});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   form.addEventListener('input',event=>{
@@ -501,10 +535,10 @@ function renderPublish(number){
   $('#game-file').addEventListener('change',async event=>{
     const file=event.target.files[0];if(!file)return;
     const error=htmlFileError(file);if(error){publishError=error;event.target.value='';refreshPublishState();return;}
-    githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);
+    await selectGameFile(file);
   });
   $('#game-file-remove').addEventListener('click',async()=>{
-    if(publishPending||githubPending)return;githubJob++;publishFile=null;publishDraft.githubImport=null;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
+    if(publishPending||githubPending)return;githubJob++;publishFile=null;publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
   $('#cover-file-remove').addEventListener('click',async()=>{
     if(publishPending)return;publishCoverDraft?.manual(false);coverFile=null;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');$('#cover-file')?.focus();
@@ -519,7 +553,10 @@ function renderPublish(number){
     if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){publishError="请选择不超过 2 MB 的 PNG、JPG 或 WebP 图片。";event.target.value='';refreshPublishState();return;}
     coverFile=file;publishCoverDraft?.manual(true);delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
   });
-  publishWizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile),captureStatus:publishCoverDraft?.state.cover?.status}),onStep:step=>{publishDraft.step=step;savePublish();},onError:message=>{publishError=message;refreshPublishState();}});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile),captureStatus:publishCoverDraft?.state.cover?.status}),onStep:step=>{publishDraft.step=step;savePublish();},onError:message=>{publishError=message;refreshPublishState();}});
+  // The source step also holds the folder and prompt blocks, so one handle
+  // refreshes and disposes them with the wizard.
+  publishWizard={refresh(){folder.refresh();wizard.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();}};
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
 async function importGithub(){
@@ -548,12 +585,14 @@ async function importGithub(){
 async function submitPublish(form){
   if(publishPending||githubPending)return;
   const d=publishDraft,owner=draftOwner;publishError='';publishFailure=null;
-  if(d.source==='html'&&!publishFile){publishError="请先选择 HTML 游戏文件。";refreshPublishState();return;}
-  if(d.source==='html'&&htmlFileError(publishFile)){publishError=htmlFileError(publishFile);refreshPublishState();return;}
+  // A link publishes its address, a GitHub import its build, every other source the selected file.
+  const local=d.source!=='github'&&d.source!=='url';
+  if(local&&!publishFile){publishError=d.source==='folder'?"请先选择作品文件夹。":"请先选择 HTML 游戏文件。";refreshPublishState();return;}
+  if(local&&htmlFileError(publishFile)){publishError=htmlFileError(publishFile);refreshPublishState();return;}
   if(d.source==='github'&&!githubReady()){publishError="请先完成当前 GitHub 项目的导入。";refreshPublishState();return;}
-  if(!publishCoverDraft?.canPublish){publishError='请先确认封面和视频，或明确选择跳过。';refreshPublishState();return;}
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
+  if(!publishCoverDraft?.canPublish){publishError='请先确认封面和视频，或明确选择跳过。';refreshPublishState();return;}
   const body=sourceForm(publishMediaSource());body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(coverFile)body.set('cover',coverFile);
   for(const [key,value] of Object.entries(publishCoverDraft.choices))body.set(key,value);
@@ -571,7 +610,7 @@ async function renderPublished(r,number){
   publishedVideos=mountVideoPreviews($('#published-work-tile'));
 
 }
-const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("选模板"),t("生成名片")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
+const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("资料与签名"),t("生成名片")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
 async function renderBuilder(r,number){
   if(r.params.has('addWork')||r.params.has('editCard')){
     const owner=draftOwner;
@@ -582,7 +621,8 @@ async function renderBuilder(r,number){
   if(r.params.has('templateFrom'))return renderCardRemix(r,number);
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
   const works=await readMine();if(!current())return;
-  const ids=new Set(works.map(w=>w.id));cardDraft.ids=[...new Set(cardDraft.ids)].filter(id=>ids.has(id)).slice(0,30);if(!CARD_TEMPLATES.some(item=>item.id===cardDraft.template))cardDraft.template='wall';saveCardDraft();
+  // New cards have one layout and one back; a draft kept from before is moved to them here.
+  const ids=new Set(works.map(w=>w.id));cardDraft.ids=[...new Set(cardDraft.ids)].filter(id=>ids.has(id)).slice(0,30);Object.assign(cardDraft,NEW_CARD_STYLE);saveCardDraft();
   const step=r.path.endsWith('/preview')?2:r.path.endsWith('/template')?1:0;
   let published=null;if(step===0||!works.length){try{published=(await api('/api/cards/me')).card;}catch(e){if(e.status!==404)throw e;}}
   if(!current())return;
@@ -594,19 +634,20 @@ async function renderBuilder(r,number){
     applyHTML(cardsPage(`${cardBuilderTop()}${head(t('你的名片'))}${empty(t(published||archived?'没有可选作品':'先放进一件作品'),t(published?'已保存的名片仍可访问。':'名片会复用作品已有的封面和介绍。'),primary+more)}`,'mine'),number);return;
   }
   if(step>0&&!cardDraft.ids.length){go('/cards/me');return;}
+  // A preview generated with an earlier layout or back is made again, never shown for saving.
+  if(preview&&(preview.template!==NEW_CARD_STYLE.template||preview.backStyle!==NEW_CARD_STYLE.backStyle)){preview=null;write(storage.preview,null);}
   if(step===2&&!preview){go('/cards/me/template');return;}
   if(step===2)syncCardPreview(me);
   if(step===0){
-    if(!applyHTML(cardsPage(`${cardBuilderTop(published)}${steps(0)}${head(t("选作品"))}<div class="select-grid">${works.map(w=>`<label class="select-work ${cardDraft.ids.includes(w.id)?'selected':''}"><input type="checkbox" value="${esc(w.id)}" ${cardDraft.ids.includes(w.id)?'checked':''}><div class="cover ${safeCover(w.coverUrl)?'':'empty-cover'}">${safeCover(w.coverUrl)?`<img src="${esc(safeCover(w.coverUrl))}" alt="" loading="lazy">`:`<span>${esc(w.name)}</span>`}</div><div class="select-copy">${esc(w.name)}<small>${esc(w.version)}</small></div></label>`).join('')}</div><div id="selection-order" class="selection-order"></div><div class="card-builder-footer"><span id="selection-count" class="selection-count" role="status"></span><button class="button primary" id="to-template" ${cardDraft.ids.length?'':'disabled'}>${t("选择模板 →")}</button></div>`,'mine'),number))return;
+    if(!applyHTML(cardsPage(`${cardBuilderTop(published)}${steps(0)}${head(t("选作品"))}<div class="select-grid">${works.map(w=>`<label class="select-work ${cardDraft.ids.includes(w.id)?'selected':''}"><input type="checkbox" value="${esc(w.id)}" ${cardDraft.ids.includes(w.id)?'checked':''}><div class="cover ${safeCover(w.coverUrl)?'':'empty-cover'}">${safeCover(w.coverUrl)?`<img src="${esc(safeCover(w.coverUrl))}" alt="" loading="lazy">`:`<span>${esc(w.name)}</span>`}</div><div class="select-copy">${esc(w.name)}<small>${esc(w.version)}</small></div></label>`).join('')}</div><div id="selection-order" class="selection-order"></div><div class="card-builder-footer"><span id="selection-count" class="selection-count" role="status"></span><button class="button primary" id="to-template" ${cardDraft.ids.length?'':'disabled'}>${t("下一步 →")}</button></div>`,'mine'),number))return;
     const refresh=()=>{const selected=cardDraft.ids.map(id=>works.find(w=>w.id===id)),order=$('#selection-order'),wasOpen=Boolean(order.querySelector('details')?.open);$('#selection-count').textContent=t("已选 {count} 件",{count:selected.length})+' / 30';$('#to-template').disabled=!selected.length;order.innerHTML=selected.length>1?`<details ${wasOpen?'open':''}><summary>${t("调整作品顺序")}</summary><div class="order-chips">${selected.map((w,i)=>`<span class="order-chip">${i+1}. ${esc(w.name)}<button data-reorder="${esc(w.id)}" data-direction="-1" ${i===0?'disabled':''} aria-label="${t("前移")} ${esc(w.name)}">←</button><button data-reorder="${esc(w.id)}" data-direction="1" ${i===selected.length-1?'disabled':''} aria-label="${t("后移")} ${esc(w.name)}">→</button></span>`).join('')}</div></details>`:'';$$('.select-work input').forEach(input=>{input.disabled=!input.checked&&selected.length>=30;input.closest('label').classList.toggle('selected',input.checked);});};refresh();
     $$('.select-work input').forEach(input=>input.addEventListener('change',()=>{if(input.checked)cardDraft.ids.push(input.value);else cardDraft.ids=cardDraft.ids.filter(id=>id!==input.value);invalidatePreview();refresh();}));
     $('#selection-order').addEventListener('click',event=>{const button=event.target.closest('[data-reorder]');if(!button)return;const from=cardDraft.ids.indexOf(button.dataset.reorder),to=from+Number(button.dataset.direction);if(to<0||to>=cardDraft.ids.length)return;[cardDraft.ids[from],cardDraft.ids[to]]=[cardDraft.ids[to],cardDraft.ids[from]];invalidatePreview();refresh();});$('#to-template').addEventListener('click',()=>go('/cards/me/template'));return;
   }
   if(step===1){
-    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("选模板"))}<div class="template-grid">${CARD_TEMPLATES.map(({id,name,description})=>`<button class="template ${cardDraft.template===id?'selected':''}" data-template="${id}" aria-pressed="${cardDraft.template===id}"><span class="template-art has-covers ${id==='wall'?'white':id}">${cardDraft.ids.slice(0,3).map(workId=>{const w=works.find(w=>w.id===workId),src=safeCover(w.coverUrl);return src?`<img src="${esc(src)}" alt="">`:`<span class="template-cover-title">${esc(w.name)}</span>`;}).join('')}</span><span class="template-copy"><strong>${t(name)}</strong><p>${t(description)}</p></span></button>`).join('')}</div><form id="card-profile"><section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section><details class="personalization"><summary>${t("个性设置")}</summary><div class="personalization-fields"><div class="field"><label for="card-signature">${t("签名")}</label><input id="card-signature" name="signature" maxlength="80" value="${esc(cardDraft.signature||'')}" placeholder="${t("留下一句话")}"></div><fieldset class="field back-styles" data-fold-options ${['fold','city'].includes(cardDraft.template)?'':'hidden'}><legend>${t("卡背样式")}</legend><div class="theme-options">${[['ink',t("墨黑")],['ivory',t("象牙白")],['cobalt',t("钴蓝")]].map(([value,label])=>`<label class="theme-option"><input type="radio" name="backStyle" value="${value}" ${cardDraft.backStyle===value?'checked':''}><span class="theme-swatch ${value}" aria-hidden="true"></span>${label}</label>`).join('')}</div></fieldset></div></details><div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>`,'mine'),number))return;
-    $$('[data-template]').forEach(b=>b.addEventListener('click',()=>{cardDraft.template=b.dataset.template;invalidatePreview();$$('[data-template]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});$('[data-fold-options]').hidden=!['fold','city'].includes(cardDraft.template);}));
+    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与签名"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile"><section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section><details class="personalization"><summary>${t("个性设置")}</summary><div class="personalization-fields"><div class="field"><label for="card-signature">${t("签名")}</label><input id="card-signature" name="signature" maxlength="80" value="${esc(cardDraft.signature||'')}" placeholder="${t("留下一句话")}"></div></div></details><div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>`,'mine'),number))return;
     const form=$('#card-profile');
-    const captureProfile=()=>{for(const key of ['signature','backStyle'])cardDraft[key]=form.elements[key].value;invalidatePreview();};
+    const captureProfile=()=>{cardDraft.signature=form.elements.signature.value;invalidatePreview();};
     form.addEventListener('input',captureProfile);
     form.addEventListener('submit',event=>{
       event.preventDefault();captureProfile();cardDraft.signature=cardDraft.signature.trim();saveCardDraft();
@@ -615,18 +656,19 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回选模板")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}`,'mine'),number))return;
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与签名")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}`,'mine'),number))return;
   mountCard(preview,'/cards/me/preview');$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
   const id=r.params.get('templateFrom');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id||''))throw new ApiError(t('这张名片暂时无法用于同款制作。'),404,'CARD_NOT_FOUND');
-  const {card}=await api('/api/cards/'+encodeURIComponent(id)),style=remixStyle(card),template=CARD_TEMPLATES.find(item=>item.id===style.template);
+  // Whatever the source card was saved with, the new card is the one made now; an earlier layout is named so that is no surprise.
+  const {card}=await api('/api/cards/'+encodeURIComponent(id)),style=remixStyle(card),template=CARD_TEMPLATES.find(item=>item.id===style.template),earlier=earlierTemplateNotice(card);
   if(!current())return;
   const hasDraft=cardDraft.ids.length>0||Boolean(preview)||Boolean(cardDraft.signature);
-  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/card/${encodeURIComponent(id)}">← ${t('返回名片')}</a>${head(t('用同款制作'))}<section class="remix-confirmation"><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}${style.template==='fold'?' · '+esc(t({ink:'墨黑',ivory:'象牙白',cobalt:'钴蓝'}[style.backStyle])):''}</p><p>${t('沿用名片的模板和卡背样式，选择你自己的作品。')}</p>${hasDraft?`<p class="remix-draft-notice">${t('你有一份未完成的名片草稿。使用同款后会开始新的草稿，已保存的名片不受影响。')}</p>`:''}<div class="form-footer">${hasDraft?`<a class="button quiet" href="#/cards/me">${t('继续原草稿')}</a>`:''}<button type="button" class="button primary" id="apply-card-remix">${t('使用这个模板')}</button></div></section></div>`,number))return;
-  $('#apply-card-remix').addEventListener('click',()=>{if(!current())return;cardDraft=createRemixDraft(card,me);preview=null;cardError='';saveCardDraft();write(storage.preview,null);notify(t('同款模板已选好，先选择自己的作品。'));go('/cards/me');});
+  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/card/${encodeURIComponent(id)}">← ${t('返回名片')}</a>${head(t(earlier?'制作我的名片':'用同款制作'))}<section class="remix-confirmation"><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}</p>${earlier?`<p>${esc(earlier)}</p>`:''}<p>${t(earlier?'选择你自己的作品即可开始。':'沿用这张名片的模板，选择你自己的作品。')}</p>${hasDraft?`<p class="remix-draft-notice">${t('你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。')}</p>`:''}<div class="form-footer">${hasDraft?`<a class="button quiet" href="#/cards/me">${t('继续原草稿')}</a>`:''}<button type="button" class="button primary" id="apply-card-remix">${t('使用这个模板')}</button></div></section></div>`,number))return;
+  $('#apply-card-remix').addEventListener('click',()=>{if(!current())return;cardDraft=createRemixDraft(card,me);preview=null;cardError='';saveCardDraft();write(storage.preview,null);notify(t('模板已选好，先选择自己的作品。'));go('/cards/me');});
 }
 function cardMarkup(card,from,cardId=''){
   if(['fold','collection','city'].includes(card.template))return `<div class="card-preview"><iframe id="gallery-frame" class="gallery-frame" src="/${card.template==='city'?'lit-city':card.template==='collection'?'collection':'gallery'}/?lang=${getLocale()}" title="${card.template==='city'?t("灯城名片"):card.template==='collection'?t("点亮收藏"):t("卡中展厅")}" loading="eager"></iframe></div>`;
@@ -692,18 +734,19 @@ async function saveCard(){
 }
 async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id),template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}<section class="card-template-reuse"><div><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}</p></div><a class="button" href="#/cards/me?templateFrom=${encodeURIComponent(card.id)}">${t('用同款制作')} ↗</a></section><div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t("更新名片封面")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}<section class="card-template-reuse"><div><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}</p></div><a class="button" href="#/cards/me?templateFrom=${encodeURIComponent(card.id)}">${t(remixActionLabel(card))} ↗</a></section><div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t("更新名片封面")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   mountCard(card,r.raw);if(countView){postAction('card_view',{cardId:card.id});visitRecorded=true;}
 }
 
 function syncSocial(work,requestedAt=performance.now()){
+  favorites.sync(work,requestedAt);
   if(likePending.has(work.id)||(socialState.get(work.id)?.confirmedAt||0)>requestedAt)return;
   if(typeof work.likesCount==='number'&&typeof work.likedByMe==='boolean'){socialState.set(work.id,{liked:work.likedByMe,likesCount:work.likesCount});likeRetry.delete(work.id);}
 }
 function heartIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.9a5.3 5.3 0 0 0-7.5 0L12 6l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.5-8.6a5.3 5.3 0 0 0 0-7.5Z"/></svg>';}
 function shareIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg>';}
-function socialControls(work,{share=true,comments=false}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
+function socialControls(work,{share=true,comments=false,favorite=share}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${favorite?favorites.button(work):''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
 function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':'';});}
 function acceptLike(id,response){if(response.workId!==id||typeof response.liked!=='boolean'||!Number.isInteger(response.likesCount)||response.likesCount<0)throw new Error(t("暂时没有收到点赞结果。"));socialState.set(id,{liked:response.liked,likesCount:response.likesCount,confirmedAt:performance.now()});}
 async function toggleLike(id){
@@ -738,6 +781,7 @@ function endSession(reason='exit'){
   const session=activeSession;if(!session)return;activeSession=null;
   clearGameLoad(session);
   session.display?.dispose();
+  void session.saves?.close();
   if(!session.ended){session.ended=true;enqueueSession(session.queue,'session_end',session.clock.finish());}session.queue.closed=true;if(!session.queue.pending.length&&!session.queue.sending)sessionQueues.delete(session.queue);
 }
 function clearGameLoad(session){
@@ -755,8 +799,8 @@ function failGameLoad(session){
   endSession('load_error');
   session.frame.removeAttribute('src');
   session.shell.dataset.gameStatus='failed';session.shell.setAttribute('aria-busy','false');
-  session.loadState.innerHTML=`<p>${t("试玩暂时未能加载")}</p><button class="button primary" type="button" data-game-retry>${t("重试打开")}</button>`;
-  $('[data-game-retry]',session.loadState).addEventListener('click',()=>{restoreGameCover(session.work,session.coverHTML);void startGame(session.work);},{once:true});
+  session.loadState.innerHTML=`<p>${t(playWording(session.work.category).failed)}</p><button class="button primary" type="button" data-game-retry>${t("重试打开")}</button>`;
+  $('[data-game-retry]',session.loadState).addEventListener('click',()=>{restoreGameCover(session.work,session.coverHTML);void startGame(session.work,{auto:session.auto});},{once:true});
 }
 function gameLoadReady(session){
   if(activeSession!==session||session.ready)return;
@@ -766,8 +810,13 @@ function gameLoadReady(session){
   const button=$('#expand-game',session.shell);button.hidden=false;
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }
-async function startGame(work){
-  if(startPending)return;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner;
+// auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
+// cover, and a failure brings out the start control instead of leaving an empty frame.
+async function startGame(work,{auto=false}={}){
+  // One start at a time. A page that opens by itself has no button to press again, so when it arrives while
+  // an earlier start is still settling (the visitor moved from one website to another), it waits its turn.
+  if(startPending){if(auto)queuedStart={work,route:routeNumber};return;}
+  queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
     const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
@@ -775,24 +824,50 @@ async function startGame(work){
     const gameUrl=new URL(session.gameUrl,location.origin);if(gameUrl.origin!==location.origin)throw new Error(t("作品地址不正确，请重试。"));
     const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
-    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)} · ${esc(work.version)}</span><div class="game-tool-actions"><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button><button class="button quiet small" id="exit-game" type="button">${t("退出试玩")}</button></div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t("正在加载试玩…")}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
-    const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
+    const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    activeSession.saves=mountSaveSync(activeSession);
     watchGameLoad(activeSession);frame.src=gameUrl.href;
-    $('#exit-game').addEventListener('click',()=>restoreGameCover(work,coverHTML));
+    $('#exit-game')?.addEventListener('click',()=>restoreGameCover(work,coverHTML));
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
-    area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.textContent=t("重试打开");});}}
-  finally{startPending=false;}
+    if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
+    else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
+  finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
-function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t("开始试玩");});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+// What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
+// only when there is something to say, and offers a way to start over once a save exists.
+function mountSaveSync(session){
+  const note=$('.game-save-state',session.shell),reset=$('#reset-save',session.shell),path='/api/works/'+encodeURIComponent(session.work.id)+'/save';
+  const paint=state=>{
+    if(!note||!session.shell.isConnected)return;
+    note.textContent=state==='too-large'?t("存档过大，进度不会保存到账号"):state==='failed'?t("进度暂时没能保存"):state==='saved'?t("进度已保存"):'';
+    note.hidden=!note.textContent;note.dataset.saveState=state;if(state==='saved')reset.hidden=false;
+  };
+  const saves=createSaveSync({api,workId:session.work.id,onState:paint});
+  // Learn what is already stored: it tells whether "重置进度" has anything to reset, and avoids rewriting identical data.
+  api(path).then(({save})=>{if(!save)return;saves.prime(save.data);if(reset&&activeSession===session)reset.hidden=false;}).catch(()=>{});
+  let armed=null;
+  reset?.addEventListener('click',async()=>{
+    // Two clicks, a few seconds apart at most: progress cannot be brought back.
+    if(armed===null){reset.textContent=t("确认重置？");armed=setTimeout(()=>{armed=null;if(reset.isConnected)reset.textContent=t("重置进度");},4000);return;}
+    clearTimeout(armed);armed=null;reset.disabled=true;
+    try{await saves.reset();}catch(error){notify(error.message);if(reset.isConnected){reset.disabled=false;reset.textContent=t("重置进度");}return;}
+    if(activeSession!==session)return;
+    restoreGameCover(session.work,session.coverHTML);void startGame(session.work,{auto:session.auto});
+  });
+  return saves;
+}
 function receiveGame(event){
   const session=activeSession,message=event.data;if(!session||event.source!==session.frame.contentWindow||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
+  if(message.type==='save'){session.saves?.receive(message.save);return;}
   if(message.type==='ready')gameLoadReady(session);
   else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
   else if(message.type==='complete'&&session.started&&!session.completed&&!session.ended){
     session.completed=true;const result={};if(message.result&&typeof message.result==='object'){if(typeof message.result.score==='number'&&Number.isFinite(message.result.score))result.score=message.result.score;if(typeof message.result.label==='string')result.label=message.result.label.slice(0,120);}
     const timing=session.clock.finish();enqueueSession(session.queue,'game_complete',result);session.ended=true;enqueueSession(session.queue,'session_end',timing);session.queue.closed=true;
-    const area=$('#game-result');if(area){area.hidden=false;area.innerHTML=`<p>${t("本次试玩已结束")}${typeof result.score==='number'?` · ${esc(t("{score} 分",{score:result.score}))}`:''}</p><button class="button small" id="replay-game">${t("再玩一次")}</button><button class="button quiet small" id="to-feedback">${t("参与讨论")}</button>`;$('#replay-game').addEventListener('click',()=>startGame(session.work));$('#to-feedback').addEventListener('click',async()=>{await session.display?.exit({restoreFocus:false,restoreScroll:false});$('#comment-input')?.focus();$('#discussion')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});});}
+    const area=$('#game-result');if(area){area.hidden=false;const wording=playWording(session.work.category);area.innerHTML=`<p>${t(wording.ended)}${typeof result.score==='number'?` · ${esc(t("{score} 分",{score:result.score}))}`:''}</p><button class="button small" id="replay-game">${t(wording.again)}</button><button class="button quiet small" id="to-feedback">${t("参与讨论")}</button>`;$('#replay-game').addEventListener('click',()=>startGame(session.work,{auto:session.auto}));$('#to-feedback').addEventListener('click',async()=>{await session.display?.exit({restoreFocus:false,restoreScroll:false});$('#comment-input')?.focus();$('#discussion')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});});}
   }
 }
 function receiveGallery(event){

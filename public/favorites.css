@@ -1,0 +1,8 @@
+/* Bookmark toggle beside like and share. It reuses the .work-actions button
+   metrics and outline stroke; only the saved state is styled here, with theme
+   tokens so light and dark follow the page. */
+.work-actions .favorite-toggle.favorited{color:var(--text)}
+.work-actions .favorite-toggle.favorited svg{fill:currentColor;animation:heart-settle 240ms var(--ease-out)}
+/* 我的收藏 */
+.favorites-note,.favorites-error{margin:28px 0 0;text-align:center;line-height:1.7}
+.favorites-note{color:var(--text-secondary);font-size:13px}

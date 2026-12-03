@@ -42,7 +42,19 @@ async function publish(kind, { failFirst = false } = {}) {
   assert.equal(await offered().count(), 0);
   const token = 'prompt-' + Date.now() + '-' + (++serial), html = `<!doctype html><html><body><button>${token}</button></body></html>`;
   if (kind === 'html') await page.locator('#game-file').setInputFiles({ name: 'prompt.html', mimeType: 'text/html', buffer: Buffer.from(html) });
-  if (kind === 'url') { await page.locator('[name="source"][value="url"]').check(); await page.locator('#publish-url').fill('https://example.test/' + token); }
+  if (kind === 'folder') {
+    // External links are no longer a source. A folder input cannot be filled with
+    // in-memory files, so it is handed File objects that carry webkitRelativePath,
+    // as a picked folder does; the page packs them into one HTML file.
+    await page.locator('[name="source"][value="folder"]').check();
+    await page.evaluate(content => {
+      const file = new File([content], 'index.html', { type: 'text/html' }), input = document.querySelector('#folder-input');
+      Object.defineProperty(file, 'webkitRelativePath', { value: 'prompt-site/index.html' });
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true })); delete input.files;
+    }, html);
+    await page.locator('[data-folder-remove]').waitFor();
+  }
   if (kind === 'github') {
     await page.route('**/api/imports/github', route => route.fulfill({ json: { html, filename: 'index.html', sourceUrl: 'https://github.com/local/fixture/blob/main/index.html', repository: 'local/fixture', commitSha: 'a'.repeat(40), path: 'index.html' } }));
     await page.locator('[name="source"][value="github"]').check();
@@ -75,9 +87,10 @@ try {
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
     const owner = mode === 'first' ? 'workspace-empty' : 'publication-owner';
     await context.request.get(base + '/__workspace?account=' + (mode === 'first' ? 'empty' : 'existing'));
-    const before = await state(context), kind = { first: 'html', saved: 'url', draft: 'github' }[mode];
+    const before = await state(context), kind = { first: 'html', saved: 'folder', draft: 'github' }[mode];
     await visit('/studio/works', '.creator-workspace');
-    const originalDraft = mode === 'draft' ? { ids: [before.works[2]], template: 'editorial', signature: 'Keep my draft', backStyle: 'ivory' } : await draft(owner);
+    // A draft is always a new card (city, ink back) since 2026-12-02; an earlier layout would be moved to it on load.
+    const originalDraft = mode === 'draft' ? { ids: [before.works[2]], template: 'city', signature: 'Keep my draft', backStyle: 'ink' } : await draft(owner);
     if (mode === 'draft') {
       await page.evaluate(({ owner, value }) => sessionStorage.setItem('funtrack.real.card:' + owner, JSON.stringify(value)), { owner, value: originalDraft });
       await page.reload(); await ready('.creator-workspace');
@@ -105,7 +118,8 @@ try {
       await page.locator(`[data-add-source="${mode === 'draft' ? 'draft' : 'card'}"]`).click(); await ready('.select-work');
       const result = await draft(owner), oldIds = mode === 'draft' ? originalDraft.ids : before.works.slice(0, 2);
       assert.deepEqual(result.ids, [...oldIds, id]);
-      assert.equal(result.template, mode === 'draft' ? originalDraft.template : 'wall');
+      // Continuing from the saved wall card or from the draft both prepare the one offered layout.
+      assert.equal(result.template, 'city'); assert.equal(result.backStyle, 'ink');
       if (mode === 'draft') assert.equal(result.signature, originalDraft.signature);
     }
     assert.deepEqual((await state(context)).cards, before.cards, 'adding only prepares a draft');
@@ -156,9 +170,9 @@ try {
   const draftContext = await browser.newContext({ viewport: { width: 320, height: 844 }, reducedMotion: 'reduce' });
   page = await draftContext.newPage(); page.on('pageerror', error => errors.push(error.message));
   await draftContext.request.get(base + '/__workspace?account=empty');
-  const draftWork = await publish('url');
+  const draftWork = await publish('folder');
   await page.locator('[data-published-card="later"]').click();
-  const initial = { ids: [draftWork], template: 'editorial', signature: 'Draft without a saved card', backStyle: 'cobalt' };
+  const initial = { ids: [draftWork], template: 'city', signature: 'Draft without a saved card', backStyle: 'ink' };
   await page.evaluate(value => sessionStorage.setItem('funtrack.real.card:workspace-empty', JSON.stringify(value)), initial);
   await page.reload(); await ready('.published-result');
   const freshId = await publish('html');

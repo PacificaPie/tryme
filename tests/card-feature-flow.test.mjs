@@ -35,7 +35,9 @@ for (const { id: template } of CARD_TEMPLATES) test(`${template}: new card prese
   const restored = JSON.parse(JSON.stringify(planned.draft));
   const key = randomUUID(), next = await save(f, restored, [current, newWork], user, key);
   assert.equal(next.status, 201); assert.notEqual(next.card.id, first.card.id);
-  assert.equal(next.card.template, template); assert.equal(next.card.works[0].versionId, current.versionId);
+  // A card continued from any saved layout is a new card: the one layout and ink back made now.
+  assert.equal(next.card.template, 'city'); assert.equal(next.card.backStyle, 'ink'); assert.equal(next.card.signature, 'First');
+  assert.equal(next.card.works[0].versionId, current.versionId);
   assert.deepEqual(next.card.workIds, [oldWork.id, newWork.id]);
   const replay = await save(f, restored, [current, newWork], user, key);
   assert.equal(replay.card.id, next.card.id); assert.equal(f.count('ft_cards'), 2);
@@ -46,6 +48,7 @@ for (const { id: template } of CARD_TEMPLATES) test(`${template}: new card prese
     for (const forbidden of ['authorId', 'game_key', 'metadataId', 'gameUrl', 'email', OWNER]) assert(!JSON.stringify(card).includes(forbidden));
   }
   const kept = (await publicRead(first.card.id)).card;
+  assert.equal(kept.template, template); assert.equal(kept.backStyle, 'cobalt');
   assert.equal(kept.works[0].versionId, oldPublic.works[0].versionId);
   assert.equal(kept.works[0].coverUrl, oldPublic.works[0].coverUrl);
   assert.equal(kept.works[0].desc, oldPublic.works[0].desc);
@@ -67,9 +70,11 @@ test('stale or foreign selection cannot save; unavailable items are disclosed wh
   assert.equal((await publicRead(first.card.id)).card.works.length, 1);
 });
 
-test('draft presence includes a template or back style before any work is selected', () => {
-  assert(hasCardDraft({ template: 'city' })); assert(hasCardDraft({ backStyle: 'ivory' }));
+test('draft presence is selected works, a signature or a preview; the fixed template and back are never a draft', () => {
+  assert(!hasCardDraft({ template: 'city' })); assert(!hasCardDraft({ backStyle: 'ivory' }));
   assert(!hasCardDraft({ ids: [], template: 'wall', signature: '', backStyle: 'ink' }));
+  assert(!hasCardDraft({ ids: [], template: 'city', signature: '', backStyle: 'ink' }));
+  assert(hasCardDraft({ ids: ['work-one'] })); assert(hasCardDraft({ signature: 'A line' })); assert(hasCardDraft({}, { works: [] }));
 });
 
 test('start route is read-only until confirmation and ignores callbacks after account/route changes', async t => {
@@ -77,7 +82,8 @@ test('start route is read-only until confirmation and ignores callbacks after ac
   for (const stale of [false, true]) {
     let active = true, commits = [], html = '', handler;
     const card = { id: randomUUID(), authorId: OWNER, workIds: ['work-old'], template: 'city' };
-    const draft = { ids: ['work-old'], template: 'wall' }, preview = { saveKey: 'old-preview' };
+    // The draft competes with the saved card through its own signature; its layout is always the same.
+    const draft = { ids: ['work-old'], template: 'city', signature: 'Unsaved line' }, preview = { saveKey: 'old-preview' };
     const before = structuredClone({ card, draft, preview });
     globalThis.document = { querySelectorAll: () => [{ dataset: { addSource: 'card' }, addEventListener: (_, callback) => { handler = callback; } }] };
     await renderCardDraftStart({ params: new URLSearchParams({ addWork: 'work-new' }) }, {

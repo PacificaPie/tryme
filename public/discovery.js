@@ -8,7 +8,7 @@ import { emptyState, loadingMark } from './empty-state.js';
 import { t, getLocale, registerMessages } from './i18n.js';
 import './discovery-messages.js';
 import './experience.messages.js';
-registerMessages({'还没有公开名片':'No public cards yet','关注的人还没有公开名片':'No public cards from followed creators yet','查看全部内容':'View all content'});
+registerMessages({'还没有公开名片':'No public cards yet','关注的人还没有公开名片':'No public cards from followed creators yet'});
 
 // Page-sized server queries; keep the current visit when returning from a work.
 const visits = new Map();
@@ -18,7 +18,9 @@ export async function mountDiscovery(root, options) {
   const { api, esc, workTile, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn } = options;
   const guest=!userId;
   let query={q:initial.q||'',source:'all',category:isWorkCategory(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0'};
-  if(mixed&&!authorId)query.type=query.category!=='all'||['likes','comments'].includes(query.sort)?'works':['all','works','cards'].includes(initial.type)?initial.type:'all';
+  // The Feed has two views: works (the default, with "全部作品" and the category chips under it) and creator cards.
+  // The former mixed "全部内容" view is no longer offered; a link that still asks for it opens works.
+  if(mixed&&!authorId)query.type=initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
   let works=[],cursor=null,total=0,pending=false,loaded=false,error='',request=0,timer,slowTimer,slow=false,controller=null,composing=false,disposed=false;
   let grid=null,layout=null,impressions=null,previews=null,tileState=new Map(),restored=false;
   let mediaPages=[];
@@ -37,14 +39,14 @@ export async function mountDiscovery(root, options) {
   const resumeMedia=()=>{if(alive())mediaRefresh.wake();};
   document.addEventListener?.('visibilitychange',resumeMedia);
   const authorName=authorCard?.name||t('创作者');
-  const sortOptions=[['recommended','推荐'],['newest','最新发布'],['likes',mixed?'最多点赞（作品）':'最多点赞'],['comments',mixed?'最多讨论（作品）':'最多讨论']];
+  const sortOptions=[['recommended','推荐'],['newest','最新发布'],['likes','最多点赞'],['comments','最多讨论']];
   const sortLabel=()=>t(sortOptions.find(([id])=>id===query.sort)[1]);
   const chevron='<svg class="sort-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>';
   const check='<svg class="sort-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>';
-  const refreshIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-3.4-3.4"/></svg>';
+  const refreshIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 5.99 2.44L20 8.44"/><path d="M20 4v4.44h-4.44"/></svg>';
   const searchIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
-  root.innerHTML=authorId?`<a class="back" href="#/cards">${t('← 名片')}</a><div class="author-heading"><span class="large-avatar" aria-hidden="true">${esc([...authorName][0])}</span><div><h1 id="author-name">${esc(authorName)}</h1>${authorCard?.bio?`<p>${esc(authorCard.bio)}</p>`:''}</div>${authorCard?`<a class="button" href="#/card/${encodeURIComponent(authorCard.id)}">${t('查看名片')}</a>`:''}</div>`:`<div class="feed-heading"><h1 class="skip-label">${t(mixed?'发现内容':'发现作品')}</h1><label class="feed-search">${searchIcon}<input id="work-search" type="search" maxlength="100" placeholder="${esc(t('搜索作品或创作者'))}" aria-label="${esc(t('搜索作品或创作者'))}" value="${esc(query.q)}"></label></div><div class="feed-controls"><div class="filters" aria-label="${esc(t('作品类型'))}">${WORK_CATEGORIES.map(({id,label})=>`<button class="filter ${query.category===id?'active':''}" data-filter="${id}" aria-pressed="${query.category===id}">${t(label)}</button>`).join('')}</div><div class="feed-sort"><button type="button" class="feed-following" data-feed-scope="1" aria-pressed="${query.following==='1'}">${t('只看关注')}</button><details class="feed-sort-menu" data-action-menu><summary id="work-sort" aria-label="${esc(t('作品排序：{sort}',{sort:sortLabel()}))}"><span id="work-sort-label">${esc(sortLabel())}</span>${chevron}</summary><div class="action-menu-panel feed-sort-options" role="group" aria-label="${esc(t('作品排序'))}">${sortOptions.map(([id,label])=>`<button type="button" data-sort="${id}" aria-pressed="${query.sort===id}"><span>${t(label)}</span>${check}</button>`).join('')}</div></details><button type="button" class="feed-refresh" aria-label="${esc(t('刷新作品'))}" title="${esc(t('刷新作品'))}">${refreshIcon}</button></div></div>`;
-  if(!authorId)root.querySelector('.feed-controls').insertAdjacentHTML('afterbegin',`<div class="feed-type-row">${mixed?`<div class="feed-types" role="group" aria-label="${esc(t('内容类型'))}">${[['all','全部内容'],['works','作品'],['cards','名片']].map(([type,label])=>`<button type="button" class="filter" data-feed-type="${type}" aria-pressed="${query.type===type}">${t(label)}</button>`).join('')}</div>`:''}<span class="feed-count" hidden></span></div>`);
+  root.innerHTML=authorId?`<a class="back" href="#/cards">${t('← 名片')}</a><div class="author-heading"><span class="large-avatar" aria-hidden="true">${esc([...authorName][0])}</span><div><h1 id="author-name">${esc(authorName)}</h1>${authorCard?.bio?`<p>${esc(authorCard.bio)}</p>`:''}</div>${authorCard?`<a class="button" href="#/card/${encodeURIComponent(authorCard.id)}">${t('查看名片')}</a>`:''}</div>`:`<div class="feed-heading"><h1 class="skip-label">${t(mixed?'发现内容':'发现作品')}</h1><label class="feed-search">${searchIcon}<input id="work-search" type="search" maxlength="100" placeholder="${esc(t('搜索作品或创作者'))}" aria-label="${esc(t('搜索作品或创作者'))}" value="${esc(query.q)}"></label></div><div class="feed-controls"><div class="filters" aria-label="${esc(t('作品类型'))}"><button class="filter ${query.category==='all'?'active':''}" data-filter="all" aria-pressed="${query.category==='all'}">${t('全部作品')}</button>${WORK_CATEGORIES.map(({id,label})=>`<button class="filter ${query.category===id?'active':''}" data-filter="${id}" aria-pressed="${query.category===id}">${t(label)}</button>`).join('')}</div><div class="feed-sort"><button type="button" class="feed-following" data-feed-scope="1" aria-pressed="${query.following==='1'}">${t('只看关注')}</button><details class="feed-sort-menu" data-action-menu><summary id="work-sort" aria-label="${esc(t('作品排序：{sort}',{sort:sortLabel()}))}"><span id="work-sort-label">${esc(sortLabel())}</span>${chevron}</summary><div class="action-menu-panel feed-sort-options" role="group" aria-label="${esc(t('作品排序'))}">${sortOptions.map(([id,label])=>`<button type="button" data-sort="${id}" aria-pressed="${query.sort===id}"><span>${t(label)}</span>${check}</button>`).join('')}</div></details><button type="button" class="feed-refresh" aria-label="${esc(t('刷新作品'))}" title="${esc(t('刷新作品'))}">${refreshIcon}</button></div></div>`;
+  if(!authorId)root.querySelector('.feed-controls').insertAdjacentHTML('afterbegin',`<div class="feed-type-row">${mixed?`<div class="feed-types" role="group" aria-label="${esc(t('内容类型'))}">${[['works','作品'],['cards','名片']].map(([type,label])=>`<button type="button" class="filter" data-feed-type="${type}" aria-pressed="${query.type===type}">${t(label)}</button>`).join('')}</div>`:''}<span class="feed-count" hidden></span></div>`);
   if(worksOnly)root.innerHTML='';
 
   root.insertAdjacentHTML('beforeend',`<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
@@ -75,12 +77,12 @@ export async function mountDiscovery(root, options) {
       more.hidden=true;return;
     }
     if(!works.length){
-      resetLayout();const filtered=Boolean(query.q)||query.category!=='all';const mixedView=mixed&&query.type!=='works',cardsView=mixed&&query.type==='cards';
+      resetLayout();const filtered=Boolean(query.q)||query.category!=='all';const cardsView=mixed&&query.type==='cards';
       results.innerHTML=emptyState({
         kind:filtered?'search':cardsView?'cards':'works',
-        title:t(filtered?(mixedView?'没有找到内容':'没有找到作品'):authorId?'还没有公开作品':cardsView?(query.following==='1'?'关注的人还没有公开名片':'还没有公开名片'):query.following==='1'?(mixedView?'关注的人还没有公开内容':'关注的人还没有公开作品'):(mixedView?'还没有公开内容':'还没有作品')),
+        title:t(filtered?(cardsView?'没有找到名片':'没有找到作品'):authorId?'还没有公开作品':cardsView?(query.following==='1'?'关注的人还没有公开名片':'还没有公开名片'):query.following==='1'?'关注的人还没有公开作品':'还没有作品'),
         description:!filtered&&!cardsView&&query.following==='1'?t('关注创作者后，可以在这里看到他们的作品。'):'',
-        action:filtered?`<button class="button primary" data-clear>${t('清除筛选')}</button>`:authorId?'':cardsView?`<a class="button primary" href="#/feed">${t('查看全部内容')}</a>`:query.following==='1'?`<a class="button primary" href="#/feed">${t('发现作品')}</a>`:`<a class="button primary" href="#/publish">${t('发布作品')}</a>`,
+        action:filtered?`<button class="button primary" data-clear>${t('清除筛选')}</button>`:authorId?'':cardsView?`<a class="button primary" href="#/feed">${t('去看作品')}</a>`:query.following==='1'?`<a class="button primary" href="#/feed">${t('发现作品')}</a>`:`<a class="button primary" href="#/publish">${t('发布作品')}</a>`,
       });
       more.hidden=true;return;
     }
@@ -88,7 +90,7 @@ export async function mountDiscovery(root, options) {
       results.innerHTML=`${authorId||worksOnly?`<div class="catalog-heading">${authorId?`<h2>${t('全部作品')}</h2>`:''}<span class="feed-count"></span></div>`:''}<div class="store-grid feed-grid" role="list" aria-label="${esc(t(mixed?'发现内容列表':'作品列表'))}"></div>`;
       grid=results.querySelector('.feed-grid');
     }
-    const resultCount=root.querySelector('.feed-count');resultCount.hidden=false;resultCount.textContent=mixed&&query.type!=='works'?t('{count} 项内容',{count:total.toLocaleString(getLocale())}):total===1?t('1 件作品'):t('{count} 件作品',{count:total.toLocaleString(getLocale())});
+    const resultCount=root.querySelector('.feed-count');resultCount.hidden=false;resultCount.textContent=mixed&&query.type==='cards'?(total===1?t('1 张名片'):t('{count} 张名片',{count:total.toLocaleString(getLocale())})):total===1?t('1 件作品'):t('{count} 件作品',{count:total.toLocaleString(getLocale())});
     const nextIds=new Set(works.map(feedItemKey));let changed=false;
     for(const [id,record] of tileState)if(!nextIds.has(id)){record.element.remove();tileState.delete(id);changed=true;}
     works.forEach((work,index)=>{
@@ -149,7 +151,11 @@ export async function mountDiscovery(root, options) {
     sortTrigger.setAttribute('aria-label',t('作品排序：{sort}',{sort:sortLabel()}));
     root.querySelectorAll('[data-sort]').forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.sort===query.sort)));
   }));
-  root.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>change({category:query.category===button.dataset.filter?'all':button.dataset.filter,source:'all',...mixed?{type:'works'}:{}})));
+  // "全部作品" is a real choice: picking it again does nothing. Picking the active category again still returns to it.
+  root.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
+    const id=button.dataset.filter;if(id==='all'&&query.category==='all')return;
+    change({category:id==='all'||query.category===id?'all':id,source:'all',...mixed?{type:'works'}:{}});
+  }));
   root.querySelectorAll('[data-feed-type]').forEach(button=>button.addEventListener('click',()=>change({type:button.dataset.feedType,category:'all',sort:['likes','comments'].includes(query.sort)?'recommended':query.sort})));
   root.querySelectorAll('[data-feed-scope]').forEach(button=>button.addEventListener('click',()=>{
     if(guest&&button.dataset.feedScope==='1'){onSignIn?.();return;}

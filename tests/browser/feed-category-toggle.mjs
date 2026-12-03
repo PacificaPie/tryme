@@ -24,24 +24,26 @@ try{
     };
     const params=()=>new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
     const clickCategory=async id=>{await category(id).click();await ready();};
-    await page.goto(base+'/site.html#/feed?type=works');await ready();
-    assert.deepEqual(await filters.allTextContents(),locale==='en'?['Personal sites','Games','Other']:['个人网站','游戏','其他']);
-    await selection([]);assert.equal(requests.at(-1).get('category'),'all');
+    // The Feed opens on works: 全部作品 is selected and the address carries no type.
+    await page.goto(base+'/site.html#/feed');await ready();
+    assert.deepEqual(await page.locator('[data-feed-type]').evaluateAll(nodes=>nodes.map(node=>node.dataset.feedType+':'+node.getAttribute('aria-pressed'))),['works:true','cards:false']);
+    assert.deepEqual(await filters.allTextContents(),locale==='en'?['All works','Website inspiration','Games','Interactive pieces']:['全部作品','网站灵感','游戏','可交互趣味作品']);
+    await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');assert.equal(requests.at(-1).get('type'),'works');
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),3);
     await clickCategory('game');await selection(['game']);assert.equal(params().get('category'),'game');
     assert.equal(requests.at(-1).get('category'),'game');
     await page.screenshot({path:`${out}/${locale}-${width}-selected.png`,fullPage:true});
     await clickCategory('website');await selection(['website']);assert.equal(params().get('category'),'website');
     assert.equal(requests.at(-1).get('category'),'website');assert.equal(await page.locator('.feed-grid [data-work-id]').count(),0);
-    await category('website').focus();await page.keyboard.press('Space');await ready();await selection([]);assert.equal(params().has('category'),false);
-    assert.equal(params().get('type'),'works');assert.equal(requests.at(-1).get('category'),'all');
+    await category('website').focus();await page.keyboard.press('Space');await ready();await selection(['all']);assert.equal(params().has('category'),false);
+    assert.equal(params().has('type'),false);assert.equal(requests.at(-1).get('category'),'all');
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),3);
-    await page.locator('.feed-refresh').click();await ready();await selection([]);assert.equal(requests.at(-1).get('category'),'all');
-    await page.reload();await ready();await selection([]);assert.equal(requests.at(-1).get('category'),'all');
-    // Leave the unselected Feed, then exercise the application's actual history restoration.
+    await page.locator('.feed-refresh').click();await ready();await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');
+    await page.reload();await ready();await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');
+    // Leave the 全部作品 Feed, then exercise the application's actual history restoration.
     const unfilteredURL=page.url();
     await page.locator('.feed-grid .tile-title a').first().click();await page.locator('.work-page').waitFor();
-    await page.goBack();await ready();assert.equal(page.url(),unfilteredURL);await selection([]);
+    await page.goBack();await ready();assert.equal(page.url(),unfilteredURL);await selection(['all']);
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),3);
     await clickCategory('game');const selectedURL=page.url();
     await page.locator('.feed-grid .tile-title a').first().click();await page.locator('.work-page').waitFor();
@@ -51,23 +53,26 @@ try{
     await page.reload();await ready();await selection(['game']);assert.equal(requests.at(-1).get('category'),'game');
     // Search, order and following remain active when the category is toggled off.
     await page.goto(base+'/site.html#/feed?type=works&category=game&q=Orbit&sort=newest&following=1');await ready();
-    await clickCategory('game');await selection([]);
-    assert.deepEqual(Object.fromEntries(params()),{type:'works',q:'Orbit',sort:'newest',following:'1'});
+    await clickCategory('game');await selection(['all']);
+    assert.deepEqual(Object.fromEntries(params()),{q:'Orbit',sort:'newest',following:'1'});
     for(const [key,value]of Object.entries({type:'works',category:'all',q:'Orbit',sort:'newest',following:'1'}))assert.equal(requests.at(-1).get(key),value);
-    await clickCategory('other');await page.locator('[data-clear]').click();await ready();await selection([]);
-    assert.deepEqual(Object.fromEntries(params()),{type:'works',sort:'newest',following:'1'});
+    await clickCategory('other');await page.locator('[data-clear]').click();await ready();await selection(['all']);
+    assert.deepEqual(Object.fromEntries(params()),{sort:'newest',following:'1'});
+    await clickCategory('other');await clickCategory('all');await selection(['all']);assert.equal(params().has('category'),false);
     assert.equal(requests.at(-1).get('category'),'all');assert.equal(await page.locator('#work-search').inputValue(),'');
-    // The separate content-type controls and mixed creator cards still work.
+    // Creator cards are the second view; there is no mixed 全部内容 view.
     await page.locator('[data-feed-scope]').click();await ready();
-    await page.locator('[data-feed-type="all"]').click();await ready();
-    assert.equal(await page.locator('.filters').isVisible(),false);
-    assert.equal(await page.locator('.feed-grid [data-card-id]').count(),1);
+    assert.equal(await page.locator('[data-feed-type="all"]').count(),0);
     await page.locator('[data-feed-type="cards"]').click();await ready();
+    assert.equal(await page.locator('.filters').isVisible(),false);assert.equal(params().get('type'),'cards');
+    assert.equal(await page.locator('.feed-grid [data-card-id]').count(),1);
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),0);
-    await page.locator('[data-feed-type="works"]').click();await ready();await selection([]);
-    const layout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,buttons:[...document.querySelectorAll('[data-filter]')].map(el=>{const r=el.getBoundingClientRect();return{text:el.textContent,x:r.x,right:r.right,height:r.height,font:getComputedStyle(el).fontSize};})}));
+    await page.locator('[data-feed-type="works"]').click();await ready();await selection(['all']);assert.equal(params().has('type'),false);
+    // The chips stay on one line. On a narrow screen the row scrolls sideways, so each chip is measured after it is brought into view; the page itself must never scroll sideways.
+    const layout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,buttons:[...document.querySelectorAll('[data-filter]')].map(el=>{el.scrollIntoView({block:'nearest',inline:'nearest'});const r=el.getBoundingClientRect();return{text:el.textContent,x:r.x,right:r.right,top:Math.round(r.top+scrollY),height:r.height,font:getComputedStyle(el).fontSize};})}));
     assert(layout.scroll<=width,JSON.stringify(layout));
     for(const button of layout.buttons){assert(button.x>=0&&button.right<=width,JSON.stringify(button));assert(button.height>=44,JSON.stringify(button));}
+    if(width<=720)assert.equal(new Set(layout.buttons.map(button=>button.top)).size,1,'Chips stay on one line on a narrow screen: '+JSON.stringify(layout.buttons));
     await page.screenshot({path:`${out}/${locale}-${width}-unselected.png`,fullPage:true});
     assert.deepEqual(errors,[]);
     records.push({width,locale,layout,requests:requests.length,result:'passed'});

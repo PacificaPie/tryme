@@ -1,23 +1,21 @@
-import { CARD_TEMPLATES } from './card-templates.js';
+import { NEW_CARD_STYLE } from './card-templates.js';
 import { registerMessages } from './i18n.js';
 
 registerMessages({
   '用同款制作': 'Use this template',
   '使用这个模板': 'Use this template',
+  '制作我的名片': 'Create my card',
   '同款名片': 'Make a card like this',
-  '沿用模板和卡背样式，资料与作品由你自己选择。': 'Keep the layout and card-back style, then use your own profile and works.',
   '你有未完成的名片草稿。使用同款会开始一份新草稿。': 'You have an unfinished card draft. Using this template will start a new draft.',
 });
 
-const templates = new Set(CARD_TEMPLATES.map(template => template.id));
-const backStyles = new Set(['ink', 'ivory', 'cobalt']);
 const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 
-// This explicit projection is the reuse boundary. A future visual setting must
-// be deliberately added here; a source card's identity/content never spreads.
-export function remixStyle(card) {
-  const template = templates.has(card?.template) ? card.template : 'wall';
-  return { template, backStyle: backStyles.has(card?.backStyle) ? card.backStyle : 'ink' };
+// This explicit projection is the reuse boundary: a source card's identity,
+// content and saved design never spread. Every new card uses the one layout and
+// back made now, whichever saved card it starts from.
+export function remixStyle() {
+  return { ...NEW_CARD_STYLE };
 }
 
 export function createRemixDraft(card, user) {
@@ -25,6 +23,11 @@ export function createRemixDraft(card, user) {
     ids: [], ...remixStyle(card),
     signature: text(user?.signature, 80),
   };
+}
+
+// "Same style" is only true of a card saved with the layout new cards use.
+export function remixActionLabel(card) {
+  return card?.template === NEW_CARD_STYLE.template ? '用同款制作' : '制作我的名片';
 }
 
 export function cardRemixPath(cardId) {

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const timing = window.OpeningTiming, settings = timing.resolve('?preset=balanced&transition=rise');
+  const timing = window.OpeningTiming, settings = timing.resolve('?preset=original&transition=rise');
   const send = data => parent.postMessage({channel:'tryme-opening',...data}, location.origin);
   const seq = window.OpeningSequence = {
     settings, elapsed:0, duration:timing.duration(settings), paused:true, ready:false, completed:false,

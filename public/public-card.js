@@ -2,6 +2,7 @@ import { openShareDialog, cardShareText } from './sharing.js';
 import {t,getLocale,setLocale,registerMessages} from './i18n.js';
 import {CARD_TEMPLATES,renderPortfolioCard,mountPortfolioCard} from './card-templates.js';
 import {createGalleryBridge} from './gallery/embed.js';
+import {remixActionLabel} from './card-remix.js';
 import {publicCardId,publicCoverPath,publicPlaySignInPath,publicCardRemixSignInPath,isCardId,isPublicWorkId} from './public-card-links.js';
 
 registerMessages({
@@ -60,7 +61,7 @@ function mountPublicPage(root) {
     const work=card?.works.find(item=>item.id===workId);if(!work)return;
     selectedWork=work.id;lastFocused=document.activeElement;
     const cover=publicCoverPath(work.coverUrl,card.id,work.id);
-    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}${work.version?' · '+escape(work.version):''}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(publicPlaySignInPath(card.id,work.id))}">${t('登录后试玩')} ↗</a></div>`;
+    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(publicPlaySignInPath(card.id,work.id))}">${t('登录后试玩')} ↗</a></div>`;
     modal.querySelector('button').addEventListener('click',closeWork);
     if(!modal.open)modal.showModal();
   }
@@ -68,7 +69,7 @@ function mountPublicPage(root) {
   function render() {
     bridge?.dispose();bridge=null;syncLocale();document.title=card.name+' · TryMe';
     const template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];
-    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}<section class="public-card-remix"><div><h2>${escape(t(template.name))}</h2><p>${escape(t(template.description))}</p></div><a class="button" href="${escape(publicCardRemixSignInPath(card.id))}">${t('用同款制作')} ↗</a></section><footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
+    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}<section class="public-card-remix"><div><h2>${escape(t(template.name))}</h2><p>${escape(t(template.description))}</p></div><a class="button" href="${escape(publicCardRemixSignInPath(card.id))}">${t(remixActionLabel(card))} ↗</a></section><footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
     root.querySelector('[data-public-card-share]').addEventListener('click',event=>openShareDialog({url:location.origin+'/c/'+card.id,title:card.name,text:cardShareText(card,false),returnFocus:event.currentTarget}));
     const modal=dialog();modal.addEventListener('cancel',event=>{event.preventDefault();closeWork();});modal.addEventListener('click',event=>{if(event.target!==modal)return;const rect=modal.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeWork();});
     const frame=root.querySelector('#public-gallery-frame');

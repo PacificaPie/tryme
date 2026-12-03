@@ -82,7 +82,7 @@ function showFace(face,animate=true){
   else{flip=null;Object.assign(rotation,to);}
   draw(reduce.matches?2:0);wake();
 }
-const back=createCardBack(core,scene.group,options.author||{},options.theme,wake);
+const back=createCardBack(core,scene.group,options.author||{},wake);
 const gestures=attachCityGestures(canvas,{
   onStart:e=>{if(e.pointerType==='mouse')canvas.focus({preventScroll:true});var interrupted=!!flip;flip=null;return settle()||interrupted;},
   onHover:e=>{if(playing||flip)return;if(!e){if(touchIdx<0)hover(-1);return;}touchIdx=-1;var i=hit(e);if(i!==hoverIdx)hover(i);if(i<0)canvas.style.cursor=websiteHit(e)?'pointer':'grab';},

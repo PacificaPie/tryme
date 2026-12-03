@@ -3,7 +3,7 @@
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
-import {fixture,OWNER,handleAPI} from '../tests/helpers/router-fixture.mjs';
+import {fixture,OWNER,handleAPI,gameResponse} from '../tests/helpers/router-fixture.mjs';
 import {createPublicSharingService} from '../lib/funtrack/public-sharing.mjs';
 const f=fixture({after(){}}),root=path.resolve('public');let origin;
 const names=['纸上漫游','像素果园','Orbit Playground','记忆潮汐','Prism Breaker','Mini Sudoku','Pulse Lanes','Tiles','Arc Hoops','静静的花园','纸与光','小小宇宙','雨天的房间'];
@@ -31,8 +31,12 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/__qa'){
       res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(`<!doctype html><meta charset="utf-8"><style>body{font:14px system-ui;background:#e8ecef}iframe{border:1px solid #aaa;border-radius:8px;background:#fff}</style><p>LOCAL FIXTURE · real UI/router, synthetic users and data · <a href="/__qa/guest">Guest Feed</a> · <a href="/__qa/owner">Owner card controls</a></p><iframe title="390 pixel mobile viewport (browser simulation)" width="390" height="844" src="/site.html#/feed"></iframe>`);
     }
-    let response;
+    let response;const signedIn=headers=>{if((req.headers.cookie||'').includes('qa-owner=1')){headers.set('oai-authenticated-user-id',OWNER);headers.set('oai-authenticated-user-email','fixture@example.test');}return headers;};
     if(url.pathname.startsWith('/c/'))response=await sharing.page(new Request(url,{method:req.method}),url.pathname.split('/')[2]);
+    // Hosted works and covers, so a work can actually be opened here. The framed document reports back to the
+    // origin it was served from, so the game request keeps the real loopback URL.
+    else if(url.pathname.startsWith('/game/'))response=await gameResponse(new Request(url,{headers:signedIn(new Headers())}),url.pathname.split('/')[2]);
+    else if(url.pathname.startsWith('/media/'))response=await handleAPI(new Request('https://site.test/api/media/'+url.pathname.split('/')[2],{headers:signedIn(new Headers({Origin:'https://site.test'}))}));
     else if(url.pathname.startsWith('/api/')){
       const chunks=[];for await(const chunk of req)chunks.push(chunk);const headers=new Headers(req.headers);headers.set('Origin','https://site.test');
       if(!url.pathname.startsWith('/api/public/')&&(req.headers.cookie||'').includes('qa-owner=1')){headers.set('oai-authenticated-user-id',OWNER);headers.set('oai-authenticated-user-full-name','Local fixture');headers.set('oai-authenticated-user-email','fixture@example.test');}

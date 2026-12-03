@@ -13,7 +13,7 @@ export function wrapText(ctx, text, width, maxLines) {
   if(line)lines.push(line);
   return lines;
 }
-export function createCardBack(core, group, author, theme, wake) {
+export function createCardBack(core, group, author, wake) {
   const T=core.T,C=window.SP.CFG,{w,d,r,th}=C.CARD;
   const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=Math.round(2048*d/w);
   const texture=new T.CanvasTexture(canvas);texture.minFilter=T.LinearMipmapLinearFilter;texture.anisotropy=Math.min(8,core.renderer.capabilities.getMaxAnisotropy());
@@ -30,7 +30,8 @@ export function createCardBack(core, group, author, theme, wake) {
       col+=vec3(.8,.84,.92)*(.018*exp(-b*b/.022)+.008*exp(-b*b/.26));gl_FragColor=vec4(col,1.);}`});
   const mesh=new T.Mesh(geometry,material);mesh.name='creator-card-back';group.add(mesh);
   let disposed=false,avatar=null,compact=null,websiteBox=null;
-  const palettes={ivory:['#ebe6dc','#29282a','#735b37','#67635d'],cobalt:['#15264b','#eef2fa','#bfcee8','#b6c1d8'],ink:theme==='light'?['#e8ecf1','#25303d','#485e75','#56616d']:['#10151b','#e9e6de','#e6c98e','#b7b8bd']};
+  // Ink is the one dark paper new cards use; ivory and cobalt are kept for cards saved with them.
+  const palettes={ivory:['#ebe6dc','#29282a','#735b37','#67635d'],cobalt:['#15264b','#eef2fa','#bfcee8','#b6c1d8'],ink:['#10151b','#e9e6de','#e6c98e','#b7b8bd']};
   function draw() {
     const g=canvas.getContext('2d'),[paper,ink,accent,muted]=palettes[author.backStyle]||palettes.ink;
     g.setTransform(canvas.width/1280,0,0,canvas.height/810,0,0);g.fillStyle=paper;g.fillRect(0,0,1280,810);

@@ -36,7 +36,8 @@ async function point(f,index=0){
 }
 const view=f=>f.evaluate(()=>window.reviewView);
 async function allDown(f){await f.waitForFunction(()=>window.reviewRise?.every(v=>v<.01));}
-async function mode(p,value){await p.locator('#'+value).click();await city(p).waitForFunction(theme=>document.documentElement.dataset.theme===theme,value);}
+// The site theme changes the page around the card; the card document keeps its one dark look (2026-12-02).
+async function mode(p,value){await p.locator('#'+value).click();await publicCard(p).waitForFunction(theme=>document.documentElement.dataset.theme===theme,value);assert.deepEqual(await city(p).evaluate(()=>[document.documentElement.dataset.theme??null,getComputedStyle(document.documentElement).backgroundColor]),[null,'rgb(21, 25, 30)']);}
 async function face(f,name){await f.waitForFunction(name=>document.querySelector('canvas').dataset.face===name&&document.querySelector('canvas').dataset.turning==='false',name);}
 async function flip(f,name){await f.locator('#flip').click();await face(f,name);}
 async function drag(p,f,dx,dy){const b=await f.locator('canvas').boundingBox();const x=b.x+b.width/2,y=b.y+b.height/2;await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+dx,y+dy,{steps:24});await p.mouse.up();await p.mouse.move(2,2);}

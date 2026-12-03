@@ -1,0 +1,53 @@
+Headless Chrome 158 screenshots of the same local fixture pages at 05b5007 (before) and on this branch (after).
+A pixel counts as changed when the luminance of the difference between the two images exceeds 28/255 (JPEG noise stays below that); box is the bounding box of changed pixels, in screenshot pixels (390px shots are 3x).
+In the old-* rows the box is the "用同款制作" → "制作我的名片" button. In the light city rows it is the card's stage; the dark city rows did not change.
+old-*: cards saved with the five earlier templates. city*/experience-*: the lit city card. profile-*: profile page whose current card is an earlier-template (fold) card.
+SIZE lines: the page height changed (builder step 2 lost the template grid, the workspace lost the six-template catalog, step 3 now previews a city card).
+
+builder-step1-desktop-light.jpg: (1440, 2020) changed=0.05944% box=(256, 337, 1279, 882)
+builder-step2-desktop-light.jpg: SIZE (1440, 1678) -> (1440, 1147)
+builder-step3-desktop-dark.jpg: SIZE (1440, 1300) -> (1440, 1477)
+builder-step3-desktop-light.jpg: SIZE (1440, 1300) -> (1440, 1477)
+city-cobalt-public-back-desktop-dark.jpg: (1440, 1132) changed=0.00264% box=(153, 109, 1287, 869)
+city-cobalt-public-back-desktop-light.jpg: (1440, 1132) changed=32.65067% box=(152, 108, 1288, 870)
+city-ivory-public-back-desktop-dark.jpg: (1440, 1132) changed=0.00264% box=(153, 109, 1287, 869)
+city-ivory-public-back-desktop-light.jpg: (1440, 1132) changed=33.39910% box=(152, 108, 1288, 870)
+city30-public-list-mobile-light.jpg: (1170, 4206) changed=67.25969% box=(42, 246, 1128, 3504)
+city9-inapp-desktop-dark.jpg: (1440, 1570) changed=0.00212% box=(131, 385, 1309, 1145)
+city9-inapp-desktop-light.jpg: (1440, 1570) changed=39.64486% box=(130, 384, 1310, 1146)
+city9-inapp-list-desktop-dark.jpg: (1440, 1836) changed=0.00170% box=(131, 385, 1309, 1411)
+city9-inapp-list-desktop-light.jpg: (1440, 1836) changed=45.72145% box=(130, 384, 1310, 1412)
+city9-inapp-mobile-dark.jpg: (1170, 3750) changed=0.00356% box=(51, 1179, 1119, 2430)
+city9-inapp-mobile-light.jpg: (1170, 3750) changed=30.53153% box=(48, 1176, 1122, 2433)
+city9-public-back-desktop-dark.jpg: (1440, 1132) changed=0.00264% box=(153, 109, 1287, 869)
+city9-public-back-desktop-light.jpg: (1440, 1132) changed=52.73987% box=(152, 108, 1288, 870)
+city9-public-back-mobile-light.jpg: (1170, 2532) changed=46.04350% box=(42, 246, 1128, 1512)
+city9-public-desktop-dark.jpg: (1440, 1132) changed=0.00264% box=(153, 109, 1287, 869)
+city9-public-desktop-light.jpg: (1440, 1132) changed=50.31416% box=(152, 108, 1288, 870)
+city9-public-mobile-dark.jpg: (1170, 2532) changed=0.00516% box=(45, 249, 1125, 1509)
+city9-public-mobile-light.jpg: (1170, 2532) changed=44.16282% box=(42, 246, 1128, 1512)
+experience-city-desktop-dark.jpg: (1440, 1431) changed=0.00330% box=(131, 479, 1309, 1239)
+experience-city-desktop-light.jpg: (1440, 1431) changed=42.86115% box=(130, 478, 1310, 1240)
+experience-city-mobile-light.jpg: (1170, 3264) changed=36.48805% box=(48, 1434, 1122, 2760)
+old-collection-inapp-desktop-light.jpg: (1440, 1517) changed=0.03117% box=(1185, 1167, 1279, 1185)
+old-collection-public-desktop-light.jpg: (1440, 1079) changed=0.04505% box=(1174, 888, 1256, 912)
+old-editorial-inapp-desktop-light.jpg: (1440, 2776) changed=0.01734% box=(1198, 2415, 1279, 2448)
+old-editorial-public-desktop-light.jpg: (1440, 2286) changed=0.02084% box=(1174, 2088, 1256, 2120)
+old-editorial-public-mobile-dark.jpg: (1170, 5721) changed=0.07265% box=(807, 5193, 1056, 5325)
+old-filmstrip-inapp-desktop-light.jpg: (1440, 2126) changed=0.02211% box=(1185, 1774, 1279, 1792)
+old-filmstrip-public-desktop-light.jpg: (1440, 1666) changed=0.02935% box=(1161, 1463, 1256, 1498)
+old-fold-inapp-desktop-light.jpg: (1440, 1428) changed=0.03297% box=(1185, 1080, 1279, 1098)
+old-fold-inapp-mobile-light.jpg: (1170, 4113) changed=0.09729% box=(747, 2987, 1029, 3103)
+old-fold-public-desktop-light.jpg: (1440, 990) changed=0.04812% box=(1174, 792, 1256, 824)
+old-fold-public-mobile-light.jpg: (1170, 2568) changed=0.13929% box=(809, 2037, 1056, 2167)
+old-wall-inapp-desktop-dark.jpg: (1440, 1493) changed=0.03433% box=(1185, 1132, 1279, 1172)
+old-wall-inapp-desktop-light.jpg: (1440, 1493) changed=0.03144% box=(1185, 1143, 1279, 1161)
+old-wall-public-desktop-light.jpg: (1440, 1057) changed=0.04645% box=(1161, 862, 1256, 897)
+profile-desktop-dark.jpg: (1440, 900) changed=0.00000% box=None
+profile-desktop-light.jpg: (1440, 900) changed=0.00000% box=None
+profile-mobile-dark.jpg: (1170, 2532) changed=0.00000% box=None
+profile-mobile-light.jpg: (1170, 2532) changed=0.00000% box=None
+workspace-current-desktop-dark.jpg: SIZE (1440, 1639) -> (1440, 1085)
+workspace-current-desktop-light.jpg: SIZE (1440, 1639) -> (1440, 1085)
+workspace-current-mobile-dark.jpg: SIZE (1170, 6288) -> (1170, 4266)
+workspace-current-mobile-light.jpg: SIZE (1170, 6288) -> (1170, 4266)

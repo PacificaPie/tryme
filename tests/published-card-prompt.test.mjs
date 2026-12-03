@@ -69,7 +69,9 @@ function submission(kind, { fail = false, leave = false, invalid = false } = {})
   vm.runInContext(submit, context);
   return { prompt, paths, requests, context };
 }
-for (const kind of ['html', 'github', 'url']) test(`${kind}: only successful foreground publication offers the card question`, async () => {
+// The publish form offers a single HTML file, a folder packed into one, a
+// GitHub project, or a link to a site that is already live.
+for (const kind of ['html', 'folder', 'github', 'url']) test(`${kind}: only successful foreground publication offers the card question`, async () => {
   for (const options of [{}, { fail: true }, { leave: true }, { invalid: true }]) {
     const f = submission(kind, options);
     await Promise.all([f.context.submitPublish(), f.context.submitPublish()]);

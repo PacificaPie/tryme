@@ -46,6 +46,13 @@ test('header uses the brand to return home and keeps creation in its dedicated m
   assert.match(shell,/id="creation-menu"/);
 });
 
+test('the creation menu leads to the publish flow and to the card workspace, not into the middle of the card builder',async()=>{
+  const {creationMenuMarkup}=await import('../public/creation-menu.js');
+  const markup=creationMenuMarkup();
+  assert.match(markup,/<a href="#\/publish">/);assert.match(markup,/<a href="#\/cards">/);
+  assert.doesNotMatch(markup,/#\/cards\/me/);
+});
+
 test('the card tab loads only the current owner card and passes sharing details into its workspace',async()=>{
   const f=siteFixture(),pending=f.context.renderCards(1);
   assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);
@@ -83,7 +90,8 @@ test('the real workspace exposes management only for the owner and never renders
       assert.doesNotMatch(html,/data-delete-card|data-share-url|Other saved card|someone-else|foreign\.test/);
       assert(!html.includes(otherCard.id));assert.match(html,/制作你的第一张名片/);
     }
-    assert.match(html,/探索模板/);assert.match(html,/href="#\/cards\/templates\/fold"/);
+    // One entry to the card that can be made now, in place of the six-template catalog.
+    assert.match(html,/看看名片长什么样/);assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),['city']);
     assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);
   }
 });
@@ -103,6 +111,7 @@ test('the avatar menu exposes personal profile and following separately from car
   setLocale('zh-CN');const f=siteFixture();f.context.identity();const html=f.identity.innerHTML;
   assert.match(html,/<a href="#\/author\/my%2Fid">个人主页<\/a>/);
   assert.match(html,/<a href="#\/following">关注列表<\/a>/);
+  assert.match(html,/<a href="#\/following">关注列表<\/a>\s*<a href="#\/favorites">我的收藏<\/a>\s*<button type="button" data-edit-profile>/,'Favourites sit with the personal entries, not under creation');
   assert.match(html,/data-edit-profile/);assert.match(html,/href="#\/studio\/works"/);
   assert.match(html,/\/avatars\/moon\.svg/);assert.match(html,/Profile &lt;name&gt;/);
   assert.doesNotMatch(html,/#\/cards\?following|#\/creators/);
@@ -113,7 +122,7 @@ test('the avatar menu exposes personal profile and following separately from car
   assert.match(f.identity.innerHTML,/#\/studio\/works/);assert.match(f.identity.innerHTML,/#\/cards/);
   f.context.onboardingState={creatorReady:false,needsCreatorProfile:true};f.context.identity();
   assert.match(f.identity.innerHTML,/#\/welcome/,'New creators retain the optional introduction');
-  f.context.me=null;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/account-menu|#\/following|#\/author\//);
+  f.context.me=null;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/account-menu|#\/following|#\/favorites|#\/author\//);
 });
 
 test('the following route mounts its own directory without replacing the card renderer',async()=>{
