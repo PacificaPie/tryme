@@ -217,8 +217,10 @@ function content(source) {
   const key = PROMPT_SOURCES.includes(source) ? source : 'html';
   return `<div class="publish-prompts-head"><div><h3 id="publish-prompts-title">${t('让 AI 帮你打包')}</h3><p>${t(INTRO[key])}</p></div><button type="button" class="button small" data-prompt-copy>${t('复制提示词')}</button></div><p class="publish-prompts-status" role="status" aria-live="polite"></p><details class="publish-prompts-text"><summary>${t('查看提示词')}</summary><textarea readonly rows="12" spellcheck="false" aria-label="${t('给 AI 的提示词')}">${esc(publishPrompt(key))}</textarea></details>`;
 }
+// A link to a site that is live elsewhere needs no packaging, so a source
+// without a prompt of its own keeps the block hidden.
 export function publishPromptsMarkup(source) {
-  return `<section id="publish-prompts" class="publish-prompts" aria-labelledby="publish-prompts-title" data-prompt-source="${esc(source)}">${content(source)}</section>`;
+  return `<section id="publish-prompts" class="publish-prompts" aria-labelledby="publish-prompts-title" data-prompt-source="${esc(source)}"${PROMPT_SOURCES.includes(source) ? '' : ' hidden'}>${content(source)}</section>`;
 }
 
 // Follows the source picker of `form` and copies the visible prompt. Without a
@@ -227,7 +229,7 @@ export function mountPublishPrompts(root, { form, clipboard = () => globalThis.n
   let timer;
   const change = event => {
     if (event.target?.name !== 'source' || event.target.value === root.dataset.promptSource) return;
-    root.dataset.promptSource = event.target.value; root.innerHTML = content(event.target.value);
+    root.dataset.promptSource = event.target.value; root.hidden = !PROMPT_SOURCES.includes(event.target.value); root.innerHTML = content(event.target.value);
   };
   const click = async event => {
     const button = event.target.closest?.('[data-prompt-copy]');

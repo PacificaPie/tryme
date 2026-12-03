@@ -36,13 +36,11 @@
 .folder-warnings{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--warning-bg);color:var(--warning)}.folder-warnings>p{margin:0;font-weight:600}
 .folder-panel-actions{margin-top:12px}.folder-choice{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .folder-choice select{flex:1;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:8px}
-.publish-source-note{display:flex;gap:12px;align-items:flex-start;margin:-8px 0 24px;padding:14px 16px;border-radius:12px;background:var(--warning-bg);color:var(--warning);font-size:14px;line-height:1.7}
-.publish-source-note p{margin:0;flex:1;min-width:0}.publish-source-note .button{flex:none;color:inherit}
-.publish-prompts{margin:4px 0 24px;padding:16px;border:1px solid var(--border);border-radius:12px}
+.publish-prompts{margin:4px 0 24px;padding:16px;border:1px solid var(--border);border-radius:12px}.publish-prompts[hidden]{display:none}
 .publish-prompts-head{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
 .publish-prompts h3{margin:0;font-size:15px;line-height:1.5;color:var(--text)}.publish-prompts-head p{margin:4px 0 0;font-size:13px;line-height:1.7;color:var(--text-secondary)}
 .publish-prompts-head .button{flex:none;min-height:36px;white-space:nowrap}
 .publish-prompts-status{margin:8px 0 0;font-size:13px;line-height:1.6;color:var(--text-secondary)}.publish-prompts-status:empty{display:none}.publish-prompts-status.success{color:var(--success)}
 .publish-prompts-text{margin-top:10px;font-size:13px;color:var(--text-secondary)}.publish-prompts-text summary{padding:6px 0;cursor:pointer}
 .publish-prompts-text textarea{display:block;box-sizing:border-box;width:100%;min-height:220px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
-@media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button,.publish-source-note .button{min-height:44px}.publish-source-note{flex-direction:column}.folder-choice select{flex-basis:100%;min-height:44px}}
+@media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button{min-height:44px}.folder-choice select{flex-basis:100%;min-height:44px}}
