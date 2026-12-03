@@ -87,12 +87,14 @@ export function htmlFileError(file) {
   if (file.size === 0) return 'HTML 文件为空，请选择已打包的游戏文件。';
   return '';
 }
+// A whole number of MiB is shown without decimals; anything else rounds up to two.
+export const sizeMiB = bytes => (Math.ceil(bytes/1048576*100)/100).toFixed(2).replace(/\.00$/,'');
+// A packed folder is a local HTML file by the time it reaches this notice.
 export function htmlImportSizeNotice({source,file,build,ready=false,pending=false}={}) {
-  if(pending||!['html','github'].includes(source))return '';
-  const bytes=source==='html'?file?.size:ready?(build?.status==='ready'?build.artifactBytes:file?.size):0;
+  if(pending||!['html','folder','github'].includes(source))return '';
+  const bytes=source!=='github'?file?.size:ready?(build?.status==='ready'?build.artifactBytes:file?.size):0;
   if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>HTML_MAX_BYTES)return '';
-  const size=(Math.ceil(bytes/1048576*100)/100).toFixed(2).replace(/\.00$/,'');
-  return t('当前 HTML 约 {size} MiB，超过建议的 8 MiB。仍可发布，但移动网络加载可能较慢，建议压缩图片和音频。',{size});
+  return t('当前 HTML 约 {size} MiB，超过建议的 8 MiB。仍可发布，但移动网络加载可能较慢，建议压缩图片和音频。',{size:sizeMiB(bytes)});
 }
 export function isGithubHTMLURL(value) {
   try { const url = new URL(value); return url.hostname === 'raw.githubusercontent.com' || url.hostname === 'github.com' && /\/blob\/.+\.html?$/i.test(url.pathname); }

@@ -24,11 +24,14 @@ test('workspace contains management subroutes, preserves work context and exclud
 test('resuming publishing ignores default metadata and does not expose or modify draft content',()=>{
   const defaults={key:'key',source:'html',step:0,name:' ',desc:'',url:''};
   assert.equal(publishResumeMarkup(defaults),'');
-  for(const draft of [{...defaults,name:'<script>private draft</script>'},{...defaults,githubURL:'https://github.com/owner/repo'},{...defaults,url:'https://example.com'}]){
+  for(const draft of [{...defaults,name:'<script>private draft</script>'},{...defaults,githubURL:'https://github.com/owner/repo'},{...defaults,source:'folder',desc:'packed folder'}]){
     const before=structuredClone(draft),html=publishResumeMarkup(draft);
-    assert.match(html,/href="#\/publish"/);assert.doesNotMatch(html,/script|private draft|github.com|example.com/);
+    assert.match(html,/href="#\/publish"/);assert.doesNotMatch(html,/script|private draft|github.com|example.com|packed folder/);
     assert.deepEqual(draft,before);
   }
+  // External links are no longer published, so a link typed into an older page
+  // is not kept and is not progress that can be resumed.
+  assert.equal(publishResumeMarkup({...defaults,url:'https://example.com'}),'');
   assert.match(publishResumeMarkup(defaults,{name:'selected.html'}),/href="#\/publish"/);
 });
 

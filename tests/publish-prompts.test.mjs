@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PROMPT_FACTS} from '../public/publish-prompts.js';
+import {HTML_MAX_BYTES,HTML_RECOMMENDED_BYTES} from '../public/import-status.js';
+import {ASSET_TYPES} from '../public/folder-pack.js';
+import {setLocale,t} from '../public/i18n.js';
+import {GAME_CSP} from '../lib/funtrack/rules.mjs';
+import {HTML_MAX_BYTES as SERVER_HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
+import {REPOSITORY_LIMITS} from '../scripts/build-toolkit/limits.mjs';
+import {LIMITS} from '../scripts/repo-builder.mjs';
+
+const MiB=1024*1024,chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
+const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+const unescape=value=>value.replace(/&(amp|lt|gt|quot|#39);/g,(_,name)=>({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"})[name]);
+
+test('each source has a Chinese and an English prompt that states the real upload limit',()=>{
+  assert.deepEqual([...PROMPT_SOURCES],['html','folder','github']);
+  assert.equal(HTML_MAX_BYTES,SERVER_HTML_MAX_BYTES);
+  const limit=String(HTML_MAX_BYTES/MiB)+' MiB';assert.equal(limit,'16 MiB');
+  for(const name of PROMPT_SOURCES){
+    const zh=publishPrompt(name,'zh-CN'),en=publishPrompt(name,'en');
+    assert.match(zh,chinese,name);assert.doesNotMatch(en,chinese,name);
+    for(const text of [zh,en]){assert(text.includes(limit),name);assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{/,name);assert(text.length>600&&text.length<6000,name);}
+    // A prompt is sent with a project, so it must name the platform and end by asking for a report.
+    assert.match(zh,/TryMe/);assert.match(zh,/做完后请告诉我/);assert.match(en,/TryMe/);assert.match(en,/When you finish, tell me/);
+    // Nothing the platform does not have is promised.
+    assert.doesNotMatch(zh,/云存档|同步|排行榜|登录玩家|账号里/);assert.doesNotMatch(en,/cloud save|sync|leaderboard/i);
+  }
+  // The interface language picks the prompt; an unknown source or language falls back safely.
+  setLocale('en');try{assert.equal(publishPrompt('folder'),publishPrompt('folder','en'));}finally{setLocale('zh-CN');}
+  assert.equal(publishPrompt('folder'),publishPrompt('folder','zh-CN'));
+  assert.equal(publishPrompt('url','zh-CN'),publishPrompt('html','zh-CN'));assert.equal(publishPrompt('html','fr'),publishPrompt('html','zh-CN'));
+  const html=publishPrompt('html','zh-CN'),folder=publishPrompt('folder','zh-CN');
+  assert(html.includes(HTML_RECOMMENDED_BYTES/MiB+' MiB'));assert.match(html,/1280×800.*390×844/);assert.match(html,/<!doctype html>/);assert.match(html,/UTF-8/);
+  assert.match(folder,/根目录要有 index\.html/);assert.match(folder,/相对路径/);assert.match(folder,/关闭代码分割/);assert.match(folder,/不要用 import 互相加载/);
+  // Base64 adds a third, so the folder advice must leave room under the limit.
+  assert(folder.includes('不超过 '+PROMPT_FACTS.folderMiB+' MiB'));assert(PROMPT_FACTS.folderMiB*4/3<HTML_MAX_BYTES/MiB&&PROMPT_FACTS.folderMiB>=HTML_MAX_BYTES/MiB/2);
+});
+
+test('the sandbox rules in the prompts are the ones the game policy enforces',()=>{
+  const directives=Object.fromEntries(GAME_CSP.split(';').map(part=>part.trim().split(/\s+/)).map(([name,...values])=>[name,values]));
+  // Each statement in the prompt is tied to the directive that makes it true.
+  const claims=[
+    [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
+    [/动态 import\(\)、动态插入 <script src>/,()=>directives['script-src'].join()==="'unsafe-inline'"],
+    [/Web Worker、Service Worker 都不行/,()=>directives['child-src'].join()==="'none'"&&!('worker-src' in directives)],
+    [/localStorage、sessionStorage、IndexedDB、cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
+    [/alert、confirm、prompt 不会弹出/,()=>!directives.sandbox.includes('allow-modals')],
+    [/<form> 提交没有反应/,()=>!directives.sandbox.includes('allow-forms')&&directives['form-action'].join()==="'none'"],
+    [/eval、new Function、WebAssembly 会被拦截/,()=>!directives['script-src'].some(value=>/unsafe-eval|wasm-unsafe-eval/.test(value))],
+    [/不能打开新窗口/,()=>!directives.sandbox.some(value=>value.startsWith('allow-popups')||value.startsWith('allow-top-navigation'))],
+    [/不能用 iframe/,()=>directives['child-src'].join()==="'none'"&&directives['default-src'].join()==="'none'"],
+    [/图片、字体、音频、视频都转成 data: 地址/,()=>['img-src','font-src','media-src'].every(name=>directives[name].includes('data:'))&&directives['style-src'].join()==="'unsafe-inline'"],
+  ];
+  const zh=publishPrompt('html','zh-CN');
+  for(const [statement,holds] of claims){assert.match(zh,statement);assert.equal(holds(),true,String(statement));}
+  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,9))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
+  // The page SDK and the automatic cover and preview behave as described.
+  const rules=source('lib/funtrack/rules.mjs'),preview=source('lib/funtrack/preview-interaction.mjs');
+  assert.match(rules,/Object\.defineProperty\(window,'funtrack'/);assert.match(rules,/complete:function\(value\)/);assert.match(zh,/window\.funtrack\?\.complete\(\{ score: 分数, label: "一句话结果" \}\)/);
+  assert(preview.includes(PROMPT_FACTS.startLabel)&&preview.includes(PROMPT_FACTS.startLabelEnglish.toLowerCase()));
+  assert(new RegExp(preview.match(/const allowed=\/(.+)\/i;/)[1],'i').test(PROMPT_FACTS.startLabel)&&new RegExp(preview.match(/const allowed=\/(.+)\/i;/)[1],'i').test(PROMPT_FACTS.startLabelEnglish));
+  assert.match(source('lib/funtrack/publish-draft-service.mjs'),new RegExp('waitMs=input\\.waitMs\\?\\?'+PROMPT_FACTS.coverSeconds*1000+'\\b'));
+  assert(zh.includes('打开约 '+PROMPT_FACTS.coverSeconds+' 秒后自动截一张图')&&zh.includes('「'+PROMPT_FACTS.startLabel+'」'));
+});
+
+test('the GitHub prompt states the limits and project rules the repository builder applies',()=>{
+  const builder=source('scripts/repo-builder.mjs'),bundle=source('scripts/build-toolkit/bundle.mjs'),zh=publishPrompt('github','zh-CN'),en=publishPrompt('github','en');
+  assert.deepEqual({archiveMiB:PROMPT_FACTS.archiveMiB,unpackedMiB:PROMPT_FACTS.unpackedMiB,fileMiB:PROMPT_FACTS.fileMiB,entries:PROMPT_FACTS.entries,htmlMiB:PROMPT_FACTS.htmlMiB},
+    {archiveMiB:REPOSITORY_LIMITS.archive/MiB,unpackedMiB:REPOSITORY_LIMITS.unpacked/MiB,fileMiB:REPOSITORY_LIMITS.file/MiB,entries:REPOSITORY_LIMITS.files,htmlMiB:REPOSITORY_LIMITS.html/MiB});
+  assert.deepEqual([PROMPT_FACTS.installMinutes,PROMPT_FACTS.buildMinutes],[LIMITS.installMs/60000,LIMITS.buildMs/60000]);
+  assert.match(builder,new RegExp('AbortSignal\\.timeout\\('+PROMPT_FACTS.totalMinutes+'\\*60\\*1000\\)'));
+  assert.match(bundle,new RegExp('major<'+PROMPT_FACTS.viteFrom+'\\|\\|major>'+PROMPT_FACTS.viteTo));
+  assert.match(builder,new RegExp('\\['+PROMPT_FACTS.lockfiles.join(',')+'\\]\\.includes\\(lock\\.lockfileVersion\\)'));
+  const types=new Function('return '+bundle.match(/const types=(\{[^}]+\})/)[1])();
+  assert.deepEqual(PROMPT_FACTS.assetTypes,Object.keys(types).map(key=>key.slice(1)));
+  for(const type of PROMPT_FACTS.assetTypes)assert(ASSET_TYPES[type],type);
+  for(const fact of ['64 MiB','256 MiB','32 MiB','5000 项','16 MiB','版本 5–7','v2 或 v3','最多 4 分钟','最多 3 分钟','最多 8 分钟','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(zh.includes(fact),fact);
+  for(const fact of ['64 MiB','256 MiB','32 MiB','5000 files','16 MiB','version 5–7','v2 or v3','up to 4 minutes','up to 3 minutes','up to 8 minutes','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(en.includes(fact),fact);
+  // The rules the builder checks, each named in the prompt.
+  for(const [rule,statement] of [[/pkg\.workspaces/,/不支持 workspaces/],[/pkg\.scripts\?\.build/,/有 build 脚本/],[/registry\.npmjs\.org/,/npm 官方源/],[/\(license\|licence\)\(\\\.\(txt\|md\)\)\?/,/LICENSE、LICENSE\.txt 或 LICENSE\.md/],[/get\('dist\/index\.html'\)\|\|get\('index\.html'\)/,/两个都有时用 dist\/index\.html/],[/--ignore-scripts/,/不会运行安装脚本/],[/part==='\.env'/,/读不到 \.env 文件/]]){assert.match(builder,rule);assert.match(zh,statement);}
+  assert.match(bundle,/srcset.*throw|throw Error\('当前不支持未内联的响应式资源集合/);assert.match(bundle,/base.*throw|不支持的 base 标签/);assert.match(zh,/不要用 srcset 和 <base>/);
+  assert.match(bundle,/Runtime dependency requires license review/);assert.match(zh,/dependencies 里的包和它们的依赖，包内必须带有许可证文件/);
+});
+
+function fakeBlock(markup){
+  const nodes={status:{className:'',textContent:''},area:{value:'',focused:false,selected:false,focus(){this.focused=true;},select(){this.selected=true;}},details:{open:false},button:{disabled:false,textContent:t('复制提示词')}};
+  const listeners={},root={dataset:{promptSource:/data-prompt-source="([^"]*)"/.exec(markup)[1]},addEventListener:(type,handler)=>{listeners[type]=handler;},removeEventListener:type=>{delete listeners[type];},
+    querySelector:selector=>({'.publish-prompts-status':nodes.status,textarea:nodes.area,details:nodes.details})[selector]||null};
+  Object.defineProperty(root,'innerHTML',{set(html){nodes.area.value=unescape(/<textarea[^>]*>([\s\S]*?)<\/textarea>/.exec(html)[1]);nodes.status.textContent='';nodes.status.className='';nodes.details.open=false;nodes.button={disabled:false,textContent:/data-prompt-copy>([^<]*)</.exec(html)[1]};root.html=html;}});
+  root.innerHTML=markup.replace(/^<section[^>]*>/,'');
+  const formListeners={},form={addEventListener:(type,handler)=>{formListeners[type]=handler;},removeEventListener:type=>{delete formListeners[type];}};
+  return {root,nodes,form,press:()=>listeners.click({target:{closest:selector=>selector==='[data-prompt-copy]'?nodes.button:null}}),choose:value=>formListeners.input({target:{name:'source',value}}),type:name=>formListeners.input({target:{name,value:'x'}}),listeners,formListeners};
+}
+test('the prompt block shows the prompt for the selected source and copies it, with a visible fallback',async()=>{
+  const markup=publishPromptsMarkup('folder');
+  assert.match(markup,/^<section id="publish-prompts" class="publish-prompts"[^>]*data-prompt-source="folder">/);
+  assert.match(markup,/<h3 id="publish-prompts-title">让 AI 帮你打包<\/h3>/);assert.match(markup,/<button type="button" class="button small" data-prompt-copy>复制提示词<\/button>/);
+  assert.equal(unescape(/<textarea readonly[^>]*>([\s\S]*?)<\/textarea>/.exec(markup)[1]),publishPrompt('folder','zh-CN'));
+  // The prompt contains markup-like text; none of it may become markup of the page.
+  assert.doesNotMatch(/<textarea[^>]*>([\s\S]*?)<\/textarea>/.exec(markup)[1],/<(?:script|form|button|!doctype)/i);
+  setLocale('en');
+  try{for(const name of PROMPT_SOURCES){const english=publishPromptsMarkup(name);assert.doesNotMatch(english,chinese,name);assert.match(english,/Copy prompt/);assert.match(english,/Let your AI package it/);}}
+  finally{setLocale('zh-CN');}
+  // Clipboard available: exactly the visible prompt is written and the user is told.
+  const written=[],timers={setTimeout:(fn)=>{timers.pending=fn;return 1;},clearTimeout(){}},block=fakeBlock(markup);
+  const mounted=mountPublishPrompts(block.root,{form:block.form,clipboard:()=>({writeText:async value=>{written.push(value);}}),timers});
+  await block.press();
+  assert.deepEqual(written,[publishPrompt('folder','zh-CN')]);assert.equal(block.nodes.status.textContent,'已复制。把它和你的项目一起发给 AI 就行。');assert.equal(block.nodes.status.className,'publish-prompts-status success');
+  assert.equal(block.nodes.button.textContent,'已复制');assert.equal(block.nodes.button.disabled,false);assert.equal(block.nodes.details.open,false);
+  timers.pending();assert.equal(block.nodes.button.textContent,'复制提示词');
+  // Changing the source swaps the prompt; other fields of the form do not touch it.
+  block.type('name');assert.equal(block.nodes.area.value,publishPrompt('folder','zh-CN'));
+  block.choose('github');assert.equal(block.root.dataset.promptSource,'github');assert.equal(block.nodes.area.value,publishPrompt('github','zh-CN'));
+  await block.press();assert.equal(written[1],publishPrompt('github','zh-CN'));
+  mounted.dispose();assert.deepEqual([Object.keys(block.listeners),Object.keys(block.formListeners)],[[],[]]);
+  // A copy that works and then one that is refused: the button no longer claims success.
+  let refuse=false;const flaky=fakeBlock(markup);
+  mountPublishPrompts(flaky.root,{form:flaky.form,clipboard:()=>({writeText:async()=>{if(refuse)throw new Error('denied');}}),timers});
+  await flaky.press();assert.equal(flaky.nodes.button.textContent,'已复制');
+  refuse=true;await flaky.press();
+  assert.equal(flaky.nodes.button.textContent,'复制提示词');assert.equal(flaky.nodes.status.textContent,'没能自动复制。提示词已展开并选中，请手动复制。');
+  // No clipboard, or a refused write: the prompt is opened and selected for manual copying.
+  for(const clipboard of [()=>undefined,()=>({}),()=>({writeText:async()=>{throw new Error('denied');}}),()=>{throw new Error('blocked');}]){
+    const manual=fakeBlock(publishPromptsMarkup('html'));mountPublishPrompts(manual.root,{form:manual.form,clipboard,timers});
+    await manual.press();
+    assert.equal(manual.nodes.details.open,true);assert.equal(manual.nodes.area.focused&&manual.nodes.area.selected,true);
+    assert.equal(manual.nodes.status.textContent,'没能自动复制。提示词已展开并选中，请手动复制。');assert.equal(manual.nodes.status.className,'publish-prompts-status');
+    assert.equal(manual.nodes.button.disabled,false);assert.equal(manual.nodes.area.value,publishPrompt('html','zh-CN'));
+  }
+});

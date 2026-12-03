@@ -43,6 +43,7 @@ for(const kind of ['publish','version'])test(`${kind} form shows large-HTML guid
   f.draft.source='github';f.draft.githubImport={commitSha:'abcdef',url:f.draft.githubURL};f.update();assert.match(f.notice().textContent,/10 MiB/);assert.equal(f.submit().disabled,false);
   f.state.build={status:'ready',id:'build-id',repository:'owner/repo',artifactBytes:14*1048576};f.update();assert.match(f.notice().textContent,/14 MiB/);assert.equal(f.submit().disabled,false);
   f.state.ready=false;f.state.build=null;f.update();assert.equal(f.notice().textContent,'');assert.equal(f.notice().hidden,true);assert.equal(f.submit().disabled,true);
-  if(kind==='publish'){f.draft.source='url';f.update();assert.equal(f.notice().hidden,true);assert.equal(f.submit().disabled,false);}
+  // A packed folder is a local HTML file of the same size, so it gets the same guidance.
+  if(kind==='publish'){f.draft.source='folder';f.update();assert.match(f.notice().textContent,/10 MiB/);assert.equal(f.notice().hidden,false);assert.equal(f.submit().disabled,false);for(const source of ['html','folder','github'])assert.equal(f.get('#'+source+'-field').hidden,source!=='folder');}
   else {f.draft.source='html';f.context.ctx.file=null;f.update();assert.equal(f.notice().hidden,true);}
 });
