@@ -77,7 +77,7 @@
 | --- | --- |
 | `public/lit-city/portrait-face.js` | 正面的画法。版式和抖点照开屏那张（`public/opening/card/back.js`），内容换成真实数据，每一行都按格子缩字、截断 |
 | `public/lit-city/back.js` | 墨黑卡背用上面的画法；象牙白、钴蓝保持原样 |
-| `public/lit-city/player.js`、`camera.js`、`controller.js`、`data.js` | 先看正面、正对着看、第一次翻面才播入场、按钮文字、新字段的清洗 |
+| `public/lit-city/player.js`、`controller.js`、`data.js` | 先看正面、正对着看、第一次翻面才播入场、按钮文字、新字段的清洗 |
 | `public/portrait-prep.js` | 照片到「黑底灰度方图」的处理，全在浏览器里 |
 | `public/card-face-step.js` | 制作第二步的预览和形象操作 |
 | `public/card-export.js` | 分享图 |
