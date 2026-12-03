@@ -90,8 +90,8 @@ test('the real workspace exposes management only for the owner and never renders
       assert.doesNotMatch(html,/data-delete-card|data-share-url|Other saved card|someone-else|foreign\.test/);
       assert(!html.includes(otherCard.id));assert.match(html,/制作你的第一张名片/);
     }
-    // One entry to the card that can be made now, in place of the six-template catalog.
-    assert.match(html,/看看名片长什么样/);assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),['city']);
+    // One entry, making the card: no template is listed and no sample is linked.
+    assert.doesNotMatch(html,/看看名片长什么样|#\/cards\/templates\/|card-workspace-sample/);
     assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);
   }
 });
