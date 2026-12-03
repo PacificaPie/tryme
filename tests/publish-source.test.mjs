@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {t,setLocale} from '../public/i18n.js';
 import {normalizePublishDraft} from '../public/publish-wizard.js';
+import {NEW_CARD_STYLE} from '../public/card-templates.js';
 import {sourceForm,publishSourceKey} from '../public/publish-media.js';
 import {folderFieldMarkup,folderSummary} from '../public/folder-upload.js';
 import {publishPromptsMarkup,publishPrompt} from '../public/publish-prompts.js';
@@ -108,7 +109,7 @@ test('submitting a folder publishes its packed file; a stale link draft can only
 
 function activation(stored,file=null){
   const session=new Map(Object.entries(stored).map(([key,value])=>[key,JSON.stringify(value)])),base={publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
-  const context=vm.createContext({normalizePublishDraft,JSON,Object,Promise,
+  const context=vm.createContext({normalizePublishDraft,NEW_CARD_STYLE,JSON,Object,Promise,
     read:(key,fallback)=>{try{return JSON.parse(session.get(key))??fallback;}catch{return fallback;}},write:(key,value)=>session.set(key,JSON.stringify(value)),
     storage:{...base},storageBase:{...base},draftOwner:null,fileScope:'',publishDraft:{},cardDraft:{},preview:null,publishFile:null,coverFile:null,cardPending:false,cardError:'',githubJob:0,githubPending:false,
     feedbackDrafts:{},galleryViews:new Map(),socialState:new Map(),likePending:new Set(),likeRetry:new Map(),uid:()=>'fresh-key',

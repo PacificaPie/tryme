@@ -7,6 +7,7 @@ import ts from 'typescript';
 import {CARD_TEMPLATES,NEW_CARD_TEMPLATE,NEW_CARD_STYLE,earlierTemplateNotice,renderPortfolioCard} from '../public/card-templates.js';
 import {createRemixDraft,remixStyle,remixActionLabel} from '../public/card-remix.js';
 import {planCardAddition,hasCardDraft} from '../public/card-addition.js';
+import {normalizePublishDraft} from '../public/publish-wizard.js';
 import {renderCardDraftStart} from '../public/card-draft-flow.js';
 import {renderCardWorkspace} from '../public/card-workspace.js';
 import {createTemplateSample,renderTemplateSample} from '../public/card-template-experience.js';
@@ -51,7 +52,7 @@ test('new cards are offered one layout while the registry still names all six sa
 
 function draftFixture(stored={}){
   const store=new Map(Object.entries(stored)),saves=[];
-  const context=vm.createContext({NEW_CARD_STYLE,structuredClone,
+  const context=vm.createContext({NEW_CARD_STYLE,normalizePublishDraft,structuredClone,
     draftOwner:null,cardPending:true,cardError:'old',githubJob:0,githubPending:true,fileScope:'',publishDraft:null,cardDraft:null,preview:null,publishFile:null,coverFile:null,
     storage:{publish:'publish',card:'card',preview:'preview',feedback:'feedback',views:'views'},storageBase:{publish:'publish',card:'card',preview:'preview',feedback:'feedback',views:'views'},
     socialState:new Map(),likePending:new Set(),likeRetry:new Map(),galleryViews:new Map(),feedbackDrafts:{},
