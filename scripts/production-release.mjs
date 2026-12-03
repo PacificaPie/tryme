@@ -45,7 +45,7 @@ export function validateTarget(site, builder) {
   assert.equal(builder.preview_urls, false);
   assert.equal(builder.routes?.length ?? 0, 0);
   for (const config of [site, builder]) {
-    assert(!Object.keys(config.vars ?? {}).some(key => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY/i.test(key)), 'Secrets must remain encrypted remote bindings');
+    assert(!Object.keys(config.vars ?? {}).some(key => /SECRET|TOKEN|PASSWORD|PRIVATE_KEY|API_KEY/i.test(key)), 'Secrets must remain encrypted remote bindings');
   }
 }
 
