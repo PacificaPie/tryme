@@ -1,14 +1,18 @@
 # 这一批分支的合并请求说明 · 2026-12-03
 
-这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。顺序、需要手动处理的地方和两个迁移见 `docs/handoff-2026-12-02.md`。
+**2026-12-03 更新：1 到 11 已经由维护者合并并上线。** 合并请求 60 号把 `integration/2026-12-02` 整条合进了 `main`（13:57 UTC），自动部署随后发布；`https://trymecard.com/deployment.json` 在 16:30 UTC 报告的提交是 `892085c`。下面 1 到 11 的说明留作记录。
+
+**还没有合并的是 13 到 15**（12-03 新做的名片正面、AI 服务端、AI 入口），以及 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
+
+这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。第一批的顺序和迁移见 `docs/handoff-2026-12-02.md`。
 
 想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
 
-13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（939 项测试、检查和独立构建都通过）。它们还没有经过产品负责人在线上环境的验收，建议先合 1 到 12。
+13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（已并入 14:06 UTC 的 `main`；947 项测试、检查和独立构建都通过）。想一次合完，直接从这条分支开一个合并请求即可，做法和 60 号一样。
 
-迁移一共四个，都只增不改：`0024`、`0025`（第一批，见交接说明），`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。
+还没上线的迁移有两个，都只增不改：`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。`0024`、`0025` 已经随第一批上线。
 
-部署上有两件事要先知道（2026-12-03 用产品负责人的账号能查到的范围）：GitHub 的 `production` 环境里还没有任何密钥，所以 45 号合并以后自动部署并没有跑起来，线上也还没有 `/deployment.json`；产品负责人的 GitHub 账号被平台隐藏，他推送或合并不会触发 Actions，需要维护者自己合并，或者在 Actions 里手动点一次 Run workflow。
+一件要知道的事：产品负责人的 GitHub 账号被平台隐藏，他推送或合并不会触发 Actions（45 号就是他合并的，当时没有任何运行启动），他开的合并请求别人也看不到。所以仍然需要维护者来开合并请求并合并。
 
 | # | 分支 | 基线 | 备注 |
 | --- | --- | --- | --- |
@@ -24,8 +28,8 @@
 | 10 | `feat/publish-category-check` | `feat/publish-folder-and-prompts` | 叠在上传那条上，先合 9 |
 | 11 | `fix/publish-storage-wording` | `feat/publish-category-check` | 依赖 6 和 10，等它们合并后再开 |
 | 12 | `docs/designs-2026-12-03` | `main` | 只有文档 |
-| 13 | `feat/default-card-face` | `integration/2026-12-02` | 12-03 新做的。依赖 7（收藏）和 8（只有灯城模板），所以叠在集成分支上；迁移 0026 |
-| 14 | `feat/ai-assist` | `integration/2026-12-02` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
+| 13 | `feat/default-card-face` | `main` | 12-03 新做的。迁移 0026 |
+| 14 | `feat/ai-assist` | `main` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
 | 15 | `feat/ai-assist-ui` | `main`（等 13、14 合并后） | 12-03 新做的。发布页上的两个 AI 入口和接线测试。这条分支里已经并入 13 和 14，等它们合并以后再开，差异就只剩前端这一部分 |
 
 ## 1. `fix/opening-original-pacing-dark-only`
@@ -415,7 +419,7 @@ Nothing here changes code.
 
 ## 13. `feat/default-card-face`
 
-基线：`integration/2026-12-02`（1 到 12 合并进 `main` 以后改成 `main`）
+基线：`main`
 
 标题：
 
@@ -429,7 +433,7 @@ feat(card): portrait face with live numbers and an account QR
 The default (city, ink) card now opens on a portrait face drawn like the opening film's card: a dithered figure, name, latin name, headline, one line, three live numbers, two lines of biography and a QR. The works city is the other side; its intro plays the first time the card is turned to it. Cards saved with ivory or cobalt paper, and the five earlier layouts, are unchanged.
 
 What changes for people
-- Step two of the card maker is "profile and portrait": a live preview of the face with this account's real numbers, a photo upload that is prepared in the browser (plain background removed, greyscale, levels) and saved only after it is accepted in the preview, and the one line printed on the card.
+- Step two of the card maker is "profile and portrait": a live preview of the face with this account's real numbers, a portrait, and the one line printed on the card. The intended portrait path is photo -> a model draws a greyscale cartoon -> code dots it; where that capability is available it is the first button, and using the photo as it is (prepared in the browser: plain background removed, greyscale, levels) is the alternative. Either way the result is saved only after it is accepted in the preview.
 - The first look at the works side is a soft cut into the entrance; later turns are real flips. City cards saved with ivory or cobalt paper behave exactly as before.
 - A portrait that is replaced or removed is deleted (row and stored bytes) and its address stops answering.
 - Every account gets a stable public code. `GET /u/<code>` redirects to the creator's current public card; an unknown code and a creator without a card answer alike.
@@ -454,7 +458,7 @@ Details: `docs/default-card-face-2026-12-03.md`.
 
 ## 14. `feat/ai-assist`
 
-基线：`integration/2026-12-02`（1 到 12 合并进 `main` 以后改成 `main`）
+基线：`main`
 
 标题：
 
@@ -506,11 +510,11 @@ Two blocks inside the publish form, shown only when `GET /api/ai/capabilities` r
 - "Polish": sends the name, type, draft and the visible words of the chosen HTML page. The suggestion is written into the field only when the creator accepts it, the way typing would write it.
 - "Draw a cover": redraws the picture already chosen, else the screenshot taken of the work. The accepted result becomes the cover through the same checks and saving as a picked file.
 
-The card maker's "draw me as a cartoon" entry (in the card face branch) uses the same capability check.
+The card maker's "upload a photo, draw a cartoon" entry (in the card face branch) uses the same capability check; it is the default way to make a portrait whenever the capability is available.
 
 A drawn cover larger than the 2 MiB a cover may be is re-encoded in the browser until it fits.
 
 Depends on the server side in `feat/ai-assist`, which is merged into this branch together with the card face branch.
 
-Verification: `npm test` (939), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
+Verification: `npm test` (947 on the integration branch), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
 ```
