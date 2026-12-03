@@ -2,13 +2,15 @@
 
 **2026-12-03 更新：1 到 11 已经由维护者合并并上线。** 合并请求 60 号把 `integration/2026-12-02` 整条合进了 `main`（13:57 UTC），自动部署随后发布；`https://trymecard.com/deployment.json` 在 16:30 UTC 报告的提交是 `892085c`。下面 1 到 11 的说明留作记录。
 
-**还没有合并的是 13 到 15**（12-03 新做的名片正面、AI 服务端、AI 入口），以及 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
+**还没有合并的是 13 到 16**：13 到 15 是 12-03 新做的名片正面、AI 服务端、AI 入口；16 是「作品可以从公共库地址加载」，它改的是作品沙箱的约定，单独一条分支，请单独看。另外还有以及 12 号文档分支上后来新增的两处：国内访问和手机号登录的方案、这份说明的更新（设计文档的主体已经随第一批进了 `main`）。这几条分支都已经并入当前的 `main`，基线一律是 `main`。
 
 这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。第一批的顺序和迁移见 `docs/handoff-2026-12-02.md`。
 
 想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
 
 13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（已并入 14:06 UTC 的 `main`；947 项测试、检查和独立构建都通过）。想一次合完，直接从这条分支开一个合并请求即可，做法和 60 号一样。
+
+16 号 `feat/work-public-libraries` 不在这条集成分支里，基线是 `main`（888 项测试）。两条合在一起也跑过：952 项测试、检查和独立构建都通过，没有冲突。
 
 还没上线的迁移有两个，都只增不改：`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。`0024`、`0025` 已经随第一批上线。
 
@@ -31,6 +33,7 @@
 | 13 | `feat/default-card-face` | `main` | 12-03 新做的。迁移 0026 |
 | 14 | `feat/ai-assist` | `main` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
 | 15 | `feat/ai-assist-ui` | `main`（等 13、14 合并后） | 12-03 新做的。发布页上的两个 AI 入口和接线测试。这条分支里已经并入 13 和 14，等它们合并以后再开，差异就只剩前端这一部分 |
+| 16 | `feat/work-public-libraries` | `main` | 12-03 新做的，和 13 到 15 互不依赖。改的是作品沙箱的约定，说明里有实测和两个原本就有的口子，请先看 |
 
 ## 1. `fix/opening-original-pacing-dark-only`
 
@@ -433,6 +436,7 @@ feat(card): portrait face with live numbers and an account QR
 The default (city, ink) card now opens on a portrait face drawn like the opening film's card: a dithered figure, name, latin name, headline, one line, three live numbers, two lines of biography and a QR. The works city is the other side; its intro plays the first time the card is turned to it. Cards saved with ivory or cobalt paper, and the five earlier layouts, are unchanged.
 
 What changes for people
+- The cards page keeps one entry, making the card. The sample block under it ("Lit city / See what a card looks like") is removed at the product owner's request; `/cards/templates/` still opens for old links.
 - Step two of the card maker is "profile and portrait": a live preview of the face with this account's real numbers, a portrait, and the one line printed on the card. The intended portrait path is photo -> a model draws a greyscale cartoon -> code dots it; where that capability is available it is the first button, and using the photo as it is (prepared in the browser: plain background removed, greyscale, levels) is the alternative. Either way the result is saved only after it is accepted in the preview.
 - The first look at the works side is a soft cut into the entrance; later turns are real flips. City cards saved with ivory or cobalt paper behave exactly as before.
 - A portrait that is replaced or removed is deleted (row and stored bytes) and its address stops answering.
@@ -517,4 +521,50 @@ A drawn cover larger than the 2 MiB a cover may be is re-encoded in the browser 
 Depends on the server side in `feat/ai-assist`, which is merged into this branch together with the card face branch.
 
 Verification: `npm test` (947 on the integration branch), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
+```
+
+## 16. `feat/work-public-libraries`
+
+基线：`main`
+
+标题：
+
+```text
+feat(works): a work may load from a fixed list of public hosts
+```
+
+说明：
+
+```markdown
+A hosted work could fetch nothing at all. A page that takes three.js, Tailwind, React or a web font from a CDN, as most generated single-page works do, uploaded fine and then showed nothing. The product owner asked for such works to open.
+
+- A work may load from a short fixed list in `public/work-network.js`: seven library hosts (jsDelivr, unpkg, cdnjs, esm.sh, the Tailwind CDN, code.jquery.com), Google Fonts, and five picture and file hosts. https only. Scripts come from the library hosts only. No socket address is listed.
+- Every other address still fails, so a work still cannot contact a server of its author's.
+- `'unsafe-eval'` and `'wasm-unsafe-eval'` are allowed. Every script in a work is already the author's own, so this gives it nothing new; Vue templates, PixiJS shaders and WebAssembly libraries need it.
+- `GAME_CSP` and the preview before publishing are built from the one list. The folder packer keeps listed addresses as written, accepts an import map that points only at them, and no longer warns about eval or WebAssembly. The prompts for authors and the packer messages say what loads.
+
+Unchanged on purpose
+- The cloud browser that takes cover screenshots stays offline, so a work that loads from these hosts may get an empty candidate cover. Opening it up means changing the capture policy, the request interception and `guardrails.allowedDomains`; the last one could not be tried locally.
+- GitHub import and the cloud build still require self-contained output (`scripts/build-toolkit/self-contained.mjs` is untouched; the builder image does not change).
+- Workers, frames, popups and form submission.
+
+Measured in headless Chrome 158 on the real work page
+- A probe work using Tailwind, three.js through an import map, React with Babel, Vue in-page templates, GSAP, Google Fonts, a picture, a fetch from jsDelivr, `new Function` and WebAssembly: all ten load.
+- A second probe tries 36 kinds of web request, 4 kinds of popup and top navigation, 5 ways of navigating its own frame, and WebRTC, against two servers that are not listed; the server counts what arrives. With no sandbox the 36 request kinds do arrive (control). On the work page, under the old policy and under the new one, the result is identical: none of the 36 requests and none of the popups or top navigations arrive.
+
+Two gaps that predate this change (present on production today)
+- A work can navigate its own frame to any address (location, a link, meta refresh, a download link), carrying data in the address. The sandbox stops forms, popups and top navigation, not this. Closing it needs `frame-src` on the page that embeds the work, checked against real sign-in, so it is not done here.
+- WebRTC is outside the content policy. `webrtc 'block'` was tried and did not stop the connection in Chrome 158.
+
+So the no-network rule stopped ordinary works and not a determined one. This change does not make that worse; whether and how to close the two gaps is the maintainer's call.
+
+Mainland China: the listed hosts are not reliably reachable there, so the prompts still tell authors to embed whatever they can.
+
+Open product question: letting a work reach its author's own server (multiplayer, leaderboards, APIs). Suggested shape if wanted: the author declares the hosts at publish time, the policy is issued per work, and the work page tells the player.
+
+**Validation.** `npm run check`; `npm test` 888 passing (883 on main); `npm run build:standalone`. Combined with `integration/2026-12-03`: 952 passing.
+
+**Migration.** None. No API change.
+
+Details: `docs/work-public-libraries-2026-12-03.md`.
 ```
