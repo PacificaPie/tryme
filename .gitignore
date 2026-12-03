@@ -52,6 +52,7 @@ yarn-error.log*
 .DS_Store
 
 /dist-standalone/
+/public/deployment.json
 
 # Private database exports and linked local dependencies
 /.backups/
