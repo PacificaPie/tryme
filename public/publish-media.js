@@ -1,4 +1,5 @@
 import {t,registerMessages} from './i18n.js';
+import {fileManifest,ensureUploaded,LEGACY_UPLOAD_BYTES} from './large-upload.js';
 registerMessages({
  '发布前预览':'Preview before publishing','导入后自动准备截图和视频，只有你能看到。':'Screenshots and video are prepared privately after import.',
  '正在准备私有草稿…':'Preparing your private draft…','正在准备预览…':'Preparing preview…','预览未完成，可以重试或明确跳过。':'Preview did not finish. Retry or explicitly skip it.',
@@ -15,10 +16,11 @@ export async function publishSourceKey(input){
  if(input.source==='url'){try{const u=new URL(input.url);return ['https:','http:'].includes(u.protocol)?'url:'+u.href:'';}catch{return '';}}
  if(input.buildId)return 'build:'+input.buildId;
  if(!input.file)return '';
+ if(input.file.size>LEGACY_UPLOAD_BYTES)return input.source+':parts-'+(await fileManifest(input.file)).fingerprint;
  if(!fingerprints.has(input.file))fingerprints.set(input.file,input.file.arrayBuffer().then(b=>crypto.subtle.digest('SHA-256',b)).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')));
  return input.source+':'+await fingerprints.get(input.file);
 }
-export function sourceForm(input){const form=new FormData();form.set('source',input.source==='url'?'url':'html');if(input.source==='url')form.set('url',input.url.trim());else if(input.buildId)form.set('buildId',input.buildId);else if(input.file)form.set('file',input.file.type==='text/html'?input.file:new File([input.file],input.file.name,{type:'text/html'}));return form;}
+export function sourceForm(input){const form=new FormData();form.set('source',input.source==='url'?'url':'html');if(input.source==='url')form.set('url',input.url.trim());else if(input.buildId)form.set('buildId',input.buildId);else if(input.uploadId)form.set('uploadId',input.uploadId);else if(input.file)form.set('file',input.file.type==='text/html'?input.file:new File([input.file],input.file.name,{type:'text/html'}));return form;}
 
 // The persisted request IDs survive refresh and lost responses. A new File is
 // hashed before it can inherit any previous choices, even if its name/size match.
@@ -29,10 +31,10 @@ export function createPublishMediaController({api,saved,onChange=()=>{},onPersis
  function emit(){if(!disposed){onPersist({...state});onChange(state);}}
  function stop(){generation++;timers.clearTimeout(expiryTimer);for(const [id,resolve] of waits){timers.clearTimeout(id);resolve();}waits.clear();for(const c of requests)c.abort();requests.clear();}
  function delay(ms){return new Promise(resolve=>{const id=timers.setTimeout(()=>{waits.delete(id);resolve();},ms);waits.set(id,resolve);});}
- async function request(path,options={}){const c=new AbortController();requests.add(c);const id=timers.setTimeout(()=>c.abort(),40000);try{return await api(path,{...options,signal:c.signal});}finally{timers.clearTimeout(id);requests.delete(c);}}
+ async function request(path,{timeoutMs=40000,...options}={}){const c=new AbortController();requests.add(c);const id=timers.setTimeout(()=>c.abort(),timeoutMs);try{return await api(path,{...options,signal:options.signal?AbortSignal.any([options.signal,c.signal]):c.signal});}finally{timers.clearTimeout(id);requests.delete(c);}}
  function accept(kind,result){if(result&&result.kind!==kind)throw Error('Invalid capture');if(result?.status==='ready'&&result.url!==`/api/publish-drafts/${state.id}/media/${result.id}`)throw Error('Invalid media URL');state[kind]=result;}
  async function capture(kind,g,{retake=false,waitMs=5000}={}){
-  if(!current(g)||state[kind+'Choice']==='skip'||kind==='video'&&input.source==='url')return;
+  if(!current(g)||state.manualMediaOnly||state[kind+'Choice']==='skip'||kind==='video'&&input.source==='url')return;
   if(state[kind]?.status==='ready'&&!retake)return;
   const started=Date.now();
   let attempt=retake?null:state[kind+'Attempt'];
@@ -52,16 +54,21 @@ export function createPublishMediaController({api,saved,onChange=()=>{},onPersis
   await delay(debounceMs);if(!current(g))return;
   state.status='preparing';emit();
   try{
-   const form=sourceForm(input);form.set('id',state.id);
+   if(input.file?.size>LEGACY_UPLOAD_BYTES){
+    const c=new AbortController();requests.add(c);
+    try{await ensureUploaded(input.file,{id:state.id,api:request,signal:c.signal,onProgress:message=>{if(current(g)){state.progress=message;emit();}}});}finally{requests.delete(c);}
+    if(!current(g))return;state.uploadId=state.id;
+   }
+   const form=sourceForm({...input,uploadId:state.uploadId});form.set('id',state.id);
    // Replay creation with the same ID: it is safe if the first response was lost.
    let result;for(let n=0;n<2;n++){try{result=await request('/api/publish-drafts',{method:'POST',body:form});break;}catch(e){if(!current(g))return;if(e.status||n)throw e;}}
    if(!current(g))return;if(result.id!==state.id)throw Error('Invalid draft');
-   state.status='ready';state.expiresAt=result.expiresAt;
+   state.status='ready';state.expiresAt=result.expiresAt;state.manualMediaOnly=Boolean(result.manualMediaOnly);state.progress='';
    timers.clearTimeout(expiryTimer);expiryTimer=timers.setTimeout(()=>{if(current(g)){state.status='expired';emit();}},Math.max(0,Date.parse(result.expiresAt)-Date.now()));
    for(const kind of ['cover','video']){accept(kind,result[kind]);if(state[kind+'Choice']==='candidate'&&state[kind]?.id!==state[kind+'CaptureId'])state[kind+'Choice']='';}
    if(manual)state.coverChoice='manual';emit();
    await capture('cover',g);await capture('video',g);
-  }catch(error){if(current(g)){state.status=error.code==='DRAFT_EXPIRED'?'expired':'failed';emit();}}
+  }catch(error){if(current(g)){state.status=['DRAFT_EXPIRED','UPLOAD_EXPIRED','UPLOAD_RETRY_EXHAUSTED'].includes(error.code)?'expired':'failed';state.progress=error.message||t('上传中断，重试会继续已完成的部分。');emit();}}
  }
  return {
   get state(){return state;},
@@ -90,8 +97,8 @@ export function mountPublishMedia(root,{api,saved,onPersist,onChange,onChoice=()
  let controller;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function render(){
   const s=controller?.state||{status:'empty'},button=(action,label,disabled=false)=>`<button type="button" class="button quiet small" data-media-action="${action}" ${disabled?'disabled':''}>${t(label)}</button>`;
-  const panel=kind=>{const c=s[kind],choice=s[kind+'Choice'],busy=c?.status==='running';return `<section class="publish-media-panel"><h3>${t(kind==='cover'?'封面':'视频预览')}</h3><p role="status">${t(choice==='manual'?'已选择手动封面':choice==='skip'?'已跳过':choice==='candidate'?'已选择':busy?'正在准备预览…':c?.status==='ready'?'':c?.status==='failed'?'预览未完成，可以重试或明确跳过。':'正在准备预览…')}</p>${c?.status==='ready'?(kind==='cover'?`<img class="external-cover-image" src="${esc(c.url)}" alt="${t('封面')}" width="1200" height="750">`:`<video class="external-cover-image" src="${esc(c.url)}" controls muted playsinline preload="metadata"></video>`):''}<div class="external-cover-actions">${c?.status==='ready'?button(kind+':candidate',kind==='cover'?'使用这张封面':'使用这段视频'):''}${button(kind+':skip',kind==='cover'?'先不设置封面':'不使用视频')}${button(kind+':retry',kind==='cover'?'重新截图':'重新录制',busy)}${kind==='cover'?button('cover:later','再等几秒截图',busy):''}</div></section>`;};
-  root.innerHTML=`<div class="external-cover-heading"><strong>${t('发布前预览')}</strong><span>${t('预览仅自己可见，确认并发布后才会进入 Feed。')}</span></div>${s.status==='ready'?panel('cover')+(s.key.startsWith('url:')?`<p>${t('外链目前仅支持截图。')}</p><div class="external-cover-actions">${button('video:skip',s.videoChoice==='skip'?'已跳过':'不使用视频')}</div>`:panel('video')):`<p role="status">${t(s.status==='failed'?'预览未完成，可以重试或明确跳过。':s.status==='expired'?'私有草稿已失效，请重新准备。':s.status==='empty'?'导入后自动准备截图和视频，只有你能看到。':'正在准备私有草稿…')}</p>${['failed','expired'].includes(s.status)?button('cover:retry','重试'):''}`}`;
+  const panel=kind=>{const c=s[kind],choice=s[kind+'Choice'],busy=c?.status==='running';return `<section class="publish-media-panel"><h3>${t(kind==='cover'?'封面':'视频预览')}</h3><p role="status">${t(choice==='manual'?'已选择手动封面':choice==='skip'?'已跳过':choice==='candidate'?'已选择':busy?'正在准备预览…':s.manualMediaOnly?'请先确认封面和视频，或明确选择跳过。':c?.status==='ready'?'':c?.status==='failed'?'预览未完成，可以重试或明确跳过。':'正在准备预览…')}</p>${c?.status==='ready'?(kind==='cover'?`<img class="external-cover-image" src="${esc(c.url)}" alt="${t('封面')}" width="1200" height="750">`:`<video class="external-cover-image" src="${esc(c.url)}" controls muted playsinline preload="metadata"></video>`):''}<div class="external-cover-actions">${c?.status==='ready'?button(kind+':candidate',kind==='cover'?'使用这张封面':'使用这段视频'):''}${button(kind+':skip',kind==='cover'?'先不设置封面':'不使用视频')}${s.manualMediaOnly?'':button(kind+':retry',kind==='cover'?'重新截图':'重新录制',busy)}${kind==='cover'&&!s.manualMediaOnly?button('cover:later','再等几秒截图',busy):''}</div></section>`;};
+  root.innerHTML=`<div class="external-cover-heading"><strong>${t('发布前预览')}</strong><span>${t('预览仅自己可见，确认并发布后才会进入 Feed。')}</span></div>${s.status==='ready'?(s.manualMediaOnly?`<p>${t('大文件请手动上传封面，并跳过自动截图和视频。')}</p>`:'')+panel('cover')+(s.key.startsWith('url:')?`<p>${t('外链目前仅支持截图。')}</p><div class="external-cover-actions">${button('video:skip',s.videoChoice==='skip'?'已跳过':'不使用视频')}</div>`:panel('video')):`<p role="status">${s.progress?esc(s.progress):t(s.status==='failed'?'预览未完成，可以重试或明确跳过。':s.status==='expired'?'私有草稿已失效，请重新准备。':s.status==='empty'?'导入后自动准备截图和视频，只有你能看到。':'正在准备私有草稿…')}</p>${['failed','expired'].includes(s.status)?button('cover:retry','重试'):''}`}`;
   onChange?.();
  }
  controller=createPublishMediaController({api,saved,onPersist,onChange:render});

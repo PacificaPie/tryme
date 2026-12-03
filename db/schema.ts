@@ -224,7 +224,27 @@ export const coverDrafts = sqliteTable('ft_cover_drafts', {
  elapsedMs:integer('elapsed_ms'), createdAt:text('created_at').notNull(), expiresAt:text('expires_at').notNull(), leaseUntil:text('lease_until').notNull(),
 },t=>[index('ft_cover_drafts_owner_url').on(t.ownerId,t.url,t.createdAt),index('ft_cover_drafts_budget').on(t.createdAt)]);
 
+export const uploadInventory = sqliteTable('ft_upload_guard_inventory', {
+ ownerId:text('owner_id').primaryKey(),bytes:integer('bytes').notNull(),ready:integer('ready').notNull().default(0),
+},t=>[check('ft_upload_inventory_bytes',sql`${t.bytes}>=0`),check('ft_upload_inventory_ready',sql`${t.ready} IN (0,1)`)]);
+export const uploadReservations = sqliteTable('ft_upload_guard_reservations', {
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),bytes:integer('bytes').notNull(),day:text('day').notNull(),state:text('state').notNull(),transferredBytes:integer('transferred_bytes').notNull().default(0),expiresAt:text('expires_at').notNull(),policyJSON:text('policy_json').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('ft_upload_guard_owner_day').on(t.ownerId,t.day),index('ft_upload_guard_day').on(t.day),index('ft_upload_guard_state_expiry').on(t.state,t.expiresAt),check('ft_upload_guard_owner',sql`${t.ownerId}<>'*'`),check('ft_upload_guard_bytes',sql`${t.bytes}>0`),check('ft_upload_guard_transferred',sql`${t.transferredBytes}>=0`),check('ft_upload_guard_state',sql`${t.state} IN ('active','retained','cleanup','deleted')`)]);
+export const uploadPartLeases = sqliteTable('ft_upload_guard_parts', {
+ id:text('id').primaryKey(),uploadId:text('upload_id').notNull().references(()=>uploadReservations.id),ownerId:text('owner_id').notNull(),partNumber:integer('part_number').notNull(),bytes:integer('bytes').notNull(),createdAt:text('created_at').notNull(),
+},t=>[uniqueIndex('ft_upload_guard_parts_upload_number').on(t.uploadId,t.partNumber),index('ft_upload_guard_parts_owner').on(t.ownerId),check('ft_upload_guard_parts_bytes',sql`${t.bytes}>0`)]);
+export const largeUploads = sqliteTable('ft_large_uploads', {
+ id:text('id').primaryKey().references(()=>uploadReservations.id),ownerId:text('owner_id').notNull(),filename:text('filename').notNull(),byteSize:integer('byte_size').notNull(),manifestJSON:text('manifest_json').notNull(),objectKey:text('object_key').notNull().unique(),multipartId:text('multipart_id'),status:text('status').notNull(),contentHash:text('content_hash'),leaseToken:text('lease_token'),leaseUntil:text('lease_until'),expiresAt:text('expires_at').notNull(),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[index('ft_large_upload_owner').on(t.ownerId,t.createdAt),check('ft_large_upload_bytes',sql`${t.byteSize}>0 AND ${t.byteSize}<=100000000`),check('ft_large_upload_status',sql`${t.status} IN ('creating','uploading','verifying','ready','cleanup','deleted')`)]);
+export const largeUploadParts = sqliteTable('ft_large_upload_parts', {
+ uploadId:text('upload_id').notNull().references(()=>largeUploads.id),partNumber:integer('part_number').notNull(),etag:text('etag').notNull(),byteSize:integer('byte_size').notNull(),
+},t=>[primaryKey({columns:[t.uploadId,t.partNumber]}),check('ft_large_upload_part_number',sql`${t.partNumber} BETWEEN 1 AND 12`),check('ft_large_upload_part_bytes',sql`${t.byteSize}>0`)]);
+export const storageWrites = sqliteTable('ft_storage_writes', {
+ id:text('id').primaryKey().references(()=>uploadReservations.id),objectKey:text('object_key').notNull(),succeeded:integer('succeeded').notNull(),createdAt:text('created_at').notNull(),checkedAt:text('checked_at'),
+},t=>[index('ft_storage_writes_key').on(t.objectKey),index('ft_storage_writes_check').on(t.succeeded,t.checkedAt),check('ft_storage_writes_succeeded',sql`${t.succeeded} IN (0,1)`)]);
+
 export const publishDrafts = sqliteTable('ft_publish_drafts', {
+ uploadId:text('upload_id').references(()=>largeUploads.id),gameBytes:integer('game_bytes'),
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),source:text('source').notNull(),url:text('url'),contentHash:text('content_hash').notNull(),gameKey:text('game_key'),createdAt:text('created_at').notNull(),expiresAt:text('expires_at').notNull(),
 },t=>[index('ft_publish_drafts_owner').on(t.ownerId,t.createdAt)]);
 export const publishCaptures = sqliteTable('ft_publish_captures', {

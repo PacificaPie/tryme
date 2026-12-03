@@ -1,5 +1,7 @@
+import {createStorageBudget} from './storage-budget.mjs';
 import { createFavoriteService } from './favorite-service.mjs';
 import { createAiService } from './ai-service.mjs';
+import { createLargeUploadService } from './large-upload-service.mjs';
 import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
@@ -45,11 +47,12 @@ const bindings = () => env as unknown as { DB?: D1Database; BUCKET?: R2Bucket; B
 function db(): D1Database { const d=bindings().DB; if(!d)throw new ApiError(503,'STORAGE_UNAVAILABLE','数据库暂不可用'); return d; }
 function bucket(): R2Bucket { const b=bindings().BUCKET; if(!b)throw new ApiError(503,'STORAGE_UNAVAILABLE','文件存储暂不可用'); return b; }
 const sql=(query:string,...values:any[])=>db().prepare(query).bind(...values);
+const storageBudget=createStorageBudget({db,bucket,env:()=>env});
 const cardCovers=createCardCoverService({db,bodyJSON,json,hash});
-const autoCovers=createAutoCoverService({db,bucket,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED!=='1'&&bindings().FUNTRACK_AUTO_COVER_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(html:string)=>captureHostedHTML(bindings().BROWSER,html)});
-const autoPreviews=createVideoPreviewService({db,bucket,configured:()=>bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('Video capture runs only in the scheduled worker');}});
-const coverReviews=createCoverReviewService({db,bucket,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('External capture runs only in the scheduled worker');}});
-const coverDrafts=createCoverDraftService({db,bucket,bodyJSON,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(url:string,options:{waitMs:number})=>captureExternalCover(bindings().BROWSER,url,options)});
+const autoCovers=createAutoCoverService({db,bucket,putObject:storageBudget.put,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED!=='1'&&bindings().FUNTRACK_AUTO_COVER_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(html:string)=>captureHostedHTML(bindings().BROWSER,html)});
+const autoPreviews=createVideoPreviewService({db,bucket,putObject:storageBudget.put,configured:()=>bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('Video capture runs only in the scheduled worker');}});
+const coverReviews=createCoverReviewService({db,bucket,putObject:storageBudget.put,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('External capture runs only in the scheduled worker');}});
+const coverDrafts=createCoverDraftService({db,bucket,putObject:storageBudget.put,bodyJSON,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(url:string,options:{waitMs:number})=>captureExternalCover(bindings().BROWSER,url,options)});
 async function onPublished(workId:string,versionId:string,ownerId:string){await Promise.all([autoCovers.enqueue(workId,versionId,ownerId),autoPreviews.enqueue(workId,versionId,ownerId),coverReviews.enqueue(workId,versionId,ownerId)]);}
 const first=(query:string,...values:any[])=>sql(query,...values).first<Row>();
 async function rows(query:string,...values:any[]):Promise<Row[]> { return (await sql(query,...values).all<Row>()).results; }
@@ -181,8 +184,9 @@ async function readPublicationForm(request:Request,max=PUBLICATION_MAX_BYTES){
   const ct=request.headers.get('content-type')||'';if(!ct.startsWith('multipart/form-data;'))throw new ApiError(415,'FORM_REQUIRED','请使用文件上传表单');
   try{return await new Response(await limitedBody(request,max),{headers:{'Content-Type':ct}}).formData();}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'INVALID_FORM','上传表单无效');}
 }
-const readArtifact=(form:FormData,source:string,owner:string)=>publicationArtifact(form,source,owner,getBuildArtifact);
-const publishDrafts=createPublishDraftService({db,bucket,readForm:readPublicationForm,readArtifact,bodyJSON,hash,
+const uploads=createLargeUploadService({db,bucket,env:()=>env,bodyJSON});
+const readArtifact=(form:FormData,source:string,owner:string)=>publicationArtifact(form,source,owner,getBuildArtifact,uploads.artifact);
+const publishDrafts=createPublishDraftService({db,bucket,putObject:storageBudget.put,readForm:readPublicationForm,readArtifact,bodyJSON,hash,
  configured:(kind:string='')=>typeof bindings().BROWSER?.fetch==='function'&&(kind==='cover'?bindings().FUNTRACK_COVER_REVIEW_ENABLED:bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED)==='1',
  captureCover:(content:string,options:{source:string;waitMs:number})=>options.source==='html'?captureHostedHTML(bindings().BROWSER,content,{settleMs:options.waitMs}):captureExternalCover(bindings().BROWSER,content,options),
  captureVideo:(content:string)=>captureVideoPreview(bindings().BROWSER,content)});
@@ -194,12 +198,12 @@ const saves=createSaveService({db,getWork,bodyJSON});
 const publicSharing=createPublicSharingService({db,bucket,origin:()=>(env as unknown as {APP_ORIGIN?:string}).APP_ORIGIN||''});
 const cardFeed=createCardFeedService({db,bodyJSON,json,sharing:publicSharing});
 const discoverFeed=createMixedFeedService({db,readWorks:discover,cardFeed,json});
-const creators=createCreatorService({db,bucket,bodyJSON,readForm:readPublicationForm,json});
+const creators=createCreatorService({db,bucket,putObject:storageBudget.put,bodyJSON,readForm:readPublicationForm,json});
 const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksByIds});
 const ai=createAiService({db,env:()=>env,bodyJSON,readForm:readPublicationForm,json});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
-const handleWorkEditAPI=createWorkEditService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm});
-const handleVersionAPI=createVersionService({db,bucket,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished});
+const handleWorkEditAPI=createWorkEditService({db,bucket,putObject:storageBudget.put,ownWork,workJSON,hash,readForm:readPublicationForm});
+const handleVersionAPI=createVersionService({db,bucket,putObject:storageBudget.put,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished,uploadStatements:uploads.publicationStatements});
 
 async function publish(request:Request,user:User) {
   const key=eventId(request.headers.get('idempotency-key'));
@@ -208,30 +212,31 @@ async function publish(request:Request,user:User) {
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
   const category=form.has('category')?workCategory(form.get('category')):'other';
   const url=source==='url'?safeURL(form.get('url')):null;
-  let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId}=await readArtifact(form,source,user.id);
+  let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
   const mediaChoices=publicationChoices(form);
-  const fingerprint=gameBytes?await hash(gameBytes):url!;
-  const requestHash=await hash(JSON.stringify({name,description,source,url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:gameBytes?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
+  const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
+  const requestHash=await hash(JSON.stringify({name,description,source,url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');if(!mediaChoices.draftId)await onPublished(found.id,found.initial_version_id,user.id);return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
   const prior=await replay();if(prior)return prior;
   await duplicates.assertNew(user.id,source,fingerprint);
   if(!mediaChoices.draftId&&bindings().FUNTRACK_PREPUBLISH_MEDIA_REQUIRED==='1')fail(422,'MEDIA_REVIEW_REQUIRED','请刷新上传页面，在发布前确认封面和预览');
-  const prepared=mediaChoices.draftId?await publishDrafts.prepare(form,user,{source,gameBytes,url,coverBytes,coverMime}):null;
+  const prepared=mediaChoices.draftId?await publishDrafts.prepare(form,user,{source,gameBytes,url,coverBytes,coverMime,contentHash:uploaded.contentHash}):null;
   if(prepared){coverBytes=prepared.coverBytes;coverMime=prepared.coverMime;}
   const previewId=prepared?.video?uuid():null,previewKey=previewId?`previews/${previewId}/prepared.mp4`:null;
-  const id=uuid(),versionId=uuid(),initialMetadataId=metadataId(),createdAt=iso();const gameKey=gameBytes?`games/${versionId}.html`:null,coverKey=coverBytes?`covers/${versionId}`:null;const written:string[]=[];
+  const id=uuid(),versionId=uuid(),initialMetadataId=metadataId(),createdAt=iso();const gameKey=uploaded.gameKey||(gameBytes?`games/${versionId}.html`:null),coverKey=coverBytes?`covers/${versionId}`:null;const written:string[]=[];
   try {
-    if(gameKey&&gameBytes){await bucket().put(gameKey,gameBytes,{httpMetadata:{contentType:'text/html'}});written.push(gameKey);}
-    if(coverKey&&coverBytes){await bucket().put(coverKey,coverBytes,{httpMetadata:{contentType:coverMime!}});written.push(coverKey);}
-    if(previewKey&&prepared?.video){await bucket().put(previewKey,prepared.video.bytes,{httpMetadata:{contentType:'video/mp4'}});written.push(previewKey);}
+    if(gameKey&&gameBytes){await storageBudget.put(user.id,gameKey,gameBytes,{httpMetadata:{contentType:'text/html'}});written.push(gameKey);}
+    if(coverKey&&coverBytes){await storageBudget.put(user.id,coverKey,coverBytes,{httpMetadata:{contentType:coverMime!}});written.push(coverKey);}
+    if(previewKey&&prepared?.video){await storageBudget.put(user.id,previewKey,prepared.video.bytes,{httpMetadata:{contentType:'video/mp4'}});written.push(previewKey);}
     await db().batch([
       sql('INSERT INTO ft_works (id,author_id,author_name,name,description,source,current_version_id,url,created_at,idempotency_key,request_hash,revision,updated_at,current_metadata_id,initial_metadata_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)',id,user.id,(await userProfile(user)).name,name,description,source,versionId,url,createdAt,key,requestHash,createdAt,initialMetadataId,initialMetadataId),
-      sql('INSERT INTO ft_work_versions (id,work_id,version,game_key,cover_key,cover_mime,created_at,provenance_json,ordinal,content_hash,created_by) VALUES (?,?,?,?,?,?,?,?,1,?,?)',versionId,id,'v1',gameKey,coverKey,coverMime,createdAt,provenanceJSON,gameBytes?fingerprint:null,user.id),
+      sql('INSERT INTO ft_work_versions (id,work_id,version,game_key,cover_key,cover_mime,created_at,provenance_json,ordinal,content_hash,created_by) VALUES (?,?,?,?,?,?,?,?,1,?,?)',versionId,id,'v1',gameKey,coverKey,coverMime,createdAt,provenanceJSON,source==='html'?fingerprint:null,user.id),
       sql('INSERT INTO ft_work_metadata(id,work_id,name,description,cover_key,cover_mime,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)',initialMetadataId,id,name,description,coverKey,coverMime,createdAt,user.id),
       duplicates.claim(user.id,source,fingerprint,id,versionId,createdAt),
       initialDiscovery(sql,id,createdAt,category),
+      ...(uploaded.uploadId?await uploads.publicationStatements(uploaded.uploadId,user.id,versionId):[]),
       ...(previewId?[sql("INSERT INTO ft_video_preview_jobs(id,work_id,version_id,owner_id,content_hash,status,attempts,object_key,byte_size,duration_ms,created_at,updated_at) VALUES(?,?,?,?,?,'ready',1,?,?,?,?,?)",previewId,id,versionId,user.id,fingerprint,previewKey,prepared!.video.bytes.length,prepared!.video.duration_ms,createdAt,createdAt)]:[]),
     ]);
   } catch(e) {
@@ -485,6 +490,7 @@ export async function handleAPI(request:Request) {
     const creatorResponse=await creators.handle(request,user);if(creatorResponse)return creatorResponse;
     const favoriteResponse=await favorites.handle(request,user);if(favoriteResponse)return favoriteResponse;
     const aiResponse=await ai.handle(request,user);if(aiResponse)return aiResponse;
+    const uploadResponse=await uploads.handle(request,user);if(uploadResponse)return uploadResponse;
     const publishDraftResponse=await publishDrafts.handle(request,user);if(publishDraftResponse)return publishDraftResponse;
     const draftCoverResponse=await coverDrafts.handle(request,user);if(draftCoverResponse)return draftCoverResponse;
     const externalCoverResponse=await coverReviews.handle(request,user);if(externalCoverResponse)return externalCoverResponse;

@@ -5,6 +5,10 @@ import './archive.messages.js';
 export const HTML_MAX_BYTES = 16 * 1024 * 1024;
 export const HTML_RECOMMENDED_BYTES = 8 * 1024 * 1024;
 export const HTML_UPLOAD_HINT = '单个 HTML，最大 16 MiB；图片、样式和脚本需包含在文件里。';
+let uploadMaximum=HTML_MAX_BYTES;
+export function setUploadCapabilities(value){uploadMaximum=value?.enabled===true&&Number.isSafeInteger(value.maxBytes)&&value.maxBytes>0&&value.maxBytes<=100000000?value.maxBytes:HTML_MAX_BYTES;}
+export const uploadSizeHint=()=>uploadMaximum===HTML_MAX_BYTES?t(HTML_UPLOAD_HINT):t('单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。',{size:uploadMaximum/1000000});
+registerMessages({'单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。':'One HTML file, up to {size} MB; include images, styles and scripts in the file.','HTML 超过当前的 {size} MB 上限，请压缩资源后再上传。':'The HTML exceeds the current {size} MB limit. Compress its resources and try again.'});
 const OFFLINE = '仓库构建暂不可用。可上传已打包的 HTML，或直接导入独立 HTML 链接。';
 const OVERSIZE = 'HTML 超过 16 MiB。请压缩图片、音频等资源，重新打包后再上传。';
 const messages = {
@@ -83,7 +87,7 @@ export function importErrorText(error) {
 }
 export function htmlFileError(file) {
   if (!file || !/\.html?$/i.test(file.name || '')) return '请选择 HTML 文件。';
-  if (file.size > HTML_MAX_BYTES) return OVERSIZE;
+  if (file.size > uploadMaximum) return uploadMaximum===HTML_MAX_BYTES?OVERSIZE:t('HTML 超过当前的 {size} MB 上限，请压缩资源后再上传。',{size:uploadMaximum/1000000});
   if (file.size === 0) return 'HTML 文件为空，请选择已打包的游戏文件。';
   return '';
 }
@@ -93,7 +97,7 @@ export const sizeMiB = bytes => (Math.ceil(bytes/1048576*100)/100).toFixed(2).re
 export function htmlImportSizeNotice({source,file,build,ready=false,pending=false}={}) {
   if(pending||!['html','folder','github'].includes(source))return '';
   const bytes=source!=='github'?file?.size:ready?(build?.status==='ready'?build.artifactBytes:file?.size):0;
-  if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>HTML_MAX_BYTES)return '';
+  if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>(source==='github'?HTML_MAX_BYTES:uploadMaximum))return '';
   return t('当前 HTML 约 {size} MiB，超过建议的 8 MiB。仍可发布，但移动网络加载可能较慢，建议压缩图片和音频。',{size:sizeMiB(bytes)});
 }
 export function isGithubHTMLURL(value) {

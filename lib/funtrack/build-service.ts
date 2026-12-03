@@ -1,3 +1,4 @@
+import {createStorageBudget} from './storage-budget.mjs';
 import { env } from 'cloudflare:workers';
 import { ApiError, fail, eventId, requiredText, GAME_CSP, gameDocument } from './rules.mjs';
 import { resolveGithubRepository } from './github-repository.mjs';
@@ -13,6 +14,7 @@ export function createBuildService({runtime=defaultRuntime,resolveRepository=res
 const cloudMode=()=>buildMode(runtime().FUNTRACK_BUILD_MODE)==='cloud';
 function db(){const value=runtime().DB;if(!value)throw new ApiError(503,'STORAGE_UNAVAILABLE','数据库暂不可用');return value;}
 function bucket(){const value=runtime().BUCKET;if(!value)throw new ApiError(503,'STORAGE_UNAVAILABLE','文件存储暂不可用');return value;}
+const storageBudget=createStorageBudget({db,bucket,env:runtime});
 const sql=(query:string,...values:any[])=>db().prepare(query).bind(...values);
 const first=(query:string,...values:any[])=>sql(query,...values).first<Row>();
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -128,7 +130,7 @@ async function completeBuild(request:Request,id:string){
   }
   if(row.status!=='packaging')fail(409,'BUILD_STATE_CHANGED','请先进入打包阶段');
   const artifactKey=`builds/${id}/${crypto.randomUUID()}.html`,metadataJSON=JSON.stringify({...JSON.parse(row.metadata_json||'{}'),build:metadata});
-  await bucket().put(artifactKey,bytes,{httpMetadata:{contentType:'text/html'}});
+  await storageBudget.put(row.owner_id,artifactKey,bytes,{httpMetadata:{contentType:'text/html'}});
   try{
     const result=await sql(`UPDATE ft_build_jobs SET status='ready',artifact_key=?,artifact_bytes=?,artifact_hash=?,metadata_json=?,error=NULL,updated_at=? WHERE id=? AND lease_id=? AND status='packaging' AND lease_expires_at>?`,artifactKey,bytes.byteLength,artifactHash,metadataJSON,iso(),id,leaseId,iso()).run();
     if(result.meta.changes)return json({build:buildJSON(await first('SELECT * FROM ft_build_jobs WHERE id=?',id) as Row)});
