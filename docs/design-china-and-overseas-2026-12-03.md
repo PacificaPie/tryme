@@ -4,6 +4,8 @@
 
 涉及备案、数据出境、内容监管的地方，我只能指出「这里有门槛」，不能替你们判断是否适用。这些需要问做过的人或专业人士。
 
+**仓库里已经有一份更细的方案**：合并请求 #22（分支 `feat/wechat-independent-auth`，草稿）里的 `docs/china-dual-domain-plan-2026-11-18.md`，写了双域名的登录回跳、cookie、数据和媒体边界，以及大陆网络的测量模板。它的核心选择和本文一致：先保留一份主数据和统一的用户 ID，不要先建两个各自可写的数据库。双域名和国内托管的做法以那份为准；本文补充的是这次新出现的两件事：AI 供应商按地区选、作品文件变多变大以后的缓存。
+
 ## 1. 结论
 
 **现在继续用一套系统。** 一个数据库、一份存储，国内外用户用的是同一个站，作品和账号天然互通，不存在「怎么互通」的问题。同时做几件让国内用户用起来不那么差的事（第 3 节）。
@@ -73,3 +75,4 @@
 - Cloudflare 中国网络的要求：https://developers.cloudflare.com/china-network/
 - Cloudflare D1 的容量上限：https://developers.cloudflare.com/d1/platform/limits/
 - 仓库现状：`docs/project-status-2026-11-19.md`、`docs/wechat-login-feasibility-2026-11-17.md`
+- 双域名与国内部署准备（合并请求 #22 的分支上）：`docs/china-dual-domain-plan-2026-11-18.md`
