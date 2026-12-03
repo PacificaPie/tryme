@@ -13,7 +13,9 @@ const DISP='"Big Shoulders Display","DIN Condensed","Arial Narrow","Roboto Conde
 // The film's 4x4 ordered-dither matrix.
 const M=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 
-const glyphs=value=>Array.from(String(value??''));
+// One entry per character as a person sees it: a flag, a skin-toned or joined emoji and an accented letter stay whole.
+const segmenter=typeof Intl!=='undefined'&&typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+const glyphs=value=>segmenter?Array.from(segmenter.segment(String(value??'')),part=>part.segment):Array.from(String(value??''));
 function rnd(seed){let s=(seed>>>0)||1;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 // Writes one tracked line and returns its width; x null only measures.
 function spaced(g,text,x,y,track){const list=glyphs(text);let w=0;for(const ch of list){if(x!=null)g.fillText(ch,x+w,y);w+=g.measureText(ch).width+track;}return list.length?w-track:0;}

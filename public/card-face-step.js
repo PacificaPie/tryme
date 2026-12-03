@@ -45,7 +45,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   function paint(){
     frame=0;if(!alive())return;
     const author=previewAuthor(person,signature.value.trim(),location.origin),compact=canvas.getBoundingClientRect().width<480;
-    drawPortraitFace(canvas,faceProfile(author,english),{portrait:candidate?.canvas||figure,qr:qrRows(author.profileUrl),compact});
+    drawPortraitFace(canvas,faceProfile(author,english),{portrait:candidate?.canvas||figure,qr:qrRows(author.profileUrl||location.origin+'/'),compact});
   }
   const repaint=()=>{if(!frame)frame=requestAnimationFrame(paint);};
   // The saved portrait, else the avatar, else the first character of the name.
@@ -59,11 +59,16 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     };
     next();
   }
+  const submit=root.querySelector('button[type="submit"]');
   function controls(){
     uploadButton.textContent=t(person.portraitUrl?'换一张照片':'上传照片');
     removeButton.hidden=!person.portraitUrl||!!candidate;candidateBar.hidden=!candidate;
+    // Only a drawing can be drawn again; a prepared photo is used or dropped.
+    q('[data-candidate-again]').hidden=mode!=='ai';
     for(const button of [uploadButton,aiButton,removeButton,...candidateBar.querySelectorAll('button')])button.disabled=busy;
     aiButton.disabled=busy||!consentBox.checked;
+    // The preview is generated from the saved profile, so it waits for a save in flight.
+    if(submit)submit.disabled=busy;
   }
   const setBusy=value=>{busy=value;if(alive())controls();};
   function accept(next){person={...person,...next};onUser(next);loadFigure();controls();repaint();}
@@ -71,7 +76,9 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     say('正在保存形象…');
     const form=new FormData();form.set('portrait',new File([blob],'portrait.png',{type:'image/png'}));
     const result=await api('/api/me/portrait',{method:'POST',body:form,signal:AbortSignal.timeout(30000)});
-    if(!alive())return;candidate=null;figureSource='';accept(result.user);say('');notify(t('形象已更新。'));
+    // The portrait is saved whether or not this step is still on screen: the page must know.
+    if(!alive()){onUser(result.user);return;}
+    candidate=null;figureSource='';accept(result.user);say('');notify(t('形象已更新。'));
   }
   async function draw(){
     say('正在画，大约半分钟…');
@@ -94,14 +101,16 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     const chosen=file.files?.[0];file.value='';if(!chosen)return;
     const problem=portraitFileError(chosen);if(problem){say(problem);return;}
     if(mode==='ai'){photo=chosen;run(draw);return;}
-    run(async()=>{say('正在处理图片…');const prepared=await preparePortrait(chosen);await store(prepared.blob);});
+    // The prepared picture is shown on the card first; nothing is saved until it is accepted.
+    run(async()=>{say('正在处理图片…');const prepared=await preparePortrait(chosen);if(!alive())return;candidate=prepared;say('');controls();repaint();});
   });
   q('[data-candidate-use]').addEventListener('click',()=>run(()=>store(candidate.blob)));
   q('[data-candidate-again]').addEventListener('click',()=>run(draw));
   q('[data-candidate-drop]').addEventListener('click',()=>{candidate=null;photo=null;say('');controls();repaint();});
   removeButton.addEventListener('click',()=>run(async()=>{
     const result=await api('/api/me/profile',{method:'POST',body:{portrait:null},signal:AbortSignal.timeout(30000)});
-    if(!alive())return;figureSource='';accept(result.user);notify(t('形象已去掉。'));
+    if(!alive()){onUser(result.user);return;}
+    figureSource='';accept(result.user);notify(t('形象已去掉。'));
   }));
   signature.addEventListener('input',repaint);
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(repaint):null;observer?.observe(canvas);

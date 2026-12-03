@@ -62,6 +62,10 @@ test('code deployed ahead of migration 0026 still saves, reads and shares cards;
   const open=await anonymous('/api/public/cards/'+saved.card.id);assert.equal(open.status,200);assert.equal(open.body.card.stats,null);assert.equal(open.body.card.profileUrl,'');
   const user=await me(f);assert.deepEqual([user.latinName,user.portraitUrl,user.profileUrl,user.serial,user.since],['','','',null,'']);
   assert.equal((await profile(f,{name:'Still editable',bio:'Yes'})).status,200,'A profile save that does not touch the new fields still works');
+  // The two new writes answer clearly and change nothing: no half-saved profile, no stored picture left behind.
+  const early=await profile(f,{name:'Not saved',latinName:'ABC'});assert.equal(early.status,503);assert.equal(early.error.code,'CARD_FACE_UNAVAILABLE');assert.equal((await me(f)).name,'Still editable');
+  const objects=f.objects.size,noPicture=await picture(f,'portrait');assert.equal(noPicture.status,503);assert.equal(noPicture.error.code,'CARD_FACE_UNAVAILABLE');assert.equal(f.objects.size,objects);
+  assert.equal((await profile(f,{portrait:null})).status,503);assert.equal((await picture(f,'avatar')).status,200,'Avatars are unaffected');
   assert.equal((await visit(f,'0123456789')).headers.get('location'),'/');
 });
 
@@ -113,6 +117,14 @@ test('the three numbers follow publishing, other people playing and distinct peo
   assert.deepEqual(await stats(f,card,OTHER),await stats(f,card));
   assert.deepEqual((await anonymous('/api/public/cards/'+card.id)).body.card.stats,await stats(f,card));
   assert.equal((await f.api('/api/cards')).cards[0].stats,undefined,'Lists carry no live numbers');
+  // The totals are read for the opened card itself, not again for each of its cover images or for the page shell.
+  const covered=(await f.publish({cover:true,bytes:html('covered')})).work,{card:withCover}=await save(f,covered);
+  const queries=[],prepare=f.db.prepare;f.db.prepare=function(query){queries.push(query);return prepare.call(this,query);};
+  assert.equal((await anonymous('/api/public/cards/'+withCover.id+'/works/'+covered.id+'/cover')).status,200);
+  assert.equal((await sharing(f).page(new Request('https://site.test/c/'+withCover.id),withCover.id)).status,200);
+  assert(queries.length>1);assert(!queries.some(query=>/ft_creator_stats|ft_work_favorites/.test(query)),'No totals for a cover or the page shell');
+  queries.length=0;assert.equal((await anonymous('/api/public/cards/'+withCover.id)).status,200);f.db.prepare=prepare;
+  assert.equal(queries.filter(query=>/ft_creator_stats/.test(query)).length,1);
 });
 
 test('the account address lands on the current card and never says whether a code exists',async t=>{
@@ -141,6 +153,7 @@ test('a latin name is optional, short and plain; it is saved on its own and prin
   assert.equal((await profile(f,{latinName:''})).user.latinName,'');
   for(const bad of ['x'.repeat(25),'<b>','阿成',12,null])assert.equal((await profile(f,{latinName:bad})).status,422,String(bad));
   assert.equal(latinName("O'Neil-Wu Jr."),"O'Neil-Wu Jr.");assert.equal(latinName('ＡＢＣ'),'ABC');
+  assert.equal(latinName('O\u2019Neil'),"O'Neil",'The curly apostrophe a phone types is the same mark');assert.equal((await profile(f,{latinName:'D\u2018Arcy'})).user.latinName,"D'Arcy");
 });
 
 test('a portrait is an uploaded picture of its own, readable without signing in, and can be taken off',async t=>{
@@ -158,7 +171,19 @@ test('a portrait is an uploaded picture of its own, readable without signing in,
   const empty=new FormData();assert.equal((await f.api('/api/me/portrait',{method:'POST',body:empty})).status,422);
   assert.equal((await profile(f,{portrait:url})).status,422,'A portrait cannot be pointed at an address');
   assert.equal((await me(f)).portraitUrl,url);assert.equal((await me(f,OTHER)).portraitUrl,'');
-  const removed=await profile(f,{portrait:null});assert.equal(removed.user.portraitUrl,'');assert.equal(removed.user.avatarUrl,'/avatars/sun.svg');
+  assert.equal(open.headers.get('cache-control'),'public, max-age=300','A portrait can be taken off, so its address is not promised for a year');
+  // Replacing it removes the old picture: its row, its stored bytes and its public address.
+  const second=await picture(f,'portrait'),newer=second.user.portraitUrl;assert.notEqual(newer,url);
+  assert.equal((await anonymous(url)).status,404);assert.equal((await anonymous(newer)).status,200);
+  assert.deepEqual(f.deleted,['portraits/'+url.split('/').at(-1)]);assert(!f.objects.has('portraits/'+url.split('/').at(-1)));
+  assert.equal(f.database.prepare("SELECT COUNT(*) n FROM ft_profile_avatars WHERE object_key LIKE 'portraits/%'").get().n,1);
+  // An uploaded avatar is a different picture and is never touched by this.
+  const withAvatar=await picture(f,'avatar'),avatarUrl=withAvatar.user.avatarUrl;assert.equal((await anonymous(avatarUrl)).headers.get('cache-control'),'public, max-age=31536000, immutable');
+  const removed=await profile(f,{portrait:null});assert.equal(removed.user.portraitUrl,'');assert.equal(removed.user.avatarUrl,avatarUrl);
+  assert.equal((await anonymous(newer)).status,404,'A removed portrait is no longer served to anyone');assert.equal((await anonymous(avatarUrl)).status,200);
+  assert.equal(f.deleted.length,2);assert.equal(f.database.prepare("SELECT COUNT(*) n FROM ft_profile_avatars WHERE object_key LIKE 'portraits/%'").get().n,0);
+  // Someone else's portrait is out of reach of both actions.
+  const theirs=(await picture(f,'portrait',{owner:OTHER})).user.portraitUrl;await picture(f,'portrait');await profile(f,{portrait:null});assert.equal((await anonymous(theirs)).status,200);
   assert.equal(safePortraitURL('/avatars/sun.svg'),'','An illustration preset is not a portrait');assert.equal(safePortraitURL('https://evil.test/x.png'),'');
 });
 

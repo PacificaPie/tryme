@@ -16,8 +16,11 @@ export function cleanCityCard(payload,origin){
   const a=payload.author;let website='';try{const u=new URL(a.website);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password)website=u.href;}catch{}
   return {author:{name:text(a.name,140),headline:text(a.headline,120),bio:text(a.bio,500),signature:text(a.signature,80),avatarUrl:a.avatarUrl?localMedia(a.avatarUrl,origin):'',website,backStyle:['ink','ivory','cobalt'].includes(a.backStyle)?a.backStyle:'ink',...cleanCardFace(a,origin)},works};
 }
-export function cityView(payload,works){
+// Ink cards show the portrait face and open on it. Cards saved with ivory or cobalt paper keep
+// their text back and keep opening on their works, exactly as before.
+export const portraitFirst=author=>!['ivory','cobalt'].includes(author?.backStyle);
+export function cityView(payload,works,author){
   const index=works.findIndex(w=>w.id===payload.focusWorkId),pages=Math.max(1,Math.ceil(works.length/PAGE_SIZE));
-  // Internally the works side is still 'front'. A card opens on its portrait side ('back') until the viewer turns it.
-  return {face:payload.face==='front'?'front':'back',page:index>=0?Math.floor(index/PAGE_SIZE):Math.min(pages-1,Math.max(0,Number.isInteger(payload.page)?payload.page:0)),focusWorkId:index>=0?works[index].id:null};
+  // Internally the works side is still 'front'. A portrait-first card opens on 'back' until the viewer turns it.
+  return {face:(portraitFirst(author)?payload.face==='front':payload.face!=='back')?'front':'back',page:index>=0?Math.floor(index/PAGE_SIZE):Math.min(pages-1,Math.max(0,Number.isInteger(payload.page)?payload.page:0)),focusWorkId:index>=0?works[index].id:null};
 }

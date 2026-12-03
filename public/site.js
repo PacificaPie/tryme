@@ -639,7 +639,7 @@ async function renderBuilder(r,number){
   if(preview&&(preview.template!==NEW_CARD_STYLE.template||preview.backStyle!==NEW_CARD_STYLE.backStyle)){preview=null;write(storage.preview,null);}
   if(step===2&&!preview){go('/cards/me/template');return;}
   // The portrait face prints this account's live numbers; the maker shows them before anything is saved.
-  if(step>0){try{const {face}=await api('/api/me/card-face');if(!current())return;if(face&&me)me={...me,stats:face.stats||null};}catch(e){if(e.status===401)throw e;}}
+  if(step>0){try{const {face}=await api('/api/me/card-face');if(!current())return;if(face&&me)me={...me,latinName:face.latin||'',portraitUrl:face.portraitUrl||'',profileUrl:face.profileUrl||'',serial:face.serial??null,since:face.since||'',stats:face.stats||null};}catch(e){if(e.status===401)throw e;}}
   if(step===2)syncCardPreview(me);
   if(step===0){
     if(!applyHTML(cardsPage(`${cardBuilderTop(published)}${steps(0)}${head(t("选作品"))}<div class="select-grid">${works.map(w=>`<label class="select-work ${cardDraft.ids.includes(w.id)?'selected':''}"><input type="checkbox" value="${esc(w.id)}" ${cardDraft.ids.includes(w.id)?'checked':''}><div class="cover ${safeCover(w.coverUrl)?'':'empty-cover'}">${safeCover(w.coverUrl)?`<img src="${esc(safeCover(w.coverUrl))}" alt="" loading="lazy">`:`<span>${esc(w.name)}</span>`}</div><div class="select-copy">${esc(w.name)}<small>${esc(w.version)}</small></div></label>`).join('')}</div><div id="selection-order" class="selection-order"></div><div class="card-builder-footer"><span id="selection-count" class="selection-count" role="status"></span><button class="button primary" id="to-template" ${cardDraft.ids.length?'':'disabled'}>${t("下一步 →")}</button></div>`,'mine'),number))return;
@@ -689,7 +689,8 @@ function normalizeGalleryView(card,view={}){
   const sourcePageSize=Number.isInteger(view.pageSize)&&view.pageSize>0?view.pageSize:9,sourcePages=Math.max(1,Math.ceil(card.works.length/sourcePageSize));
   const sourcePage=Number.isInteger(view.page)?Math.max(0,Math.min(sourcePages-1,view.page)):0,mappedPage=Math.floor(sourcePage*sourcePageSize/pageSize);
   // A city card opens on its portrait side ('back'). A stored view from before that default existed only ever said 'front'.
-  const face=card.template==='city'?(view.v===2&&view.face==='front'?'front':'back'):view.face==='back'?'back':'front';
+  const portraitFirst=card.template==='city'&&!['ivory','cobalt'].includes(card.backStyle);
+  const face=portraitFirst?(view.v===2&&view.face==='front'?'front':'back'):view.face==='back'?'back':'front';
   return {v:2,open:view.open===true,face,inside,focusWorkId:focusIndex>=0?card.works[focusIndex].id:null,page:focusIndex>=0?Math.floor(focusIndex/pageSize):Math.min(pages-1,mappedPage),pageSize,yaw:Number.isFinite(view.yaw)?Math.max(inside?-1.3:-.65,Math.min(inside?1.3:.85,view.yaw)):0};
 }
 
