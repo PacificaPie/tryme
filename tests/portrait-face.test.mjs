@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import jsQR from 'jsqr';
 import {FACE,drawPortraitFace,faceProfile,formatCount,initialPortrait,qrRows} from '../public/lit-city/portrait-face.js';
-import {cleanCardFace,cleanCityCard,cityView} from '../public/lit-city/data.js';
-import {portraitCrop,portraitFileError,preparePortraitPixels} from '../public/portrait-prep.js';
+import {cleanCardFace,cleanCityCard,cityView,portraitFirst} from '../public/lit-city/data.js';
+import {BACKGROUND_SIDE_SHARE,portraitCrop,portraitFileError,preparePortraitPixels} from '../public/portrait-prep.js';
 import {previewAuthor} from '../public/card-face-step.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
 
@@ -66,6 +66,13 @@ test('long names, roles and lines shrink, then end with an ellipsis; nothing is 
   assert(numbers.every(item=>item.size<122&&item.size>=64));assert(numbers.at(-1).x+numbers.at(-1).text.length*numbers.at(-1).size*0.6<=2048-88);
 });
 
+test('a flag, a joined or skin-toned emoji and an accented letter are each drawn whole',()=>{
+  const face=paint(author({name:'小林🇨🇳',signature:'写代码👩‍💻也画画👍🏽',headline:'Cafe\u0301 owner'}));
+  const pieces=face.drawn.text.map(item=>item.text);
+  for(const whole of ['🇨🇳','👩‍💻','👍🏽','e\u0301'])assert(pieces.includes(whole),whole);
+  for(const broken of ['🇨','👩','💻','👍','\u200d','\u0301'])assert(!pieces.includes(broken),'split: '+JSON.stringify(broken));
+});
+
 test('an empty profile still makes a whole card: no stray quote marks, bars, numbers or caption',()=>{
   const empty=paint({name:'',headline:'',bio:'',signature:'',...cleanCardFace({},origin)},{portrait:null,qr:false}),text=empty.all();
   assert(text.includes('创作者'));assert(text.includes('CREATOR'));
@@ -94,8 +101,8 @@ test('the account code is a real QR of the address and a missing address draws n
 
 test('a creator with no picture gets the first character of the name as the figure',()=>{
   const drawn=[],canvas=()=>({width:0,height:0,getContext:()=>({fillStyle:'',font:'',textAlign:'',textBaseline:'',fillRect(){},fillText:text=>drawn.push(text)})});
-  assert.equal(initialPortrait('林间',canvas).width,512);initialPortrait('  Ada ',canvas);initialPortrait('👩‍🚀 crew',canvas);initialPortrait('',canvas);
-  assert.deepEqual(drawn,['林','A','👩','·']);
+  assert.equal(initialPortrait('林间',canvas).width,512);initialPortrait('  Ada ',canvas);initialPortrait('👩‍🚀 crew',canvas);initialPortrait('🇨🇳小林',canvas);initialPortrait('',canvas);
+  assert.deepEqual(drawn,['林','A','👩‍🚀','🇨🇳','·'],'A joined emoji or a flag is one character');
 });
 
 test('the card document lets the face fields through only as this site’s own values',()=>{
@@ -111,16 +118,31 @@ test('the card document lets the face fields through only as this site’s own v
 test('a card opens on its portrait side until the viewer turns it over',()=>{
   const works=[{id:'one'}];
   assert.equal(cityView({},works).face,'back');assert.equal(cityView({face:'back'},works).face,'back');assert.equal(cityView({face:'front'},works).face,'front');assert.equal(cityView({face:'sideways'},works).face,'back');
+  // Cards saved with ivory or cobalt paper have no portrait face: they open on their works, as they always did.
+  for(const backStyle of ['ivory','cobalt']){const old={backStyle};assert.equal(portraitFirst(old),false);assert.equal(cityView({},works,old).face,'front');assert.equal(cityView({face:'back'},works,old).face,'back');assert.equal(cityView({face:'sideways'},works,old).face,'front');}
+  assert.equal(portraitFirst({backStyle:'ink'}),true);assert.equal(portraitFirst(undefined),true);assert.equal(cityView({},works,{backStyle:'ink'}).face,'back');
   const controller=readFileSync(new URL('../public/lit-city/controller.js',import.meta.url),'utf8'),player=readFileSync(new URL('../public/lit-city/player.js',import.meta.url),'utf8'),back=readFileSync(new URL('../public/lit-city/back.js',import.meta.url),'utf8');
   // What a person reads: the portrait side is the front, the works side is where the button goes.
   assert.match(controller,/view\.face==='back'\?say\('看作品 ↻','View works ↻'\):say\('回到正面 ↻','Back to the front ↻'\)/);
   assert.match(readFileSync(new URL('../public/lit-city/index.html',import.meta.url),'utf8'),/<button disabled id="flip" type="button">看作品 ↻<\/button>/);
-  // The works-side entrance waits for the first turn, and the portrait side is presented square on.
-  assert.match(player,/var introPending=!saved&&!!options\.autoplay&&options\.face==='back';/);assert.match(player,/if\(flip\.intro&&k>=\.5\)\{flip\.intro=false;tt=0;playing=true;\}/);
+  assert.match(controller,/:\(view\.face==='back'\?say\('回到作品 ↻','View works ↻'\):say\('翻到背面 ↻','About the creator ↻'\)\)/,'Earlier cards keep their earlier words');
+  assert.match(controller,/portraitFirst:portraitFirst\(data\.author\)/);assert.match(controller,/view=cityView\(payload,data\.works,data\.author\)/);
+  // Without a 3D card there is no portrait side to look at: the fallback shows the works and their list.
+  assert.match(controller,/function fallback\(\)\{failed=true;view\.face='front';/);
+  // The works-side entrance waits for the first look, and the portrait side is presented square on.
+  assert.match(player,/var introPending=portraitFirst&&!saved&&!!options\.autoplay&&options\.face==='back';/);
+  // The two camera positions are far apart, so the entrance is reached through a soft cut, never a turn or a jump.
+  assert.match(player,/if\(intro\)\{flip=null;dip=\{out:true,k:0\};wake\(\);return;\}/);assert.match(player,/if\(dip\.out\)\{rotation\.yaw=[^;]+;rotation\.pitch=0;tt=0;playing=true;dip=\{out:false,k:0\};\}/);
+  assert.doesNotMatch(player,/flip\.intro/);assert.match(player,/function settle\(\)\{if\(dip\)\{dip=null;canvas\.style\.opacity='';\}/,'Touching the card ends the cut at once');
+  // Works already seen by dragging the card over are not introduced again later.
+  assert.match(player,/if\(next!==facing\)\{facing=next;if\(next==='front'\)introPending=false;/);
+  assert.match(player,/var straight=portraitFirst&&\(saved\?saved\.straight===true:options\.face==='back'\);/);
   assert.match(player,/function straightPitch\(\)\{[^}]*U\.track\(P\?C\.CAM\.phiP:C\.CAM\.phi,END\)-Math\.PI\/2;\}/);
   // Cards saved with ivory or cobalt paper keep the text back they were made with.
   assert.match(back,/const portraitFace=!\['ivory','cobalt'\]\.includes\(author\.backStyle\)/);
   assert.match(back,/const sources=\[author\.portraitUrl,author\.avatarUrl\]\.filter\(Boolean\)/);
+  // A card whose creator has no code of their own yet still carries a scannable one, to the site.
+  assert.match(back,/qrRows\(author\.profileUrl\|\|location\.origin\+'\/'\)/);
 });
 
 test('a photo becomes a grey figure on pure black, and a busy picture keeps all of itself',()=>{
@@ -134,6 +156,11 @@ test('a photo becomes a grey figure on pure black, and a busy picture keeps all 
   for(let i=0;i<wall.length;i+=4){assert.equal(wall[i],wall[i+1]);assert.equal(wall[i],wall[i+2]);assert.equal(wall[i+3],255);}
   // The same figure on black, as a redrawn cartoon arrives.
   const cartoon=paintPixels((x,y)=>inside(x,y)?[60+x*2,60+x*2,60+x*2]:[0,0,0]);assert(preparePortraitPixels(cartoon,size).background>0.5);assert.equal(at(cartoon,2,2),0);assert(at(cartoon,44,34)>150);
+  // Head and shoulders: the plain shirt reaches the bottom edge and both lower corners. It is the person, not background.
+  const shoulders=(x,y)=>y>44&&Math.abs(x-32)<(y-40)*2.2,bust=paintPixels((x,y)=>inside(x,y)?[150,120,100]:shoulders(x,y)?[40,70,150]:[230,230,228]);
+  assert(preparePortraitPixels(bust,size).background>0.2);
+  for(const [x,y] of [[32,63],[10,63],[54,63],[32,56],[2,63],[61,63]])assert(at(bust,x,y)>0,`shirt kept at ${x},${y}`);
+  assert.equal(at(bust,2,2),0);assert.equal(at(bust,61,10),0);assert(BACKGROUND_SIDE_SHARE>0.5&&BACKGROUND_SIDE_SHARE<0.75);
   // Texture all the way to the edges: there is no plain background to take away.
   const busy=paintPixels((x,y)=>{const v=(x*37+y*91)%256;return [v,(v*3)%256,(v*7)%256];});assert.equal(preparePortraitPixels(busy,size).background,0);
   assert(new Set(Array.from({length:size},(_,x)=>at(busy,x,0))).size>8,'The border keeps its detail');
@@ -152,4 +179,18 @@ test('the maker previews this account’s own face, and a preview keeps up with 
   assert.notEqual(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,latinName:'L J'})));
   assert.equal(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,stats:{works:9,plays:9,favorites:9}})),'Live numbers never make a preview stale');
   assert.equal(withCardIdentity({id:'x',authorId:'someone-else',latin:'THEIRS'},user).latin,'THEIRS','Never projected onto another person’s card');
+});
+
+test('an uploaded photo is shown on the card first and saved only when accepted',()=>{
+  const step=readFileSync(new URL('../public/card-face-step.js',import.meta.url),'utf8');
+  assert.match(step,/const prepared=await preparePortrait\(chosen\);if\(!alive\(\)\)return;candidate=prepared;/);
+  assert.doesNotMatch(step,/preparePortrait\(chosen\);await store/);
+  assert.match(step,/q\('\[data-candidate-use\]'\)\.addEventListener\('click',\(\)=>run\(\(\)=>store\(candidate\.blob\)\)\)/);
+  assert.match(step,/q\('\[data-candidate-again\]'\)\.hidden=mode!=='ai';/,'Only a drawing can be drawn again');
+  // A save that finishes after the step was left still reaches the page, and the preview waits for a save in flight.
+  assert.match(step,/if\(!alive\(\)\)\{onUser\(result\.user\);return;\}/);assert.match(step,/if\(submit\)submit\.disabled=busy;/);
+  // The maker keeps every printed field of the account current, so a second card in one visit previews its number too.
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.match(site,/me=\{\.\.\.me,latinName:face\.latin\|\|'',portraitUrl:face\.portraitUrl\|\|'',profileUrl:face\.profileUrl\|\|'',serial:face\.serial\?\?null,since:face\.since\|\|'',stats:face\.stats\|\|null\}/);
+  assert.match(site,/const portraitFirst=card\.template==='city'&&!\['ivory','cobalt'\]\.includes\(card\.backStyle\);/);
 });

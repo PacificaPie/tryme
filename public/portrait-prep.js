@@ -3,6 +3,8 @@
 // browser; only the prepared square is ever uploaded.
 export const PORTRAIT_SIZE=768;
 export const PORTRAIT_MAX_BYTES=2*1024*1024;
+// How far down the two sides the background may start from.
+export const BACKGROUND_SIDE_SHARE=0.62;
 const TYPES=new Set(['image/png','image/jpeg','image/webp']);
 
 export function portraitFileError(file){
@@ -18,15 +20,18 @@ export function portraitCrop(width,height){
 }
 
 // RGBA pixels of a size×size square, changed in place.
-// 1. The background is whatever spreads inward from the four edges while staying
-//    close to the colour it started from. It becomes pure black, which the card
-//    never dots. A picture with a busy background keeps all of itself.
+// 1. The background is whatever spreads inward from the top edge and the upper
+//    part of the two sides while staying close to the colour it started from. It
+//    becomes pure black, which the card never dots. The bottom edge is never a
+//    starting point: in a head-and-shoulders picture that is the person's clothes.
+//    A picture with a busy background keeps all of itself.
 // 2. The rest becomes grey and its darkest and lightest tones are pulled apart.
 export function preparePortraitPixels(data,size,{tolerance=20}={}){
   const n=size*size,back=new Uint8Array(n),seedR=new Uint8Array(n),seedG=new Uint8Array(n),seedB=new Uint8Array(n),queue=new Int32Array(n),limit=tolerance*tolerance*3;
   let head=0,tail=0;
   const add=(i,r,g,b)=>{back[i]=1;seedR[i]=r;seedG[i]=g;seedB[i]=b;queue[tail++]=i;};
-  for(let k=0;k<size;k++)for(const i of [k,n-size+k,k*size,k*size+size-1])if(!back[i])add(i,data[i*4],data[i*4+1],data[i*4+2]);
+  const sides=Math.floor(size*BACKGROUND_SIDE_SHARE);
+  for(let k=0;k<size;k++)for(const i of [k,...(k<sides?[k*size,k*size+size-1]:[])])if(!back[i])add(i,data[i*4],data[i*4+1],data[i*4+2]);
   const step=[-1,1,-size,size];
   while(head<tail){
     const i=queue[head++],x=i%size,r=seedR[i],g=seedG[i],b=seedB[i];
