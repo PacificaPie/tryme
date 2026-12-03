@@ -1,5 +1,7 @@
 # 独立 Cloudflare 部署
 
+现有 `trymecard.com` 的 main 自动发布配置见[自动生产部署](./automatic-production-deployment.md)。下文保留独立环境初始化和手动发布操作；早期 staging 状态不是当前生产站状态。
+
 这个目标使用 Cloudflare Worker + D1 + R2，以及 Clerk 登录。访问者不需要 ChatGPT 账户。2026-11-16 已发布 `workers.dev` 临时公网测试站，使用独立 staging D1/R2 和 Clerk development 实例，公开配置在 `wrangler.standalone.staging.jsonc`。实际资源、验收与限制见 [本次部署记录](./cloud-deployment-2026-11-16.md)。正式域名与 Clerk production 实例尚未配置。
 
 默认 `npm run dev` / `npm run build` 仍是 Sites 目标。独立目标必须显式选择 `FUNTRACK_TARGET=standalone`，使用 `worker/standalone.ts`，关闭 Sites mock 登录与连接器预览。它不读取 `.openai/hosting.json`，也不会复制 Sites 的云资源描述。
