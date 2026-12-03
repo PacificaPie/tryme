@@ -9,6 +9,7 @@ import { mountPublishWizard, publishProgress, normalizePublishDraft } from './pu
 import { mountPublishMedia, sourceForm } from './publish-media.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
+import { publishPolishMarkup, publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
@@ -495,7 +496,7 @@ function renderPublish(number){
   if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works">${t("← 我的作品")}</a>${head(t("发布作品"))}
     <form id="publish-form" class="form">
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
-      <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required>${esc(d.desc)}</textarea></div>
+      <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required>${esc(d.desc)}</textarea>${publishPolishMarkup()}</div>
       <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${WORK_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small><div id="publish-category-hint" class="category-hint" role="status" aria-live="polite" hidden></div></div>
       <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
@@ -506,7 +507,7 @@ function renderPublish(number){
       <section id="publish-cover-draft" class="external-cover" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
-      <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><small id="cover-upload-hint">${t("PNG、JPG 或 WebP，最大 2 MiB。")}</small></div>
+      <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><small id="cover-upload-hint">${t("PNG、JPG 或 WebP，最大 2 MiB。")}</small>${publishAiCoverMarkup()}</div>
       <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><a class="button quiet" href="#/studio/works">${t("保存草稿并返回")}</a></div>
       <details class="sample-links"><summary>${t("示例文件")}</summary><div><a class="text-link" href="/examples/more.html" target="_blank" rel="noopener">${t("浏览 9 个可玩示例 ↗")}</a></div></details>
     </form></div>`,number))return;
@@ -549,15 +550,19 @@ function renderPublish(number){
     if(event.target.closest('[data-import-check]'))publishAvailability?.refresh();
     if(event.target.closest('[data-import-local]')&&!publishPending&&!githubPending){const input=$('input[name="source"][value="html"]',form);input.checked=true;input.dispatchEvent(new Event('input',{bubbles:true}));$('#game-file').focus();}
   });
-  $('#cover-file').addEventListener('change',async event=>{
-    const file=event.target.files[0];if(!file)return;
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){publishError="请选择不超过 2 MB 的 PNG、JPG 或 WebP 图片。";event.target.value='';refreshPublishState();return;}
+  // One path for a cover the creator picked and for one they accepted from the AI helper.
+  const useCoverFile=async(file,input=null)=>{
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){publishError="请选择不超过 2 MB 的 PNG、JPG 或 WebP 图片。";if(input)input.value='';refreshPublishState();return;}
     coverFile=file;publishCoverDraft?.manual(true);delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
-  });
+  };
+  $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(file)return useCoverFile(file,event.target);});
+  // A cover is redrawn from the picture already chosen, else from the screenshot taken of the work.
+  const publishAi=mountPublishAi(form,{api,isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file);},
+    getCoverSource:async()=>{if(coverFile)return coverFile;const capture=publishCoverDraft?.state.cover;if(capture?.status!=='ready'||!capture.url)return null;const response=await fetch(capture.url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile),captureStatus:publishCoverDraft?.state.cover?.status}),onStep:step=>{publishDraft.step=step;savePublish();},onError:message=>{publishError=message;refreshPublishState();}});
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();}};
+  publishWizard={refresh(){folder.refresh();wizard.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();}};
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
 async function importGithub(){

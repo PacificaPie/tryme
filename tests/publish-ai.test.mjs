@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PAGE_TEXT_MAX,pageTextFromHTML,publishPolishMarkup,publishAiCoverMarkup,mountPublishAi} from '../public/publish-ai.js';
+import {setLocale} from '../public/i18n.js';
+
+// A stand-in for the two helper blocks: just enough of an element to click, hide and read.
+function node(extra={}){return {hidden:false,disabled:false,textContent:'',src:'',listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},click(){return this.listeners.click?.();},...extra};}
+function block(){
+  const parts={'.publish-ai-status':node(),'.publish-ai-result':node({hidden:true}),'[data-ai-run]':node(),'[data-ai-again]':node(),'[data-ai-use]':node(),'[data-ai-drop]':node(),'[data-ai-text]':node(),'[data-ai-questions]':node({hidden:true}),'[data-ai-image]':node()};
+  parts['.publish-ai-result'].querySelector=selector=>parts[selector];
+  return {hidden:true,parts,querySelector:selector=>parts[selector],querySelectorAll:()=>['[data-ai-run]','[data-ai-again]','[data-ai-use]','[data-ai-drop]'].map(key=>parts[key])};
+}
+function page({capabilities={polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:2}},answers={}}={}){
+  const polish=block(),cover=block(),events=[],calls=[],applied=[];
+  const desc=node({value:'草稿',dispatchEvent(event){events.push(event.type);},focus(){}});
+  const form={isConnected:true,elements:{name:{value:' 小小宇宙 '},desc,category:{value:'game'}},querySelector:selector=>({'#publish-polish':polish,'#publish-ai-cover':cover}[selector])};
+  const api=async(path,options={})=>{calls.push({path,options});if(path==='/api/ai/capabilities'){if(capabilities instanceof Error)throw capabilities;return {capabilities};}const answer=answers[path];if(answer instanceof Error)throw answer;return typeof answer==='function'?answer(options):answer;};
+  return {polish,cover,form,desc,events,calls,applied,api};
+}
+const settle=()=>new Promise(resolve=>setTimeout(resolve,5));
+
+test('page text keeps what a visitor reads and drops code, markup and hidden parts',()=>{
+  const html='<!doctype html><html><head><title>标题不算</title><style>body{color:red}</style></head><body><!-- 注释 --><h1>小小宇宙</h1><script>var secret="x<y";</script><p>点 5 下星星 &amp; 过关&nbsp;&lt;3&gt;</p><noscript>需要脚本</noscript><svg><text>图里的字</text></svg><button aria-label="点星星">0</button></body></html>';
+  assert.equal(pageTextFromHTML(html),'小小宇宙 点 5 下星星 & 过关 <3> 0');
+  assert.equal(pageTextFromHTML('<p>a &amp;lt; b</p>'),'a &lt; b','An escaped entity is not decoded twice');
+  assert.equal(pageTextFromHTML('<p>'+'字'.repeat(9000)+'</p>').length,PAGE_TEXT_MAX);
+  for(const empty of ['',null,undefined,'<script>only()</script>'])assert.equal(pageTextFromHTML(empty),'');
+});
+
+test('both helpers start hidden, sit inside the field they serve and have no Chinese in English',()=>{
+  for(const markup of [publishPolishMarkup(),publishAiCoverMarkup()]){assert.match(markup,/^<div id="publish-(polish|ai-cover)" class="publish-ai" hidden>/);assert.match(markup,/<div class="publish-ai-result" hidden>/);assert.equal(markup.split('data-ai-use').length-1,1);}
+  setLocale('en');try{for(const markup of [publishPolishMarkup(),publishAiCoverMarkup()])assert.doesNotMatch(markup,/[㐀-鿿]/);}finally{setLocale('zh-CN');}
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.match(site,/<textarea id="publish-desc"[^>]*>\$\{esc\(d\.desc\)\}<\/textarea>\$\{publishPolishMarkup\(\)\}<\/div>/,'The wizard moves a whole field between steps');
+  assert.match(site,/<small id="cover-upload-hint">[^<]*<\/small>\$\{publishAiCoverMarkup\(\)\}<\/div>/);
+  // An accepted cover goes through the same checks and saving as a picked file.
+  assert.match(site,/applyCover:file=>\{if\(!publishPending\)void useCoverFile\(file\);\}/);
+});
+
+test('the helpers only appear when the site reports them available with allowance left',async()=>{
+  for(const [capabilities,expected] of [
+    [{polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:1}},[false,false]],
+    [{polish:{enabled:true,remaining:0},cover:{enabled:false,remaining:3}},[true,true]],
+    [{polish:{enabled:'yes',remaining:5}},[true,true]],
+    [Object.assign(new Error('NOT_FOUND'),{status:404}),[true,true]],
+  ]){
+    const f=page({capabilities});mountPublishAi(f.form,{api:f.api});await settle();
+    assert.deepEqual([f.polish.hidden,f.cover.hidden],expected,JSON.stringify(capabilities));
+  }
+  const gone=page();gone.form.isConnected=false;mountPublishAi(gone.form,{api:gone.api});await settle();assert.equal(gone.polish.hidden,true,'A form that left the page is not touched');
+});
+
+test('polish sends the name, type, draft and page words, and writes nothing until the suggestion is accepted',async()=>{
+  const f=page({answers:{'/api/ai/polish':{desc:'一个点星星过关的小游戏。\n点五下过一关，一共三关。',questions:['用什么键操作？','',42,'第三个不显示']}}});
+  const file={slice:(from,to)=>({text:async()=>{assert.deepEqual([from,to],[0,600000]);return '<h1>小小宇宙</h1><script>x()</script><p>点 5 下星星过关</p>';}})};
+  mountPublishAi(f.form,{api:f.api,getFile:()=>file});await settle();
+  await f.polish.parts['[data-ai-run]'].click();
+  const sent=f.calls.find(call=>call.path==='/api/ai/polish');
+  assert.equal(sent.options.method,'POST');assert.deepEqual(sent.options.body,{name:'小小宇宙',category:'game',draft:'草稿',pageText:'小小宇宙 点 5 下星星过关'});
+  assert.equal(f.polish.parts['.publish-ai-result'].hidden,false);assert.equal(f.polish.parts['[data-ai-text]'].textContent,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');
+  assert.equal(f.polish.parts['[data-ai-questions]'].textContent,'还缺这些信息：用什么键操作？ 42');
+  assert.equal(f.desc.value,'草稿');assert.deepEqual(f.events,[]);
+  f.polish.parts['[data-ai-use]'].click();
+  assert.equal(f.desc.value,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');assert.deepEqual(f.events,['input'],'Written the way typing would, so the form saves and checks it');
+  assert.equal(f.polish.parts['.publish-ai-result'].hidden,true);
+  // Discarding leaves the draft alone.
+  await f.polish.parts['[data-ai-run]'].click();f.polish.parts['[data-ai-drop]'].click();assert.equal(f.desc.value,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');assert.deepEqual(f.events,['input']);
+});
+
+test('a failed or used-up request says so in the helper and leaves the form alone',async()=>{
+  for(const [error,message] of [[Object.assign(new Error('今天的润色次数用完了'),{code:'AI_LIMIT',status:429}),'今天的次数用完了，明天再来。'],[Object.assign(new Error('生成服务暂时不可用'),{code:'AI_UPSTREAM',status:502}),'生成服务暂时不可用'],[new TypeError('fetch failed'),'这次没有成功，可以再试一次。']]){
+    const f=page({answers:{'/api/ai/polish':error}});mountPublishAi(f.form,{api:f.api});await settle();
+    await f.polish.parts['[data-ai-run]'].click();
+    assert.equal(f.polish.parts['.publish-ai-status'].textContent,message);assert.equal(f.polish.parts['.publish-ai-result'].hidden,true);assert.equal(f.desc.value,'草稿');
+    assert.equal(f.polish.parts['[data-ai-run]'].disabled,false,'The button is released for another try');
+  }
+});
+
+test('a cover is redrawn from the work’s own picture and only becomes the cover when accepted',async t=>{
+  const made=[],revoked=[],original={create:URL.createObjectURL,revoke:URL.revokeObjectURL};
+  URL.createObjectURL=file=>{made.push(file);return 'blob:cover-'+made.length;};URL.revokeObjectURL=url=>revoked.push(url);
+  t.after(()=>{URL.createObjectURL=original.create;URL.revokeObjectURL=original.revoke;});
+  const image={mime:'image/jpeg',base64:Buffer.from([255,216,255,1,2,3]).toString('base64')};
+  const f=page({answers:{'/api/ai/cover':{image}}});let source=null;
+  const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>source,applyCover:file=>f.applied.push(file)});await settle();
+  // No screenshot and no chosen picture yet: nothing is sent.
+  await f.cover.parts['[data-ai-run]'].click();
+  assert.equal(f.calls.filter(call=>call.path==='/api/ai/cover').length,0);assert.equal(f.cover.parts['.publish-ai-status'].textContent,'先等截图完成，或者先传一张作品画面。');
+  source=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
+  await f.cover.parts['[data-ai-run]'].click();
+  const sent=f.calls.find(call=>call.path==='/api/ai/cover').options.body;
+  assert.equal(sent.get('image').type,'image/png');assert.equal(sent.get('name'),'小小宇宙');assert.equal(sent.get('desc'),'草稿');
+  assert.equal(f.cover.parts['[data-ai-image]'].src,'blob:cover-1');assert.equal(made[0].name,'ai-cover.jpg');assert.equal(made[0].type,'image/jpeg');assert.deepEqual(f.applied,[]);
+  // Another one replaces the candidate and frees the first.
+  await f.cover.parts['[data-ai-again]'].click();assert.deepEqual(revoked,['blob:cover-1']);assert.equal(f.cover.parts['[data-ai-image]'].src,'blob:cover-2');
+  f.cover.parts['[data-ai-use]'].click();assert.equal(f.applied.length,1);assert.equal(f.applied[0],made[1]);
+  f.cover.parts['[data-ai-use]'].click();assert.equal(f.applied.length,1,'Accepted once');
+  helper.dispose();assert(revoked.includes('blob:cover-2'));
+  // An answer that is not a picture never reaches the form.
+  const bad=page({answers:{'/api/ai/cover':{image:{mime:'text/html',base64:'PGI+'}}}});
+  mountPublishAi(bad.form,{api:bad.api,getCoverSource:async()=>source,applyCover:file=>bad.applied.push(file)});await settle();
+  await bad.cover.parts['[data-ai-run]'].click();assert.equal(bad.cover.parts['.publish-ai-result'].hidden,true);assert.deepEqual(bad.applied,[]);
+});
