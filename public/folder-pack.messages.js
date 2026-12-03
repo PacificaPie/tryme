@@ -44,7 +44,7 @@ export const FOLDER_ISSUES = Object.freeze({
   WORKER: ['{file} 里有创建 Web Worker 的代码。站内不允许创建 Worker；如果作品要用到它，会运行不了。', '{file} contains code that creates a Web Worker. Workers cannot be created on TryMe; if the work needs one, it will not run.'],
   SERVICE_WORKER: ['{file} 会注册 Service Worker。站内读取 navigator.serviceWorker 会直接报错，可能让后面的代码不再执行；请删掉这段注册代码。', '{file} registers a service worker. Reading navigator.serviceWorker throws an error on TryMe and can stop the code after it. Remove the registration.'],
   DYNAMIC_IMPORT: ['{file} 里有动态 import()。站内不能在运行时加载模块；如果作品要用到它，会运行不了。', '{file} contains a dynamic import(). Modules cannot be loaded at run time on TryMe; if the work needs it, it will not run.'],
-  STORAGE: ['{file} 用了 {detail}。站内访问它们会直接报错（作品运行在隔离的沙箱里，不能保存数据）；请加上 try/catch，或改成只在内存里记录。', '{file} uses {detail}. Accessing them throws an error on TryMe, where works run in an isolated sandbox and cannot store data. Wrap the access in try/catch, or keep the data in memory.'],
+  STORAGE: ['{file} 用了 {detail}。站内访问它们会直接报错；存档请改用 localStorage，TryMe 会让它跟着玩家的账号保存。', '{file} uses {detail}. Accessing them throws an error on TryMe. Save with localStorage instead: TryMe keeps it with the player\'s account.'],
   EVAL: ['{file} 用了 {detail}。站内禁止把字符串当代码执行，执行到这里会报错。', '{file} uses {detail}. Running a string as code is blocked on TryMe and throws an error when reached.'],
   DIALOG: ['{file} 用了 {detail}。站内不会弹出这些系统对话框（会直接返回空值），请改成页面里的提示。', '{file} uses {detail}. These system dialogs do not open on TryMe and return an empty value at once. Show the message inside the page instead.'],
   WASM: ['{file} 用到了 WebAssembly。站内不能编译运行 WebAssembly；如果作品要靠它运行，会启动不了。', '{file} uses WebAssembly, which cannot be compiled or run on TryMe. If the work depends on it, it will not start.'],
