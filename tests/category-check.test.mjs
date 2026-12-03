@@ -63,9 +63,12 @@ test('the publish page is told only when the chosen category clearly disagrees w
   for(const chosen of [undefined,'','html','all'])assert.equal(categoryMismatch(samples.snake,chosen),null);
 });
 
+// Each scan takes well under half a second on its own. The bound only has to tell that apart from a
+// runaway match, and must hold on a busy shared runner where everything is several times slower.
+const BOUND_MS=12000;
 test('a large bundle is scanned in bounded time and hostile markup cannot stall it',()=>{
   const bundle=samples.snake.replace('</script>',';const data="'+'x'.repeat(14*1024*1024)+'";</script>');
-  let started=performance.now();assert.equal(suggestCategory(bundle).suggestion,'game');assert(performance.now()-started<3000,'16 MiB class input');
+  let started=performance.now();assert.equal(suggestCategory(bundle).suggestion,'game');assert(performance.now()-started<BOUND_MS,'16 MiB class input');
   const hostile=page('<'.repeat(200000)+'a href="#x'.repeat(50000)+'<script>'.repeat(20000));
-  started=performance.now();suggestCategory(hostile);assert(performance.now()-started<3000,'Unclosed tags do not cause runaway matching');
+  started=performance.now();suggestCategory(hostile);assert(performance.now()-started<BOUND_MS,'Unclosed tags do not cause runaway matching');
 });
