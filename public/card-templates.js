@@ -3,7 +3,7 @@ import {avatarMarkup} from './avatars.js';
 
 registerMessages({
   '创作者名片': 'Creator cards', '制作名片': 'Create a card', '我的已保存名片': 'My saved card',
-  '制作步骤': 'Card steps', '选作品': 'Choose works', '选模板': 'Choose a layout', '生成名片': 'Generate card',
+  '制作步骤': 'Card steps', '选作品': 'Choose works', '资料与签名': 'Profile & signature', '生成名片': 'Generate card',
   '作品顺序': 'Work order', '调整作品顺序': 'Arrange works', '已选 {count} 件': '{count} selected',
   '你的名片': 'Your card', '返回名片': 'Back to cards', '保存并分享': 'Save and share',
   '灯城名片':'Lit city','作品点亮一座城，翻面认识你':'A city of works, your identity on the back',
@@ -12,8 +12,11 @@ registerMessages({
   '上一件作品': 'Previous work', '下一件作品': 'Next work', '作品目录': 'Work index',
   '查看': 'View', '查看作品': 'View work', '第 {current} 件，共 {total} 件': 'Work {current} of {total}',
   '选择作品 {name}': 'Select work {name}', '在名片中查看 {name}': 'Show {name} in this card',
+  '原名片使用早期模板「{name}」，新名片统一使用灯城名片。': 'The original card uses an earlier template, “{name}”. New cards use Lit city.',
 });
 
+// A saved card keeps the layout it was saved with, so all six stay here to name
+// and draw saved cards. Only NEW_CARD_TEMPLATE can be used to make a card now.
 export const CARD_TEMPLATES = Object.freeze([
   { id:'wall', name:'白墙画展', description:'平铺浏览作品' },
   { id:'fold', name:'卡中展厅', description:'展开名片，进入展厅' },
@@ -22,6 +25,17 @@ export const CARD_TEMPLATES = Object.freeze([
   { id:'editorial', name:'作品手记', description:'代表作与创作故事' },
   { id:'filmstrip', name:'放映册', description:'逐件看作品' },
 ]);
+export const NEW_CARD_TEMPLATE = CARD_TEMPLATES.find(template => template.id === 'city');
+// What a card made now is saved with: the one layout and its dark back.
+export const NEW_CARD_STYLE = Object.freeze({ template: NEW_CARD_TEMPLATE.id, backStyle: 'ink' });
+
+// Said wherever a new card starts from a saved one made with an earlier layout.
+// An unknown saved id is drawn by the wall renderer, so it is named as that.
+export function earlierTemplateNotice(card) {
+  if (!card || card.template === NEW_CARD_TEMPLATE.id) return '';
+  const template = CARD_TEMPLATES.find(item => item.id === card.template) || CARD_TEMPLATES.find(item => item.id === 'wall');
+  return t('原名片使用早期模板「{name}」，新名片统一使用灯城名片。', { name: t(template.name) });
+}
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 

@@ -8,16 +8,18 @@ import { setLocale } from '../public/i18n.js';
 const creator = { id:'author-one', name:'A creator', bio:'Small games', headline:'Maker', website:'https://example.com/', avatarUrl:'/avatars/sprout.svg', worksCount:4, followersCount:2, followingCount:1, followedByMe:false };
 const card = { id:'f5a5d89f-8530-4c1b-8c04-cd6104036c24', authorId:creator.id, name:'Saved name', bio:'Saved bio', avatarUrl:'/avatars/moon.svg', template:'fold', backStyle:'ivory', works:[{id:'work-one',name:'First game',coverUrl:'/media/version-one'}] };
 
-test('same-template creation keeps allowlisted design and signature without duplicating either person’s live identity', () => {
+// New cards have one layout and one back, so a card started from any saved card
+// (an earlier layout, an ivory back) takes those and only the maker's signature.
+test('same-template creation starts the one offered design with the maker’s signature without duplicating either person’s live identity', () => {
   const current = { id:'my-id', name:'My name', bio:'My bio', signature:'My signature', headline:'My role', website:'https://mine.example/', avatarUrl:'/avatars/sun.svg' };
   for (const template of CARD_TEMPLATES) {
     const source = { ...card, template:template.id, signature:'Their signature', website:'https://theirs.example', workIds:['foreign-work'], saveKey:'foreign-save', authorId:'someone-else', customHTML:'<script>bad</script>' };
     const before = structuredClone(source), draft = createRemixDraft(source,current);
-    assert.deepEqual(draft,{ids:[],template:template.id,backStyle:'ivory',signature:current.signature});
+    assert.deepEqual(draft,{ids:[],template:'city',backStyle:'ink',signature:current.signature});
     assert.deepEqual(source,before);
     for(const field of ['id','authorId','saveKey','works','avatarUrl','name','bio','headline','website'])assert(!Object.hasOwn(draft,field),field+' belongs outside the design draft');
   }
-  assert.deepEqual(remixStyle({template:'<script>',backStyle:'url(evil)'}),{template:'wall',backStyle:'ink'});
+  assert.deepEqual(remixStyle({template:'<script>',backStyle:'url(evil)'}),{template:'city',backStyle:'ink'});
   assert.equal(createRemixDraft(card,{}).signature,'');
   assert.equal(createRemixDraft(card,{signature:'s'.repeat(100)}).signature.length,80);
   assert.equal(cardRemixPath('a/b?c'),'/cards/me?templateFrom=a%2Fb%3Fc');
@@ -35,9 +37,12 @@ test('every saved template selects its own miniature while retaining a single ac
 });
 
 test('the visitor card caption offers direct template reuse while owner management and empty profiles stay distinct', () => {
-  const visitor=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
+  // "Same style" is promised only for the layout new cards use; an earlier layout offers making one's own card.
+  const visitor=creatorHomeMarkup({creator,card:{...card,template:'city'},me:{id:'visitor'}});
   assert(visitor.includes('creator-card-visitor-actions'));assert(visitor.includes(`href="#${cardRemixPath(card.id)}">用同款制作</a>`));
   assert(visitor.indexOf('creator-card-visitor-actions')>visitor.indexOf('creator-card-caption'));
+  const earlier=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
+  assert(earlier.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));assert(!earlier.includes('用同款制作'));
   for(const html of [creatorHomeMarkup({creator,card,me:{id:creator.id}}),creatorHomeMarkup({creator,card:null,me:{id:'visitor'}})])assert(!html.includes('templateFrom='));
   const encoded=creatorHomeMarkup({creator,card:{...card,id:'a/b?c'},me:{id:'visitor'}});
   assert(encoded.includes('href="#/cards/me?templateFrom=a%2Fb%3Fc"'));
@@ -83,7 +88,9 @@ test('profile and card controls translate without translating creator content', 
   setLocale('en');
   try {
     const html=creatorHomeMarkup({creator:{...creator,name:'创作者'},card,me:{id:'visitor'},profileURL:'https://funtrack.test/'});
-    assert(html.includes('<h1>创作者</h1>'));assert(html.includes('View card'));assert(html.includes('Share profile'));assert(html.includes('Following'));assert(html.includes('Card cover'));assert(html.includes('Use this template'));assert(!html.includes('用同款制作'));
+    assert(html.includes('<h1>创作者</h1>'));assert(html.includes('View card'));assert(html.includes('Share profile'));assert(html.includes('Following'));assert(html.includes('Card cover'));assert(html.includes('Create my card'));assert(!html.includes('用同款制作'));assert(!html.includes('制作我的名片'));
+    const city=creatorHomeMarkup({creator,card:{...card,template:'city'},me:{id:'visitor'}});
+    assert(city.includes('Use this template'));assert(!city.includes('用同款制作'));
   } finally {setLocale('zh-CN');}
 });
 

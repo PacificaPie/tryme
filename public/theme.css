@@ -76,6 +76,27 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .segmented label,.field input,.field textarea,.profile-fields,.personalization,.card-preview,.select-work,.template{border-color:var(--border)}
 .gallery-load-status{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;padding:18px 24px;background:var(--surface);color:var(--text-secondary);font-size:13px;line-height:1.6;flex-wrap:wrap;text-align:center}
 .gallery-load-status[data-state="timeout"]{color:var(--text)}
+/* The lit city card has one look, so its stage is dark in either site theme:
+   the frame before it paints, the loading strip, the retry button and the
+   no-3D sample list share the dark tokens (kept equal to the dark theme by a
+   test). Keyed on the frame every city renderer emits; the rest of the page
+   keeps following the site theme. */
+.card-preview:has(>.gallery-frame[src*="/lit-city/"]) {
+  --bg:#15191e;--surface:#1c2229;--surface-raised:#232b34;--surface-hover:#2b3540;
+  --text:#ebeff3;--text-secondary:#b7c0cb;--text-tertiary:#94a0af;
+  --border:#394450;--line:#303a45;--soft:#232c36;
+  --primary:#e4ebf0;--on-primary:#1b242d;--primary-hover:#fff;
+  --accent:#e6a088;--focus:#9bbdce;--focus-ring:#9bbdce25;
+  --muted:var(--text-secondary);--ink:var(--text);
+  --shadow-popover:0 8px 20px #0004,0 20px 54px #0005;
+  background:var(--bg);color:var(--text);color-scheme:dark;
+}
+.card-preview:has(>.gallery-frame[src*="/lit-city/"])>.gallery-load-status{background:transparent}
+/* Until the card's own document commits, the frame holds a blank light-scheme
+   document. A frame whose colour scheme differs from its document's is painted
+   opaque (white here), so the element stays light: the blank stays transparent
+   and this dark background shows instead of a white flash, in either theme. */
+.gallery-frame[src*="/lit-city/"]{background:#15191e;color-scheme:light}
 .segmented label:has(input:checked){background:var(--soft);border-color:var(--text-secondary)}
 .steps b,.order-chip{background:var(--soft);color:var(--text-secondary)}
 .steps .active b{background:var(--primary);color:var(--on-primary)}

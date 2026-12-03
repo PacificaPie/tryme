@@ -1,0 +1,503 @@
+{
+  "passed": true,
+  "browser": "158.0.8127.91",
+  "base": "http://127.0.0.1:18842",
+  "scope": "Local fixture only, synthetic auth/data; real frontend/router/SQLite, stubbed GitHub file download; no real cloud build, capture, staging, production or physical-device acceptance",
+  "records": [
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "mode": "first",
+      "source": "html",
+      "id": "8cdac0aa-e22f-4ef6-a17e-a2a1cb3a7d68",
+      "laterId": "dbb70e68-a291-4208-a9a8-9ab7ce40181b",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 86,
+            "height": 44,
+            "left": 335,
+            "right": 421
+          },
+          {
+            "width": 86,
+            "height": 44,
+            "left": 431,
+            "right": 517
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "mode": "saved",
+      "source": "url",
+      "id": "e2677ad4-2c2e-4319-81c7-58a419752344",
+      "laterId": "f31c9291-6dd7-4c98-bc1c-da909a0adb7d",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 86,
+            "height": 44,
+            "left": 335,
+            "right": 421
+          },
+          {
+            "width": 86,
+            "height": 44,
+            "left": 431,
+            "right": 517
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "mode": "draft",
+      "source": "github",
+      "id": "6f7bf16d-6f8d-409f-afd9-270b45efda20",
+      "laterId": "a456c6b2-fe76-4692-ae08-657afc838e50",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 86,
+            "height": 44,
+            "left": 335,
+            "right": 421
+          },
+          {
+            "width": 86,
+            "height": 44,
+            "left": 431,
+            "right": 517
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "mode": "first",
+      "source": "html",
+      "id": "ea4cae1b-383f-488b-bb8e-125c56363bc8",
+      "laterId": "992501f2-5cad-494d-9c5f-f9858c8acfd1",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 105.75,
+            "height": 44,
+            "left": 335,
+            "right": 440.75
+          },
+          {
+            "width": 85.234375,
+            "height": 44,
+            "left": 450.75,
+            "right": 535.984375
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "mode": "saved",
+      "source": "url",
+      "id": "137aa2dd-b43c-44cd-b701-eab097276b87",
+      "laterId": "d2a797c6-9316-466a-84fa-022f810564d5",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 105.75,
+            "height": 44,
+            "left": 335,
+            "right": 440.75
+          },
+          {
+            "width": 85.234375,
+            "height": 44,
+            "left": 450.75,
+            "right": 535.984375
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "mode": "draft",
+      "source": "github",
+      "id": "9bc41f90-13a8-4084-9941-8cb79c505baa",
+      "laterId": "12bdfad1-671e-4c53-b0a9-23e70874e4b1",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 462.28125,
+        "buttons": [
+          {
+            "width": 105.75,
+            "height": 44,
+            "left": 335,
+            "right": 440.75
+          },
+          {
+            "width": 85.234375,
+            "height": 44,
+            "left": 450.75,
+            "right": 535.984375
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "zh-CN",
+      "mode": "first",
+      "source": "html",
+      "id": "a017487c-b927-4bd5-885a-847038ebe26b",
+      "laterId": "3118c8b0-b5bf-4520-bce8-9e64bea524f5",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 487.828125,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "zh-CN",
+      "mode": "saved",
+      "source": "url",
+      "id": "5a4b75bd-968b-47a0-8f2f-16d2def8d0f5",
+      "laterId": "c7e4c1a3-2ba6-4bbc-b493-d6a001ff6376",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 487.828125,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "zh-CN",
+      "mode": "draft",
+      "source": "github",
+      "id": "38fa2ace-74ac-4000-8c5a-3e68f9dc1467",
+      "laterId": "49ac080c-f359-4bdd-9857-6855409ef0a8",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 487.828125,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "mode": "first",
+      "source": "html",
+      "id": "e5a91b44-29b3-4f8e-9185-241b6b5f77a8",
+      "laterId": "4de3cefa-5289-4cd6-a069-7b2dcd86ef58",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 549.59375,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "mode": "saved",
+      "source": "url",
+      "id": "c05cd8a3-9a8a-4764-8e02-b25169ba8b3c",
+      "laterId": "307e2cf0-0171-4349-972d-a28a34196bef",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 549.59375,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "mode": "draft",
+      "source": "github",
+      "id": "68955ae2-8270-4fa3-858e-0d7e6eb4558b",
+      "laterId": "bd28eac0-8c22-45d8-b268-9e4506a02b85",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 549.59375,
+        "buttons": [
+          {
+            "width": 153,
+            "height": 44,
+            "left": 37,
+            "right": 190
+          },
+          {
+            "width": 153,
+            "height": 44,
+            "left": 200,
+            "right": 353
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "mode": "first",
+      "source": "html",
+      "id": "75f7e0d5-bc02-4ff6-8198-513775e7edff",
+      "laterId": "3ba13791-603f-4011-b873-131a0638254d",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 560.625,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "mode": "saved",
+      "source": "url",
+      "id": "2e106b57-e466-435c-adfa-3e64d46e6347",
+      "laterId": "d8c2a812-f89e-4e6b-849e-10ce78036eb3",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 560.625,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "mode": "draft",
+      "source": "github",
+      "id": "b05fc7bd-7fcf-42b2-97e5-895982a4fa25",
+      "laterId": "0b961188-405b-4568-8e3b-5faeb390dbec",
+      "layout": {
+        "text": "要把这件作品加入名片吗？\n\n继续制作，预览并保存后生效。\n\n加入名片\n暂不加入",
+        "top": 560.625,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "en",
+      "mode": "first",
+      "source": "html",
+      "id": "42e10c7b-14c1-4c2b-bb2e-bb578104d65e",
+      "laterId": "a4216b72-c0f6-4585-afda-b78146a4cb45",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 579.8125,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "en",
+      "mode": "saved",
+      "source": "url",
+      "id": "f403aef8-60c1-40e4-a5af-40ea1f0dec89",
+      "laterId": "29847e2a-24b6-4c89-9b6d-fdf1f43fdb67",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 579.8125,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "en",
+      "mode": "draft",
+      "source": "github",
+      "id": "0edc583f-753d-4dce-9aa0-06106f1e9112",
+      "laterId": "106e4df5-e705-4589-ae56-f9cf170f5e9e",
+      "layout": {
+        "text": "Add this work to your card?\n\nContinue to the card builder, then preview and save.\n\nAdd to card\nNot now",
+        "top": 579.8125,
+        "buttons": [
+          {
+            "width": 118,
+            "height": 44,
+            "left": 37,
+            "right": 155
+          },
+          {
+            "width": 118,
+            "height": 44,
+            "left": 165,
+            "right": 283
+          }
+        ]
+      },
+      "result": "passed"
+    },
+    {
+      "result": "passed",
+      "checks": "Unanswered leave/back/forward; fallback resumes; only explicit preview/save creates a new card; prior snapshots unchanged"
+    },
+    {
+      "result": "passed",
+      "checks": "Draft without a saved card; refresh of unanswered prompt; fallback keeps template/signature/order; duplicate addition remains a single work"
+    }
+  ],
+  "errors": []
+}

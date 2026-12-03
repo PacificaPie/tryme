@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import {CARD_TEMPLATES} from '../public/card-templates.js';
+import {CARD_TEMPLATES,NEW_CARD_STYLE,earlierTemplateNotice} from '../public/card-templates.js';
 import {createRemixDraft,remixStyle} from '../public/card-remix.js';
 import {isPinnedPreview,previewReferences} from '../public/versioning-state.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
@@ -26,7 +26,7 @@ class Button {disabled=false;textContent='';listeners=new Map();addEventListener
 function fixture(path='/cards/me/preview'){
   const calls=[],mine=[],writes=[],navigations=[],notices=[],renders=[],html=[],buttons=new Map(['#save-card','#card-error','#apply-card-remix'].map(key=>[key,new Button()]));let editor,uid=0;
   let activeRoute={path,raw:path,params:new URLSearchParams()};
-  const context=vm.createContext({t,CARD_TEMPLATES,createRemixDraft,remixStyle,isPinnedPreview,previewReferences,withCardIdentity,cardPreviewFingerprint,URLSearchParams,JSON,structuredClone,
+  const context=vm.createContext({t,CARD_TEMPLATES,NEW_CARD_STYLE,earlierTemplateNotice,createRemixDraft,remixStyle,isPinnedPreview,previewReferences,withCardIdentity,cardPreviewFingerprint,URLSearchParams,JSON,structuredClone,
     me:{id:'mine',name:'My profile',bio:'Profile bio',headline:'Profile role',website:'https://profile.example/',avatarUrl:'/avatars/sun.svg'},draftOwner:'mine',routeNumber:1,
     cardDraft:{ids:['my-work-one'],template:'wall',name:'Draft name',bio:'Draft bio',headline:'Draft role',signature:'Draft signature',backStyle:'ivory'},preview:structuredClone(originalPreview),cardPending:false,cardError:'',onboardingState:{intent:'create',hasCard:false},
     storage:{card:'card:mine',preview:'preview:mine'},write:(key,value)=>writes.push({key,value:structuredClone(value)}),uid:()=>`new-key-${++uid}`,
@@ -52,13 +52,16 @@ test('an obsolete builder response cannot prune another page or account’s draf
   }
 });
 
-test('same-template confirmation preserves the draft until accepted, then keeps only design and card-specific signature',async()=>{
+// The source card here is a filmstrip with a cobalt back. New cards have one
+// layout and back, so accepting starts a city card and the page says why.
+test('same-template confirmation preserves the draft until accepted, then starts the one offered design with a card-specific signature',async()=>{
   const f=fixture(),draft=plain(f.context.cardDraft),preview=plain(f.context.preview),pending=f.context.renderCardRemix(f.remixRoute(),1);
   assert.deepEqual(f.writes,[]);f.calls[0].resolve({card:sourceCard});await pending;
   assert.deepEqual(plain(f.context.cardDraft),draft);assert.deepEqual(plain(f.context.preview),preview);assert.deepEqual(f.writes,[]);
   assert.match(f.html[0],/继续原草稿/);assert.match(f.html[0],/已保存的名片不受影响/);
+  assert.match(f.html[0],/<h2>灯城名片<\/h2>/);assert.match(f.html[0],/原名片使用早期模板「放映册」，新名片统一使用灯城名片。/);
   f.buttons.get('#apply-card-remix').click();
-  assert.equal(f.context.cardDraft.template,'filmstrip');assert.equal(f.context.cardDraft.backStyle,'cobalt');assert(!Object.hasOwn(f.context.cardDraft,'name'));assert.deepEqual(plain(f.context.cardDraft.ids),[]);
+  assert.equal(f.context.cardDraft.template,'city');assert.equal(f.context.cardDraft.backStyle,'ink');assert(!Object.hasOwn(f.context.cardDraft,'name'));assert.deepEqual(plain(f.context.cardDraft.ids),[]);
   assert.equal(f.context.preview,null);assert.deepEqual(f.navigations,['/cards/me']);assert(!JSON.stringify(f.context.cardDraft).includes('foreign'));
 });
 

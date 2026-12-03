@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderCardWorkspace} from '../public/card-workspace.js';
-import {CARD_TEMPLATES} from '../public/card-templates.js';
+import {CARD_TEMPLATES,NEW_CARD_TEMPLATE} from '../public/card-templates.js';
 import {setLocale,getLocale} from '../public/i18n.js';
 
 const user={id:'me',name:'My live profile'};
@@ -22,18 +22,18 @@ test('foreign cards and ambiguous ownership never render identity, covers, share
   for(const options of [{user:{id:'someone-else'},card},{user,card:{...card,authorId:undefined}},{user:undefined,card:{...card,authorId:undefined}},{user:{id:''},card:{...card,authorId:''}},{user,card:{...card,id:''}}]){
     const html=renderCardWorkspace({...options,shareURL,shareText:'FOREIGN SHARE'});
     assert.match(html,/制作你的第一张名片/);assert.doesNotMatch(html,/My saved card|Small things I made|FOREIGN SHARE|data-delete-card|data-share-url|\/media\/version-one/);
-    assert.equal((html.match(/card-workspace-template-link/g)||[]).length,CARD_TEMPLATES.length);
+    assert.equal((html.match(/class="card-workspace-sample-link"/g)||[]).length,1);
   }
 });
 
-test('empty workspace explains own-card creation and offers every template as a separate experience route',()=>{
+// New cards have one layout: the catalog of six became one entry to its sample.
+test('empty workspace explains own-card creation and offers exactly one look at the card that will be made',()=>{
   const html=renderCardWorkspace({user,card:null});
   assert.match(html,/选几件自己的作品/);assert.match(html,/保存后，你的名片就会出现在这里/);assert.match(html,/href="#\/cards\/me">制作名片/);
-  assert.equal((html.match(/class="card-workspace-template-link"/g)||[]).length,CARD_TEMPLATES.length);
-  for(const template of CARD_TEMPLATES){
-    assert(html.includes(`href="#/cards/templates/${template.id}"`));assert(html.includes(`card-workspace-schematic-${template.id}`));
-    assert(html.includes(`aria-label="体验 ${template.name} 模板"`));assert(html.includes(template.description));
-  }
+  assert.equal((html.match(/class="card-workspace-sample-link"/g)||[]).length,1);
+  assert.deepEqual([...html.matchAll(/href="#\/cards\/templates\/([^"]*)"/g)].map(match=>match[1]),[NEW_CARD_TEMPLATE.id]);
+  assert(html.includes(NEW_CARD_TEMPLATE.name));assert(html.includes(NEW_CARD_TEMPLATE.description));assert.match(html,/看看名片长什么样/);
+  for(const template of CARD_TEMPLATES)if(template!==NEW_CARD_TEMPLATE){assert(!html.includes(template.name),template.id);assert(!html.includes(template.description),template.id);}
   assert.doesNotMatch(html,/<iframe|data-delete-card|data-share-url|\/api\/cards|\/api\/creators|收藏名片|购买|付费/);
 });
 
@@ -57,17 +57,19 @@ test('workspace actions stay accessible and do not reuse the legacy hover-only c
   const html=renderCardWorkspace({card,user,shareURL}),classes=[...html.matchAll(/class="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
   assert(classes.includes('card-workspace-actions'));assert(!classes.includes('creator-card-actions'));
   assert.equal((html.match(/<h1>/g)||[]).length,1);assert.match(html,/aria-labelledby="card-workspace-current-title"/);assert.match(html,/id="card-workspace-current-title"/);
-  assert.match(html,/role="group" aria-label="名片操作"/);assert.match(html,/<ul class="card-workspace-template-grid">/);assert.equal((html.match(/<h3>/g)||[]).length,CARD_TEMPLATES.length);
+  assert.match(html,/role="group" aria-label="名片操作"/);
+  assert.match(html,/<section class="card-workspace-sample" aria-labelledby="card-workspace-sample-title">/);assert.match(html,/<h2 id="card-workspace-sample-title">灯城名片<\/h2>/);
+  assert.equal((html.match(/<h2/g)||[]).length,2);assert.equal((html.match(/<h3/g)||[]).length,0);
   for(const button of html.matchAll(/<button([^>]*)>/g))assert.match(button[1],/type="button"/);
   for(const link of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g))assert.doesNotMatch(link[1],/<button|<a\b/);
-  for(const schematic of html.matchAll(/<span class="card-workspace-schematic[^>]*>/g))assert.match(schematic[0],/aria-hidden="true"/);
+  const sketches=[...html.matchAll(/<span class="card-workspace-sample-art"[^>]*>/g)];assert.equal(sketches.length,1);assert.match(sketches[0][0],/aria-hidden="true"/);
 });
 
-test('workspace and all five template choices localize while the user’s saved identity stays literal',()=>{
+test('workspace, its card sample and an earlier saved layout’s name localize while the user’s saved identity stays literal',()=>{
   const previous=getLocale();setLocale('en');
   try{
     const empty=renderCardWorkspace({user}),saved=renderCardWorkspace({user,card:{...card,name:'制作名片 {name}'},shareURL,hasDraft:true});
-    assert.match(empty,/<h1>Cards<\/h1>/);assert.match(empty,/Explore templates/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
-    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/Try the Gallery card template/);
+    assert.match(empty,/<h1>Cards<\/h1>/);assert.match(empty,/See what a card looks like/);assert.match(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
+    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/Gallery card · 1 works in this card/);
   }finally{setLocale(previous);}
 });
