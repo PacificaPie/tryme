@@ -87,8 +87,12 @@ async function api(endpoint, body) {
   return data.result;
 }
 
-async function siteFetch(resource) {
-  return fetch(`${target.origin}${resource}${resource.includes('?') ? '&' : '?'}release_check=${Date.now()}`, {
+export async function siteFetch(resource, fetchImpl = fetch) {
+  const url = new URL(resource, target.origin);
+  // Only the static release marker needs cache busting. API query parameters
+  // are validated by the application and must not be extended by this probe.
+  if (url.pathname === '/deployment.json') url.searchParams.set('release_check', String(Date.now()));
+  return fetchImpl(url.href, {
     redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Cache-Control': 'no-cache' },
   });
 }
