@@ -130,7 +130,7 @@
 .card-face-actions,.card-face-candidate{display:flex;flex-wrap:wrap;gap:8px}
 .card-face-candidate[hidden],.card-face-consent[hidden]{display:none}
 .card-face-consent{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;color:var(--text-secondary)}
-.card-face-consent input{margin-top:2px;flex:none}
+.card-face-consent input{width:auto;margin:2px 0 0;flex:none}.card-face-consent span{flex:1;min-width:0}
 .card-face-status{min-height:18px;margin:0;font-size:12px;color:var(--text-secondary)}
 .card-face-tools .card-profile-source{margin:0;padding:16px 0;flex-wrap:wrap;gap:12px}
 @media(max-width:860px){.card-face-maker{grid-template-columns:1fr;gap:20px}}
