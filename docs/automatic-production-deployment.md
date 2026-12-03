@@ -27,6 +27,12 @@ Cloudflare token 应限制到配置中现有账户和 `trymecard.com` zone，并
 
 这个 workflow 的触发器是 main 的 push，直接 push 到 main 同样会触发。协作时应使用分支与 PR；如果需要强制执行，可另外配置 main 的 PR/检查保护规则。
 
+## 启用记录（2026-12-03）
+
+已创建专用 Cloudflare account token，并加密保存为 GitHub `production` Environment 的 `CLOUDFLARE_API_TOKEN`；该环境只允许 main 分支，无额外等待审批。凭据没有写入源码或发布文档。
+
+PR #45 的合并提交 `734f8891d97a0bd2347a7d19988a92e3255aa561` 已通过[首次运行 #101](https://github.com/PacificaPie/tryme/actions/runs/47113080121)完成生产资源预检、构建器和主站发布，无待执行数据库迁移。最后的 HTTP 检查发现探测器给公开 Feed 添加了不支持的查询参数；修复后仅对静态版本标记添加缓存参数，保持 API 查询不变。正常公开 Feed 请求已确认返回 200。此记录不将该次运行记为全部成功；以修复提交对应的后续 Actions 结果为准。
+
 ## 查看结果与恢复
 
 - GitHub → Actions → **Check and build** → **Deploy trymecard.com**。日志和 summary 记录前一版本、迁移书签及线上检查结果；失败时整次运行显示失败。
