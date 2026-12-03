@@ -65,7 +65,8 @@ function mountPublicPage(root) {
     modal.querySelector('button').addEventListener('click',closeWork);
     if(!modal.open)modal.showModal();
   }
-  const payload=()=>({locale:getLocale(),author:{id:'public-card:'+card.id,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||'',headline:card.headline,signature:card.signature,website:website(card.website),backStyle:card.backStyle},works:card.works.map(work=>({id:work.id,name:work.name,desc:work.desc,cover:publicCoverPath(work.coverUrl,card.id,work.id),kind:work.source==='url'?'外链作品':'网页游戏',version:work.version})),...view});
+  const payload=()=>({locale:getLocale(),author:{id:'public-card:'+card.id,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||'',headline:card.headline,signature:card.signature,website:website(card.website),backStyle:card.backStyle,
+    latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:card.stats||null},works:card.works.map(work=>({id:work.id,name:work.name,desc:work.desc,cover:publicCoverPath(work.coverUrl,card.id,work.id),kind:work.source==='url'?'外链作品':'网页游戏',version:work.version})),...view});
   function render() {
     bridge?.dispose();bridge=null;syncLocale();document.title=card.name+' · TryMe';
     const template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];

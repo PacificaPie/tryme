@@ -38,6 +38,7 @@ import { renderCardCoverUpdates } from './card-cover-updates.js';
 import { mountTemplateExperience } from './card-template-experience.js';
 import { createRemixDraft, remixStyle, remixActionLabel } from './card-remix.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
+import { cardFaceStepMarkup, mountCardFaceStep } from './card-face-step.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
 import { CARD_TEMPLATES, NEW_CARD_TEMPLATE, NEW_CARD_STYLE, earlierTemplateNotice, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
@@ -610,7 +611,7 @@ async function renderPublished(r,number){
   publishedVideos=mountVideoPreviews($('#published-work-tile'));
 
 }
-const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("资料与签名"),t("生成名片")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
+const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("资料与形象"),t("生成名片")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
 async function renderBuilder(r,number){
   if(r.params.has('addWork')||r.params.has('editCard')){
     const owner=draftOwner;
@@ -637,6 +638,8 @@ async function renderBuilder(r,number){
   // A preview generated with an earlier layout or back is made again, never shown for saving.
   if(preview&&(preview.template!==NEW_CARD_STYLE.template||preview.backStyle!==NEW_CARD_STYLE.backStyle)){preview=null;write(storage.preview,null);}
   if(step===2&&!preview){go('/cards/me/template');return;}
+  // The portrait face prints this account's live numbers; the maker shows them before anything is saved.
+  if(step>0){try{const {face}=await api('/api/me/card-face');if(!current())return;if(face&&me)me={...me,stats:face.stats||null};}catch(e){if(e.status===401)throw e;}}
   if(step===2)syncCardPreview(me);
   if(step===0){
     if(!applyHTML(cardsPage(`${cardBuilderTop(published)}${steps(0)}${head(t("选作品"))}<div class="select-grid">${works.map(w=>`<label class="select-work ${cardDraft.ids.includes(w.id)?'selected':''}"><input type="checkbox" value="${esc(w.id)}" ${cardDraft.ids.includes(w.id)?'checked':''}><div class="cover ${safeCover(w.coverUrl)?'':'empty-cover'}">${safeCover(w.coverUrl)?`<img src="${esc(safeCover(w.coverUrl))}" alt="" loading="lazy">`:`<span>${esc(w.name)}</span>`}</div><div class="select-copy">${esc(w.name)}<small>${esc(w.version)}</small></div></label>`).join('')}</div><div id="selection-order" class="selection-order"></div><div class="card-builder-footer"><span id="selection-count" class="selection-count" role="status"></span><button class="button primary" id="to-template" ${cardDraft.ids.length?'':'disabled'}>${t("下一步 →")}</button></div>`,'mine'),number))return;
@@ -645,8 +648,11 @@ async function renderBuilder(r,number){
     $('#selection-order').addEventListener('click',event=>{const button=event.target.closest('[data-reorder]');if(!button)return;const from=cardDraft.ids.indexOf(button.dataset.reorder),to=from+Number(button.dataset.direction);if(to<0||to>=cardDraft.ids.length)return;[cardDraft.ids[from],cardDraft.ids[to]]=[cardDraft.ids[to],cardDraft.ids[from]];invalidatePreview();refresh();});$('#to-template').addEventListener('click',()=>go('/cards/me/template'));return;
   }
   if(step===1){
-    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与签名"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile"><section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section><details class="personalization"><summary>${t("个性设置")}</summary><div class="personalization-fields"><div class="field"><label for="card-signature">${t("签名")}</label><input id="card-signature" name="signature" maxlength="80" value="${esc(cardDraft.signature||'')}" placeholder="${t("留下一句话")}"></div></div></details><div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>`,'mine'),number))return;
-    const form=$('#card-profile');
+    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与形象"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile">${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>`,'mine'),number))return;
+    const form=$('#card-profile'),owner=me.id;
+    mountCardFaceStep({root:form,user:me,english:getLocale()==='en',isCurrent:current,notify,
+      api:(path,options)=>{if(me?.id!==owner||draftOwner!==owner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');return api(path,options);},
+      onUser:user=>{if(me?.id!==owner||user?.id!==owner)return;me={...me,...user};identity();syncCardPreview(me);}});
     const captureProfile=()=>{cardDraft.signature=form.elements.signature.value;invalidatePreview();};
     form.addEventListener('input',captureProfile);
     form.addEventListener('submit',event=>{
@@ -656,7 +662,7 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与签名")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}`,'mine'),number))return;
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}`,'mine'),number))return;
   mountCard(preview,'/cards/me/preview');$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
@@ -682,7 +688,9 @@ function normalizeGalleryView(card,view={}){
   const pageSize=card.template==='city'?9:window.FuntrackGallery.pageSize,pages=Math.max(1,Math.ceil(card.works.length/pageSize)),focusIndex=typeof view.focusWorkId==='string'?card.works.findIndex(work=>work.id===view.focusWorkId):-1,inside=view.inside===true;
   const sourcePageSize=Number.isInteger(view.pageSize)&&view.pageSize>0?view.pageSize:9,sourcePages=Math.max(1,Math.ceil(card.works.length/sourcePageSize));
   const sourcePage=Number.isInteger(view.page)?Math.max(0,Math.min(sourcePages-1,view.page)):0,mappedPage=Math.floor(sourcePage*sourcePageSize/pageSize);
-  return {open:view.open===true,face:view.face==='back'?'back':'front',inside,focusWorkId:focusIndex>=0?card.works[focusIndex].id:null,page:focusIndex>=0?Math.floor(focusIndex/pageSize):Math.min(pages-1,mappedPage),pageSize,yaw:Number.isFinite(view.yaw)?Math.max(inside?-1.3:-.65,Math.min(inside?1.3:.85,view.yaw)):0};
+  // A city card opens on its portrait side ('back'). A stored view from before that default existed only ever said 'front'.
+  const face=card.template==='city'?(view.v===2&&view.face==='front'?'front':'back'):view.face==='back'?'back':'front';
+  return {v:2,open:view.open===true,face,inside,focusWorkId:focusIndex>=0?card.works[focusIndex].id:null,page:focusIndex>=0?Math.floor(focusIndex/pageSize):Math.min(pages-1,mappedPage),pageSize,yaw:Number.isFinite(view.yaw)?Math.max(inside?-1.3:-.65,Math.min(inside?1.3:.85,view.yaw)):0};
 }
 
 registerMessages({
@@ -708,7 +716,9 @@ function mountCard(card,key){
 }
 function initializeGallery(gallery){
   gallery.view=normalizeGalleryView(gallery.card,gallery.view);
-  return {locale:getLocale(),author:{id:gallery.card.authorId,name:gallery.card.name,bio:gallery.card.bio,avatarUrl:gallery.card.avatarUrl||"",...cardProfile(gallery.card)},works:gallery.card.works.map(w=>({id:w.id,name:w.name,desc:w.desc,cover:safeCover(w.coverUrl),kind:w.source==='url'?"外链作品":"网页游戏",version:w.version})),...gallery.view};
+  const card=gallery.card,mine=card.id==='preview'&&card.authorId===me?.id;
+  return {locale:getLocale(),author:{id:card.authorId,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||"",...cardProfile(card),
+    latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:(mine&&me.stats)||card.stats||null},works:gallery.card.works.map(w=>({id:w.id,name:w.name,desc:w.desc,cover:safeCover(w.coverUrl),kind:w.source==='url'?"外链作品":"网页游戏",version:w.version})),...gallery.view};
 }
 async function saveCard(){
   if(cardPending||!preview)return;syncCardPreview(me);if(!isPinnedPreview(preview)){go('/cards/me/template');return;}
@@ -873,7 +883,7 @@ function receiveGame(event){
 function receiveGallery(event){
   const gallery=currentGallery,message=event.data;if(!gallery||event.origin!==location.origin||event.source!==gallery.frame.contentWindow||!message||typeof message!=='object')return;
   if(message.type==='funtrack:gallery:state'){
-    gallery.view=normalizeGalleryView(gallery.card,message);galleryViews.set(gallery.key,gallery.view);write(storage.views,Object.fromEntries(galleryViews));
+    gallery.view=normalizeGalleryView(gallery.card,{...message,v:2});galleryViews.set(gallery.key,gallery.view);write(storage.views,Object.fromEntries(galleryViews));
   }else if(message.type==='funtrack:gallery:resize'&&Number.isFinite(message.height)){gallery.frame.style.height=Math.max(400,Math.min(1600,Math.ceil(message.height)))+'px';if(gallery.restoreScroll!==null){requestAnimationFrame(()=>{if(gallery===currentGallery&&gallery.restoreScroll!==null)window.scrollTo(0,gallery.restoreScroll);});clearTimeout(gallery.restoreTimer);gallery.restoreTimer=setTimeout(()=>gallery.restoreScroll=null,700);}}
   else if(message.type==='funtrack:gallery:open-work'){
     const work=gallery.card.works.find(w=>w.id===message.workId);if(!work)return;scrolls.set(gallery.key,window.scrollY);const id=gallery.card.id==='preview'?'':gallery.card.id;go(workHref(work,gallery.key,id).slice(1)+(message.play===true&&work.source==='html'?'&play=1':''));

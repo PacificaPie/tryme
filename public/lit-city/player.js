@@ -9,6 +9,11 @@ var reduce=matchMedia('(prefers-reduced-motion: reduce)'),saved=options.state;
 var tt=saved?saved.time:options.autoplay&&!reduce.matches&&options.face!=='back'?0:END,playing=saved?saved.playing:tt<END,last=0,clock=0,raf=0,disposed=false,paused=false,until=0;
 var rotation={yaw:saved?.rotation?.yaw??(options.face==='back'?Math.PI:0),pitch:saved?.rotation?.pitch||0},touchIdx=saved?.touchIndex??-1;
 var facing=options.face||'front',frontAmount=1,flip=saved?.flip?structuredClone(saved.flip):null;
+/* 人像那一面（代码里叫 back）正对着看：把名片斜躺的那点角度补回去。straight 表示现在是按钮或开场摆的正面，不是手拖出来的角度 */
+var straight=!saved&&options.face==='back';
+function straightPitch(){var s=core.size(),P=s.w<600||s.w/s.h<0.9;return U.track(P?C.CAM.phiP:C.CAM.phi,END)-Math.PI/2;}
+/* 作品那一面的入场（楼一栋栋升起来）留到第一次翻过去的时候放 */
+var introPending=!saved&&!!options.autoplay&&options.face==='back';
 function arr(v){return Array(N).fill(v);}function approach(a,b,step){return a<b?Math.min(b,a+step):Math.max(b,a-step);}
 var st={rise:arr(0),hinge:arr(1),on:arr(0),glow:arr(0),lampOn:arr(0),fill:0,fillDown:0,city:0,winOn:0,load:0,attached:true,nameA:0,floorA:1,traceA:.4,padA:.4,tram:{x:0,k:0,light:1}};
 var pop=arr(0),hov=arr(0),pinned=arr(false),city=false,cityAt=0,cityOffAt=-99,cityK=0,popMax=0,hoverIdx=saved?.hoverIndex??-1;
@@ -64,7 +69,10 @@ function frame(now){
   raf=0;if(disposed||paused||document.hidden)return;
   var dt=last?Math.min(.05,(now-last)/1000):1/60;last=now;clock+=dt;
   if(playing){tt=Math.min(END,tt+dt);playing=tt<END;}
-  if(flip){flip.elapsed+=dt;var k=reduce.matches?1:U.eio(Math.min(1,flip.elapsed/.85));rotation.yaw=U.lerp(flip.from.yaw,flip.to.yaw,k);rotation.pitch=U.lerp(flip.from.pitch,flip.to.pitch,k);if(k>=1)flip=null;}
+  if(flip){flip.elapsed+=dt;var k=reduce.matches?1:U.eio(Math.min(1,flip.elapsed/.85));rotation.yaw=U.lerp(flip.from.yaw,flip.to.yaw,k);rotation.pitch=U.lerp(flip.from.pitch,flip.to.pitch,k);
+    /* 名片翻到侧对镜头的那一刻换到入场的开头，镜头的跳变藏在这条细线里 */
+    if(flip.intro&&k>=.5){flip.intro=false;tt=0;playing=true;}
+    if(k>=1)flip=null;}
   if(reduce.matches){dt=2;tt=END;playing=false;}
   draw(dt);if(playing||flip||(!reduce.matches&&(city||now<until)))request();else last=0;
 }
@@ -74,11 +82,12 @@ function hit(e){return canSelect()?scene.pick(rayAt(e),st.rise,e.pointerType==='
 function websiteHit(e){return frontAmount<-.15&&!flip&&back.websiteHit(rayAt(e));}
 function hover(i){hoverIdx=i;canvas.style.cursor=i>=0?'pointer':'grab';onHover(i);wake();}
 function settle(){var wasPlaying=playing;tt=END;playing=false;if(wasPlaying)draw(reduce.matches?2:0);wake();return wasPlaying;}
-function rotate(yaw,pitch){settle();flip=null;touchIdx=-1;hover(-1);rotation.yaw=(rotation.yaw+yaw)%(Math.PI*2);rotation.pitch=(rotation.pitch+pitch)%(Math.PI*2);draw(reduce.matches?2:0);wake();}
+function rotate(yaw,pitch){settle();flip=null;straight=false;touchIdx=-1;hover(-1);rotation.yaw=(rotation.yaw+yaw)%(Math.PI*2);rotation.pitch=(rotation.pitch+pitch)%(Math.PI*2);draw(reduce.matches?2:0);wake();}
 function showFace(face,animate=true){
-  settle();touchIdx=-1;hover(-1);
-  var yaw=face==='back'?Math.PI:0;var to={yaw:yaw+Math.round((rotation.yaw-yaw)/(2*Math.PI))*2*Math.PI,pitch:Math.round(rotation.pitch/(2*Math.PI))*2*Math.PI};
-  if(animate&&!reduce.matches)flip={from:{...rotation},to,elapsed:0,face};
+  settle();touchIdx=-1;hover(-1);straight=face==='back';
+  var yaw=face==='back'?Math.PI:0,pitch=face==='back'?straightPitch():0;var to={yaw:yaw+Math.round((rotation.yaw-yaw)/(2*Math.PI))*2*Math.PI,pitch:pitch+Math.round((rotation.pitch-pitch)/(2*Math.PI))*2*Math.PI};
+  var intro=face==='front'&&introPending&&animate&&!reduce.matches;if(face==='front')introPending=false;
+  if(animate&&!reduce.matches)flip={from:{...rotation},to,elapsed:0,face,intro};
   else{flip=null;Object.assign(rotation,to);}
   draw(reduce.matches?2:0);wake();
 }
@@ -91,11 +100,12 @@ const gestures=attachCityGestures(canvas,{
 });
 function motionChange(){if(reduce.matches)settle();wake();}
 reduce.addEventListener('change',motionChange);
-core.onMedia=wake;core.resize();draw(2);if(hoverIdx>=0)onHover(hoverIdx);wake();
+core.onMedia=wake;core.resize();if(straight)rotation.pitch=straightPitch();draw(2);if(hoverIdx>=0)onHover(hoverIdx);wake();
 return {
-  setWork:scene.setWork,resize:function(){core.resize();wake();},
+  setWork:scene.setWork,resize:function(){core.resize();if(straight&&!flip)rotation.pitch=straightPitch();wake();},
   snapshot:()=>({time:tt,playing,face:facing,rotation:{...rotation},touchIndex:touchIdx,hoverIndex:hoverIdx,flip:flip?structuredClone(flip):null}),
-  canSelect,rotate,showFace,flip:function(){showFace((flip?.face||facing)==='back'?'front':'back');},resetView:function(){showFace('front',false);},
+  canSelect,rotate,showFace,flip:function(){showFace((flip?.face||facing)==='back'?'front':'back');},/* Esc：结束入场、把当前这一面摆正，不替人翻面 */
+  resetView:function(){showFace(facing==='back'?'back':'front',false);},
   pause:function(value){paused=value;if(value){gestures.cancel();cancelAnimationFrame(raf);raf=0;last=0;}else wake();},
   focus:function(i){if(facing==='back'||flip)showFace('front',false);settle();touchIdx=-1;hover(i);},
   dispose:function(){disposed=true;cancelAnimationFrame(raf);gestures.dispose();reduce.removeEventListener('change',motionChange);back.dispose();scene.dispose();core.dispose();}

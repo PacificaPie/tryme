@@ -30,6 +30,8 @@ SP.createCam=function(core){
       turn.setFromEuler(euler.set(-mood.rotation.pitch,0,-mood.rotation.yaw,'XZY'));
       normal.applyQuaternion(turn);right.applyQuaternion(turn);up.applyQuaternion(turn);camUp.applyQuaternion(turn);
       var bx=.94,by=.90,ox=2*(cx-.5),oy=2*(.5-cy);
+      /* 从背后正对着看的时候没有要留给楼顶的空，印着人像的那一面可以把画面占满 */
+      var behind=Math.max(0,-normal.y);if(behind>0)d=U.lerp(d,Math.min(d,Math.max(C.CARD.w/(.92*2*TH*asp),C.CARD.d/(.84*2*TH))),behind*behind);
       for(var ix=-1;ix<=1;ix+=2)for(var iz=-1;iz<=1;iz+=2)for(var iy=0;iy<=1;iy++){
         point.set(ix*C.CARD.w/2,(iy?(mood.height||0):-C.CARD.th)-centerY,iz*C.CARD.d/2);
         var depth=point.dot(normal),horizontal=point.dot(right)/(TH*asp),vertical=point.dot(up)/TH;

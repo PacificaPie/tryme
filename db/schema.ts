@@ -6,6 +6,14 @@ export const profiles = sqliteTable('ft_profiles', {
   signature: text('signature').notNull().default(''), headline: text('headline').notNull().default(''),
   website: text('website').notNull().default(''), backStyle: text('back_style').notNull().default('ink'),
   avatarUrl: text('avatar_url').notNull().default(''),
+  // The default card's portrait face (migration 0026). publicCode is the stable
+  // code inside the account QR; serial is the creator number printed on the card.
+  latinName: text('latin_name').notNull().default(''), portraitUrl: text('portrait_url').notNull().default(''),
+  publicCode: text('public_code'), serial: integer('serial'), joinedAt: text('joined_at').notNull().default(''),
+}, t => [uniqueIndex('ft_profiles_public_code').on(t.publicCode), uniqueIndex('ft_profiles_serial').on(t.serial)]);
+// Plays of a creator's works by other people; maintained by a trigger on ft_events.
+export const creatorStats = sqliteTable('ft_creator_stats', {
+  ownerId: text('owner_id').primaryKey(), plays: integer('plays').notNull().default(0), updatedAt: text('updated_at').notNull(),
 });
 export const onboardingRollout = sqliteTable('ft_onboarding_rollout', {
   id: integer('id').primaryKey(), startedAt: integer('started_at').notNull(),

@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import jsQR from 'jsqr';
+import {FACE,drawPortraitFace,faceProfile,formatCount,initialPortrait,qrRows} from '../public/lit-city/portrait-face.js';
+import {cleanCardFace,cleanCityCard,cityView} from '../public/lit-city/data.js';
+import {portraitCrop,portraitFileError,preparePortraitPixels} from '../public/portrait-prep.js';
+import {previewAuthor} from '../public/card-face-step.js';
+import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
+
+const origin='https://trymecard.test';
+// A canvas that only records what is drawn. Every glyph is `size * 0.6` wide, so fitting is exact arithmetic.
+function recorder(width=2048,height=1297){
+  const drawn={text:[],rects:[],discs:0,images:0};
+  const context=()=>({fillStyle:'',globalAlpha:1,font:'',textBaseline:'',textAlign:'',imageSmoothingQuality:'',setTransform(){},beginPath(){},fill(){},
+    arc(){drawn.discs++;},drawImage(){drawn.images++;},
+    fillRect(x,y,w,h){drawn.rects.push({x,y,w,h,style:this.fillStyle});},
+    fillText(text,x,y){drawn.text.push({text,x,y,font:this.font,size:Number(/(\d+(?:\.\d+)?)px/.exec(this.font)?.[1])});},
+    measureText(text){const size=Number(/(\d+(?:\.\d+)?)px/.exec(this.font)?.[1])||10;return {width:Array.from(text).length*size*0.6};},
+    // A bright disc on black: the kind of picture a portrait is.
+    getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let row=0;row<h;row++)for(let col=0;col<w;col++){const i=(row*w+col)*4;data[i+3]=255;if(Math.hypot(col-w/2,row-h/2)<w/3)data.fill(200,i,i+3);}return {data};}});
+  const make=(w=0,h=0)=>{const c=context();return {width:w,height:h,getContext:()=>c};};
+  return {canvas:make(width,height),createCanvas:()=>make(),drawn,line:y=>drawn.text.filter(item=>Math.abs(item.y-y)<0.5).map(item=>item.text).join(''),all:()=>drawn.text.map(item=>item.text).join('')};
+}
+const author=(extra={})=>({name:'林间',headline:'设计师 · 网页游戏',bio:'把日常的小小灵感，做成可以亲手探索的世界。',signature:'作品比简历诚实。',...cleanCardFace({latin:'lin jian',serial:37,since:'2026.11',stats:{works:56,plays:12408,favorites:386},portraitUrl:'/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11',profileUrl:'/u/7f3a09c2be'},origin),...extra});
+const paint=(data,{compact=false,english=false,portrait={naturalWidth:800,naturalHeight:800},qr=true}={})=>{const r=recorder();drawPortraitFace(r.canvas,faceProfile(data,english),{portrait,qr:qr?qrRows(data.profileUrl):null,compact,createCanvas:r.createCanvas});return r;};
+const right=(item,track=0)=>item.x+item.size*0.6+track;
+
+test('the face prints the creator: dotted portrait, name, role, line, three numbers, introduction and the account code',()=>{
+  for(const compact of [false,true]){
+    const face=paint(author(),{compact}),bare=paint(author(),{compact,portrait:null,qr:false}),text=face.all();
+    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码进入展厅','件作品','次试玩','人收藏'])assert(text.includes(words),words+' '+compact);
+    for(const number of ['56','12,408','386'])assert(face.drawn.text.some(item=>item.text===number&&/Big Shoulders/.test(item.font)),number);
+    // The two lines of introduction only fit the wide layout; the phone layout leaves them out by design.
+    assert.equal(text.includes('把日常的小小灵感'),!compact);
+    assert.equal(face.drawn.discs,1,'One vermilion sun');
+    assert(face.drawn.rects.length-bare.drawn.rects.length>900,'The portrait is drawn as dots, and the code as modules');
+    const modules=face.drawn.rects.filter(rect=>rect.style===FACE.ink&&rect.w<1000).length;
+    assert.equal(modules,qrRows(origin+'/u/7f3a09c2be').rows.join('').split('1').length-1,'One square per dark module');
+    assert(!bare.all().includes('扫码进入展厅'),'No caption without a code');
+    assert.equal(face.drawn.rects[0].style,FACE.ink);assert.deepEqual([face.drawn.rects[0].w,face.drawn.rects[0].h],[2048,1297]);
+  }
+});
+
+test('long names, roles and lines shrink, then end with an ellipsis; nothing is written past the right margin',()=>{
+  const long={name:'Bartholomew Montgomery-Fitzgerald the Third',headline:'独立游戏开发者 · 交互设计师 · 声音艺术家 · 策展人 · 以及很多很多其他的身份和头衔',signature:'一句非常非常非常非常非常非常非常非常非常非常非常非常长的话，长到一行绝对放不下',bio:'第一行\n第二行\n第三行不会出现'};
+  for(const compact of [false,true]){
+    const face=paint(author(long),{compact}),limit=compact?2048-52*1.6:2048-88;
+    for(const item of face.drawn.text)assert(right(item)<=limit+14,`${item.text} at ${Math.round(right(item))} > ${Math.round(limit)} (${compact})`);
+    const text=face.all();assert(text.includes('…'));assert(!text.includes('第三行不会出现'));
+    assert(text.includes('Bartholomew'),'The name is shrunk before it is cut');
+    // The latin name has no room beside a name this long: it moves into the line above.
+    const latin=face.drawn.text.filter(item=>item.text==='L'),nameY=compact?318*1.6:430;
+    assert(latin.length>0&&latin.every(item=>item.y<nameY-50),'Latin name joins the small line above');
+  }
+  const short=paint(author({name:'阿成',latin:'A CHENG'}));
+  const name=short.drawn.text.find(item=>item.text==='阿'),latin=short.drawn.text.find(item=>item.text==='A'&&item.y===name.y);
+  assert(latin&&latin.x>name.x,'A short name keeps the latin name beside it');assert.equal(name.size,196);
+  // Three large numbers still share one row.
+  const big=paint(author({stats:{works:98765,plays:99999999,favorites:12345678}}));
+  const numbers=big.drawn.text.filter(item=>/Big Shoulders/.test(item.font));assert.equal(numbers.length,3);
+  assert(numbers.every(item=>item.size<122&&item.size>=64));assert(numbers.at(-1).x+numbers.at(-1).text.length*numbers.at(-1).size*0.6<=2048-88);
+});
+
+test('an empty profile still makes a whole card: no stray quote marks, bars, numbers or caption',()=>{
+  const empty=paint({name:'',headline:'',bio:'',signature:'',...cleanCardFace({},origin)},{portrait:null,qr:false}),text=empty.all();
+  assert(text.includes('创作者'));assert(text.includes('CREATOR'));
+  for(const absent of ['“','”','N°','件作品','扫码进入展厅','undefined','null'])assert(!text.includes(absent),absent);
+  const english=paint(author(),{english:true}).all();
+  for(const words of ['THE WORK IS THE CARD','SCAN TO VISIT','WORKS','PLAYS','SAVES'])assert(english.includes(words),words);
+  assert(!/[件次人]作品|试玩|收藏|扫码/.test(english));
+});
+
+test('numbers stay readable: grouped below a hundred thousand, shortened above',()=>{
+  assert.deepEqual([0,7,999,1000,12408,99999].map(n=>formatCount(n)),['0','7','999','1,000','12,408','99,999']);
+  assert.deepEqual([100000,123456,1000000,12345678,100000000,1234567890].map(n=>formatCount(n)),['10万','12.3万','100万','1234万','1亿','12.3亿']);
+  assert.deepEqual([100000,123456,1500000,2500000000].map(n=>formatCount(n,true)),['100K','123K','1.5M','2.5B']);
+  for(const bad of [-5,NaN,undefined,null,'x',Infinity])assert.equal(formatCount(bad),'0');
+  assert.equal(formatCount(12.9),'12');
+});
+
+test('the account code is a real QR of the address and a missing address draws none',()=>{
+  const address=origin+'/u/7f3a09c2be',qr=qrRows(address);assert.equal(qr.n,qr.rows.length);assert(qr.rows.every(row=>row.length===qr.n&&/^[01]+$/.test(row)));
+  const cell=8,quiet=4,size=(qr.n+quiet*2)*cell,data=new Uint8ClampedArray(size*size*4).fill(255);
+  qr.rows.forEach((row,y)=>[...row].forEach((on,x)=>{if(on!=='1')return;for(let dy=0;dy<cell;dy++)for(let dx=0;dx<cell;dx++){const i=(((y+quiet)*cell+dy)*size+(x+quiet)*cell+dx)*4;data[i]=data[i+1]=data[i+2]=14;}}));
+  assert.equal(jsQR(data,size,size)?.data,address);
+  assert.equal(qrRows(''),null);assert.equal(qrRows(undefined),null);
+  assert.equal(qrRows('http://localhost:18831/u/0123456789').n,29,'A site address plus code fits the size the layout was drawn for');
+});
+
+test('a creator with no picture gets the first character of the name as the figure',()=>{
+  const drawn=[],canvas=()=>({width:0,height:0,getContext:()=>({fillStyle:'',font:'',textAlign:'',textBaseline:'',fillRect(){},fillText:text=>drawn.push(text)})});
+  assert.equal(initialPortrait('林间',canvas).width,512);initialPortrait('  Ada ',canvas);initialPortrait('👩‍🚀 crew',canvas);initialPortrait('',canvas);
+  assert.deepEqual(drawn,['林','A','👩','·']);
+});
+
+test('the card document lets the face fields through only as this site’s own values',()=>{
+  const clean=cleanCardFace({latin:'  A Cheng  ',serial:37,since:'2026.11',stats:{works:'3',plays:45.9,favorites:-2,secret:1},portraitUrl:'/api/public/avatars/x',profileUrl:'/u/7f3a09c2be'},origin);
+  assert.deepEqual(clean,{latin:'A Cheng',serial:37,since:'2026.11',stats:{works:3,plays:45,favorites:0},portraitUrl:origin+'/api/public/avatars/x',profileUrl:origin+'/u/7f3a09c2be'});
+  for(const profileUrl of ['https://evil.test/u/7f3a09c2be','//evil.test/u/7f3a09c2be','/u/7F3A09C2BE','/u/short','/c/7f3a09c2be','javascript:alert(1)',null,7])assert.equal(cleanCardFace({profileUrl},origin).profileUrl,'',String(profileUrl));
+  for(const portraitUrl of ['https://evil.test/a.png','//evil.test/a.png','data:image/png;base64,AAAA'])assert.equal(cleanCardFace({portraitUrl},origin).portraitUrl,'',portraitUrl);
+  assert.deepEqual(cleanCardFace({serial:'37',since:'2026-11',stats:'many'},origin),{latin:'',serial:null,since:'',stats:null,portraitUrl:'',profileUrl:''});
+  const card=cleanCityCard({author:{name:'A',latin:'a b',serial:2,profileUrl:'/u/0123456789'},works:[]},origin);
+  assert.equal(card.author.profileUrl,origin+'/u/0123456789');assert.equal(card.author.serial,2);assert.equal(card.author.backStyle,'ink');
+});
+
+test('a card opens on its portrait side until the viewer turns it over',()=>{
+  const works=[{id:'one'}];
+  assert.equal(cityView({},works).face,'back');assert.equal(cityView({face:'back'},works).face,'back');assert.equal(cityView({face:'front'},works).face,'front');assert.equal(cityView({face:'sideways'},works).face,'back');
+  const controller=readFileSync(new URL('../public/lit-city/controller.js',import.meta.url),'utf8'),player=readFileSync(new URL('../public/lit-city/player.js',import.meta.url),'utf8'),back=readFileSync(new URL('../public/lit-city/back.js',import.meta.url),'utf8');
+  // What a person reads: the portrait side is the front, the works side is where the button goes.
+  assert.match(controller,/view\.face==='back'\?say\('看作品 ↻','View works ↻'\):say\('回到正面 ↻','Back to the front ↻'\)/);
+  assert.match(readFileSync(new URL('../public/lit-city/index.html',import.meta.url),'utf8'),/<button disabled id="flip" type="button">看作品 ↻<\/button>/);
+  // The works-side entrance waits for the first turn, and the portrait side is presented square on.
+  assert.match(player,/var introPending=!saved&&!!options\.autoplay&&options\.face==='back';/);assert.match(player,/if\(flip\.intro&&k>=\.5\)\{flip\.intro=false;tt=0;playing=true;\}/);
+  assert.match(player,/function straightPitch\(\)\{[^}]*U\.track\(P\?C\.CAM\.phiP:C\.CAM\.phi,END\)-Math\.PI\/2;\}/);
+  // Cards saved with ivory or cobalt paper keep the text back they were made with.
+  assert.match(back,/const portraitFace=!\['ivory','cobalt'\]\.includes\(author\.backStyle\)/);
+  assert.match(back,/const sources=\[author\.portraitUrl,author\.avatarUrl\]\.filter\(Boolean\)/);
+});
+
+test('a photo becomes a grey figure on pure black, and a busy picture keeps all of itself',()=>{
+  const size=64,paintPixels=fn=>{const data=new Uint8ClampedArray(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const [r,g,b]=fn(x,y),i=(y*size+x)*4;data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=255;}return data;};
+  const at=(data,x,y)=>data[(y*size+x)*4],inside=(x,y)=>Math.hypot(x-32,y-34)<20;
+  // A mid-tone figure with a little shading, on a plain light wall.
+  const wall=paintPixels((x,y)=>inside(x,y)?[120+x,90+x,70+x]:[228,226,222]),result=preparePortraitPixels(wall,size);
+  assert(result.background>0.5&&result.background<0.8);
+  assert.equal(at(wall,1,1),0);assert.equal(at(wall,62,62),0);assert.equal(at(wall,32,1),0);
+  assert(at(wall,20,34)>10&&at(wall,44,34)>at(wall,20,34)+60,'The figure keeps its shading, spread wider');
+  for(let i=0;i<wall.length;i+=4){assert.equal(wall[i],wall[i+1]);assert.equal(wall[i],wall[i+2]);assert.equal(wall[i+3],255);}
+  // The same figure on black, as a redrawn cartoon arrives.
+  const cartoon=paintPixels((x,y)=>inside(x,y)?[60+x*2,60+x*2,60+x*2]:[0,0,0]);assert(preparePortraitPixels(cartoon,size).background>0.5);assert.equal(at(cartoon,2,2),0);assert(at(cartoon,44,34)>150);
+  // Texture all the way to the edges: there is no plain background to take away.
+  const busy=paintPixels((x,y)=>{const v=(x*37+y*91)%256;return [v,(v*3)%256,(v*7)%256];});assert.equal(preparePortraitPixels(busy,size).background,0);
+  assert(new Set(Array.from({length:size},(_,x)=>at(busy,x,0))).size>8,'The border keeps its detail');
+  // One flat colour everywhere would erase the picture, so nothing is cut.
+  const flat=paintPixels(()=>[140,140,140]);assert.equal(preparePortraitPixels(flat,size).background,0);
+  assert.deepEqual(portraitCrop(800,600),{x:100,y:0,side:600});assert.deepEqual(portraitCrop(600,1000),{x:0,y:72,side:600},'A tall photo is cut from its upper part, where the head is');
+  assert.equal(portraitFileError({type:'image/gif',size:10}),'请上传 PNG、JPG 或 WebP 图片。');assert.equal(portraitFileError({type:'image/png',size:13*1024*1024}),'图片不能超过 12 MiB。');assert.equal(portraitFileError({type:'image/webp',size:1000}),'');
+});
+
+test('the maker previews this account’s own face, and a preview keeps up with a changed picture or latin name',()=>{
+  const user={id:'me',name:'林间',headline:'设计师',bio:'简介',avatarUrl:'/avatars/sun.svg',latinName:'lin jian',portraitUrl:'/api/public/avatars/p',profileUrl:'/u/7f3a09c2be',serial:3,since:'2026.12',stats:{works:1,plays:2,favorites:3}};
+  assert.deepEqual(previewAuthor(user,'一句话',origin),{name:'林间',headline:'设计师',bio:'简介',signature:'一句话',avatarUrl:'/avatars/sun.svg',latin:'lin jian',serial:3,since:'2026.12',stats:{works:1,plays:2,favorites:3},portraitUrl:origin+'/api/public/avatars/p',profileUrl:origin+'/u/7f3a09c2be'});
+  const card=withCardIdentity({id:'preview',authorId:'me',template:'city',works:[]},user);
+  assert.deepEqual([card.latin,card.portraitUrl,card.profileUrl,card.serial,card.since,card.stats],['lin jian','/api/public/avatars/p','/u/7f3a09c2be',3,'2026.12',user.stats]);
+  assert.notEqual(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,portraitUrl:''})));
+  assert.notEqual(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,latinName:'L J'})));
+  assert.equal(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,stats:{works:9,plays:9,favorites:9}})),'Live numbers never make a preview stale');
+  assert.equal(withCardIdentity({id:'x',authorId:'someone-else',latin:'THEIRS'},user).latin,'THEIRS','Never projected onto another person’s card');
+});

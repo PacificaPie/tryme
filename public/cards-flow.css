@@ -120,3 +120,17 @@
 .card-addition h2{font-size:20px;margin:0 0 12px}.card-addition p,.card-save-note{font-size:16px;line-height:1.7;color:var(--text-secondary)}
 .card-start-options{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:24px 0}.card-start-options .button{white-space:normal;text-align:center;min-height:48px}
 .card-save-note{text-align:center;margin:12px auto 20px;max-width:660px}.card-start-notice{padding:12px;background:var(--soft);border-radius:8px}
+
+/* Step two of making a card: the portrait face beside the picture and the one line printed on it. */
+.card-face-maker{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:28px;align-items:start;margin-top:8px}
+.card-face-preview canvas{display:block;width:100%;height:auto;aspect-ratio:1600/1013;border-radius:14px;background:#0e0f12;box-shadow:0 18px 44px rgba(10,12,16,.28)}
+.card-face-tools{display:grid;gap:18px;min-width:0}
+.card-face-portrait{display:grid;gap:10px}
+.card-face-portrait>strong{font-size:13px;font-weight:600;color:var(--text)}
+.card-face-actions,.card-face-candidate{display:flex;flex-wrap:wrap;gap:8px}
+.card-face-candidate[hidden],.card-face-consent[hidden]{display:none}
+.card-face-consent{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.card-face-consent input{margin-top:2px;flex:none}
+.card-face-status{min-height:18px;margin:0;font-size:12px;color:var(--text-secondary)}
+.card-face-tools .card-profile-source{margin:0;padding:16px 0;flex-wrap:wrap;gap:12px}
+@media(max-width:860px){.card-face-maker{grid-template-columns:1fr;gap:20px}}

@@ -535,6 +535,10 @@ export async function handleAPI(request:Request) {
 export async function publicCardPageResponse(request:Request,id:string) {
   try{return await publicSharing.page(request,id);}catch(e){return errorResponse(e);}
 }
+// /u/<public code>: the address inside every account's QR.
+export async function publicProfileResponse(request:Request,code:string) {
+  try{return await publicSharing.profile(request,code);}catch(e){return errorResponse(e);}
+}
 export async function mediaResponse(request:Request,id:string) {
   try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await bucket().get(v.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }

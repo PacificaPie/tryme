@@ -1,5 +1,8 @@
 // A printed reverse on the same physical slab. The geometry/UV orientation is
 // adapted from opening/card/world.js; all content comes from the cleaned author.
+// On the ink paper every new card uses, this side is the portrait face: the
+// side a card opens on.
+import {drawPortraitFace,faceProfile,initialPortrait,qrRows} from './portrait-face.js';
 export function wrapText(ctx, text, width, maxLines) {
   const lines=[];let line='';
   for(const char of Array.from(text||'')) {
@@ -30,9 +33,13 @@ export function createCardBack(core, group, author, wake) {
       col+=vec3(.8,.84,.92)*(.018*exp(-b*b/.022)+.008*exp(-b*b/.26));gl_FragColor=vec4(col,1.);}`});
   const mesh=new T.Mesh(geometry,material);mesh.name='creator-card-back';group.add(mesh);
   let disposed=false,avatar=null,compact=null,websiteBox=null;
+  // Cards saved with ivory or cobalt paper keep the text back they were made with.
+  const portraitFace=!['ivory','cobalt'].includes(author.backStyle),face=portraitFace?faceProfile(author,author.english===true):null,qr=portraitFace?qrRows(author.profileUrl):null;
+  let figure=null;
   // Ink is the one dark paper new cards use; ivory and cobalt are kept for cards saved with them.
   const palettes={ivory:['#ebe6dc','#29282a','#735b37','#67635d'],cobalt:['#15264b','#eef2fa','#bfcee8','#b6c1d8'],ink:['#10151b','#e9e6de','#e6c98e','#b7b8bd']};
   function draw() {
+    if(portraitFace){websiteBox=null;drawPortraitFace(canvas,face,{portrait:figure,qr,compact:!!compact});texture.needsUpdate=true;wake();return;}
     const g=canvas.getContext('2d'),[paper,ink,accent,muted]=palettes[author.backStyle]||palettes.ink;
     g.setTransform(canvas.width/1280,0,0,canvas.height/810,0,0);g.fillStyle=paper;g.fillRect(0,0,1280,810);
     g.fillStyle=ink;g.globalAlpha=.10;for(let x=40;x<1280;x+=24)for(let yy=36;yy<810;yy+=24)g.fillRect(x,yy,1.5,1.5);g.globalAlpha=1;
@@ -61,7 +68,12 @@ export function createCardBack(core, group, author, wake) {
   }
   function resize(){const next=core.size().w<600;if(next!==compact){compact=next;draw();}}
   resize();
-  if(author.avatarUrl){avatar=new Image();avatar.onload=()=>{if(!disposed)draw();};avatar.onerror=()=>{avatar=null;};avatar.src=author.avatarUrl;}
+  if(portraitFace){
+    // The creator's portrait, else their avatar, else the first character of the name: always a dotted figure.
+    const sources=[author.portraitUrl,author.avatarUrl].filter(Boolean),initial=()=>{figure=initialPortrait(author.name);draw();};
+    const next=()=>{const source=sources.shift();if(!source){avatar=null;initial();return;}avatar=new Image();avatar.onload=()=>{if(disposed)return;figure=avatar;draw();};avatar.onerror=()=>{if(!disposed)next();};avatar.src=source;};
+    next();
+  }else if(author.avatarUrl){avatar=new Image();avatar.onload=()=>{if(!disposed)draw();};avatar.onerror=()=>{avatar=null;};avatar.src=author.avatarUrl;}
   document.fonts?.ready.then(()=>{if(!disposed)draw();});
   return {mesh,resize,update(angle){uniforms.uSheen.value=.55+.35*Math.cos(angle);},
     websiteHit(ray){if(!websiteBox||ray.direction.y<=0)return false;const t=(y-ray.origin.y)/ray.direction.y;if(t<0)return false;const px=(.5-(ray.origin.x+t*ray.direction.x)/w)*1280,py=(.5+(ray.origin.z+t*ray.direction.z)/d)*810;return px>=websiteBox.x&&px<=websiteBox.x+websiteBox.w&&py>=websiteBox.y&&py<=websiteBox.y+websiteBox.h;},

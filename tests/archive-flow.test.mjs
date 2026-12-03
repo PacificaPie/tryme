@@ -26,7 +26,9 @@ test('archive removes only active/public membership; direct links, versions, car
   assert.deepEqual(await f.feed(),[]);assert.deepEqual((await f.api('/api/works')).works,[]);assert.deepEqual((await f.api('/api/discover?author='+OWNER)).works,[]);
   assert.equal((await f.api('/api/works/'+work.id,{owner:OTHER})).status,200);
   const history=await f.api('/api/works/'+work.id+'/versions');assert.equal(history.status,200);assert.equal(history.versions[0].id,work.versionId);
-  assert.deepEqual((await f.api('/api/cards/'+saved.card.id)).card,saved.card);
+  // Live creator numbers ride on an opened card; everything saved in it is unchanged.
+  const reread=(await f.api('/api/cards/'+saved.card.id)).card;assert.deepEqual({...reread,stats:null},{...saved.card,stats:null});
+  assert.equal(saved.card.stats.works,1);assert.equal(reread.stats.works,0);
   const playable=await gameResponse(f.request('/game/'+work.versionId,{owner:OTHER}),work.versionId);assert.equal(playable.status,200);assert((await playable.text()).includes(html('v1')));
   const media=await f.api('/api/works/'+work.id);assert.equal(media.work.coverUrl,work.coverUrl);
   assert.deepEqual(snapshot(f),immutable);assert.deepEqual([...f.objects],objects);assert.deepEqual(f.deleted,[]);
@@ -68,7 +70,7 @@ test('new writes to an archive are blocked, but original publish/version/edit/ca
   assert.equal((await f.publish({key:publishKey})).status,200);
   const replayVersion=await f.version(work.id,{key:versionKey});assert.equal(replayVersion.status,200);assert.deepEqual(replayVersion.operation,v2.operation);
   const replayEdit=await edit(f,current,{key:editKey});assert.equal(replayEdit.status,200);assert.deepEqual(replayEdit.operation,edited.operation);
-  assert.deepEqual((await f.api('/api/cards',{method:'POST',key:cardKey,body:input})).card,saved.card);
+  assert.deepEqual({...(await f.api('/api/cards',{method:'POST',key:cardKey,body:input})).card,stats:null},{...saved.card,stats:null});
   assert.deepEqual(snapshot(f),counts);assert.deepEqual([...f.objects.keys()],keys);assert.deepEqual(f.deleted,[]);
 });
 

@@ -13,7 +13,7 @@ registerMessages({
   '打开原图':'Open full image', '分享图片':'Share image file',
   '若未开始下载，可打开原图后长按保存；也可复制链接。':'If downloading does not start, open the full image and press and hold to save, or copy the link.',
   '未能分享图片，可下载或打开原图保存。':'Could not share the image. Download it or open the full image to save.',
-  '分享图包含姓名、作品和二维码；动态效果需打开链接查看。':'The image includes your name, works and QR code. Open the link for the interactive card.',
+  '分享图包含姓名和二维码；动态效果需打开链接查看。':'The image includes your name and QR code. Open the link for the interactive card.',
   '分享图生成失败，仍可复制链接。':'The image could not be created. You can still copy the link.',
   '名片已不可访问，请返回检查。':'This card is no longer available. Return to check it.',
   '图片不会随名片更新，分享前请重新生成。':'Saved images do not update with the card. Regenerate before sharing.',
@@ -79,7 +79,7 @@ async function mountCardExport(dialog, url) {
     const qr = section.querySelector('canvas'), button = section.querySelector('.share-qr-row button'), status = dialog.querySelector('.share-status');
     qr.setAttribute('aria-label', t('扫码查看名片')); drawQR(qr.getContext('2d'), qrMatrix(target.url), 0, 0, 220);
     section.querySelector('strong').textContent = t('扫码查看名片');
-    section.querySelector('.share-qr-row p').textContent = t('分享图包含姓名、作品和二维码；动态效果需打开链接查看。');
+    section.querySelector('.share-qr-row p').textContent = t('分享图包含姓名和二维码；动态效果需打开链接查看。');
     button.textContent = t('生成分享图');
     button.onclick = async () => {
       button.disabled = true; button.textContent = t('生成中…'); status.textContent = '';
