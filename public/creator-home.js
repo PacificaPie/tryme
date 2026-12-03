@@ -1,7 +1,7 @@
 import { t, registerMessages, localeNumber } from './i18n.js';
 import { avatarMarkup } from './avatars.js';
 import { CARD_TEMPLATES } from './card-templates.js';
-import { cardRemixPath } from './card-remix.js';
+import { cardRemixPath, remixActionLabel } from './card-remix.js';
 
 registerMessages({
   '创作者': 'Creator', '我的主页': 'My profile', '编辑个人资料': 'Edit profile',
@@ -73,7 +73,7 @@ export function creatorHomeMarkup({ creator, card, me, esc = escape, safeCover, 
     const label = t('{name} 的名片', { name: card.name });
     const cardActions = own
       ? `<div class="creator-home-card-actions creator-card-owner-actions"><a class="text-link" href="#/cards/me">${t('重新制作')}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t('更新名片封面')}</a><button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button></div>`
-      : `<div class="creator-home-card-actions creator-card-visitor-actions"><a class="text-link" href="#${esc(cardRemixPath(card.id))}">${t('用同款制作')}</a></div>`;
+      : `<div class="creator-home-card-actions creator-card-visitor-actions"><a class="text-link" href="#${esc(cardRemixPath(card.id))}">${t(remixActionLabel(card))}</a></div>`;
     exhibit = `<section class="creator-home-card" aria-label="${esc(t('名片陈列'))}"><a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(label)}">${creatorCardPreview(card, { esc, safeCover })}</a><div class="creator-card-caption"><div><h2>${esc(label)}</h2><p>${esc(template ? t(template.name) : t('创作者名片'))} · ${esc(t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) }))}</p></div><a class="text-link" href="${esc(href)}">${t('看看名片')} <span aria-hidden="true">↗</span></a></div>${cardActions}</section>`;
   } else if (own) exhibit = `<section class="creator-home-card creator-home-card-empty" aria-label="${esc(t('名片陈列'))}"><span class="creator-card-empty-paper" aria-hidden="true"><span>TRYME</span><b>＋</b></span><h2>${t('制作我的名片')}</h2><p>${t('选几件作品，制作一张属于你的名片。')}</p><a class="button" href="#/cards/me">${t('制作名片')}</a></section>`;
   return `<a class="back" href="${esc(back)}">← ${t('返回')}</a><div class="creator-home-hero ${exhibit ? '' : 'without-card'}">${identity}${exhibit}</div><section class="creator-home-works discovery-page" aria-label="${esc(t('全部作品'))}" data-creator-works></section>`;

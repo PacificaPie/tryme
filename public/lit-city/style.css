@@ -1,14 +1,11 @@
+/* One look: a dark card on a dark stage, whichever appearance the site around
+   this document uses. --bg is also the WebGL background (CITY_STAGE in theme.js). */
 :root {
   color-scheme: dark;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --bg: #15191e; --ink: #e9e6de; --muted: #aaaeb5; --line: #ffffff24;
   --hover: #ffffff0a; --accent: #e6c98e; --back: #10151b; --bio: #b7b8bd;
   color: var(--ink); background: var(--bg);
-}
-:root[data-theme=light] {
-  color-scheme: light;
-  --bg: #fcfcfd; --ink: #25303d; --muted: #66717e; --line: #283e5626;
-  --hover: #293e5606; --accent: #485e75; --back: #e8ecf1; --bio: #56616d;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }

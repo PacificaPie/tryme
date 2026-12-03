@@ -77,7 +77,8 @@ try {
     await context.request.get(base + '/__workspace?account=' + (mode === 'first' ? 'empty' : 'existing'));
     const before = await state(context), kind = { first: 'html', saved: 'url', draft: 'github' }[mode];
     await visit('/studio/works', '.creator-workspace');
-    const originalDraft = mode === 'draft' ? { ids: [before.works[2]], template: 'editorial', signature: 'Keep my draft', backStyle: 'ivory' } : await draft(owner);
+    // A draft is always a new card (city, ink back) since 2026-12-02; an earlier layout would be moved to it on load.
+    const originalDraft = mode === 'draft' ? { ids: [before.works[2]], template: 'city', signature: 'Keep my draft', backStyle: 'ink' } : await draft(owner);
     if (mode === 'draft') {
       await page.evaluate(({ owner, value }) => sessionStorage.setItem('funtrack.real.card:' + owner, JSON.stringify(value)), { owner, value: originalDraft });
       await page.reload(); await ready('.creator-workspace');
@@ -105,7 +106,8 @@ try {
       await page.locator(`[data-add-source="${mode === 'draft' ? 'draft' : 'card'}"]`).click(); await ready('.select-work');
       const result = await draft(owner), oldIds = mode === 'draft' ? originalDraft.ids : before.works.slice(0, 2);
       assert.deepEqual(result.ids, [...oldIds, id]);
-      assert.equal(result.template, mode === 'draft' ? originalDraft.template : 'wall');
+      // Continuing from the saved wall card or from the draft both prepare the one offered layout.
+      assert.equal(result.template, 'city'); assert.equal(result.backStyle, 'ink');
       if (mode === 'draft') assert.equal(result.signature, originalDraft.signature);
     }
     assert.deepEqual((await state(context)).cards, before.cards, 'adding only prepares a draft');
@@ -158,7 +160,7 @@ try {
   await draftContext.request.get(base + '/__workspace?account=empty');
   const draftWork = await publish('url');
   await page.locator('[data-published-card="later"]').click();
-  const initial = { ids: [draftWork], template: 'editorial', signature: 'Draft without a saved card', backStyle: 'cobalt' };
+  const initial = { ids: [draftWork], template: 'city', signature: 'Draft without a saved card', backStyle: 'ink' };
   await page.evaluate(value => sessionStorage.setItem('funtrack.real.card:workspace-empty', JSON.stringify(value)), initial);
   await page.reload(); await ready('.published-result');
   const freshId = await publish('html');

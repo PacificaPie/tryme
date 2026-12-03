@@ -9,11 +9,12 @@ test('adding a publication requires an explicit source and preserves saved cards
   const before = structuredClone({ draft, card });
   const result = planCardAddition({ workId: 'new', works, ownerId: 'owner', draft, card, source: 'card' });
   assert.deepEqual(result.draft.ids, ['old', 'new']);
-  assert.equal(result.draft.template, 'editorial');
+  // The next card is always a new card: the saved card's earlier layout is not carried over.
+  assert.equal(result.draft.template, 'city');
   assert.deepEqual({ draft, card }, before);
   assert.equal(card.works[0].versionId, 'pinned-v1');
   const merged = planCardAddition({ workId: 'new', works, ownerId: 'owner', draft, source: 'draft' });
-  assert.deepEqual(merged.draft, { ...draft, ids: ['old', 'new'] });
+  assert.deepEqual(merged.draft, { ids: ['old', 'new'], template: 'city', signature: 'My work', backStyle: 'ink' });
 });
 test('duplicate work is not added twice and full drafts are never silently truncated', () => {
   const all = Array.from({ length: 31 }, (_, i) => ({ id: String(i), authorId: 'owner' }));
@@ -26,5 +27,5 @@ test('ownership and archived works are checked, and foreign cards cannot seed a 
   assert.equal(planCardAddition({ workId: 'old', works: [{ ...works[0], archivedAt: '2026-11-18' }], ownerId: 'owner' }).error, 'WORK_UNAVAILABLE');
   assert.equal(planCardAddition({ workId: 'new', works, ownerId: 'owner', card: { authorId: 'other' }, source: 'card' }).error, 'CARD_UNAVAILABLE');
   assert.deepEqual(planCardAddition({ workId: 'new', works, ownerId: 'owner', draft: { ids: ['old'], signature: 'old' }, source: 'new' }).draft,
-    { ids: ['new'], template: 'wall', signature: '', backStyle: 'ink' });
+    { ids: ['new'], template: 'city', signature: '', backStyle: 'ink' });
 });

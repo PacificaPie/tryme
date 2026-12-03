@@ -22,7 +22,7 @@
 - 新公开名片入口：`/c/<cardId>`。本轮实现为免登录读名片、封面和展厅；试玩进入登录，再回到该名片保存的作品版本。公开页不创建试玩会话或匿名事件。
 - 本轮界面：[界面系统记录](interface-system-2026-11-17.md)。分享边界：[公开名片方案](public-card-sharing-plan.md)。部署步骤：[独立部署](independent-deployment.md)。
 
-旧 `README` 的 Sites 验收段、`wireframe.html` 和早期 prototype 是历史资料。当前上传 HTML 限制为 **16 MiB**，名片有 6 个模板（含灯城）；不要从历史的 1 MiB / 两模板说明推导当前行为。
+旧 `README` 的 Sites 验收段、`wireframe.html` 和早期 prototype 是历史资料。当前上传 HTML 限制为 **16 MiB**，名片有 6 个模板（含灯城）；不要从历史的 1 MiB / 两模板说明推导当前行为。2026-12-02 的分支 `feat/single-city-card-template` 起，新名片只提供灯城一个模板、一种深色外观，其余五个模板只用于渲染已保存的名片，见 [single-city-template-2026-12-02.md](single-city-template-2026-12-02.md)。
 
 ## 第一次在自己的电脑运行
 
