@@ -2,7 +2,13 @@
 
 这一批的分支都已经推到仓库里。下面是每条分支建议的合并请求：标题、基线和说明，可以直接照着开。顺序、需要手动处理的地方和两个迁移见 `docs/handoff-2026-12-02.md`。
 
-想整体对照或整体合并，分支 `integration/2026-12-02` 是全部合好的结果（872 项测试、检查和独立构建都通过）。
+想整体对照或整体合并，分支 `integration/2026-12-02` 是 1 到 12 全部合好的结果，并且已经并入 2026-12-03 的 `main`（含自动部署那次合并；876 项测试、检查和独立构建都通过）。
+
+13 到 15 是 12-03 之后新做的，合在一起的结果是分支 `integration/2026-12-03`（941 项测试、检查和独立构建都通过）。它们还没有经过产品负责人在线上环境的验收，建议先合 1 到 12。
+
+迁移一共四个，都只增不改：`0024`、`0025`（第一批，见交接说明），`0026`（名片正面，带四个触发器）、`0027`（AI 的额度表）。
+
+部署上有两件事要先知道（2026-12-03 用产品负责人的账号能查到的范围）：GitHub 的 `production` 环境里还没有任何密钥，所以 45 号合并以后自动部署并没有跑起来，线上也还没有 `/deployment.json`；产品负责人的 GitHub 账号被平台隐藏，他推送或合并不会触发 Actions，需要维护者自己合并，或者在 Actions 里手动点一次 Run workflow。
 
 | # | 分支 | 基线 | 备注 |
 | --- | --- | --- | --- |
@@ -18,6 +24,9 @@
 | 10 | `feat/publish-category-check` | `feat/publish-folder-and-prompts` | 叠在上传那条上，先合 9 |
 | 11 | `fix/publish-storage-wording` | `feat/publish-category-check` | 依赖 6 和 10，等它们合并后再开 |
 | 12 | `docs/designs-2026-12-03` | `main` | 只有文档 |
+| 13 | `feat/default-card-face` | `integration/2026-12-02` | 12-03 新做的。依赖 7（收藏）和 8（只有灯城模板），所以叠在集成分支上；迁移 0026 |
+| 14 | `feat/ai-assist` | `integration/2026-12-02` | 12-03 新做的。只有服务端；迁移 0027；没有配密钥时线上行为不变 |
+| 15 | `feat/ai-assist-ui` | `main`（等 13、14 合并后） | 12-03 新做的。发布页上的两个 AI 入口和接线测试。这条分支里已经并入 13 和 14，等它们合并以后再开，差异就只剩前端这一部分 |
 
 ## 1. `fix/opening-original-pacing-dark-only`
 
@@ -402,4 +411,106 @@ Documents only.
 Three proposals would change existing agreements and need the maintainer's decision: a public endpoint grouped by creator (keyed by a public code, never the account id), one public aggregate for favourites, and user content served as several files, possibly from a separate hostname.
 
 Nothing here changes code.
+```
+
+## 13. `feat/default-card-face`
+
+基线：`integration/2026-12-02`（1 到 12 合并进 `main` 以后改成 `main`）
+
+标题：
+
+```text
+feat(card): portrait face with live numbers and an account QR
+```
+
+说明：
+
+```markdown
+The default (city, ink) card now opens on a portrait face drawn like the opening film's card: a dithered figure, name, latin name, headline, one line, three live numbers, two lines of biography and a QR. The works city is the other side; its intro plays the first time the card is turned to it. Cards saved with ivory or cobalt paper, and the five earlier layouts, are unchanged.
+
+What changes for people
+- Step two of the card maker is "profile and portrait": a live preview of the face with this account's real numbers, a photo upload that is prepared in the browser (plain background removed, greyscale, levels) and saved only after it is accepted in the preview, and the one line printed on the card.
+- The first look at the works side is a soft cut into the entrance; later turns are real flips. City cards saved with ivory or cobalt paper behave exactly as before.
+- A portrait that is replaced or removed is deleted (row and stored bytes) and its address stops answering.
+- Every account gets a stable public code. `GET /u/<code>` redirects to the creator's current public card; an unknown code and a creator without a card answer alike.
+- The share image of a city card is its own front. "Share profile" copies the account address when the creator has a card.
+- The profile has an optional latin name.
+
+Data
+- Migration `0026_creator_card_face.sql`, additive: five columns on `ft_profiles`, a per-creator play counter `ft_creator_stats`, and four triggers (public code on profile insert, creator number on the first saved card, a count of other people's `play_start`). Existing rows are backfilled. A Worker deployed before the migration keeps working.
+- Opened cards carry `latin`, `serial`, `since`, `portraitUrl`, `profileUrl` and `stats {works, plays, favorites}`. Lists carry no live numbers.
+
+Needs a decision from the maintainer
+- The public card DTO gains those six fields. `profileUrl` is the public code, never the account id.
+- Favourites: an opened card may now read ONE aggregate, the number of distinct people who bookmarked any of the creator's works. Who bookmarked what stays private; the Feed still never reads the favourites table. The two tests that pinned "never" now pin "only this total".
+- `/u/*` is a new dynamic path. After deploying, please check anonymously that it reaches the Worker and not the static fallback, as was done for `/c/*`.
+
+Not included: self-hosted fonts (the face uses system fonts), the AI portrait, the signed-out profile page.
+
+Verification: `npm run check`, `npm test` (898), `npm run build:standalone`; headless Chrome at 1440 and 390 wide and Safari in the iOS simulator through the card page, the first look and later flips, the maker, portrait upload, confirm and removal, the public page, `/u/`, the share image, and an earlier ivory card. An independent reviewer read the change: nothing found in the migration or the security surface; the eleven behaviour findings are fixed and covered by tests. Not verified: scanning the QR with a real phone (inside the 3D card on a phone it is only about 45 px wide; the share image and share dialog carry a large one), fonts on Windows and Android, the migration on production D1.
+
+Details: `docs/default-card-face-2026-12-03.md`.
+```
+
+## 14. `feat/ai-assist`
+
+基线：`integration/2026-12-02`（1 到 12 合并进 `main` 以后改成 `main`）
+
+标题：
+
+```text
+feat(ai): optional description polish, cover and portrait helpers behind per-region providers
+```
+
+说明：
+
+```markdown
+Server side only. Without a configured key every endpoint answers "unavailable" and the site behaves exactly as it does today.
+
+Endpoints (signed-in only)
+- `GET /api/ai/capabilities`: which helpers are available to this caller and how many are left today.
+- `POST /api/ai/polish`: name, type, draft and page text in; a suggested description and up to two questions out.
+- `POST /api/ai/cover`: a picture of the work in; a redrawn 16:10 cover out.
+- `POST /api/ai/portrait`: a photo (with consent) in; a greyscale cartoon bust on black out.
+
+Nothing is stored: no photo, screenshot, prompt material or output. The only write is one row per attempt in the quota ledger.
+
+Providers
+- Requests from mainland China, Hong Kong and Macau go to Volcengine Ark and never to OpenAI. Everyone else goes to OpenAI when its key exists, else Ark. There is no fallback from one provider to the other after an upstream error.
+- Keys are Worker secrets, set by whoever deploys: `OPENAI_API_KEY`, `ARK_API_KEY`. They are NOT added to `secrets.required`, so a deployment without them is valid. The plaintext-vars guard now also refuses names containing `API_KEY`.
+- Models, base URLs, daily limits and a kill switch (`FUNTRACK_AI_DISABLED`) are optional vars with defaults. See `docs/ai-assist-2026-12-03.md`.
+
+Data
+- Migration `0027_ai_attempts.sql`, additive: `ft_ai_attempts` and two indexes. Limits count finished attempts and attempts possibly still in flight; failed attempts do not count.
+
+Also included: a script that runs the service in a local Workers runtime with local D1 (`tests/integration/ai-assist-workerd.mjs`, not part of `npm test`), and the same plaintext-variable guard in `scripts/production-release.mjs`.
+
+Not verified, on purpose: no real call to either provider was made and no key was used. Request fields were checked against both providers' references by reading only; the prompts are untried, and the two default Ark model names may need the dated ids from the Ark console (`FUNTRACK_AI_ARK_IMAGE_MODEL`, `FUNTRACK_AI_ARK_TEXT_MODEL`). `diagnostics/ai-smoke.mjs` makes one text and one image call per configured provider from keys in the environment and prints status, latency and size, never a key. Please run it once with fresh keys before enabling the helpers. The full list of open points is in `docs/ai-assist-2026-12-03.md`.
+```
+
+## 15. `feat/ai-assist-ui`
+
+基线：`main`，等 13 和 14 合并以后再开（分支里已经并入这两条）
+
+标题：
+
+```text
+feat(publish): optional AI helpers for the description and the cover
+```
+
+说明：
+
+```markdown
+Two blocks inside the publish form, shown only when `GET /api/ai/capabilities` reports the feature enabled with allowance left. A deployment without keys looks exactly as it does today.
+
+- "Polish": sends the name, type, draft and the visible words of the chosen HTML page. The suggestion is written into the field only when the creator accepts it, the way typing would write it.
+- "Draw a cover": redraws the picture already chosen, else the screenshot taken of the work. The accepted result becomes the cover through the same checks and saving as a picked file.
+
+The card maker's "draw me as a cartoon" entry (in the card face branch) uses the same capability check.
+
+A drawn cover larger than the 2 MiB a cover may be is re-encoded in the browser until it fits.
+
+Depends on the server side in `feat/ai-assist`, which is merged into this branch together with the card face branch.
+
+Verification: `npm test` (941), including `tests/ai-assist-wiring.test.mjs`, which sends the front end's exact request bodies through the real router with a stand-in key and provider. Headless Chrome: both blocks stay hidden and the three-step form is unchanged when the endpoints are absent; with a local stand-in provider the suggestion, the cover and the portrait flows were each walked through to "use this". Real provider calls were not made.
 ```
