@@ -19,9 +19,9 @@ import {mountGameDisplay} from './game-display.js';
 registerMessages({'新窗口打开':'Open in new window'});
 
 export const SITE_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock';
-// Whether a framed page finished loading cannot be read across origins, and a refused or endless load fires
-// nothing useful. After this long the frame is shown whatever happened.
-export const SITE_FRAME_REVEAL_MS=12000;
+// The frame stays hidden behind the loading mark until it reports loading. A heavy site paints long before that,
+// and whether a framed page loaded at all cannot be read across origins, so after this long it is shown anyway.
+export const SITE_FRAME_REVEAL_MS=3000;
 
 // The address to frame, or '' when it must not be framed: only https, never this site or a host above or below it.
 export function frameableAddress(value,siteOrigin){
