@@ -57,10 +57,10 @@ function submission(kind, { fail = false, leave = false, invalid = false } = {})
   const prompt = createPublishedCardPrompt(), paths = [], requests = [];
   const context = vm.createContext({
     FormData, URL, Promise, encodeURIComponent, publishedCardPrompt: prompt,
-    publishDraft: { source: kind, name: 'New work', desc: 'Description', url: 'https://example.test/work', key: 'request-key' },
+    publishDraft: { source: kind, name: 'New work', desc: 'Description', key: 'request-key' },
     publishPending: false, githubPending: false, publishError: '', publishFailure: null, publishFile: invalid ? null : {}, coverFile: null,
     draftOwner: owner, me: { id: owner }, uid: () => 'next-key',
-    htmlFileError: () => '', githubReady: () => !invalid, safeExternal: value => invalid ? '' : value,
+    htmlFileError: () => '', githubReady: () => !invalid,
     publishCoverDraft: { canPublish: true, choices: {} }, publishMediaSource: () => ({}), sourceForm: () => new FormData(),
     api: async (...args) => { requests.push(args); if (fail) throw Error('Publish failed'); return { work }; },
     stopBuildPolling() {}, refreshPublishState() {}, refreshCoverPreview() {}, savePublish() {}, fileStore: async () => {}, clearDiscovery() {},
@@ -69,7 +69,9 @@ function submission(kind, { fail = false, leave = false, invalid = false } = {})
   vm.runInContext(submit, context);
   return { prompt, paths, requests, context };
 }
-for (const kind of ['html', 'github', 'url']) test(`${kind}: only successful foreground publication offers the card question`, async () => {
+// The publish form offers a single HTML file, a folder packed into one, or a
+// GitHub project. External links are no longer a source of new works.
+for (const kind of ['html', 'folder', 'github']) test(`${kind}: only successful foreground publication offers the card question`, async () => {
   for (const options of [{}, { fail: true }, { leave: true }, { invalid: true }]) {
     const f = submission(kind, options);
     await Promise.all([f.context.submitPublish(), f.context.submitPublish()]);
