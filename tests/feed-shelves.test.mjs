@@ -6,16 +6,16 @@ const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
 const works=(prefix,count)=>Array.from({length:count},(_,i)=>({id:`${prefix}-${i}`,name:`${prefix} ${i}`}));
 function host(){
   const listeners=[];
-  return {html:'',hidden:false,listeners,
-    set innerHTML(value){this.html=value;},get innerHTML(){return this.html;},
-    querySelectorAll(){return [];},addEventListener(type,handler){listeners.push(handler);}};
+  return {html:'',hidden:false,listeners,grids:[],
+    set innerHTML(value){this.html=value;this.grids=[...value.matchAll(/data-feed-sort="([^"]+)"/g)].map(match=>({dataset:{feedSort:match[1]}}));},get innerHTML(){return this.html;},
+    querySelectorAll(selector){return selector==='.feed-grid'?this.grids:[];},addEventListener(type,handler){listeners.push(handler);},removeEventListener(type,handler){listeners.splice(listeners.indexOf(handler),1);}};
 }
 function mount(responses,{guest=true}={}){
   clearFeedShelves();
-  const calls=[],picked=[],synced=[],target=host();
+  const calls=[],picked=[],synced=[],observed=[],target=host();
   const api=url=>{calls.push(url);const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:responses[params.get('sort')==='likes'?'featured':params.get('category')]||[]});};
-  const panel=mountFeedShelves(target,{api,guest,esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id)});
-  return {panel,target,calls,picked,synced};
+  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
+  return {panel,target,calls,picked,synced,observed};
 }
 const base={q:'',category:'all',sort:'recommended',following:'0',type:'works'};
 
@@ -35,6 +35,7 @@ test('most liked opens as one large and four small tiles, then one row per categ
   assert.doesNotMatch(html,/data-shelf-category="website"/,'A category with fewer than three works gets no row');
   assert(html.indexOf('data-shelf-category="game"')<html.indexOf('data-shelf-category="other"'),'Rows follow the chip order');
   assert.match(html,/feed-shelf-all/);assert.match(html,/"feed":true/);
+  assert.equal(f.observed.length,0,'Anonymous readers do not submit impressions');
   f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'game'}}:null}});
   assert.deepEqual(f.picked,['game']);
   f.panel.dispose();
@@ -54,4 +55,18 @@ test('too little content renders nothing rather than half-empty shelves',async()
   f.panel.update(base);await settle();
   assert.equal(f.target.innerHTML,'');
   f.panel.dispose();
+});
+
+test('shelf impressions use their actual ranking and stop on hide, replacement and disposal',async()=>{
+  const f=mount({featured:works('hot',5),game:works('game',3),other:works('other',3)},{guest:false});
+  f.panel.update(base);await settle();
+  assert.deepEqual(f.observed.map(observer=>observer.options.sort),['likes','recommended','recommended']);
+  assert(f.observed.every(observer=>observer.options.userId==='viewer-a'&&observer.options.host===f.target&&!observer.disposed));
+  f.panel.update({...base,q:'filtered'});
+  assert(f.observed.every(observer=>observer.disposed),'A hidden shelf cannot finish a visibility timer');
+  f.panel.update(base);await settle();
+  assert.equal(f.observed.filter(observer=>!observer.disposed).length,3,'Cached shelves are observed again');
+  f.panel.update(base);await settle();
+  assert.equal(f.observed.filter(observer=>!observer.disposed).length,3,'Replacing tiles disposes the previous observers');
+  f.panel.dispose();assert(f.observed.every(observer=>observer.disposed));assert.equal(f.target.listeners.length,0);
 });

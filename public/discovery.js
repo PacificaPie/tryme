@@ -53,7 +53,7 @@ export async function mountDiscovery(root, options) {
 
   root.insertAdjacentHTML('beforeend',`${shelves?'<section class="feed-shelves" hidden></section>':''}<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
   const results=root.querySelector('#discovery-results'),status=root.querySelector('.feed-status'),more=root.querySelector('#load-works');
-  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,workTile,syncSocial,esc,onCategory:id=>{change({category:id,source:'all',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0,behavior:'smooth'});}}):null;
+  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,syncSocial,esc,onCategory:id=>{change({category:id,source:'all',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0,behavior:'smooth'});}}):null;
   function resetLayout(){impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
   function createTile(work,index){
     const template=document.createElement('template');template.innerHTML=(work.type==='card'?feedCardTile(work,{esc}):workTile(work,{social:!guest,feed:true})).trim();
