@@ -196,6 +196,24 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   body:has(.discovery-page) .site-header .header-search{display:flex;order:3;flex:0 0 100%;max-width:none}
 }
 
+/* Feed categories are plain text tabs: the selected one is bold with a short ink underline
+   (Pinterest). The sort button is a small quiet pill. */
+.discovery-page .feed-toolbar .filters{gap:22px}
+.discovery-page .filters .filter,.discovery-page .filters .filter.active{position:relative;display:inline-flex;align-items:center;min-height:40px;padding:8px 0;border:0;border-radius:0;background:none;color:var(--text-secondary);font-size:16px;font-weight:500}
+.discovery-page .filters .filter:hover{background:none;color:var(--text)}
+.discovery-page .filters .filter.active{color:var(--text);font-weight:650}
+.discovery-page .filters .filter.active::after{content:"";position:absolute;left:0;right:0;bottom:1px;height:3px;border-radius:3px;background:var(--text)}
+.discovery-page .feed-sort{margin-left:auto}
+.discovery-page .feed-sort-menu>summary{min-width:0;height:36px;padding:0 12px 0 15px;border-radius:999px;gap:6px;border-color:transparent;background:var(--soft);font-size:13px;font-weight:650}
+.discovery-page .feed-sort-menu>summary:hover,.discovery-page .feed-sort-menu[open]>summary{border-color:transparent;background:var(--surface-hover)}
+@media(max-width:720px){
+  .discovery-page .feed-toolbar .filters{gap:18px}
+  .discovery-page .filters .filter,.discovery-page .filters .filter.active{font-size:15px}
+  .discovery-page .feed-sort-menu>summary{padding:0 8px 0 10px}
+  /* Chips that run under the sort button fade out, which says "scroll sideways". */
+  .discovery-page .feed-toolbar .filters{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+}
+
 /* Appearance and language sit in the footer for everyone. */
 .site-information{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 24px}
 .footer-preferences{display:flex;align-items:center;gap:4px}

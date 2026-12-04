@@ -25,8 +25,6 @@ dialog::backdrop{background:#10151f66;backdrop-filter:blur(4px)}
 .comment-thread,.comment-reply{animation:content-arrive var(--motion-base) var(--ease-out)}
 @keyframes content-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .feed-arriving>.work-tile-media,.feed-arriving>.tile-info{animation:content-arrive var(--motion-enter) var(--ease-out) both;animation-delay:calc(min(var(--enter-index,0),5) * 16ms)}
-.feed-refresh[aria-busy=true]{animation:refresh-turn 1.2s linear infinite}
-@keyframes refresh-turn{to{transform:rotate(360deg)}}
 .feed-loading-caption{display:flex;align-items:center;gap:12px;color:var(--text-tertiary);font-size:12px;min-height:40px;margin-bottom:14px}
 .feed-loading-caption .loading-play{width:34px;height:24px;gap:3px}
 .feed-loading-caption .loading-play i{width:8px;height:11px;border-radius:2px}
@@ -100,7 +98,7 @@ dialog::backdrop{background:#10151f66;backdrop-filter:blur(4px)}
   .loading-caption{flex-wrap:wrap;margin-bottom:22px}
 }
 @media(prefers-reduced-motion:reduce){
-  .loading-play i,.feed-refresh[aria-busy=true]{animation:none;transform:none}
+  .loading-play i{animation:none;transform:none}
   .route-skeleton{opacity:1}
   .feed-arriving>.work-tile-media,.feed-arriving>.tile-info{animation:none;opacity:1;transform:none}
 }
@@ -148,7 +146,7 @@ button,.button,[data-action-menu]>summary{transition:background var(--motion-fas
 .discovery-page .feed-sort{gap:10px;flex-shrink:0}
 .feed-sort-menu>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;width:auto;min-width:108px;height:44px;padding:0 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);font-size:var(--type-secondary);font-weight:var(--weight-control);letter-spacing:0;line-height:1.4;white-space:nowrap}
 .feed-sort-menu>summary:hover,.feed-sort-menu[open]>summary{background:var(--surface-hover);border-color:color-mix(in srgb,var(--text-secondary) 35%,var(--border))}
-.feed-sort-menu svg,.discovery-page .feed-refresh svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.feed-sort-menu svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .sort-chevron{width:16px;height:16px;color:var(--text-tertiary);transition:transform var(--motion-fast) var(--ease-out)}
 .feed-sort-menu[open] .sort-chevron{transform:rotate(180deg)}
 .feed-sort-options{width:184px}
@@ -156,18 +154,13 @@ button,.button,[data-action-menu]>summary{transition:background var(--motion-fas
 .feed-sort-options>button[aria-pressed=true]{background:color-mix(in srgb,var(--focus) 9%,var(--surface-raised));color:var(--text);font-weight:600}
 .sort-check{width:17px;height:17px;opacity:0;color:var(--focus)}
 [aria-pressed=true]>.sort-check{opacity:1}
-.discovery-page .feed-refresh{width:40px;height:40px;border-radius:12px;font-size:inherit;flex-shrink:0}
-.discovery-page .feed-refresh svg{width:19px;height:19px}
-.discovery-page .feed-refresh[aria-busy=true]{animation:none}
-.discovery-page .feed-refresh[aria-busy=true] svg{animation:refresh-turn 1s linear infinite}
-@media(max-width:720px){.discovery-page .feed-sort{gap:6px}.feed-sort-menu>summary{min-height:44px}.discovery-page .feed-refresh{width:44px;height:44px}.feed-sort-options>button{min-height:44px}}
-@media(prefers-reduced-motion:reduce){.discovery-page .feed-refresh[aria-busy=true] svg{animation:none}.sort-chevron{transition:none}}
+@media(max-width:720px){.discovery-page .feed-sort{gap:6px}.feed-sort-menu>summary{min-height:44px}.feed-sort-options>button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.sort-chevron{transition:none}}
 
 /* English controls and feedback metadata must fit a 320px viewport. */
 @media(max-width:380px){
   .discovery-page .filters .filter{padding-inline:8px}
-  .discovery-page .feed-sort{min-width:0;flex-wrap:wrap;gap:4px;flex-basis:100%}
-  .feed-following{padding-inline:6px}
+  .discovery-page .feed-sort{min-width:0;gap:4px}
   .feed-sort-menu>summary{min-width:0;padding-inline:8px;gap:6px}
   .inbox-comment header{flex-wrap:wrap;gap:6px 10px}
 }

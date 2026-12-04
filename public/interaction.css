@@ -40,7 +40,7 @@ button:active:not(:disabled),.button:active:not(:disabled){transform:translateY(
 .select-work,.template,.creator-card{transition:border-color var(--motion-fast),box-shadow var(--motion-base),transform var(--motion-base) var(--ease-out)}
 .select-work:focus-within{outline:2px solid var(--focus);outline-offset:4px}
 .select-work.selected,.template.selected{border-color:#3f515a;box-shadow:0 0 0 1px #3f515a}
-.work-actions button,.work-comment-count,.an-refresh,.feed-refresh{transition:color var(--motion-fast),background var(--motion-fast),transform var(--motion-fast)}
+.work-actions button,.work-comment-count,.an-refresh{transition:color var(--motion-fast),background var(--motion-fast),transform var(--motion-fast)}
 .work-actions button.liked svg{animation:heart-settle 240ms var(--ease-out)}
 @keyframes heart-settle{0%{transform:scale(.88)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
 .share-dialog{box-shadow:var(--shadow-popover);border:1px solid var(--border);animation:dialog-enter 180ms var(--ease-out)}
