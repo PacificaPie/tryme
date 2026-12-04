@@ -1,3 +1,4 @@
+import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
 import { openShareDialog, cardShareText } from './sharing.js';
 import {t,getLocale,setLocale,registerMessages} from './i18n.js';
 import {CARD_TEMPLATES,renderPortfolioCard,mountPortfolioCard} from './card-templates.js';
@@ -50,7 +51,7 @@ export async function fetchPublicCard(id,{fetchImpl=globalThis.fetch,signal}={})
 
 function mountPublicPage(root) {
   const id=publicCardId(location.pathname),localeButton=document.querySelector('#public-card-locale');
-  let card=null,bridge=null,fetchController=null,selectedWork=null,lastFocused=null,view={};
+  let card=null,bridge=null,statsPanel=null,fetchController=null,selectedWork=null,lastFocused=null,view={};
   const syncLocale=()=>{
     document.documentElement.lang=getLocale();
     if(localeButton){localeButton.textContent=getLocale()==='en'?'中文':'EN';localeButton.setAttribute('aria-label',getLocale()==='en'?'切换到中文':'Switch to English');}
@@ -68,9 +69,9 @@ function mountPublicPage(root) {
   const payload=()=>({locale:getLocale(),author:{id:'public-card:'+card.id,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||'',headline:card.headline,signature:card.signature,website:website(card.website),backStyle:card.backStyle,
     latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:card.stats||null},works:card.works.map(work=>({id:work.id,name:work.name,desc:work.desc,cover:publicCoverPath(work.coverUrl,card.id,work.id),kind:work.source==='url'?'外链作品':'网页游戏',version:work.version})),...view});
   function render() {
-    bridge?.dispose();bridge=null;syncLocale();document.title=card.name+' · TryMe';
+    statsPanel?.dispose();statsPanel=null;bridge?.dispose();bridge=null;syncLocale();document.title=card.name+' · TryMe';
     const template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];
-    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}<section class="public-card-remix"><div><h2>${escape(t(template.name))}</h2><p>${escape(t(template.description))}</p></div><a class="button" href="${escape(publicCardRemixSignInPath(card.id))}">${t(remixActionLabel(card))} ↗</a></section><footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
+    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}${card.template==='city'?cardStatsMarkup():''}<section class="public-card-remix"><div><h2>${escape(t(template.name))}</h2><p>${escape(t(template.description))}</p></div><a class="button" href="${escape(publicCardRemixSignInPath(card.id))}">${t(remixActionLabel(card))} ↗</a></section><footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
     root.querySelector('[data-public-card-share]').addEventListener('click',event=>openShareDialog({url:location.origin+'/c/'+card.id,title:card.name,text:cardShareText(card,false),returnFocus:event.currentTarget}));
     const modal=dialog();modal.addEventListener('cancel',event=>{event.preventDefault();closeWork();});modal.addEventListener('click',event=>{if(event.target!==modal)return;const rect=modal.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeWork();});
     const frame=root.querySelector('#public-gallery-frame');
@@ -81,11 +82,12 @@ function mountPublicPage(root) {
         if(!status.hidden){status.innerHTML=busy?`${spinner()}<span>${t('正在加载 3D 名片…')}</span>`:`<span>${t(state==='fallback'?'当前浏览器暂未显示 3D，作品列表仍可查看。':'3D 名片加载超时，请重试。')}</span><button type="button" class="button small">${t('重新加载 3D')}</button>`;status.querySelector('button')?.addEventListener('click',()=>bridge.retry());}
       }});
     }else mountPortfolioCard(root,'public-card:'+id);
+    if(card.template==='city')statsPanel=mountCardStats(root.querySelector('[data-card-stats]'),{initialStats:card.stats,read:async signal=>(await fetchPublicCard(id,{signal})).stats,onStats:stats=>{card.stats=stats;bridge?.refresh();}});
     if(selectedWork)openWork(selectedWork);
   }
   async function load() {
     fetchController?.abort();fetchController=new AbortController();const controller=fetchController;
-    bridge?.dispose();bridge=null;card=null;
+    statsPanel?.dispose();statsPanel=null;bridge?.dispose();bridge=null;card=null;
     root.innerHTML=`<div class="public-card-loading" role="status">${spinner()}<span>${t('正在加载名片…')}</span></div>`;
     const timeout=setTimeout(()=>controller.abort(),15000);
     try{const loaded=await fetchPublicCard(id,{signal:controller.signal});if(controller!==fetchController||controller.signal.aborted)return;card=loaded;render();}
@@ -108,7 +110,7 @@ function mountPublicPage(root) {
     else if(message?.type==='funtrack:gallery:state')view={open:message.open===true,face:message.face==='back'?'back':'front',page:Number.isInteger(message.page)?message.page:0,inside:message.inside===true,focusWorkId:card.works.some(work=>work.id===message.focusWorkId)?message.focusWorkId:null,yaw:Number.isFinite(message.yaw)?message.yaw:0};
   });
   localeButton?.addEventListener('click',()=>{setLocale(getLocale()==='en'?'zh-CN':'en');syncLocale();if(card)render();});
-  window.addEventListener('pagehide',()=>{bridge?.dispose();fetchController?.abort();});
+  window.addEventListener('pagehide',()=>{statsPanel?.dispose();bridge?.dispose();fetchController?.abort();});
   window.addEventListener('pageshow',event=>{if(event.persisted)load();});
   syncLocale();load();
 }

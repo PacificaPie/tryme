@@ -1,3 +1,4 @@
+import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {feedCardTile,feedItemKey} from './feed-card.js';
 import {WORK_CATEGORIES,isWorkCategory} from './work-categories.js';
 import { mountFeedLayout } from './feed-layout.js';
@@ -18,14 +19,14 @@ export async function mountDiscovery(root, options) {
   const { api, esc, workTile, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn } = options;
   const guest=!userId;
   let query={q:initial.q||'',source:'all',category:isWorkCategory(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0'};
-  // The Feed has two views: works (the default, with "全部作品" and the category chips under it) and creator cards.
+  // When card discovery is enabled, the Feed has works and creator-card views; phase one keeps only works.
   // The former mixed "全部内容" view is no longer offered; a link that still asks for it opens works.
-  if(mixed&&!authorId)query.type=initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
+  if(mixed&&!authorId)query.type=FEED_CARDS_ENABLED&&initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
   let works=[],cursor=null,total=0,pending=false,loaded=false,error='',request=0,timer,slowTimer,slow=false,controller=null,composing=false,disposed=false;
   let grid=null,layout=null,impressions=null,previews=null,tileState=new Map(),restored=false;
   let mediaPages=[];
   const alive=()=>!disposed&&root.isConnected;
-  const cacheKey=()=>JSON.stringify([userId,authorId,query]);
+  const cacheKey=()=>JSON.stringify([FEED_CARDS_ENABLED,userId,authorId,query]);
   const mediaRefresh=createFeedMediaRefresh({api,getWorks:()=>works,onMedia:fresh=>{
     if(!alive()||pending)return;
     const byId=new Map(fresh.map(work=>[work.id,work]));let changed=false;
@@ -46,7 +47,7 @@ export async function mountDiscovery(root, options) {
   const refreshIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8c2.24 0 4.38.89 5.99 2.44L20 8.44"/><path d="M20 4v4.44h-4.44"/></svg>';
   const searchIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
   root.innerHTML=authorId?`<a class="back" href="#/cards">${t('← 名片')}</a><div class="author-heading"><span class="large-avatar" aria-hidden="true">${esc([...authorName][0])}</span><div><h1 id="author-name">${esc(authorName)}</h1>${authorCard?.bio?`<p>${esc(authorCard.bio)}</p>`:''}</div>${authorCard?`<a class="button" href="#/card/${encodeURIComponent(authorCard.id)}">${t('查看名片')}</a>`:''}</div>`:`<div class="feed-heading"><h1 class="skip-label">${t(mixed?'发现内容':'发现作品')}</h1><label class="feed-search">${searchIcon}<input id="work-search" type="search" maxlength="100" placeholder="${esc(t('搜索作品或创作者'))}" aria-label="${esc(t('搜索作品或创作者'))}" value="${esc(query.q)}"></label></div><div class="feed-controls"><div class="filters" aria-label="${esc(t('作品类型'))}"><button class="filter ${query.category==='all'?'active':''}" data-filter="all" aria-pressed="${query.category==='all'}">${t('全部作品')}</button>${WORK_CATEGORIES.map(({id,label})=>`<button class="filter ${query.category===id?'active':''}" data-filter="${id}" aria-pressed="${query.category===id}">${t(label)}</button>`).join('')}</div><div class="feed-sort"><button type="button" class="feed-following" data-feed-scope="1" aria-pressed="${query.following==='1'}">${t('只看关注')}</button><details class="feed-sort-menu" data-action-menu><summary id="work-sort" aria-label="${esc(t('作品排序：{sort}',{sort:sortLabel()}))}"><span id="work-sort-label">${esc(sortLabel())}</span>${chevron}</summary><div class="action-menu-panel feed-sort-options" role="group" aria-label="${esc(t('作品排序'))}">${sortOptions.map(([id,label])=>`<button type="button" data-sort="${id}" aria-pressed="${query.sort===id}"><span>${t(label)}</span>${check}</button>`).join('')}</div></details><button type="button" class="feed-refresh" aria-label="${esc(t('刷新作品'))}" title="${esc(t('刷新作品'))}">${refreshIcon}</button></div></div>`;
-  if(!authorId)root.querySelector('.feed-controls').insertAdjacentHTML('afterbegin',`<div class="feed-type-row">${mixed?`<div class="feed-types" role="group" aria-label="${esc(t('内容类型'))}">${[['works','作品'],['cards','名片']].map(([type,label])=>`<button type="button" class="filter" data-feed-type="${type}" aria-pressed="${query.type===type}">${t(label)}</button>`).join('')}</div>`:''}<span class="feed-count" hidden></span></div>`);
+  if(!authorId)root.querySelector('.feed-controls').insertAdjacentHTML('afterbegin',`<div class="feed-type-row">${mixed&&FEED_CARDS_ENABLED?`<div class="feed-types" role="group" aria-label="${esc(t('内容类型'))}">${[['works','作品'],['cards','名片']].map(([type,label])=>`<button type="button" class="filter" data-feed-type="${type}" aria-pressed="${query.type===type}">${t(label)}</button>`).join('')}</div>`:''}<span class="feed-count" hidden></span></div>`);
   if(worksOnly)root.innerHTML='';
 
   root.insertAdjacentHTML('beforeend',`<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
@@ -114,7 +115,7 @@ export async function mountDiscovery(root, options) {
     if(guest)params.delete('following');
     try{
       const data=await api((guest?'/api/public/discover?':'/api/discover?')+params,{signal:controller.signal});if(!alive()||version!==request)return;
-      const incoming=data.items||data.works;
+      const incoming=FEED_CARDS_ENABLED?(data.items||data.works):data.works;
       if(!guest)incoming.filter(work=>work.type!=='card').forEach(work=>syncSocial(work,requestedAt));
       if(append){const ids=new Set(works.map(feedItemKey));works.push(...incoming.filter(work=>{const key=feedItemKey(work);if(ids.has(key))return false;ids.add(key);return true;}));}else works=[...new Map(incoming.map(work=>[feedItemKey(work),work])).values()];
       cursor=data.nextCursor;total=data.total;loaded=true;
@@ -134,6 +135,7 @@ export async function mountDiscovery(root, options) {
     root.querySelectorAll('[data-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.sort===query.sort)));
   }
   updateTypeControls();
+  if(mixed&&!FEED_CARDS_ENABLED&&initial.type&&initial.type!=='works')onQuery?.(query);
   function change(next){
     clearTimeout(timer);restored=false;query={...query,...(search?{q:search.value}:{}),...next};query.q=query.q.trim();onQuery(query);request++;loaded=false;works=[];cursor=null;total=0;pending=false;
     root.querySelectorAll('[data-filter]').forEach(button=>{const selected=button.dataset.filter===query.category;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});updateTypeControls();load();

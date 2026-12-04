@@ -28,3 +28,9 @@
 @media(max-width:650px){.discovery-settings .page-head{gap:12px}}
 
 .card-profile-source{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:28px 0 20px;padding:22px 0;border-top:1px solid var(--line)}.card-profile-person{display:flex;align-items:center;gap:16px;min-width:0}.card-profile-person>div{min-width:0}.card-profile-person strong{font-size:15px}.card-profile-person p{margin:6px 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.card-profile-person small{display:block;margin-top:10px;color:var(--muted);font-size:12px}.card-profile-source .card-profile-avatar{flex-shrink:0;width:48px;height:48px}.card-profile-source>.button{flex-shrink:0}@media(max-width:650px){.card-profile-source{align-items:flex-start;flex-direction:column;gap:12px}.card-profile-source>.button{align-self:flex-end}}
+
+/* Live creator counts stay readable alongside the canvas and on narrow screens. */
+.card-stats-refresh{display:flex;align-items:center;justify-content:center;gap:8px 16px;flex-wrap:wrap;margin:12px 0 20px;text-align:center}
+.card-stats-refresh p{margin:0}
+.card-stats-refresh [data-card-stats-status]:empty{display:none}
+.card-stats-refresh [data-card-stats-status]{flex-basis:100%}

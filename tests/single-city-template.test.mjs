@@ -90,7 +90,7 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
     applyHTML:(value,number)=>{if(number!==context.routeNumber)return false;html.push(value);return true;},safeCover:()=>'',
     $:selector=>{if(!nodes.has(selector))nodes.set(selector,element());return nodes.get(selector);},$$:()=>[],
     syncCardPreview(){},cardMarkup:card=>`<div data-preview-template="${card.template}" data-preview-back="${card.backStyle}"></div>`,mountCard(){},saveCard(){},
-    cardFaceStep:null,cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {canSubmit:()=>true,dispose(){}};},getLocale,ApiError,identity(){},notify(){},
+    cardStatsPanel:null,cardStatsMarkup:()=>'',mountCardStats:()=>({dispose(){}}),mountLiveCardStats(){},cardFaceStep:null,cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {canSubmit:()=>true,dispose(){}};},getLocale,ApiError,identity(){},notify(){},
   });
   vm.runInContext([constant('steps'),...['renderBuilder','cardsPage','cardBuilderTop','head','invalidatePreview','saveCardDraft'].map(declaration)].join('\n'),context);
   return {context,html,navigations,writes,form,nodes,mounts,render:()=>context.renderBuilder({path,raw:path,params:new URLSearchParams()},1)};
@@ -219,7 +219,7 @@ test('through the real API, an old client’s earlier-layout card is updated int
 
 function cardPageFixture(card,viewer='visitor'){
   const html=[],mounted=[];
-  const context=vm.createContext({t,esc,CARD_TEMPLATES,remixActionLabel,renderPortfolioCard,avatarMarkup,cardShareText,publicCardPath,getLocale,encodeURIComponent,decodeURIComponent,URL,
+  const context=vm.createContext({FEED_CARDS_ENABLED:false,cardStatsMarkup:()=>'',mountLiveCardStats(){},t,esc,CARD_TEMPLATES,remixActionLabel,renderPortfolioCard,avatarMarkup,cardShareText,publicCardPath,getLocale,encodeURIComponent,decodeURIComponent,URL,
     me:{id:viewer},location:{origin:'https://tryme.test'},visitRecorded:false,discoveryPanel:null,
     api:async()=>({card:structuredClone(card)}),applyHTML:value=>{html.push(value);return true;},
     safeCover:value=>value||'',safeExternal:()=>'',workHref:work=>'#/work/'+work.id,workTile:work=>`<article data-wall-tile="${work.id}"></article>`,
