@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-03",
+  "environment": "production D1, read-only SQL",
+  "migration": [
+    {
+      "name": "0026_creator_card_face.sql"
+    }
+  ],
+  "schemaObjects": [
+    {
+      "name": "ft_creator_stats",
+      "type": "table"
+    },
+    {
+      "name": "ft_count_creator_play",
+      "type": "trigger"
+    }
+  ],
+  "playCountReconciliation": {
+    "creators_checked": 3,
+    "expected_other_play_starts": 22,
+    "stored_plays": 22,
+    "mismatched_creators": 0
+  },
+  "playTriggerMatchesSource": true,
+  "scope": "Only migration/schema metadata and aggregate counts. No writes or per-account rows. This verifies current counter consistency, not a production UI interaction."
+}

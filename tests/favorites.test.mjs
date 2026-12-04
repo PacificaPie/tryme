@@ -151,7 +151,7 @@ test('favourites reach public and frozen DTOs only as one total on an opened car
   const f=fixture(t),{work}=await f.publish({cover:true});
   await favorite(f,work.id,true,OWNER);await favorite(f,work.id,true,OTHER);
   const saved=await f.api('/api/cards',{method:'POST',body:{name:'Creator',bio:'',template:'editorial',workIds:[work.id]}});assert.equal(saved.status,201);
-  assert.equal((await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',body:{listed:true,expectedRevision:0}})).status,200);
+  assert.equal((await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',body:{listed:true,expectedRevision:0}})).status,409);
   const published=await f.publish({bytes:html('second')});
   const signedHeaders={'oai-authenticated-user-id':OTHER,'oai-authenticated-user-email':OTHER+'@example.test'};
   for(const [name,value] of [

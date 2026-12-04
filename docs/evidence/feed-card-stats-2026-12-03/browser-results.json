@@ -1,0 +1,92 @@
+{
+  "origin": "http://127.0.0.1:18866",
+  "environment": "Local fixture; real UI/router/SQL, synthetic users, Chrome desktop and mobile emulation; no production traffic",
+  "results": [
+    {
+      "name": "Feed legacy URL falls back to works without card entries",
+      "status": "passed"
+    },
+    {
+      "name": "Owner manual refresh updates the actual canvas; event retry counts once and two bookmarks count one person",
+      "status": "passed",
+      "detail": {
+        "works": 2,
+        "plays": 1,
+        "favorites": 1
+      }
+    },
+    {
+      "name": "Visible-page automatic refresh reflects removal of the last bookmark; self interactions are excluded",
+      "status": "passed",
+      "detail": {
+        "works": 2,
+        "plays": 1,
+        "favorites": 0
+      }
+    },
+    {
+      "name": "Public card refresh uses current counts and retains the selected face",
+      "status": "passed",
+      "detail": {
+        "works": 2,
+        "plays": 2,
+        "favorites": 1
+      }
+    },
+    {
+      "name": "Reopening public card reads the same current counts",
+      "status": "passed"
+    },
+    {
+      "name": "Maker face and unsaved preview both update actual render input",
+      "status": "passed",
+      "detail": {
+        "works": 2,
+        "plays": 4,
+        "favorites": 1
+      }
+    },
+    {
+      "name": "Refreshed preview still saves successfully with pinned works",
+      "status": "passed"
+    },
+    {
+      "name": "Export fetches current counts at generation and paints them in the downloadable PNG",
+      "status": "passed",
+      "detail": {
+        "stats": {
+          "works": 2,
+          "plays": 5,
+          "favorites": 1
+        },
+        "faceCanvas": {
+          "stats": [
+            [
+              "2",
+              "件作品"
+            ],
+            [
+              "5",
+              "次试玩"
+            ],
+            [
+              "1",
+              "人收藏"
+            ]
+          ],
+          "width": 2048,
+          "height": 1297
+        }
+      }
+    },
+    {
+      "name": "390px mobile viewport: Feed and public refresh remain usable without overflow",
+      "status": "passed"
+    },
+    {
+      "name": "No uncaught browser errors",
+      "status": "passed"
+    }
+  ],
+  "errors": []
+}

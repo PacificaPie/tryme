@@ -1,0 +1,30 @@
+{
+  "environment": "Loopback fixture, real router/SQLite/UI; synthetic identities; no production writes",
+  "before": {
+    "works": 2,
+    "plays": 0,
+    "favorites": 0
+  },
+  "afterInteractionAPI": {
+    "works": 2,
+    "plays": 1,
+    "favorites": 1
+  },
+  "stillOpen": {
+    "works": 2,
+    "plays": 0,
+    "favorites": 0
+  },
+  "reopened": {
+    "works": 2,
+    "plays": 1,
+    "favorites": 1
+  },
+  "publicStats": {
+    "works": 2,
+    "plays": 1,
+    "favorites": 1
+  },
+  "candidate": "mine && me.stats is preview-only; saved owner card reopens with current stats",
+  "limitation": "No active-page refresh listener/timer on baseline; API and reopen are already current"
+}
