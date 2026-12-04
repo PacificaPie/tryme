@@ -26,7 +26,7 @@ const messages = {
   GITHUB_INACCESSIBLE: 'GitHub 不允许匿名读取此地址。请确认访问权限，或在本地打包后上传 HTML。',
   GITHUB_DISABLED_REPOSITORY: '此仓库已被 GitHub 停用。请使用可公开访问的仓库，或上传有权使用的 HTML。',
   GITHUB_EMPTY_REPOSITORY: '仓库还没有可构建的提交。请先提交项目文件。',
-  GITHUB_MULTIFILE_PROJECT: '这个 HTML 还依赖其他文件。请改填受支持的仓库根链接，或将资源打包为独立 HTML 后上传。',
+  GITHUB_MULTIFILE_PROJECT: '静态检查发现这个 HTML 仍引用文件或运行时请求。请把静态资源内嵌，或使用「作品文件夹」打包。GitHub 构建不开放远程 API、AI 服务或实时联机；这类作品请使用自托管网站及「网站链接」。',
   UNSUPPORTED_PROJECT: '支持已有独立 dist/index.html 或 index.html 的公开仓库，或根目录带 build 脚本、npm 锁文件和 LICENSE 的 Vite 静态项目。其他项目请先打包为独立 HTML。',
   UNSUPPORTED_LOCKFILE: '仓库需要 npm v2 或 v3 格式的 package-lock.json。请更新锁文件，或在本地打包后上传 HTML。',
   UNSUPPORTED_DEPENDENCY: '项目含当前不支持的依赖。请使用锁定的 npm registry 依赖，或在本地打包后上传 HTML。',

@@ -42,7 +42,7 @@ const INTRO = {
 
 // What the sandbox denies, observed in Chrome with the real GAME_CSP.
 const sandbox = {
-  'zh-CN': facts => `- 不能联网，也读不到其他文件：fetch、XMLHttpRequest、WebSocket 都会失败（连读取本地 JSON 也不行），需要的数据直接写在脚本里。
+  'zh-CN': facts => `- 运行时禁止网络请求：未在打包时转换的 fetch、XMLHttpRequest、WebSocket 都会失败。同目录文件也需要先内嵌；直接上传 HTML 或 GitHub 导入时，请把数据写进脚本。
 - 不能在运行时再加载代码：动态 import()、动态插入 <script src>、Web Worker、Service Worker 都不行。
 - 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${facts.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写仍然要用 try/catch 包住。sessionStorage 可以用，但不会保存；IndexedDB 和 cookie 一访问就报错，不要用。
 - alert、confirm、prompt 不会弹出，请用页面里的提示代替。
@@ -51,7 +51,7 @@ const sandbox = {
 - 不能打开新窗口、不能跳转到其他页面、不能用 iframe，也调用不了浏览器的全屏接口（TryMe 自带全屏按钮）。
 - 页面地址由 TryMe 决定，不要用依赖网址路径或 # 的前端路由；用页面内的状态来切换界面。
 - 没有后端：不依赖服务器、登录、数据库或任何接口，也不要把密钥写进文件。`,
-  en: facts => `- No network and no other files: fetch, XMLHttpRequest and WebSocket all fail, even for a local JSON file. Put the data the work needs directly in the script.
+  en: facts => `- Runtime network requests are blocked: fetch calls not converted during packing, XMLHttpRequest and WebSocket fail. Files beside the page must also be embedded. For direct HTML upload or GitHub import, put data in the script.
 - No code can be loaded at run time: dynamic import(), injected <script src>, Web Workers and Service Workers do not work.
 - Save with localStorage: TryMe keeps it with the player's account, so progress is still there next time and on another device. The whole save must stay under ${facts.saveKB} KB, so store only what is needed (level, score, settings) and save at moments such as finishing a level, not every frame. Still wrap reads and writes in try/catch. sessionStorage works but is not kept. IndexedDB and cookies throw an error as soon as they are accessed; do not use them.
 - alert, confirm and prompt do not open. Show messages inside the page instead.
@@ -112,6 +112,7 @@ When you finish, tell me the final file size, which assets you embedded, and whi
 - 所有引用都用相对路径（比如 css/style.css、img/hero.png），而且要写成完整的固定路径。不要用代码拼接路径："img/" + name + ".png" 这样加载的文件不会被合并进去。脚本里的路径从 index.html 所在的位置算起。
 - 不要引用任何外部网址、CDN 或在线字体；需要的库和字体下载到文件夹里再引用。
 - JavaScript 用普通的 <script src> 引入。如果用了构建工具，请把脚本打成一个文件并关闭代码分割；脚本之间不要用 import 互相加载。
+- 文件夹上传支持无额外选项的 fetch("levels.json")：固定路径的 JSON、TXT、CSV、TSV 会转换成内嵌 Response，支持 json()、text()、arrayBuffer()，不发网络请求。不要自定义 fetch；动态路径、Request 对象、额外选项和其他格式请手动预加载。Response.url 为空；不要依赖网络响应元数据。此转换只用于文件夹上传。
 - 所有文本文件用 UTF-8 编码。
 - 合并后的 HTML 不能超过 ${f.htmlMiB} MiB，而图片、音频内嵌后会增大约三分之一，所以整个文件夹最好不超过 ${f.folderMiB} MiB。图片和音频先压缩。
 
@@ -130,6 +131,7 @@ ${experience['zh-CN'](f)}
 - Use relative paths everywhere (css/style.css, img/hero.png) and write each one out in full. Do not build paths in code: a file loaded as "img/" + name + ".png" is not merged in. Paths in scripts are relative to index.html.
 - Do not refer to any external URL, CDN or web font. Download the libraries and fonts into the folder and refer to those copies.
 - Load JavaScript with plain <script src>. If you use a build tool, produce a single script file with code splitting off; scripts must not import each other.
+- Folder upload converts fetch("levels.json") with no extra options into an embedded Response for fixed-path JSON, TXT, CSV and TSV. json(), text() and arrayBuffer() work without networking. Do not define a custom fetch; preload dynamic paths, Request objects, extra options and other formats yourself. Response.url is empty; do not depend on network response metadata. This conversion applies only to folder upload.
 - Encode every text file as UTF-8.
 - The merged HTML must not exceed ${f.htmlMiB} MiB, and embedded images and audio grow by about one third, so keep the whole folder under ${f.folderMiB} MiB. Compress images and audio first.
 

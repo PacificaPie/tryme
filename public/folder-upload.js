@@ -8,6 +8,7 @@ import { packFolder, isIgnoredPath, normalizeFolderPath, splitFolderRoot } from 
 import { describeIssue } from './folder-pack.messages.js';
 
 registerMessages({
+  '固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请使用自托管网站及「网站链接」。': 'Folder packing embeds JSON, TXT, CSV and TSV loaded by fixed-path fetch("levels.json") without extra options; no runtime network request is made. For remote APIs, AI services or online games, use a self-hosted website and publish its link.',
   '作品文件夹': 'Work folder',
   '选择已经构建好的网站文件夹（里面要有 index.html），也可以把文件夹拖到这里。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。': 'Choose a built website folder with an index.html inside, or drop the folder here. Your browser packs it into one HTML file before uploading; the packed file can be up to {limit} MiB.',
   '这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。': 'This browser cannot choose a whole folder. Select all the files inside it at once, or use a computer.',
@@ -18,7 +19,7 @@ registerMessages({
   '需要留意 {count} 项': '{count} thing(s) to check',
   '这个文件夹还不能上传': 'This folder cannot be uploaded yet',
   '另外还需要留意：': 'Also worth checking:',
-  '修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。': 'Fix these and choose the folder again. You can also use GitHub project import, or copy the prompt below and let your AI prepare it.',
+  '修好后重新选择文件夹，或复制下面的提示词整理项目。GitHub 导入使用相同的沙箱限制。': 'Fix these and choose the folder again, or use the prompt below to prepare the project. GitHub import uses the same sandbox restrictions.',
   '入口页面': 'Entry page', '打包这个页面': 'Pack this page',
   '当前文件：{name}（{size} MiB）。选择文件夹并打包后会替换它。': 'Current file: {name} ({size} MiB). Choosing and packing a folder replaces it.',
 });
@@ -35,7 +36,7 @@ const hint = () => t('选择已经构建好的网站文件夹（里面要有 ind
 const packedName = base => (String(base).split('/').pop().replace(/\.html?$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim().slice(0, 80) || 'site') + '.html';
 
 export function folderFieldMarkup() {
-  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
+  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><small>${esc(t('固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请使用自托管网站及「网站链接」。'))}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
 }
 
 // The saved description of a packed folder, only while it still describes the
@@ -111,7 +112,7 @@ function summaryMarkup(pack, restored) {
 }
 function failureMarkup(result) {
   const errors = result.errors || [], warnings = result.warnings || [];
-  return `<div class="folder-panel is-error" role="alert"><p class="folder-panel-title">${t('这个文件夹还不能上传')}</p>${issues(errors)}${warnings.length ? `<div class="folder-warnings"><p>${t('另外还需要留意：')}</p>${issues(warnings)}</div>` : ''}<p class="folder-panel-note">${t('修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。')}</p></div>`;
+  return `<div class="folder-panel is-error" role="alert"><p class="folder-panel-title">${t('这个文件夹还不能上传')}</p>${issues(errors)}${warnings.length ? `<div class="folder-warnings"><p>${t('另外还需要留意：')}</p>${issues(warnings)}</div>` : ''}<p class="folder-panel-note">${t('修好后重新选择文件夹，或复制下面的提示词整理项目。GitHub 导入使用相同的沙箱限制。')}</p></div>`;
 }
 
 // getState() -> {file, pack, busy}. onPacked(file, summary) stores the packed

@@ -43,7 +43,7 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
   const directives=Object.fromEntries(GAME_CSP.split(';').map(part=>part.trim().split(/\s+/)).map(([name,...values])=>[name,values]));
   // Each statement in the prompt is tied to the directive that makes it true.
   const claims=[
-    [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
+    [/未在打包时转换的 fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
     [/动态 import\(\)、动态插入 <script src>/,()=>directives['script-src'].join()==="'unsafe-inline'"],
     [/Web Worker、Service Worker 都不行/,()=>directives['child-src'].join()==="'none'"&&!('worker-src' in directives)],
     [/IndexedDB 和 cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
