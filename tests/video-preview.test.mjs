@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { fixture, OWNER, OTHER, html, handleAPI } from './helpers/router-fixture.mjs';
+import { fixture, OWNER, OTHER, html, handleAPI } from './helpers/legacy-media-fixture.mjs';
 import { createVideoPreviewService, PREVIEW_LIMITS } from '../lib/funtrack/video-preview-service.mjs';
 import { captureVideoPreview, validatePreview, VIDEO_PREVIEW } from '../lib/funtrack/video-preview-capture.mjs';
 
@@ -12,7 +12,7 @@ const state = (f,w) => f.api(`/api/works/${w.id}/auto-preview`);
 const generate = (f,w,action='generate',extra={}) => f.api(`/api/works/${w.id}/auto-preview`,{method:'POST',body:{action,versionId:w.versionId},...extra});
 const publicRead = (url,options={}) => handleAPI(new Request('https://site.test'+url,options));
 
-test('HTML with a manual cover and repository builds enqueue previews; URL works do not',async t=>{
+test('seeded legacy previews support HTML with manual covers and builds, but exclude URL works',async t=>{
   const f=fixture(t,{autoPreview:true}),key=randomUUID(),{work}=await f.publish({key,cover:true});
   assert.equal((await state(f,work)).status,'queued');await f.publish({key,cover:true});await generate(f,work);assert.equal(f.count('ft_video_preview_jobs'),1);
   const buildId=randomUUID();f.testBuilds.set(buildId,{owner:OWNER,bytes:html('repository'),provenance:{provider:'test'}});

@@ -25,9 +25,9 @@ test('cover replacement and reverting to the original cover have explicit no-op 
   const replacement=editWorkDraft(initial,{replaceCover:true},'two');assert.equal(workEditChanged(replacement),true);
   assert.equal(workEditChanged(editWorkDraft(replacement,{replaceCover:false},'three')),false);
 });
-test('cover validation accepts 2 MiB exactly and rejects excessive, empty or unsupported files',()=>{
-  assert.equal(coverFileError({type:'image/jpeg',size:2097152}),'');
-  assert.match(coverFileError({type:'image/png',size:2097153}),/2 MiB/);
+test('cover validation accepts 4 MiB exactly and rejects excessive, empty or unsupported files',()=>{
+  assert.equal(coverFileError({type:'image/jpeg',size:4194304}),'');
+  assert.match(coverFileError({type:'image/png',size:4194305}),/4 MiB/);
   assert.match(coverFileError({type:'image/svg+xml',size:100}),/PNG/);
   assert.match(coverFileError({type:'image/webp',size:0}),/为空/);
 });

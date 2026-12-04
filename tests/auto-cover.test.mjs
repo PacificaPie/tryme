@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
-import { fixture, OWNER, OTHER, html } from './helpers/router-fixture.mjs';
+import { fixture, OWNER, OTHER, html } from './helpers/legacy-media-fixture.mjs';
 import { createAutoCoverService, AUTO_COVER_LIMITS } from '../lib/funtrack/auto-cover-service.mjs';
 import { captureDocument, captureHostedHTML } from '../lib/funtrack/auto-cover-capture.mjs';
 
@@ -12,7 +12,7 @@ const service = (f, options = {}) => createAutoCoverService({ db: () => f.db, bu
 const currentStatus = (f, work) => f.api('/api/works/' + work.id + '/auto-cover');
 const generate = (f, work, action = 'generate', extra = {}) => f.api('/api/works/' + work.id + '/auto-cover', { method: 'POST', body: { action, versionId: work.versionId }, ...extra });
 
-test('initial hosted publication queues once; automatic metadata leaves old versions/cards and analytics untouched', async t => {
+test('seeded legacy hosted job stays unique; automatic metadata leaves old versions/cards and analytics untouched', async t => {
   const f = fixture(t, { autoCover: true }), key = randomUUID(), { work } = await f.publish({ key });
   const card = await f.api('/api/cards', { method: 'POST', body: { name: 'Creator', bio: '', template: 'wall', workIds: [work.id], workRefs: [{ workId: work.id, versionId: work.versionId, metadataId: work.metadataId }] } }); assert.equal(card.status, 201);
   const oldVersion = f.database.prepare('SELECT * FROM ft_work_versions WHERE id=?').get(work.versionId), oldMetadata = f.database.prepare('SELECT * FROM ft_work_metadata WHERE id=?').get(work.metadataId), oldCard = f.database.prepare('SELECT snapshot_json FROM ft_cards').get();

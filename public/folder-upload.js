@@ -12,7 +12,7 @@ import { describeIssue } from './folder-pack.messages.js';
 
 registerMessages({
   '作品文件夹': 'Work folder',
-  '选择已经构建好的网站文件夹（里面要有 index.html），也可以把文件夹拖到这里。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。': 'Choose a built website folder with an index.html inside, or drop the folder here. Your browser packs it into one HTML file before uploading; the packed file can be up to {limit} MiB.',
+  '选择已经构建好的网站文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。': 'Choose a built website folder, or drop it here, then choose its HTML entry. Your browser packs it into one HTML file before uploading; the packed file can be up to {limit} MiB.',
   '这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。': 'This browser cannot choose a whole folder. Select all the files inside it at once, or use a computer.',
   '正在读取并打包…': 'Reading and packing…',
   '已打包为 {name}': 'Packed as {name}',
@@ -34,7 +34,7 @@ const fresh = new WeakSet();
 // selected so that a language switch does not lose the explanation.
 let failure = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hint = () => t('选择已经构建好的网站文件夹（里面要有 index.html），也可以把文件夹拖到这里。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(uploadMaxBytes()) });
+const hint = () => t('选择已经构建好的网站文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(uploadMaxBytes()) });
 
 export function folderFieldMarkup() {
   return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;

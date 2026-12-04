@@ -86,7 +86,7 @@ test('a cover is redrawn from the work’s own picture and only becomes the cove
   const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>source,applyCover:file=>f.applied.push(file)});await settle();
   // No screenshot and no chosen picture yet: nothing is sent.
   await f.cover.parts['[data-ai-run]'].click();
-  assert.equal(f.calls.filter(call=>call.path==='/api/ai/cover').length,0);assert.equal(f.cover.parts['.publish-ai-status'].textContent,'先等截图完成，或者先传一张作品画面。');
+  assert.equal(f.calls.filter(call=>call.path==='/api/ai/cover').length,0);assert.equal(f.cover.parts['.publish-ai-status'].textContent,'请先上传一张作品画面，AI 会据此制作封面。');
   source=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
   await f.cover.parts['[data-ai-run]'].click();
   const sent=f.calls.find(call=>call.path==='/api/ai/cover').options.body;
@@ -108,10 +108,17 @@ test('a drawn cover larger than a cover may be is re-encoded, then shrunk, until
   assert.equal(await fitCoverFile(small,{decode(){throw new Error('A cover that fits is not touched');}}),small);
   const big=new File([new Uint8Array(COVER_MAX_BYTES+1)],'ai-cover.png',{type:'image/png'}),tries=[];let closed=0;
   // Each attempt "encodes" to a size that depends on the canvas area and the quality asked for.
-  const createCanvas=()=>({width:0,height:0,getContext:()=>({drawImage(){}}),toBlob(done,type,quality){tries.push([this.width,this.height,type,quality]);done(new Blob([new Uint8Array(Math.round(this.width*this.height*quality*2.6))],{type}));}});
+  const createCanvas=()=>({width:0,height:0,getContext:()=>({drawImage(){}}),toBlob(done,type,quality){tries.push([this.width,this.height,type,quality]);done(new Blob([new Uint8Array(Math.round(this.width*this.height*quality*5.2))],{type}));}});
   const fitted=await fitCoverFile(big,{decode:async()=>({width:1280,height:800,close(){closed++;}}),createCanvas});
   assert.deepEqual(tries,[[1280,800,'image/jpeg',.9],[1280,800,'image/jpeg',.8],[1024,640,'image/jpeg',.8]]);
   assert.equal(fitted.type,'image/jpeg');assert.equal(fitted.name,'ai-cover.jpg');assert(fitted.size<=COVER_MAX_BYTES);assert.equal(closed,1);
   // Something that never fits is refused rather than handed to the form.
   await assert.rejects(fitCoverFile(big,{decode:async()=>({width:9000,height:9000}),createCanvas}),/AI_BAD_OUTPUT/);
+});
+
+test('work editing can mount only the AI cover helper without description polish',async()=>{
+ const f=page({answers:{'/api/ai/cover':{image:{mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}}});
+ const find=f.form.querySelector;f.form.querySelector=selector=>selector==='#publish-polish'?null:find(selector);
+ const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>new Blob(['source'],{type:'image/png'}),applyCover:file=>f.applied.push(file)});
+ await settle();assert.equal(f.cover.hidden,false);await f.cover.parts['[data-ai-run]'].click();assert.equal(f.applied.length,0);f.cover.parts['[data-ai-use]'].click();assert.equal(f.applied.length,1);helper.dispose();
 });

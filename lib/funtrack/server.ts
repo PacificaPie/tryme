@@ -53,7 +53,6 @@ const autoCovers=createAutoCoverService({db,bucket,putObject:storageBudget.put,c
 const autoPreviews=createVideoPreviewService({db,bucket,putObject:storageBudget.put,configured:()=>bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('Video capture runs only in the scheduled worker');}});
 const coverReviews=createCoverReviewService({db,bucket,putObject:storageBudget.put,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:async()=>{throw new Error('External capture runs only in the scheduled worker');}});
 const coverDrafts=createCoverDraftService({db,bucket,putObject:storageBudget.put,bodyJSON,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(url:string,options:{waitMs:number})=>captureExternalCover(bindings().BROWSER,url,options)});
-async function onPublished(workId:string,versionId:string,ownerId:string){await Promise.all([autoCovers.enqueue(workId,versionId,ownerId),autoPreviews.enqueue(workId,versionId,ownerId),coverReviews.enqueue(workId,versionId,ownerId)]);}
 const first=(query:string,...values:any[])=>sql(query,...values).first<Row>();
 async function rows(query:string,...values:any[]):Promise<Row[]> { return (await sql(query,...values).all<Row>()).results; }
 export function json(value:unknown,status=200) { return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}}); }
@@ -203,7 +202,7 @@ const favorites=createFavoriteService({db,bodyJSON,json,getWork,readWorks:worksB
 const ai=createAiService({db,env:()=>env,bodyJSON,readForm:readPublicationForm,json});
 const onboarding=createOnboardingService({db,creators,bodyJSON,json});
 const handleWorkEditAPI=createWorkEditService({db,bucket,putObject:storageBudget.put,ownWork,workJSON,hash,readForm:readPublicationForm});
-const handleVersionAPI=createVersionService({db,bucket,putObject:storageBudget.put,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,onPublished,uploadStatements:uploads.publicationStatements});
+const handleVersionAPI=createVersionService({db,bucket,putObject:storageBudget.put,ownWork,workJSON,hash,readForm:readPublicationForm,readArtifact,bodyJSON,uploadStatements:uploads.publicationStatements});
 
 async function publish(request:Request,user:User) {
   const key=eventId(request.headers.get('idempotency-key'));
@@ -217,7 +216,7 @@ async function publish(request:Request,user:User) {
   const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
   const requestHash=await hash(JSON.stringify({name,description,source,url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
-  async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');if(!mediaChoices.draftId)await onPublished(found.id,found.initial_version_id,user.id);return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
+  async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
   const prior=await replay();if(prior)return prior;
   await duplicates.assertNew(user.id,source,fingerprint);

@@ -1,7 +1,6 @@
 import {t,registerMessages} from './i18n.js';
 
 registerMessages({
-  '封面可不上传，发布后自动截取游戏开屏。PNG、JPG 或 WebP，最大 2 MiB。':'A cover is optional. We capture the opening screen after publishing. PNG, JPG or WebP, up to 2 MiB.',
   '正在检查自动封面…':'Checking automatic cover…','生成开屏封面':'Capture opening screen',
   '封面正在排队，不影响试玩。':'Cover capture is queued. Your game is ready to play.',
   '正在截取游戏开屏，不影响试玩。':'Capturing the opening screen. Your game is ready to play.',

@@ -36,12 +36,11 @@ try{
     // Existing private/public media and the real browser player remain usable.
     const previous=(await api('/api/works/'+before.works[0])).work;assert(previous.preview?.url);
     const partial=await context.request.get(base+previous.preview.url,{headers:{Range:'bytes=0-31'}});assert.equal(partial.status(),206);
-    await page.goto(base+'/site.html#/studio/works/'+before.works[0]+'/edit');
-    const video=page.locator('#work-edit-auto-preview video');await video.waitFor();await video.evaluate(el=>el.play());
-    await page.waitForFunction(()=>document.querySelector('#work-edit-auto-preview video')?.currentTime>0.2);
-    await video.evaluate(el=>el.pause());
-    await page.goto(base+'/site.html#/studio/works/'+before.works[1]+'/edit');
-    await page.locator('#work-edit-auto-preview[data-state=paused]').waitFor();assert.equal(await page.locator('[data-auto-preview]').count(),0);
+    await page.goto(base+'/site.html#/feed');
+    const video=page.locator(`video[data-preview-src="${previous.preview.url}"]`);await video.waitFor({state:'attached'});await video.evaluate(el=>{el.src=el.dataset.previewSrc;return el.play();});
+    await page.waitForFunction(()=>[...document.querySelectorAll('video')].some(v=>v.currentTime>0.2));await video.evaluate(el=>el.pause());
+    await page.goto(base+'/site.html#/studio/works/'+before.works[1]+'/edit');await page.locator('#work-edit-form').waitFor();
+    assert.equal(await page.locator('#work-edit-auto-preview,[data-auto-preview]').count(),0);
     await page.screenshot({path:out+`/${width}-${locale}-paused.png`,fullPage:true});
     await page.goto(base+'/site.html#/publish');await page.locator('#publish-form').waitFor();
     const html=`<!doctype html><html><body><button>Pause fixture ${source}</button></body></html>`;
@@ -57,7 +56,7 @@ try{
       await page.waitForFunction(()=>!document.querySelector('#github-read').disabled);
     }
     await page.getByRole('button',{name:/^(下一步|Next)$/}).click();await page.locator('#publish-name').fill('No new recording '+source);await page.locator('#publish-desc').fill('Local verification of video pause.');await page.locator('#publish-category').selectOption('game');
-    await page.getByRole('button',{name:/^(下一步|Next)$/}).click();await page.locator('[data-video-paused]').waitFor();
+    await page.getByRole('button',{name:/^(下一步|Next)$/}).click();
     assert.equal(await page.locator('[data-media-action="video:retry"]').count(),0);assert.equal(await page.locator('[data-media-action="video:skip"]').count(),0);
     await page.locator('#cover-file').setInputFiles('public/examples/orbit.png');
     const submit=page.getByRole('button',{name:/^(确认并发布|Confirm and publish)$/});await page.waitForFunction(()=>!document.querySelector('#publish-form [type=submit]').disabled);
@@ -68,7 +67,7 @@ try{
     records.push({width,locale,source,existingVideoPlayed:true,rangeStatus:206,newVideoAttempts:0,result:'passed'});console.log('Passed video pause:',width,locale,source);await context.close();
   }
   // Inspect actual request bodies rather than treating all captures as videos.
-  const videoRequests=requests.filter(request=>{try{return request.path.endsWith('/capture')&&request.kind()?.kind==='video';}catch{return false;}});
+  const videoRequests=requests.filter(request=>request.path.endsWith('/capture'));
   assert.equal(videoRequests.length,0);assert.deepEqual(errors,[]);
 }finally{
   await browser.close();if(fixture?.exitCode===null){const closed=once(fixture,'exit');fixture.kill('SIGTERM');await closed;}

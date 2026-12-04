@@ -1,3 +1,4 @@
+import {COVER_UPLOAD_HINT} from '../public/cover-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -24,10 +25,10 @@ function nodes(){
 }
 function fixture(kind){
   const dom=nodes(),draft={source:'html',githubURL:'https://github.com/owner/repo',expectedRevision:1,baseVersion:'v1'},file={name:'game.html',size:10*1048576},state={build:null,ready:true};
-  const shared={t,htmlImportSizeNotice,importErrorText,repositoryImportBlocked:()=>false,buildAvailabilityMarkup:()=>'',labels:{ready:'构建完成'},buildLabels:{ready:'构建完成'},buildSteps:[],phases:[]};
+  const shared={COVER_UPLOAD_HINT,t,htmlImportSizeNotice,importErrorText,repositoryImportBlocked:()=>false,buildAvailabilityMarkup:()=>'',labels:{ready:'构建完成'},buildLabels:{ready:'构建完成'},buildSteps:[],phases:[]};
   let context,update;
   if(kind==='publish'){
-    context=vm.createContext({...shared,$:dom.get,$$:()=>[],publishDraft:draft,publishFile:file,coverFile:null,coverPreview:'',publishCoverDraft:{canPublish:true,sync(){}},publishMediaSource:()=>({}),publishWizard:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
+    context=vm.createContext({...shared,$:dom.get,$$:()=>[],publishDraft:draft,publishFile:file,coverFile:null,coverPreview:'',publishUploadDraft:{canPublish:true,sync(){}},publishSource:()=>({}),publishWizard:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
       publishAvailability:{state:{status:'online'}},matchingBuild:()=>state.build,activeBuild:()=>false,githubReady:()=>draft.source==='github'&&state.ready,githubFileLink:()=>false,buildCancelPending:false,buildPollError:''});
     vm.runInContext(publishState,context);update=()=>context.refreshPublishState();
   }else{

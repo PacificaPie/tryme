@@ -1,3 +1,4 @@
+import {COVER_UPLOAD_HINT,coverFileError} from '../public/cover-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +7,7 @@ import ts from 'typescript';
 import {t,setLocale} from '../public/i18n.js';
 import {normalizePublishDraft} from '../public/publish-wizard.js';
 import {NEW_CARD_STYLE} from '../public/card-templates.js';
-import {sourceForm,publishSourceKey} from '../public/publish-media.js';
+import {sourceForm,publishSourceKey} from '../public/publish-draft.js';
 import {folderFieldMarkup,folderSummary} from '../public/folder-upload.js';
 import {publishPromptsMarkup,publishPrompt} from '../public/publish-prompts.js';
 import {publishPolishMarkup,publishAiCoverMarkup} from '../public/publish-ai.js';
@@ -30,7 +31,7 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
   setLocale(locale);
   try{
     let html='';
-    const context=vm.createContext({t,esc,WORK_CATEGORIES,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishPolishMarkup,publishAiCoverMarkup,publishDraft:draft,coverFile:null,coverPreview:'',
+    const context=vm.createContext({t,esc,WORK_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishPolishMarkup,publishAiCoverMarkup,publishDraft:draft,coverFile:null,coverPreview:'',
       refreshCoverPreview(){},fileStore:async()=>{},savePublish(){},applyHTML:markup=>{html=markup;return false;}});
     vm.runInContext(production('head','renderPublish'),context);context.renderPublish(1);
     return html;
@@ -61,11 +62,11 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
 test('a file source sends the hosted HTML file, a GitHub import its build, a link only its address',async()=>{
   const file=new File(['<!doctype html><html></html>'],'site.html',{type:'text/html'}),state={build:null,ready:false};
   const context=vm.createContext({publishDraft:{},publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
-  vm.runInContext(production('publishMediaSource'),context);
+  vm.runInContext(production('publishSource'),context);
   const keys=[];
   for(const source of ['html','folder',undefined,'zip']){
     context.publishDraft={source,url:'https://my-site.vercel.app/',name:'x'};
-    const input=context.publishMediaSource();
+    const input=context.publishSource();
     assert.deepEqual({...input},{source:'html',buildId:null,file});assert.equal('url' in input,false);
     const form=sourceForm(input);
     assert.equal(form.get('source'),'html');assert.equal(form.has('url'),false);assert.equal(form.get('file').name,'site.html');
@@ -75,26 +76,26 @@ test('a file source sends the hosted HTML file, a GitHub import its build, a lin
   assert.equal(new Set(keys).size,1);assert.match(keys[0],/^html:[0-9a-f]{64}$/);
   // A link sends its address and nothing of a file chosen earlier in another tab.
   context.publishDraft={source:'url',url:' https://my-site.vercel.app/ ',name:'x'};
-  const link=context.publishMediaSource();
+  const link=context.publishSource();
   assert.deepEqual({...link},{source:'url',url:' https://my-site.vercel.app/ ',buildId:null,file:null});
   const sent=sourceForm(link);
   assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);assert.equal(sent.has('buildId'),false);
   assert.match(await publishSourceKey(link),/^url:/);assert.notEqual(await publishSourceKey(link),keys[0]);
   context.publishDraft={source:'github',url:'https://my-site.vercel.app/'};state.build={status:'ready',id:'build-1'};state.ready=true;
-  assert.deepEqual({...context.publishMediaSource()},{source:'github',buildId:'build-1',file:null});
-  assert.equal(sourceForm(context.publishMediaSource()).get('buildId'),'build-1');assert.equal(sourceForm(context.publishMediaSource()).has('url'),false);
-  state.build=null;assert.deepEqual({...context.publishMediaSource()},{source:'github',buildId:null,file});
-  state.ready=false;assert.deepEqual({...context.publishMediaSource()},{source:'github',buildId:null,file:null});
+  assert.deepEqual({...context.publishSource()},{source:'github',buildId:'build-1',file:null});
+  assert.equal(sourceForm(context.publishSource()).get('buildId'),'build-1');assert.equal(sourceForm(context.publishSource()).has('url'),false);
+  state.build=null;assert.deepEqual({...context.publishSource()},{source:'github',buildId:null,file});
+  state.ready=false;assert.deepEqual({...context.publishSource()},{source:'github',buildId:null,file:null});
 });
 
 function submission(draft,file){
   const requests=[],context=vm.createContext({FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
-    draftOwner:'owner',me:{id:'owner'},uid:()=>'next-key',htmlFileError,sourceForm,matchingBuild:()=>null,githubReady:()=>false,
-    publishCoverDraft:{canPublish:true,choices:{draftId:'draft-1',coverChoice:'skip',videoChoice:'skip'}},publishedCardPrompt:{published(){}},
+    draftOwner:'owner',me:{id:'owner'},uid:()=>'next-key',htmlFileError,coverFileError,sourceForm,matchingBuild:()=>null,githubReady:()=>false,
+    publishUploadDraft:{canPublish:true,choices:()=>({draftId:'draft-1',coverChoice:'skip',videoChoice:'skip'})},publishedCardPrompt:{published(){}},
     api:async(path,options)=>{requests.push({path,options});return {work:{id:'work-12345678',authorId:'owner'}};},
     stopBuildPolling(){},refreshPublishState(){},refreshCoverPreview(){},savePublish(){},fileStore:async()=>{},clearDiscovery(){},
     route:()=>({path:'/publish'}),go(){},notify(){},t:value=>value,importErrorText:error=>error.message});
-  vm.runInContext(production('safeExternal','publishMediaSource','submitPublish'),context);
+  vm.runInContext(production('safeExternal','publishSource','submitPublish'),context);
   return {context,requests};
 }
 test('submitting publishes the packed file of a folder, or the address of a link',async()=>{

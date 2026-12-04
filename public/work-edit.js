@@ -1,5 +1,5 @@
-import { mountCoverReview } from './cover-review.js';
-import { mountAutoPreview } from './video-preview.js';
+import {COVER_UPLOAD_HINT,COVER_SIZE_ERROR} from './cover-rules.js';
+import {publishAiCoverMarkup,mountPublishAi} from './publish-ai.js';
 import { t } from './i18n.js';
 import './work-edit.messages.js';
 import { isArchived, archiveGuardMarkup, archivedWorkPath } from './archive-controls.js';
@@ -24,12 +24,12 @@ function errorText(error) {
   if (error.code === 'WORK_ARCHIVED') return '这件作品已归档，请先恢复再继续。';
   if (error.code === 'WORK_CONFLICT') return '作品信息已变化，你的修改已保留。';
   if (error.code === 'IDEMPOTENCY_CONFLICT') return '保存内容与上次提交不一致，请刷新后继续编辑。';
-  if (['COVER_TOO_LARGE', 'BODY_TOO_LARGE'].includes(error.code)) return '封面不能超过 2 MiB，请压缩图片后重新选择。';
+  if (['COVER_TOO_LARGE', 'BODY_TOO_LARGE'].includes(error.code)) return COVER_SIZE_ERROR;
   if (error.code === 'INVALID_COVER') return '封面内容无法识别，请重新导出 PNG、JPG 或 WebP 图片。';
   return error.message;
 }
 export function hasPendingWorkEdit() { return [...contexts.values()].some(ctx => ctx.pending); }
-export function disposeWorkEdit() { if (active) { active.disposed = true; active.externalCover?.dispose(); active.autoCover?.dispose(); active.autoPreview?.dispose(); revoke(active.ctx); active = null; } }
+export function disposeWorkEdit() { if (active) { active.disposed = true; active.ai?.dispose(); revoke(active.ctx); active = null; } }
 
 async function context(view, work) {
   const { h } = view, key = `funtrack.work-info:${h.owner}:${work.id}`;
@@ -70,7 +70,6 @@ function refresh(view) {
   img.hidden = !src; if (src && img.getAttribute('src') !== src) img.src = src;
   query('#work-edit-no-cover').hidden = Boolean(src);
   query('#work-edit-cover-name').textContent = d.replaceCover ? ctx.cover?.name || '' : '';
-  view.autoCover?.render(); view.externalCover?.render();
 }
 async function rebase(view) {
   const { ctx } = view; if (ctx.pending || ctx.rebasing) return;
@@ -115,35 +114,26 @@ export async function renderWorkEdit(route, h) {
   if (isArchived(work)) { h.render(archiveGuardMarkup(work, h)); return true; }
   view.ctx = await context(view, work); if (!visible(view)) return true;
   const ctx = view.ctx, d = ctx.draft, e = h.esc;
-  if (!h.render(`<div class="page narrow work-edit-page"><a class="back" href="#${e(view.returnPath)}">${t(view.returnPath === '/studio/works' ? '← 我的作品' : '← 返回作品')}</a><div class="page-head"><h1>${t('编辑作品信息')}</h1></div><form id="work-edit-form" class="form"><div class="field"><label for="work-edit-name">${t('作品名称')}</label><input id="work-edit-name" name="name" maxlength="80" required value="${e(d.name)}"></div><div class="field"><label for="work-edit-desc">${t('一句介绍')}</label><textarea id="work-edit-desc" name="desc" maxlength="500" required>${e(d.desc)}</textarea></div><div class="field"><label for="work-edit-cover">${t('封面')}</label><div class="work-edit-cover"><div class="work-edit-cover-preview"><img id="work-edit-preview" alt="${t('封面预览')}" hidden><span id="work-edit-no-cover">${t('暂无封面')}</span></div><div class="work-edit-cover-controls"><input id="work-edit-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('选择封面')}"><small>${t('PNG、JPG 或 WebP，最大 2 MiB。')}</small><span id="work-edit-cover-name"></span><button class="button quiet small" id="work-edit-cover-reset" type="button" hidden>${t('沿用当前封面')}</button></div></div><p id="work-edit-cover-error" class="error" role="alert"></p><div id="work-edit-external-cover"></div><div id="work-edit-auto-preview"></div></div><section id="work-edit-conflict" class="version-conflict" hidden><p>${t('作品信息已变化，你的修改已保留。')}</p><button id="work-edit-rebase" type="button" class="button small">${t('刷新后继续编辑')}</button></section><p id="work-edit-error" class="error" role="alert"></p><div class="form-footer"><button id="work-edit-submit" class="button primary" type="submit">${t('保存修改')}</button><a class="button quiet" href="#${e(view.returnPath)}">${t('保留草稿并返回')}</a><span id="work-edit-status" class="tiny muted" role="status"></span></div></form></div>`)) return true;
+  if (!h.render(`<div class="page narrow work-edit-page"><a class="back" href="#${e(view.returnPath)}">${t(view.returnPath === '/studio/works' ? '← 我的作品' : '← 返回作品')}</a><div class="page-head"><h1>${t('编辑作品信息')}</h1></div><form id="work-edit-form" class="form"><div class="field"><label for="work-edit-name">${t('作品名称')}</label><input id="work-edit-name" name="name" maxlength="80" required value="${e(d.name)}"></div><div class="field"><label for="work-edit-desc">${t('一句介绍')}</label><textarea id="work-edit-desc" name="desc" maxlength="500" required>${e(d.desc)}</textarea></div><div class="field"><label for="work-edit-cover">${t('封面')}</label><div class="work-edit-cover"><div class="work-edit-cover-preview"><img id="work-edit-preview" alt="${t('封面预览')}" hidden><span id="work-edit-no-cover">${t('暂无封面')}</span></div><div class="work-edit-cover-controls"><input id="work-edit-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('选择封面')}"><small>${t(COVER_UPLOAD_HINT)}</small><span id="work-edit-cover-name"></span><button class="button quiet small" id="work-edit-cover-reset" type="button" hidden>${t('沿用当前封面')}</button></div></div><p id="work-edit-cover-error" class="error" role="alert"></p>${publishAiCoverMarkup()}</div><section id="work-edit-conflict" class="version-conflict" hidden><p>${t('作品信息已变化，你的修改已保留。')}</p><button id="work-edit-rebase" type="button" class="button small">${t('刷新后继续编辑')}</button></section><p id="work-edit-error" class="error" role="alert"></p><div class="form-footer"><button id="work-edit-submit" class="button primary" type="submit">${t('保存修改')}</button><a class="button quiet" href="#${e(view.returnPath)}">${t('保留草稿并返回')}</a><span id="work-edit-status" class="tiny muted" role="status"></span></div></form></div>`)) return true;
   const form = query('#work-edit-form');
   form.addEventListener('input', event => {
     const field = event.target.name; if (!['name', 'desc'].includes(field) || ctx.pending) return;
     ctx.draft = editWorkDraft(ctx.draft, { [field]: event.target.value }, uuid()); ctx.error = ''; ctx.unauthorized = false; saveDraft(ctx); refresh(view);
   });
-  query('#work-edit-cover').addEventListener('change', async event => {
-    const file = event.target.files[0]; if (!file || ctx.pending) return;
-    ctx.fileError = coverFileError(file); if (ctx.fileError) { event.target.value = ''; refresh(view); return; }
+  const useCover = async (file, input) => { if (!file || ctx.pending) return;
+    ctx.fileError = coverFileError(file); if (ctx.fileError) { if(input)input.value = ''; refresh(view); return; }
     revoke(ctx); ctx.cover = file; ctx.draft = editWorkDraft(ctx.draft, { replaceCover: true }, uuid());
     // A second chosen image changes the request even if replacement mode was already set.
     ctx.draft = { ...ctx.draft, key: uuid(), attempted: false }; ctx.error = ''; ctx.storageWarning = ''; saveDraft(ctx); refresh(view);
     const saved = await fileWrite(ctx, 'put', file); if (!saved && ctx.cover === file) { ctx.storageWarning = '封面尚未保存在本地，刷新页面后需要重新选择。'; refresh(view); }
-  });
+  };
+  query('#work-edit-cover').addEventListener('change',event=>useCover(event.target.files[0],event.target));
   query('#work-edit-cover-reset').addEventListener('click', async () => {
     if (ctx.pending) return; revoke(ctx); ctx.cover = null; ctx.fileError = ''; ctx.storageWarning = ''; ctx.error = ''; ctx.draft = editWorkDraft(ctx.draft, { replaceCover: false }, uuid()); saveDraft(ctx); query('#work-edit-cover').value = ''; refresh(view); await fileWrite(ctx, 'delete');
   });
   query('#work-edit-rebase').addEventListener('click', () => rebase(view));
   form.addEventListener('submit', event => { event.preventDefault(); submit(view); });
-  view.autoPreview = mountAutoPreview(query('#work-edit-auto-preview'), {work, owner:h.owner, api:h.api, onReady:()=>h.onChanged()});
-  view.externalCover = mountCoverReview(query('#work-edit-external-cover'), {work,owner:h.owner,api:h.api,
-    blocked:()=>ctx.pending||ctx.rebasing||ctx.archived||ctx.conflict||workEditChanged(ctx.draft)||ctx.draft.attempted,
-    onUpload:()=>query('#work-edit-cover').click(),
-    onAccepted:async()=>{
-      const {work:latest}=await h.api('/api/works/'+encodeURIComponent(ctx.id));if(!visible(view))return;
-      if(!ctx.pending&&!ctx.rebasing&&!workEditChanged(ctx.draft)&&!ctx.draft.attempted){ctx.work=latest;ctx.draft=newWorkEditDraft(latest,uuid());ctx.conflict=false;saveDraft(ctx);h.onChanged();}
-      else if(latest.revision!==ctx.draft.expectedRevision){ctx.conflict=true;ctx.error='作品信息已变化，你的修改已保留。';}
-      refresh(view);
-    },
-  });
+  view.ai=mountPublishAi(form,{api:h.api,isCurrent:()=>visible(view),applyCover:file=>{if(!ctx.pending&&!ctx.rebasing&&!ctx.archived)void useCover(file);},
+    getCoverSource:async()=>{if(ctx.cover)return ctx.cover;const url=safeCover(ctx.draft.base.coverUrl);if(!url)return null;const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
   refresh(view); return true;
 }
