@@ -12,7 +12,7 @@ const read=(f,id,owner=OWNER,extra={})=>f.api('/api/notifications/'+id+'/read',{
 const all=(f,through,owner=OWNER)=>f.api('/api/notifications/read-all',{method:'POST',owner,body:{expectedRecipientId:owner,through}});
 
 test('migration leaves old interactions untouched and only future successful source writes notify',async t=>{
-  const f=fixture(t,{through:18}),w=f.seed();
+  const f=fixture(t,{through:18,operationsPrerequisite:true}),w=f.seed();
   assert.equal((await like(f,w.id)).status,200);
   assert.equal((await comment(f,w.id)).status,201);
   assert.equal((await follow(f)).status,200);
