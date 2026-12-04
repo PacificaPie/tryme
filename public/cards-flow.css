@@ -128,7 +128,17 @@
 .card-face-portrait{display:grid;gap:10px}
 .card-face-portrait>strong{font-size:13px;font-weight:600;color:var(--text)}
 .card-face-actions,.card-face-candidate{display:flex;flex-wrap:wrap;gap:8px}
-.card-face-candidate[hidden],.card-face-consent[hidden]{display:none}
+.card-face-candidate[hidden],.card-face-consent[hidden],.card-face-adjust[hidden]{display:none}
+.card-face-hint{margin:0;font-size:12px;line-height:1.6;color:var(--text-secondary)}
+.card-face-adjust{display:grid;gap:8px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.card-face-adjust legend{font-size:13px;padding:0 4px}.card-face-adjust>label{display:flex;justify-content:space-between;font-size:12px}
+.card-face-adjust input[type=range]{width:100%;min-width:0;min-height:28px;padding:0;accent-color:var(--text)}
+.card-face-adjust output{font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.card-face-kind{margin:0 0 4px;font-size:12px;line-height:1.5;color:var(--text)}
+.card-face-adjust .button{justify-self:start}
+/* Tone controls make step two taller. Keep its next-step bar in document flow. */
+.card-builder-page:has(.card-face-maker) .card-builder-footer{position:static}
+@media(min-width:861px){.card-face-preview{position:sticky;top:24px}}
 .card-face-consent{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;color:var(--text-secondary)}
 .card-face-consent input{width:auto;margin:2px 0 0;flex:none}.card-face-consent span{flex:1;min-width:0}
 .card-face-status{min-height:18px;margin:0;font-size:12px;color:var(--text-secondary)}

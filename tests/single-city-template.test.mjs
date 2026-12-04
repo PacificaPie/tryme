@@ -104,8 +104,8 @@ test('the builder has no layout or back choice: step two is profile and portrait
       const page=f.html.at(-1);
       assert.doesNotMatch(page,/data-template=|template-grid|name="backStyle"|data-fold-options/,'No picker for a layout or a card back');
       assert.match(page,/id="card-profile"/);assert.match(page,/id="card-signature" name="signature"/);assert.match(page,/data-edit-profile/);
-      // The step shows the portrait face being made: a preview, the picture, the one line. No style controls.
-      assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="range"|type="color"/);
+      // The step shows the portrait face being made: a preview, the picture, the one line. Portrait tone controls do not reintroduce layout or paper choices.
+      assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="color"/);
       assert.equal(f.mounts.length,1);assert.equal(f.mounts[0].user.id,'mine');assert.equal(f.mounts[0].english,locale==='en');
       assert.match(page,new RegExp('<h1>'+t('资料与形象').replace('&','&amp;')+'</h1>'));assert.equal((page.match(/aria-current="step"/g)||[]).length,1);
       for(const label of ['选作品','资料与形象','生成名片'])assert(page.includes(t(label)),label);
