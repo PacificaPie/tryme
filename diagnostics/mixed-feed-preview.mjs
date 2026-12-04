@@ -1,6 +1,7 @@
 // Loopback-only UI acceptance: real application/router/SQLite and in-memory R2.
 // Identities and publication data are synthetic; no Clerk, cloud or deployment.
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
 import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fixture,OWNER,handleAPI,gameResponse} from '../tests/helpers/router-fixture.mjs';
@@ -18,6 +19,14 @@ for(let i=0;i<names.length;i++){
   const result=await f.api('/api/works',{method:'POST',owner,body:form});if(result.status!==201)throw Error(JSON.stringify(result));
   const saved=await f.api('/api/cards',{method:'POST',owner,body:{name:authors[i%authors.length],template:'editorial',signature:'Make something small.',workIds:[result.work.id]}});if(saved.status!==201)throw Error(JSON.stringify(saved));
   if(i<6)await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',owner,body:{listed:true,expectedRevision:0}});
+  // A few synthetic visitors open, play and like each work, so the Feed shows real counts.
+  for(let v=0;v<(i*7+3)%17;v++){
+    const viewer='preview-viewer-'+v;
+    for(let k=0;k<1+(v+i)%3;k++)await f.api('/api/events',{method:'POST',owner:viewer,body:{eventId:randomUUID(),type:'work_view',workId:result.work.id,versionId:result.work.versionId}});
+    const session=await f.api('/api/sessions',{method:'POST',owner:viewer,body:{workId:result.work.id,versionId:result.work.versionId}});
+    if(session.status===201)await f.api('/api/sessions/'+session.id+'/events',{method:'POST',owner:viewer,body:{token:session.token,events:[{id:randomUUID(),type:'play_start',seq:1}]}});
+    if(v%3===0)await f.api('/api/works/'+result.work.id+'/like',{method:'POST',owner:viewer,body:{liked:true}});
+  }
 }
 const sharing=createPublicSharingService({db:()=>f.db,bucket:()=>f.bucket,origin:()=>origin});
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'};

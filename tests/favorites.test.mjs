@@ -178,7 +178,7 @@ test('favourites reach public and frozen DTOs only as one total on an opened car
   assert.match(counting[0],/COUNT\(DISTINCT f\.actor_id\)/);assert.equal(counting[0].split('ft_work_favorites').length,2,'One aggregate, no second read');
   assert(!JSON.stringify(opened).includes(OTHER),'The card never says who');
   assert.equal(feed.works.length,2);
-  assert.deepEqual(Object.keys(feed.works.find(item=>item.id===work.id)).sort(),['id','name','desc','source','category','authorName','authorAvatarUrl','coverUrl','likesCount','commentsCount'].sort());
+  assert.deepEqual(Object.keys(feed.works.find(item=>item.id===work.id)).sort(),['id','name','desc','source','category','authorName','authorAvatarUrl','coverUrl','likesCount','commentsCount','viewsCount'].sort());
   assert.equal((await f.api('/api/discover',{owner:OTHER})).works.find(item=>item.id===work.id).favoritedByMe,true,'The same work stays marked for its signed-in reader');
 });
 

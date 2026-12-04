@@ -86,16 +86,21 @@ async function withWorkStats(works:Row[],user:User|null) {
   const batches:Row[][]=[];for(let at=0;at<works.length;at+=80)batches.push(works.slice(at,at+80));
   // favoritedByMe is the viewer's own private bookmark. It is read only for a
   // signed-in viewer, so anonymous DTOs never carry the field at all.
-  const [counts,commentCounts,profiles,favorited]=await Promise.all([
+  // viewsCount counts work_view events (a signed-in visit to the work page) from
+  // anyone but the author (index ft_events_work_received covers work_id). It is a
+  // public aggregate like likes.
+  const [counts,commentCounts,viewCounts,profiles,favorited]=await Promise.all([
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n,MAX(CASE WHEN actor_id=? THEN 1 ELSE 0 END) liked FROM ft_work_likes WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,user?.id||'',...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n FROM ft_comments WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
+    Promise.all(batches.map(batch=>rows(`SELECT e.work_id,COUNT(*) n FROM ft_events e JOIN ft_works w ON w.id=e.work_id WHERE e.event_type='work_view' AND e.work_id IN (${batch.map(()=>'?').join(',')}) AND e.actor_id<>w.author_id GROUP BY e.work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT * FROM ft_profiles WHERE id IN (${batch.map(()=>'?').join(',')})`,...batch.map(w=>w.authorId)))).then(groups=>groups.flat()),
     user?favorites.marks(user.id,works.map(w=>w.id)):null,
   ]);
   const byId=new Map(counts.map(row=>[row.work_id,row]));
   const commentsById=new Map(commentCounts.map(row=>[row.work_id,row.n]));
+  const viewsById=new Map(viewCounts.map(row=>[row.work_id,row.n]));
   const profilesById=new Map(profiles.map(row=>[row.id,row]));
-  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})})),user?.id);
+  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),viewsCount:Number(viewsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})})),user?.id);
 }
 function likeJSON(workId:string,row:Row) {return {workId,liked:Boolean(row.liked),likesCount:Number(row.n||0)};}
 // Signed-in Feed DTOs for known IDs, in the caller's order; missing rows are skipped.
@@ -150,7 +155,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   const works=await withWorkStats(page.map(workJSON),user);
   // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
   // provenance, moderation state or viewer-specific data cross this boundary.
-  const publicWorks=()=>works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount}));
+  const publicWorks=()=>works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
   const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
   return traversal?{...result,positions:page.map(position)}:json(result);
 }
