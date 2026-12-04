@@ -11,7 +11,7 @@ registerMessages({
   '发现创作者':'Discover creators',
   '创作者': 'Creator', '← 名片': '← Creator cards', '查看名片': 'View card',
   '发现作品': 'Explore', '搜索作品或创作者': 'Search works or creators',
-  '作品类型': 'Work type', '网站': 'Websites', '趣味互动': 'Interactive', '{sort} · 关注': '{sort} · Following', '全部': 'All', '网页游戏': 'Web games', '外链作品': 'External',
+  '作品类型': 'Work type', '网站': 'Websites', '趣味互动': 'Interactive', '{sort} · 关注': '{sort} · Following', '试玩': 'Play', '浏览 {count} 次': '{count} views', '{count} 个赞': '{count} likes', '全部': 'All', '网页游戏': 'Web games', '外链作品': 'External',
   '作品排序': 'Sort works', '作品排序：{sort}': 'Sort works: {sort}', '推荐': 'Recommended', '最新发布': 'Newest', '最多点赞': 'Most liked', '最多讨论': 'Most discussed',
   '加载更多': 'Load more', '正在加载…': 'Loading…', '重试加载': 'Retry loading',
   '暂时没能加载作品': 'Could not load works', '重试': 'Retry', '没有找到作品': 'No works found',

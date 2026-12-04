@@ -1,13 +1,10 @@
-// Covers and previews finish independently after publishing. Refresh only their
-// missing presentation fields; never reorder the Feed or reset social state.
-export const needsGeneratedMedia = work => ['html','url'].includes(work.source) && (!work.coverUrl || work.source === 'html' && !work.preview?.url);
+// Refresh missing covers without reordering the Feed or resetting social state.
+// Video entries are retired; a work with a cover must not keep polling for one.
+export const needsGeneratedMedia = work => ['html','url'].includes(work.source) && !work.coverUrl;
 export function mergeGeneratedMedia(work, fresh) {
   if (!needsGeneratedMedia(work) || !fresh || fresh.id !== work.id || (work.versionId && fresh.versionId !== work.versionId)) return work;
-  if ((work.coverUrl || !fresh.coverUrl) && (work.preview?.url || !fresh.preview?.url)) return work;
-  const coverUrl = work.coverUrl || fresh.coverUrl;
-  const preview = work.preview?.url ? work.preview : fresh.preview?.url ? fresh.preview : undefined;
-  if (coverUrl === work.coverUrl && preview === work.preview) return work;
-  return { ...work, ...(coverUrl ? { coverUrl } : {}), ...(preview ? { preview } : {}) };
+  if (!fresh.coverUrl) return work;
+  return { ...work, coverUrl: fresh.coverUrl };
 }
 
 export function createFeedMediaRefresh({ api, getWorks, onMedia, visible = () => !document.hidden, timers = globalThis, intervalMs = 15000, maxAttempts = 8 }) {

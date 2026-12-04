@@ -33,13 +33,12 @@ try{
     const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message));
     page.on('request',request=>{if(request.method()==='POST')requests.push({path:new URL(request.url()).pathname,kind:request.postDataJSON?.bind(request)});});
     const api=async path=>(await context.request.get(base+path)).json(),before=await api('/__workspace');
-    // Existing private/public media and the real browser player remain usable.
+    // Historical media is retained, but no video entry is rendered in the product.
     const previous=(await api('/api/works/'+before.works[0])).work;assert(previous.preview?.url);
     const partial=await context.request.get(base+previous.preview.url,{headers:{Range:'bytes=0-31'}});assert.equal(partial.status(),206);
     await page.goto(base+'/site.html#/feed');
-    const video=page.locator(`video[data-preview-src="${previous.preview.url}"]`);
-    await video.waitFor({state:'attached'});await video.evaluate(el=>{el.src=el.dataset.previewSrc;return el.play();});
-    await page.waitForFunction(()=>[...document.querySelectorAll('video')].some(v=>v.currentTime>0.2));await video.evaluate(el=>el.pause());
+    await page.locator('#discovery-results .work-tile').first().waitFor();
+    assert.equal(await page.locator('video[data-preview-src],.preview-toggle,[data-auto-preview]').count(),0);
     await page.goto(base+'/site.html#/publish');await page.locator('#publish-form').waitFor();
     await page.route('**/api/uploads/capabilities',route=>route.fulfill({json:{uploads:{enabled:true,maxBytes:100000000}}}));
     await page.reload();await page.locator('#publish-form').waitFor();
@@ -105,7 +104,7 @@ try{
       const versioned=(await api('/api/works/'+workId)).work;assert.equal(versioned.version,'v2');assert.equal((await context.request.get(base+versioned.coverUrl)).status(),200);
     }
     const after=await api('/__workspace');assert.equal(after.browserCalls,0);assert.equal(after.videoAttempts,before.videoAttempts);assert.equal(after.videoCaptures,0);assert.equal(after.coverCaptures,0);assert.deepEqual(after.videoJobs,before.videoJobs);
-    records.push({width,locale,source,existingVideoPlayed:true,rangeStatus:206,newVideoAttempts:0,coverBytes:!['url','build'].includes(source)?4194304:0,restoredDraft:['html','folder'].includes(source),result:'passed'});console.log('Passed publish flow:',width,locale,source);await context.close();
+    records.push({width,locale,source,existingVideoEntryRemoved:true,rangeStatus:206,newVideoAttempts:0,coverBytes:!['url','build'].includes(source)?4194304:0,restoredDraft:['html','folder'].includes(source),result:'passed'});console.log('Passed publish flow:',width,locale,source);await context.close();
   }
   // Inspect actual request bodies rather than treating all captures as videos.
   const videoRequests=requests.filter(request=>request.path.endsWith('/capture'));

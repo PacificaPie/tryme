@@ -4,15 +4,14 @@ const imageRatios = new Map();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 function hash(value) { let result = 2166136261; for (const character of String(value)) result = Math.imul(result ^ character.codePointAt(0), 16777619); return result >>> 0; }
 
-export function feedColumns(width, itemCount = Infinity) {
-  const gap = width < 600 ? 12 : 20;
-  const capacity = width < 320 ? 1 : width < 600 ? 2 : clamp(Math.floor((width + gap) / 280), 2, 4);
-  const columns = Math.min(capacity, Math.max(1, itemCount));
-  // Sparse results should not reserve empty columns or grow one card into a
-  // full-width hero. Center the occupied columns, with a readable size ceiling.
-  const columnWidth = Math.max(0, Math.min(400, (width - gap * (columns - 1)) / columns));
-  const offset = Math.max(0, (width - columnWidth * columns - gap * (columns - 1)) / 2);
-  return { columns, gap, rowGap: width < 600 ? 20 : 25, columnWidth, offset };
+export function feedColumns(width) {
+  // The gaps match the CSS grids of the shelves above (24 across, 32 down; 12/20 on phones).
+  const gap = width < 600 ? 12 : 24;
+  const columns = width < 320 ? 1 : width < 600 ? 2 : clamp(Math.floor((width + gap) / 280), 2, 4);
+  // Sparse results start at the left in normal-width columns, like the first
+  // cards of a full grid, instead of growing or centering.
+  const columnWidth = Math.max(0, (width - gap * (columns - 1)) / columns);
+  return { columns, gap, rowGap: width < 600 ? 20 : 32, columnWidth, offset: 0 };
 }
 export function feedCoverRatio(id, naturalRatio = null) {
   const variation = hash(id) % 3;
@@ -21,7 +20,7 @@ export function feedCoverRatio(id, naturalRatio = null) {
   // with contain, or cuts off titles/controls with cover. Masonry packs the result.
   return naturalRatio;
 }
-export function shortestColumnLayout(heights, width, options = feedColumns(width, heights.length)) {
+export function shortestColumnLayout(heights, width, options = feedColumns(width)) {
   const { columns, gap, rowGap, columnWidth, offset = 0 } = options, bottoms = Array(columns).fill(0);
   const items = heights.map(height => {
     let column = 0;
@@ -72,7 +71,7 @@ export function mountFeedLayout(grid, { host = grid } = {}) {
     const width = grid.clientWidth;
     if (!width) { measuring = false; return; }
     const before = grid.dataset.feedLayout === 'ready' ? anchor() : null;
-    const items = [...grid.children], options = feedColumns(width, items.length); lastWidth = width;
+    const items = [...grid.children], options = feedColumns(width); lastWidth = width;
     grid.dataset.feedLayout = 'ready';
     for (const item of items) {
       setCover(item); item.style.width = `${options.columnWidth}px`;
