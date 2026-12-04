@@ -95,8 +95,6 @@ html:lang(en) .an-metric strong.an-duration-value{font-size:24px}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .cover-action{transform:none}
 }
-.feed-search:focus-within{outline:2px solid var(--focus);outline-offset:3px}
-.feed-search input:focus-visible{outline:0;box-shadow:none!important}
 .site-header nav,.studio-nav,.cards-nav,.inbox-tabs{position:relative;isolation:isolate}
 .site-header nav>a,.studio-nav>a,.cards-nav>a,.inbox-tabs>a{z-index:1;position:relative}
 .nav-indicator{position:absolute;left:0;top:0;pointer-events:none;z-index:0;transition:transform 220ms var(--ease-out),width 220ms var(--ease-out),height 220ms var(--ease-out);will-change:transform}
