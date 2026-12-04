@@ -7,7 +7,22 @@ import {fileURLToPath} from 'node:url';
 import {readAnalytics} from '../../lib/funtrack/analytics-query.mjs';
 import {fixture,OWNER,handleAPI} from '../helpers/router-fixture.mjs';
 
-const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{prepublish:true});
+// Explicitly opt in to a stand-in provider. Even the disabled case carries a
+// fake key, to check that the kill switch prevents provider calls.
+const mockPortrait=process.env.CARD_PORTRAIT_MOCK_AI==='1',portraitCalls=[];
+const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{prepublish:true,bindings:{
+  OPENAI_API_KEY:'stand-in-portrait-browser-key',FUNTRACK_AI_DISABLED:mockPortrait?'':'all',FUNTRACK_AI_PORTRAIT_DAILY:'20',
+}});
+let portraitFailure=false;
+globalThis.fetch=async(input,init={})=>{
+  const pathname=new URL(String(input)).pathname;
+  if(!mockPortrait||pathname!=='/v1/images/edits')throw Error('External network is disabled in this fixture');
+  const form=init.body;
+  portraitCalls.push({pathname,model:form.get('model'),size:form.get('size'),inputType:form.get('image[]')?.type});
+  if(portraitFailure)return Response.json({error:{code:'mock_failure'}},{status:502});
+  const picture=await readFile(new URL('../../public/opening/img/portrait.jpg',import.meta.url));
+  return Response.json({data:[{b64_json:picture.toString('base64')}]});
+};
 const root=fileURLToPath(new URL('../../public/',import.meta.url));
 const port=Number(process.env.CREATOR_WORKSPACE_PORT||4937),base=`http://127.0.0.1:${port}`;
 const users={existing:OWNER,empty:'workspace-empty',archived:'workspace-archived'};
@@ -31,10 +46,11 @@ const send=(res,body,type='application/json',status=200)=>{res.writeHead(status,
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,base);
   try{
+    if(mockPortrait&&url.pathname==='/__portrait-failure'){portraitFailure=url.searchParams.get('on')==='1';return send(res,{portraitFailure});}
     if(url.pathname==='/__workspace'){
       const account=url.searchParams.get('account');
       if(account&&Object.hasOwn(users,account))res.setHeader('Set-Cookie',`workspace-account=${account}; Path=/; SameSite=Lax`);
-      return send(res,{works:works.map(w=>w.id),card:card.id,writes,cards:f.database.prepare('SELECT id,snapshot_json FROM ft_cards ORDER BY rowid').all(),versions:f.database.prepare('SELECT * FROM ft_work_versions ORDER BY rowid').all()});
+      return send(res,{portraitCalls,portraitAttempts:f.database.prepare('SELECT status FROM ft_ai_attempts').all(),works:works.map(w=>w.id),card:card.id,writes,cards:f.database.prepare('SELECT id,snapshot_json FROM ft_cards ORDER BY rowid').all(),versions:f.database.prepare('SELECT * FROM ft_work_versions ORDER BY rowid').all()});
     }
     if(url.pathname==='/api/auth/config')return send(res,{provider:'sites',configured:true});
     if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/')){
@@ -50,7 +66,7 @@ const server=http.createServer(async(req,res)=>{
     // Cards saved from the builder are now the 3D city card, whose frame is a directory URL (/lit-city/).
     let pathname=['/','/site'].includes(url.pathname)?'/site.html':url.pathname;if(pathname.endsWith('/'))pathname+='index.html';
     const file=path.resolve(root,'.'+decodeURIComponent(pathname));if(!file.startsWith(root))return send(res,'Not found','text/plain',404);
-    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml'};
+    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
     send(res,await readFile(file),types[path.extname(file)]||'application/octet-stream');
   }catch(error){send(res,{error:{message:error.message}},'application/json',500);}
 });

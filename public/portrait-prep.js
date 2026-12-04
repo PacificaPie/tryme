@@ -26,7 +26,7 @@ export function portraitCrop(width,height){
 //    starting point: in a head-and-shoulders picture that is the person's clothes.
 //    A picture with a busy background keeps all of itself.
 // 2. The rest becomes grey and its darkest and lightest tones are pulled apart.
-export function preparePortraitPixels(data,size,{tolerance=20}={}){
+export function preparePortraitPixels(data,size,{tolerance=20,removeBackground=true}={}){
   const n=size*size,back=new Uint8Array(n),seedR=new Uint8Array(n),seedG=new Uint8Array(n),seedB=new Uint8Array(n),queue=new Int32Array(n),limit=tolerance*tolerance*3;
   let head=0,tail=0;
   const add=(i,r,g,b)=>{back[i]=1;seedR[i]=r;seedG[i]=g;seedB[i]=b;queue[tail++]=i;};
@@ -43,7 +43,7 @@ export function preparePortraitPixels(data,size,{tolerance=20}={}){
     }
   }
   // Too little found: no plain background to remove. Too much: the figure went with it.
-  const share=tail/n,cut=share>=0.08&&share<=0.9;
+  const share=tail/n,cut=removeBackground&&share>=0.08&&share<=0.9;
   const light=new Float32Array(n),histogram=new Uint32Array(256);let kept=0;
   for(let i=0;i<n;i++){
     if(cut&&back[i]){light[i]=-1;continue;}
@@ -62,6 +62,31 @@ export function preparePortraitPixels(data,size,{tolerance=20}={}){
   return {background:cut?share:0};
 }
 
+// Tone controls are applied to a fresh copy of the neutral image on every edit,
+// never to yesterday's adjusted pixels. Pure black stays black for the dither.
+export function portraitTonePixels(data,{brightness=0,contrast=100}={}){
+  const clamp=(value,min,max,fallback)=>Number.isFinite(Number(value))?Math.min(max,Math.max(min,Number(value))):fallback;
+  const offset=clamp(brightness,-50,50,0)*2.55,gain=clamp(contrast,50,180,100)/100;
+  for(let i=0;i<data.length;i+=4){
+    const grey=data[i]===0?0:Math.round(Math.min(255,Math.max(0,(data[i]-128)*gain+128+offset)));
+    data[i]=data[i+1]=data[i+2]=grey;
+  }
+  return data;
+}
+
+export function tonePortraitCanvas(source,settings,{createCanvas=()=>document.createElement('canvas')}={}){
+  const canvas=createCanvas();canvas.width=source.width;canvas.height=source.height;
+  const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(source,0,0);
+  const pixels=g.getImageData(0,0,canvas.width,canvas.height);portraitTonePixels(pixels.data,settings);g.putImageData(pixels,0,0);
+  return canvas;
+}
+
+export async function portraitCanvasBlob(canvas){
+  const output=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!output||output.size>PORTRAIT_MAX_BYTES)throw Error('IMAGE_TOO_LARGE');
+  return output;
+}
+
 async function decode(blob){
   if(typeof createImageBitmap==='function'){
     try{return await createImageBitmap(blob,{imageOrientation:'from-image'});}catch{/* Fall through to an <img>: older Safari rejects the options bag. */}
@@ -72,16 +97,15 @@ async function decode(blob){
 }
 
 // File or Blob in, a prepared square canvas and its PNG out.
-export async function preparePortrait(blob,{size=PORTRAIT_SIZE,createCanvas=()=>document.createElement('canvas')}={}){
+export async function preparePortrait(blob,{size=PORTRAIT_SIZE,removeBackground=true,createCanvas=()=>document.createElement('canvas')}={}){
   const image=await decode(blob),width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   if(!width||!height||width>12000||height>12000)throw Error('IMAGE_UNREADABLE');
   const canvas=createCanvas();canvas.width=canvas.height=size;
   const g=canvas.getContext('2d',{willReadFrequently:true}),crop=portraitCrop(width,height);
   g.fillStyle='#000';g.fillRect(0,0,size,size);g.imageSmoothingQuality='high';
   g.drawImage(image,crop.x,crop.y,crop.side,crop.side,0,0,size,size);image.close?.();
-  const pixels=g.getImageData(0,0,size,size);preparePortraitPixels(pixels.data,size);g.putImageData(pixels,0,0);
-  const output=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-  if(!output||output.size>PORTRAIT_MAX_BYTES)throw Error('IMAGE_TOO_LARGE');
+  const pixels=g.getImageData(0,0,size,size);preparePortraitPixels(pixels.data,size,{removeBackground});g.putImageData(pixels,0,0);
+  const output=await portraitCanvasBlob(canvas);
   return {canvas,blob:output};
 }
 

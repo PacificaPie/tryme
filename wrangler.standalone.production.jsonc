@@ -11,6 +11,7 @@
   "preview_urls": false,
   "vars": {
     "APP_ORIGIN": "https://trymecard.com",
+    "FUNTRACK_AI_DISABLED": "all",
     "FUNTRACK_BUILD_MODE": "cloud",
     "CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsudHJ5bWVjYXJkLmNvbSQ",
     "FUNTRACK_AUTO_COVER_ENABLED": "1",
