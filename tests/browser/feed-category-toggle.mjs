@@ -24,10 +24,10 @@ try{
     };
     const params=()=>new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
     const clickCategory=async id=>{await category(id).click();await ready();};
-    // The Feed opens on works: 全部作品 is selected and the address carries no type.
+    // The Feed opens on works: 全部 is selected and the address carries no type.
     await page.goto(base+'/site.html#/feed');await ready();
     assert.deepEqual(await page.locator('[data-feed-type]').evaluateAll(nodes=>nodes.map(node=>node.dataset.feedType+':'+node.getAttribute('aria-pressed'))),['works:true','cards:false']);
-    assert.deepEqual(await filters.allTextContents(),locale==='en'?['All works','Website inspiration','Games','Interactive pieces']:['全部作品','网站灵感','游戏','可交互趣味作品']);
+    assert.deepEqual(await filters.allTextContents(),locale==='en'?['All','Games','Websites','Interactive']:['全部','游戏','网站','趣味互动']);
     await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');assert.equal(requests.at(-1).get('type'),'works');
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),3);
     await clickCategory('game');await selection(['game']);assert.equal(params().get('category'),'game');
@@ -38,7 +38,6 @@ try{
     await category('website').focus();await page.keyboard.press('Space');await ready();await selection(['all']);assert.equal(params().has('category'),false);
     assert.equal(params().has('type'),false);assert.equal(requests.at(-1).get('category'),'all');
     assert.equal(await page.locator('.feed-grid [data-work-id]').count(),3);
-    await page.locator('.feed-refresh').click();await ready();await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');
     await page.reload();await ready();await selection(['all']);assert.equal(requests.at(-1).get('category'),'all');
     // Leave the 全部作品 Feed, then exercise the application's actual history restoration.
     const unfilteredURL=page.url();
@@ -61,7 +60,8 @@ try{
     await clickCategory('other');await clickCategory('all');await selection(['all']);assert.equal(params().has('category'),false);
     assert.equal(requests.at(-1).get('category'),'all');assert.equal(await page.locator('#work-search').inputValue(),'');
     // Creator cards are the second view; there is no mixed 全部内容 view.
-    await page.locator('[data-feed-scope]').click();await ready();
+    // 只看关注 lives in the order menu.
+    await page.locator('#work-sort').click();await page.locator('[data-feed-scope]').click();await ready();
     assert.equal(await page.locator('[data-feed-type="all"]').count(),0);
     await page.locator('[data-feed-type="cards"]').click();await ready();
     assert.equal(await page.locator('.filters').isVisible(),false);assert.equal(params().get('type'),'cards');

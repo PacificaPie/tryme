@@ -48,8 +48,8 @@ function fixture(t){
   function tick(ms){now+=ms;for(const [id,timer] of [...timers])if(timer.at<=now){timers.delete(id);timer.callback();}}
   const api=(url,options)=>new Promise((resolve,reject)=>calls.push({url,signal:options.signal,resolve,reject}));
   const mount=async(options={},target=root)=>{const panel=await mountDiscovery(target,{api,esc:String,workTile:work=>`<article data-rendered-work="${work.id}"></article>`,syncSocial:work=>social.push(work),userId:'loading-test',onQuery:query=>queries.push({...query}),restoreScroll(){},...options.authorId?{}:{search},...options});panels.push(panel);return panel;};
-  const results=()=>root.querySelector('#discovery-results'),status=()=>root.querySelector('.feed-status'),retry=()=>results().querySelector('[data-retry]'),refresh=()=>root.querySelector('.feed-refresh');
-  return{root,search,calls,queries,social,timers,frames,tick,mount,results,status,retry,refresh};
+  const results=()=>root.querySelector('#discovery-results'),status=()=>root.querySelector('.feed-status'),retry=()=>results().querySelector('[data-retry]');
+  return{root,search,calls,queries,social,timers,frames,tick,mount,results,status,retry};
 }
 
 test('Feed automatically fills a completed cover and retains pagination, likes, title and restored cache',async t=>{
@@ -96,9 +96,9 @@ test('first request does not delay disposal; disposing aborts it and ignores its
 
 test('a pending request becomes retryable at 6.5 seconds, and successful completion clears the slow timer',async t=>{
   const f=fixture(t),panel=await f.mount();t.after(()=>panel.dispose());
-  assert.equal(f.retry().hidden,true);assert.equal(f.refresh().disabled,true);assert.equal(f.results().getAttribute('aria-busy'),'true');
-  f.tick(6499);assert.equal(f.retry().hidden,true);assert.equal(f.refresh().disabled,true);
-  f.tick(1);assert.equal(f.retry().hidden,false);assert.equal(f.refresh().disabled,false);assert.match(f.status().textContent,/重试/);
+  assert.equal(f.retry().hidden,true);assert.equal(f.results().getAttribute('aria-busy'),'true');
+  f.tick(6499);assert.equal(f.retry().hidden,true);
+  f.tick(1);assert.equal(f.retry().hidden,false);assert.match(f.status().textContent,/重试/);
   f.calls[0].resolve(empty());await settle();
   assert.equal(f.results().getAttribute('aria-busy'),'false');assert.equal(f.retry(),null);assert.equal(f.status().textContent,'');assert.equal(f.timers.size,0);
   assert.match(f.results().innerHTML,/还没有作品/);
@@ -109,7 +109,7 @@ test('retry aborts the old request; its late error cannot replace the new succes
   const old=f.calls[0],oldTimeout=[...f.timers.values()][0].callback;
   f.tick(6500);f.results().fire('click',f.retry());
   assert.equal(old.signal.aborted,true);assert.equal(f.calls.length,2);assert.equal(f.calls[1].signal.aborted,false);
-  assert.equal(f.retry().hidden,true);assert.equal(f.refresh().disabled,true);
+  assert.equal(f.retry().hidden,true);
   f.calls[1].resolve(empty());await settle();const html=f.results().innerHTML;
   old.reject(new Error('Obsolete retry error'));oldTimeout();await settle();f.tick(6500);
   assert.equal(f.results().innerHTML,html);assert.equal(f.status().textContent,'');assert.equal(f.results().getAttribute('aria-busy'),'false');assert.equal(f.timers.size,0);
@@ -133,7 +133,7 @@ test('categories start on 全部作品, switch exclusively, and picking the acti
   const filters=f.root.querySelectorAll('[data-filter]'),selected=()=>filters.filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
   const category=id=>filters.find(button=>button.dataset.filter===id);
   const active=()=>filters.filter(button=>button.classes.has('active')).map(button=>button.dataset.filter);
-  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','website','game','other']);
+  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','game','website','other']);
   assert.deepEqual(selected(),['all']);assert.deepEqual(active(),['all']);
   assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'all');
   category('all').fire('click');assert.equal(f.calls.length,1,'全部作品 is already selected: no new request');assert.deepEqual(f.queries,[]);
@@ -148,7 +148,7 @@ test('categories start on 全部作品, switch exclusively, and picking the acti
   const count=f.calls.length;f.tick(250);assert.equal(f.calls.length,count,'Toggling consumes the pending search');
   f.calls.at(-1).resolve(empty());await settle();const html=f.results().innerHTML;
   old.resolve({works:[{id:'stale-game'}],total:1,nextCursor:null});await settle();assert.equal(f.results().innerHTML,html);
-  f.refresh().fire('click');assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'all');
+  assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'all');
   assert.deepEqual(selected(),['all']);
   category('other').fire('click');assert.deepEqual(selected(),['other']);
   category('all').fire('click');assert.deepEqual(selected(),['all']);assert.equal(f.queries.at(-1).category,'all');
@@ -197,11 +197,14 @@ test('switching Feed scope retains search/type/sort, cancels debounced search, a
   assert.deepEqual(Object.fromEntries(params),{q:'rain',source:'all',category:'game',sort:'comments',following:'1',limit:'12'});
   assert.equal(old.signal.aborted,true);assert.deepEqual(f.queries.at(-1),{q:'rain',source:'all',category:'game',sort:'comments',following:'1'});
   assert.equal(followed.getAttribute('aria-pressed'),'true');assert.equal(scopes.filter(button=>button.getAttribute('aria-pressed')==='true').length,1);
+  assert.equal(f.root.querySelector('.feed-sort-menu').open,false);assert.equal(f.root.querySelector('#work-sort').focused,true);
+  assert.equal(f.root.querySelector('#work-sort-label').textContent,'最多讨论 · 关注');
   f.tick(250);assert.equal(f.calls.length,2,'The pending search must not issue another request');
   f.calls[1].resolve(empty());await settle();const html=f.results().innerHTML;
   old.resolve({works:[{id:'unfollowed-author-work'}],total:1,nextCursor:null});await settle();
   assert.equal(f.results().innerHTML,html);assert.equal(f.social.length,0,'Stale discovery results must not enter following state');
   followed.fire('click');assert.equal(followed.getAttribute('aria-pressed'),'false');assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('following'),'0');
+  assert.equal(f.root.querySelector('#work-sort-label').textContent,'最多讨论');
 });
 
 test('following empty state leads to creators; clearing filters retains following and the chosen order',async t=>{
@@ -280,4 +283,19 @@ test('retired card URLs normalize to works, keep filters and restore only the wo
   const root=new Element();await f.mount({mixed:true,initial:{type:'all',category:'game',sort:'likes'}},root);
   assert.equal(f.queries.at(-1).type,'works');assert.equal(root.querySelector('.filters').hidden,false);
   assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'game');
+});
+
+test('Feed toolbar is one row of category chips (games, websites, interactive) and one menu for order and 只看关注; search lives in the header',async t=>{
+  const f=fixture(t);await f.mount({mixed:true,initial:{following:'1'}});
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['all','game','website','other']);
+  assert(/>全部<\/button>.*>游戏<\/button>.*>网站<\/button>.*>趣味互动<\/button>/.test(f.root.innerHTML));
+  assert.equal(f.root.querySelector('#work-search'),null,'Search is the header box passed in, not part of the toolbar');
+  assert(f.root.querySelector('.feed-toolbar'));
+  const html=f.root.innerHTML,order=['class="feed-controls feed-toolbar"','class="filters"','class="feed-sort-menu"','data-feed-scope="1"'].map(part=>html.indexOf(part));
+  assert(order.every((at,index)=>at>=0&&(index===0||at>order[index-1])),'Chips and the menu share one toolbar: '+order);
+  for(const selector of ['.feed-refresh','.feed-count','.feed-heading','.feed-type-row'])assert.equal(f.root.querySelector(selector),null,selector);
+  assert.equal(f.root.querySelectorAll('[data-feed-scope]').length,1);
+  assert.equal(f.root.querySelector('#work-sort-label').textContent,'推荐 · 关注');
+  f.calls[0].resolve({works:[{id:'one'}],total:1,nextCursor:null});await settle();
+  assert.equal(f.root.querySelector('.feed-count'),null,'The Feed does not show a result count');
 });

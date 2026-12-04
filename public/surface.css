@@ -545,19 +545,18 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* Image-led discovery. Positioning is progressive enhancement; CSS grid is
    the fallback. DOM order always remains the server's sort order. */
 .page.discovery-page{max-width:1236px;padding:30px 28px 48px}
-.discovery-page .feed-heading{margin-bottom:16px;display:flex}
-.discovery-page .feed-heading h1.skip-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.discovery-page .feed-controls{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:20px}
-.feed-type-row{display:flex;align-items:center;gap:16px;flex:1;min-width:0}
+.discovery-page .feed-toolbar h1.skip-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* One row: type chips on the left, the order and 只看关注 menu on the right. */
+.discovery-page .feed-toolbar{display:flex;flex-wrap:nowrap;gap:12px;align-items:center;margin-bottom:22px}
 .feed-types{display:flex;gap:6px;flex-wrap:wrap}
 .discovery-page .feed-types .filter{min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--text-secondary);font-size:var(--type-body);font-weight:var(--weight-control);white-space:nowrap}
 .discovery-page .feed-types .filter[aria-pressed=true]{background:var(--text);color:var(--surface);border-color:var(--text)}
-.discovery-page .feed-controls .filters{order:3;flex-basis:100%;flex-wrap:wrap;gap:4px;margin:0}
+.discovery-page .feed-toolbar .filters{flex:0 1 auto;min-width:0;flex-wrap:nowrap;gap:4px;margin:0}
 .discovery-page .filters .filter{font-size:var(--type-body);font-weight:var(--weight-control);min-height:44px;padding:9px 12px;white-space:nowrap}
 .discovery-page .filters .filter.active{font-weight:var(--weight-title)}
-.discovery-page .feed-sort{margin-left:auto;gap:8px}
-.feed-following{border:1px solid transparent;background:transparent;color:var(--text-secondary);border-radius:8px;font-size:var(--type-secondary);font-weight:var(--weight-control);min-height:44px;padding:8px;white-space:nowrap}
-.feed-following[aria-pressed=true]{color:var(--text);background:var(--soft);border-color:var(--border)}
+.discovery-page .feed-sort{flex:none;gap:8px}
+.feed-sort-divider{display:block;height:1px;margin:6px 6px;background:var(--line)}
+.feed-sort-divider[hidden]{display:none}
 .discovery-page .feed-count{font-size:var(--type-caption);line-height:1.5;color:var(--text-tertiary);white-space:nowrap;font-variant-numeric:tabular-nums}
 .discovery-page .catalog-heading{margin-bottom:12px}
 .feed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:25px 20px;align-items:start;min-width:0}
@@ -595,14 +594,11 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(hover:hover) and (pointer:fine) and (min-width:721px){.feed-grid .work-actions{opacity:0;transition:opacity .16s}.feed-grid .work-tile:hover .work-actions,.feed-grid .work-tile:focus-within .work-actions{opacity:1}.feed-grid .work-entry:hover .cover{transform:none;box-shadow:0 5px 18px #263d4910}.feed-grid .work-entry:hover .cover img{transform:none}}
 @media(max-width:720px){
   .page.discovery-page{padding:24px 20px 40px}
-  .feed-type-row{flex-basis:100%;gap:8px}
-  .feed-type-row .feed-count{margin-left:auto}
-  /* The sub-filters sit right under the 作品 / 名片 switch and stay on one line; a longer set scrolls sideways to the screen edge. */
-  .discovery-page .feed-controls .filters{order:2;flex:0 0 calc(100% + 40px);min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
-  .discovery-page .feed-controls .filters::-webkit-scrollbar{display:none}
+  /* The chips share one line with the menu and scroll sideways from the screen edge. */
+  .discovery-page .feed-toolbar{flex-wrap:wrap;gap:10px 8px;margin-bottom:18px}
+  .discovery-page .feed-toolbar .filters{flex:1 1 0;overflow-x:auto;scrollbar-width:none;margin-left:-20px;padding-left:20px;scroll-padding-inline:20px}
+  .discovery-page .feed-toolbar .filters::-webkit-scrollbar{display:none}
   .discovery-page .filters .filter{flex:0 0 auto}
-  .discovery-page .feed-sort{order:3;flex-basis:100%;justify-content:flex-end}
-  .feed-following{margin-right:auto}
   .feed-grid,.feed-skeleton{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}
   .feed-grid .cover{border-radius:12px}
   .feed-grid .tile-info{padding:9px 2px 0}
@@ -612,8 +608,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}
   .feed-grid .cover.empty-cover{padding:16px}
 }
-@media(max-width:420px){.page.discovery-page{padding-inline:16px}.discovery-page .feed-types .filter{padding-inline:10px}.feed-types{gap:4px}.discovery-page .feed-controls .filters{flex-basis:calc(100% + 32px);margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}}
-@media(max-width:359px){.feed-grid,.feed-skeleton{grid-template-columns:1fr}.feed-type-row{flex-wrap:wrap}}
+@media(max-width:420px){.page.discovery-page{padding-inline:16px}.discovery-page .feed-types .filter{padding-inline:10px}.feed-types{gap:4px}.discovery-page .feed-toolbar .filters{margin-left:-16px;padding-left:16px;scroll-padding-inline:16px}}
+@media(max-width:359px){.feed-grid,.feed-skeleton{grid-template-columns:1fr}}
 @media(pointer:coarse){.feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}.feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr)}}
 
 
