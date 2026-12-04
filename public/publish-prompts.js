@@ -114,6 +114,7 @@ When you finish, tell me the final file size, which assets you embedded, and whe
 - 所有引用都用相对路径（比如 css/style.css、img/hero.png），而且要写成完整的固定路径。不要用代码拼接路径："img/" + name + ".png" 这样加载的文件不会被合并进去。脚本里的路径从所选 HTML 入口所在的位置算起。
 - 不要引用任何外部网址、CDN 或在线字体；需要的库和字体下载到文件夹里再引用。
 - JavaScript 用普通的 <script src> 引入。如果用了构建工具，请把脚本打成一个文件并关闭代码分割；脚本之间不要用 import 互相加载。
+- 文件夹上传支持无额外选项的 fetch("levels.json")：固定路径的 JSON、TXT、CSV、TSV 会转换成内嵌 Response，支持 json()、text()、arrayBuffer()，不发网络请求。不要自定义 fetch；动态路径、Request 对象、额外选项和其他格式请手动预加载。Response.url 为空；不要依赖网络响应元数据。此转换只用于文件夹上传。
 - 所有文本文件用 UTF-8 编码。
 - 最终合并后的 UTF-8 HTML 不能超过 ${f.limit}。${f.units} base64 内嵌的二进制素材会增大约三分之一；请实测打包后的总字节数，不要把文件夹大小当作最终大小。
 ${quality_zh}
@@ -133,6 +134,7 @@ ${experience['zh-CN'](f)}
 - Use relative paths everywhere (css/style.css, img/hero.png) and write each one out in full. Do not build paths in code: a file loaded as "img/" + name + ".png" is not merged in. Paths in scripts are relative to the selected HTML entry.
 - Do not refer to any external URL, CDN or web font. Download the libraries and fonts into the folder and refer to those copies.
 - Load JavaScript with plain <script src>. If you use a build tool, produce a single script file with code splitting off; scripts must not import each other.
+- Folder upload converts fetch("levels.json") with no extra options into an embedded Response for fixed-path JSON, TXT, CSV and TSV. json(), text() and arrayBuffer() work without networking. Do not define a custom fetch; preload dynamic paths, Request objects, extra options and other formats yourself. Response.url is empty; do not depend on network response metadata. This conversion applies only to folder upload.
 - Encode every text file as UTF-8.
 - The final merged UTF-8 HTML must not exceed ${f.limit}. ${f.units} Binary assets embedded as base64 grow by about one third; measure the packed byte count rather than treating the folder size as the output size.
 ${quality_en}

@@ -20,6 +20,7 @@ const SOURCE_SCRIPT = /\.(?:tsx?|jsx|vue|svelte|coffee)$/i;
 const TRANSPILED_TYPE = /babel|jsx|typescript|coffeescript|livescript|pyscript|python/;
 const JAVASCRIPT_TYPE = /^(?:(?:text|application)\/(?:x-)?(?:javascript|ecmascript)|text\/(?:javascript1\.[0-5]|jscript|livescript))(?:;.*)?$/;
 const DATA_FILE = /\.(?:json|txt|csv|tsv|xml|ya?ml|glb|gltf|bin|dat|obj|mtl|fbx|atlas|fnt|tmx|tsj|ktx2|basis|hdr|exr|midi?|pdf|zip|wasm)$/i;
+const FETCH_TYPES = {json: 'application/json', txt: 'text/plain', csv: 'text/csv', tsv: 'text/tab-separated-values'};
 // Project and hosting files that a page never loads by itself.
 const PROJECT_FILE = /(?:^|\/)(?:package(?:-lock)?\.json|[jt]sconfig(?:\.[\w-]+)?\.json|composer\.json|vercel\.json|firebase\.json|netlify\.toml|manifest\.json|[^/]*\.webmanifest|[^/]*\.map|[^/]*\.md|[^/]*\.lock|robots\.txt|sitemap\.xml|humans\.txt|cname|license(?:\.txt)?|licence(?:\.txt)?|_headers|_redirects|favicon\.ico|[^/]*\.config\.[cm]?[jt]s)$/i;
 const FONT_HOST = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|fonts\.bunny\.net|use\.typekit\.net|fonts\.loli\.net|fonts\.font\.im|fonts\.cdnfonts\.com)\//i;
@@ -288,8 +289,34 @@ function packEntry(files, entry, maxBytes) {
     return target.kind === 'local' ? target.path : '';
   };
   const network = new Map();
+  const scriptScans = [new Map(), new Map()];
+  const inspect = (source, module) => {
+    const cache = scriptScans[module ? 1 : 0];
+    if (!cache.has(source)) cache.set(source, scanScript(source, { module, mark: /\burl\(/g, wantString: value => !!siteFile(value) }));
+    return cache.get(source);
+  };
+  let fetchBinding = false;
   function script(source, from, module) {
-    const scan = scanScript(source, { module, mark: /\burl\(/g }), claimed = new Set(), file = display(from);
+    const scan = inspect(source, module), claimed = new Set(), file = display(from), embeddedCalls = [];
+    const literalStarts = new Set(scan.strings.map(item => item.start));
+    if (scan.ok && !fetchBinding) for (const call of scan.fetchCalls) {
+      const target = resolve(call.literal, entry, base);
+      if (target.kind !== 'local' || !target.path || !FETCH_TYPES[extension(target.path)] || PROJECT_FILE.test(target.path)) continue;
+      const value = files.get(target.path);
+      if (value?.tooLarge) { error('FILE_TOO_LARGE', {file: display(target.path), size: value.size, limit: maxBytes}); continue; }
+      // Decode only as bytes: Response.json/text perform their normal decoding.
+      // A synthetic response performs no fetch, uses no credentials, and grants
+      // no new sandbox permissions. Options/Request objects are not rewritten.
+      count(target.path, 'data', byteLength(value));
+      const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
+      const body = base64(bytes), mime = FETCH_TYPES[extension(target.path)];
+      const replacement = '(globalThis.Promise.resolve(new globalThis.Response(globalThis.Uint8Array.from(globalThis.atob("' + body + '"),c=>c.charCodeAt(0)),{headers:{"Content-Type":"' + mime + '"}})))';
+      embeddedCalls.push({...call, text: replacement});
+      referenced.add(target.path); claimed.add(target.path);
+    }
+    const embeddedStarts = new Set(embeddedCalls.map(call => call.start));
+    const unembeddedFetch = new Set(scan.fetchInvocations.filter(call => !embeddedStarts.has(call.start)).map(call => call.literal));
+    const embeddedLiterals = new Set(embeddedCalls.map(call => call.literal));
     if (!scan.ok) warn('SCRIPT_UNREAD', { file });
     // `url(a.png)` is CSS only inside text. In code the same characters are a call.
     const cssURL = new Set(scan.ok ? scan.marks.filter(item => item.context === 'string' || item.context === 'template').map(item => item.index) : []);
@@ -306,6 +333,9 @@ function packEntry(files, entry, maxBytes) {
         else warn('WORKER', { file });
       } else if (use.kind === 'serviceWorker') warn('SERVICE_WORKER', { file });
       else if (use.kind === 'network') {
+        // Uses are deduplicated; require every occurrence of this literal to
+        // be an embedded simple fetch before suppressing its diagnostic.
+        if (use.api === 'fetch' && embeddedLiterals.has(use.literal) && !unembeddedFetch.has(use.literal)) continue;
         if (use.literal === null) { if (!network.has(use.api)) network.set(use.api, new Set()); network.get(use.api).add(file); }
         else if (/^data:/i.test(use.literal)) error('NETWORK_PATH', { file, detail: 'data:' });
         else if (local) error('NETWORK_PATH', { file, detail: use.literal.slice(0, 160) });
@@ -324,7 +354,8 @@ function packEntry(files, entry, maxBytes) {
     // be loaded at run time, which the sandbox cannot do.
     // The closing delimiter is only looked at, so that it can open the next string.
     const quoted = /"([^"'`\s()<>\\]{1,300})(?=")|'([^"'`\s()<>\\]{1,300})(?=')|`([^"'`\s()<>\\$]{1,300})(?=`)|\burl\(([^"'`\s()<>\\]{1,300})(?=\))/g;
-    return source.replace(quoted, (match, a, b, c, d, offset) => {
+    const replaceAssets = (part, start) => part.replace(quoted, (match, a, b, c, d, partOffset) => {
+      const offset = start + partOffset;
       const value = a ?? b ?? c ?? d, path = d !== undefined && !cssURL.has(offset) ? '' : siteFile(value);
       if (!path) return match;
       referenced.add(path);
@@ -334,14 +365,17 @@ function packEntry(files, entry, maxBytes) {
         count(path, 'data', byteLength(files.get(path)));
         return match.replace(value, () => url);
       }
-      if (claimed.has(path)) return match;
+      if (claimed.has(path) || !scan.ok || !literalStarts.has(offset)) return match;
       const detail = value.slice(0, 160);
       if (isPage(path)) { if (path === entry) warn('SELF_PAGE', { file, detail }); else pages.add(display(path)); }
       else if (/\.(?:m?js|cjs)$/i.test(path)) error('RUNTIME_SCRIPT', { file, detail });
       else if (/\.css$/i.test(path)) warn('RUNTIME_STYLE', { file, detail });
-      else if (DATA_FILE.test(path) && !PROJECT_FILE.test(path)) error('RUNTIME_FILE', { file, detail });
+      else if (DATA_FILE.test(path) && !PROJECT_FILE.test(path)) warn('RUNTIME_FILE', { file, detail });
       return match;
     });
+    let output = '', last = 0;
+    for (const call of embeddedCalls) { output += replaceAssets(source.slice(last, call.start), last) + call.text; last = call.end; }
+    return output + replaceAssets(source.slice(last), last);
   }
 
   const html = text(entry, '');
@@ -362,6 +396,18 @@ function packEntry(files, entry, maxBytes) {
       warn('BASE_REMOVED', { file: display(entryFile) });
     }
     removeTag(baseToken);
+  }
+  // A custom fetch binding in any script can affect another classic script.
+  // Inspect the whole executable script set before rewriting any calls.
+  for (const token of tokens) {
+    if (token.type !== 'start' || token.name !== 'script') continue;
+    const type = value(token, 'type').trim().toLowerCase();
+    if (type && type !== 'module' && !JAVASCRIPT_TYPE.test(type)) continue;
+    const source = get(token, 'src'), target = source ? resolve(source.value, entryFile, base) : null;
+    const code = source ? (target?.path ? text(target.path, entryFile) : null) : html.slice(token.rawStart, token.rawEnd);
+    if (code === null) continue;
+    const scan = inspect(code, type === 'module');
+    if (!scan.ok || scan.fetchBinding) fetchBinding = true;
   }
   for (const token of tokens) {
     if (token.type !== 'start' || token === baseToken) continue;
