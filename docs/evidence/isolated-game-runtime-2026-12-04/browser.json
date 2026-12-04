@@ -10,7 +10,7 @@
     "CORS denial",
     "platform CSP and parent DOM/cookie/storage isolation",
     "publish and play",
-    "save and iframe/page reload",
+    "save, iframe/page reload, relative HTML and hash navigation",
     "connected version update and preview",
     "account-scoped origins",
     "navigation escape denied",
@@ -40,7 +40,7 @@
     "sdk": "function",
     "cdn": "function"
   },
-  "requests": 492,
+  "requests": 508,
   "errors": [],
-  "corsRejections": 8
+  "corsRejections": 15
 }
