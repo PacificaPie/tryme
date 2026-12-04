@@ -1,0 +1,7 @@
+[
+  "PASS {\"json\":false,\"text\":false,\"parentBlocked\":true,\"cookieBlocked\":true,\"apiBlocked\":true,\"externalBlocked\":true,\"dataFetchBlocked\":true,\"wasmBlocked\":true,\"socketBlocked\":true,\"cdnBlocked\":true}",
+  "PASS {\"json\":true,\"text\":true,\"parentBlocked\":true,\"cookieBlocked\":true,\"apiBlocked\":true,\"externalBlocked\":true,\"dataFetchBlocked\":true,\"wasmBlocked\":true,\"socketBlocked\":true,\"cdnBlocked\":true}",
+  "PASS {\"json\":true,\"text\":true,\"parentBlocked\":true,\"cookieBlocked\":true,\"apiBlocked\":true,\"externalBlocked\":true,\"dataFetchBlocked\":true,\"wasmBlocked\":true,\"socketBlocked\":true,\"cdnBlocked\":true}",
+  "PASS Worker packed 1983 bytes; embedded levels.json, story.txt",
+  "PASS Actual API/CDN/socket requests received: 0"
+]

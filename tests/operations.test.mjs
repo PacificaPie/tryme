@@ -66,7 +66,9 @@ test('admin hide affects guest and signed-in discovery and card feed but preserv
   await change(f,w.id,'recommend',{boost:0,excluded:true});
   for(const path of ['/api/discover','/api/public/discover']){
     assert.equal((await f.api(path+'?type=all&sort=recommended')).items.length,0,'Excluded work cannot reappear through its card');
-    assert.equal((await f.api(path+'?type=all&sort=newest')).items.length,2);
+    const newest=await f.api(path+'?type=all&sort=newest');
+    assert.equal(newest.items.length,1,'The release keeps discovery works-only, including after an operations restore');
+    assert.equal(newest.items[0].type,'work');
   }
 });
 

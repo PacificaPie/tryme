@@ -119,3 +119,15 @@ test('work editing can mount only the AI cover helper without description polish
  const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>new Blob(['source'],{type:'image/png'}),applyCover:file=>f.applied.push(file)});
  await settle();assert.equal(f.cover.hidden,false);await f.cover.parts['[data-ai-run]'].click();assert.equal(f.applied.length,0);f.cover.parts['[data-ai-use]'].click();assert.equal(f.applied.length,1);helper.dispose();
 });
+
+test('restoring a chosen cover keeps redraw disabled until its upload draft is ready',async()=>{
+ const f=page({answers:{'/api/ai/cover':{image:{mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}}});
+ const context={key:'restored-upload',draftId:'restored-draft',active:false,choice:'manual'};
+ const helper=mountPublishAi(f.form,{api:f.api,getCoverContext:()=>context});await settle();
+ const button=f.cover.parts['[data-ai-run]'];assert.equal(button.disabled,true);
+ await button.click();assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,0);
+ context.active=true;helper.refresh();assert.equal(button.disabled,false);
+ await button.click();assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,1);
+ context.pending=true;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,true);
+ context.pending=false;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,false);helper.dispose();
+});

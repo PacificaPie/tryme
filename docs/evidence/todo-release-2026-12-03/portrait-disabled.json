@@ -1,0 +1,40 @@
+{
+  "records": [
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "zh-CN",
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "en",
+      "result": "passed"
+    },
+    {
+      "mode": "AI disabled",
+      "providerCalls": 0
+    }
+  ],
+  "errors": [],
+  "modelCalls": []
+}

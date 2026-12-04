@@ -1,0 +1,47 @@
+{
+  "records": [
+    {
+      "case": "exhausted quota and failed capability read keep local processing available",
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "zh-CN",
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "result": "passed"
+    },
+    {
+      "mode": "mock AI (canned existing image, no live model)",
+      "providerCalls": 12
+    }
+  ],
+  "errors": [],
+  "modelCalls": [
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait",
+    "http://127.0.0.1:56456/api/ai/portrait"
+  ]
+}

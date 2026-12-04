@@ -126,16 +126,17 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
     },
     onChange({record,file,busy,available}){
       if(!alive())return;
-      coverRoot.hidden=false;coverRoot.inert=Boolean(context().pending);
+      const state=context(),interactive=Boolean(state.active&&state.key&&!state.pending);
+      coverRoot.hidden=false;coverRoot.inert=Boolean(state.pending);
       if(shownFile!==file){
         if(shownURL){URL.revokeObjectURL(shownURL);urls.delete(shownURL);}
         shownFile=file;shownURL=file?URL.createObjectURL(file):'';
         if(shownURL){urls.add(shownURL);q('[data-ai-image]').src=shownURL;}
       }
       result.hidden=!file;q('[data-ai-run]').hidden=Boolean(file);
-      for(const button of coverRoot.querySelectorAll('button'))button.disabled=busy;
+      for(const button of coverRoot.querySelectorAll('button'))button.disabled=busy||!interactive;
       const canDraw=available?.enabled&&available.remaining>0;
-      q('[data-ai-run]').disabled=q('[data-ai-again]').disabled=busy||!canDraw;
+      q('[data-ai-run]').disabled=q('[data-ai-again]').disabled=busy||!interactive||!canDraw;
       status.textContent=t(busy?'正在画，大约半分钟…':record?.error==='AI_LIMIT'||available?.enabled&&available.remaining<=0&&!file?'今天的封面名额用完了。你可以上传图片或先跳过。':
         record?.error?'封面没有生成成功。可以重试、上传图片或先跳过。':record?.status==='interrupted'?'上次生成未能恢复。你可以重新生成、上传封面或先跳过。':record?.status==='stale'?'作品画面已更换，需要的话可以重新生成。':
         file?(record.basis==='description'?'根据作品介绍绘制的主题插画，请确认是否符合你的作品。':'参考作品画面绘制，喜欢的话就用这张。'):available&&!available.enabled?'暂时无法生成封面。你可以上传图片或先跳过。':'');

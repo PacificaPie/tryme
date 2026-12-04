@@ -1,4 +1,4 @@
-// Real Chromium + the app frontend/router/SQLite. Only capture and model responses
+// Real Chromium + the app frontend/router/SQLite. Only model responses
 // are controlled fixtures, so the race/refresh matrix never calls a paid provider.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -14,19 +14,15 @@ let browser;const records=[],errors=[],picture=await readFile('public/examples/o
 try{
   await new Promise((resolve,reject)=>{let log='';const timer=setTimeout(()=>reject(Error(log)),15000);fixture.stderr.on('data',c=>{log+=c;});fixture.stdout.on('data',c=>{log+=c;if(log.includes('Workspace fixture:')){clearTimeout(timer);resolve();}});fixture.once('error',reject);});
   browser=await chromium.launch({headless:true,...process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{}});
-  for(const scenario of (process.env.COVER_SCENARIOS||'existing,screenshot,text,failure,limit,disabled,lost,switch,selection-race').split(',')){
+  for(const scenario of (process.env.COVER_SCENARIOS||'existing,redraw,text,failure,limit,disabled,lost,switch,selection-race').split(',')){
     const context=await browser.newContext({viewport:{width:['limit','disabled'].includes(scenario)?390:1280,height:900},reducedMotion:'reduce'});
     await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     await context.addInitScript(()=>localStorage.setItem('funtrack.locale','zh-CN'));
     const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>{errors.push(scenario+': '+e.message);console.error('PAGE ERROR',e.message);});
-    let calls=[],release;const held=new Promise(resolve=>{release=resolve;});
+    let calls=[],captures=0,release;const held=new Promise(resolve=>{release=resolve;});
     const deferred=['lost','switch','selection-race'].includes(scenario);
     await context.route('**/api/ai/capabilities',route=>route.fulfill({json:{capabilities:{polish:{enabled:false,remaining:0},cover:{enabled:scenario!=='disabled',remaining:scenario==='limit'?0:3}}}}));
-    await context.route('**/api/publish-drafts/*/capture',route=>{
-      const {kind,id}=route.request().postDataJSON(),draftId=new URL(route.request().url()).pathname.split('/')[3];
-      return route.fulfill({json:{id,kind,status:scenario==='screenshot'&&kind==='cover'?'ready':'failed',...(scenario==='screenshot'?{url:`/api/publish-drafts/${draftId}/media/${id}`}:{})}});
-    });
-    await context.route('**/api/publish-drafts/*/media/*',route=>route.fulfill({body:picture,contentType:'image/png'}));
+    await context.route('**/api/publish-drafts/*/capture',route=>{captures++;return route.abort();});
     await context.route('**/api/ai/cover',async route=>{
       calls.push({key:route.request().headers()['idempotency-key'],text:route.request().postData().includes('name="mode"'),bodyBytes:route.request().postDataBuffer().length});
       if(deferred)await held;
@@ -64,27 +60,25 @@ try{
         assert.equal(await page.locator('#publish-ai-cover [data-ai-run]').isEnabled(),true);
         await page.getByRole('button',{name:'上一步',exact:true}).click();await advance();assert.equal(calls.length,1);
       }else{
-        await use.waitFor({state:'visible'});assert.equal(calls[0].text,scenario==='text');assert.equal(await page.locator('#cover-preview').isVisible(),false);
+        await use.waitFor({state:'visible'});assert.equal(calls[0].text,true);assert.equal(await page.locator('#cover-preview').isVisible(),false);
         await page.getByRole('button',{name:'上一步',exact:true}).click();await advance();assert.equal(calls.length,1);
         await page.reload();await use.waitFor({state:'visible'});assert.equal(calls.length,1,'refresh restores bytes without generation');
         await page.screenshot({path:`${out}/${scenario}-candidate.png`,fullPage:true});
-        if(scenario==='screenshot'){
-          await page.locator('[data-media-action="cover:retry"]').click();await use.waitFor({state:'hidden'});assert.equal(calls.length,1);
-          await page.locator('#publish-ai-cover [data-ai-run]').click();await waitCall(2);await use.waitFor({state:'visible'});assert.notEqual(calls[0].key,calls[1].key);
+        if(scenario==='redraw'){
+          await page.locator('#publish-ai-cover [data-ai-again]').click();await waitCall(2);await use.waitFor({state:'visible'});assert.notEqual(calls[0].key,calls[1].key);
         }
         await use.click();await page.locator('#cover-preview').waitFor({state:'visible'});assert.equal(await use.isVisible(),false);
       }
     }
     if(!['switch','selection-race'].includes(scenario)){
-      // All outcomes retain the explicit skip path and a working publish action.
-      if(!['text','screenshot','existing'].includes(scenario))await page.locator('[data-media-action="cover:skip"]').click();
-      await page.locator('[data-media-action="video:skip"]').click();
+      // Covers are optional; there is no screenshot/video step to skip.
       await page.waitForFunction(()=>!document.querySelector('#publish-form [type=submit]').disabled);
       if(scenario==='text'){
         await page.locator('#publish-form [type=submit]').click();await page.waitForURL('**#/published/*');
         const state=await (await context.request.get(base+'/__workspace')).json();assert(state.writes.some(w=>w.path==='/api/works'&&w.status===201));
       }
     }
+    assert.equal(captures,0);assert.equal(await page.locator('[data-media-action]').count(),0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.screenshot({path:`${out}/${scenario}.png`,fullPage:true});
     records.push({scenario,result:'passed',modelFixtureCalls:calls});console.log('Passed cover flow:',scenario);

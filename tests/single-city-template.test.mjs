@@ -230,15 +230,15 @@ function cardPageFixture(card,viewer='visitor'){
 }
 const ownRenderer={wall:/class="white-card"/,fold:/src="\/gallery\/\?lang=/,collection:/src="\/collection\/\?lang=/,editorial:/portfolio-editorial/,filmstrip:/portfolio-filmstrip/,city:/src="\/lit-city\/\?lang=/};
 
-test('a saved card of every layout is still drawn by its own renderer and named by its own layout in the app',async()=>{
+test('saved cards preserve their renderer without the retired template promotion strip',async()=>{
   for(const template of [...OLD,'city']){
     const f=cardPageFixture(savedCard(template));await f.render();const page=f.html.at(-1);
     assert.match(page,ownRenderer[template],template);
     for(const other of Object.keys(ownRenderer))if(other!==template)assert.doesNotMatch(page,ownRenderer[other],template+' must not use '+other);
-    assert(page.includes(`<section class="card-template-reuse"><div><h2>${names[template]}</h2>`),template);
+    assert.doesNotMatch(page,/card-template-reuse/,template);
     if(template!=='city')assert.doesNotMatch(page,/灯城名片|lit-city/,template);
-    assert(page.includes(`href="#/cards/me?templateFrom=${cardId}">${template==='city'?'用同款制作':'制作我的名片'} ↗</a>`),template);
-    assert.equal((page.match(/用同款制作/g)||[]).length,template==='city'?1:0);
+    assert.doesNotMatch(page,/templateFrom=/,template);
+    assert.equal((page.match(/用同款制作/g)||[]).length,0);
     assert.deepEqual(f.mounted,[template]);
   }
 });

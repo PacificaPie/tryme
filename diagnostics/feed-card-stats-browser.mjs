@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const origin=process.env.FEED_CARD_PREVIEW_ORIGIN||'http://127.0.0.1:18866';
 assert.equal(new URL(origin).hostname,'127.0.0.1');
-const out='docs/evidence/feed-card-stats-2026-12-03';await mkdir(out,{recursive:true});
+const out=process.env.FEED_CARD_EVIDENCE||'docs/evidence/feed-card-stats-2026-12-03';await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true}),results=[],errors=[];
 const report=(name,detail)=>{results.push({name,status:'passed',detail});console.log(name);};
 async function context(options={}){
