@@ -3,7 +3,7 @@
 // A packed folder is handed over as an ordinary HTML File, so drafts, covers,
 // videos, publishing and versions use the single-HTML pipeline unchanged.
 import { t, registerMessages } from './i18n.js';
-import { HTML_MAX_BYTES, htmlFileError, sizeMiB } from './import-status.js';
+import { HTML_MAX_BYTES, uploadMaxBytes, sizeMiB } from './import-status.js';
 import { packFolder, isIgnoredPath, normalizeFolderPath, splitFolderRoot } from './folder-pack.js';
 import { describeIssue } from './folder-pack.messages.js';
 
@@ -31,11 +31,11 @@ const fresh = new WeakSet();
 // selected so that a language switch does not lose the explanation.
 let failure = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hint = () => t('选择已经构建好的网站文件夹（里面要有 index.html），也可以把文件夹拖到这里。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(HTML_MAX_BYTES) });
+const hint = () => t('选择已经构建好的网站文件夹（里面要有 index.html），也可以把文件夹拖到这里。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(uploadMaxBytes()) });
 const packedName = base => (String(base).split('/').pop().replace(/\.html?$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim().slice(0, 80) || 'site') + '.html';
 
 export function folderFieldMarkup() {
-  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small>${esc(hint())}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
+  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
 }
 
 // The saved description of a packed folder, only while it still describes the
@@ -69,29 +69,45 @@ export async function droppedEntries(dataTransfer, limit = FOLDER_LIMITS.files) 
 
 // Reads the usable files and packs them. Resolves to {result, name} and, when
 // packing succeeded within the upload limit, {file, summary} as well.
-export async function packEntries(entries, { entry = '' } = {}) {
+export async function packEntries(entries, { entry = '', maxBytes = uploadMaxBytes(), signal, background = true } = {}) {
+  if (background && typeof Worker !== 'undefined') return packInWorker(entries, {entry, maxBytes, signal});
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   const usable = entries.filter(item => item.path && !isIgnoredPath(item.path));
   const { name, paths } = splitFolderRoot(usable.map(item => item.path));
   const failed = (code, values = {}) => ({ name, result: { ok: false, errors: [{ code, ...values }], warnings: [], inlined: [] } });
   if (usable.length > FOLDER_LIMITS.files) return failed('TOO_MANY_FILES', { count: FOLDER_LIMITS.files });
   // A single file above the upload limit can never be embedded, so it is not read.
-  const readable = item => item.file.size <= HTML_MAX_BYTES, total = usable.reduce((sum, item) => sum + (readable(item) ? item.file.size : 0), 0);
-  if (total > FOLDER_LIMITS.bytes) return failed('FOLDER_TOO_LARGE', { size: total, limit: HTML_MAX_BYTES });
+  const readable = item => item.file.size <= maxBytes, total = usable.reduce((sum, item) => sum + (readable(item) ? item.file.size : 0), 0);
+  if (total > Math.min(100000000, Math.max(FOLDER_LIMITS.bytes, maxBytes))) return failed('FOLDER_TOO_LARGE', { size: total, limit: maxBytes });
   let contents;
-  try { contents = await Promise.all(usable.map(async item => readable(item) ? new Uint8Array(await item.file.arrayBuffer()) : { tooLarge: true, size: item.file.size })); }
+  try { contents = []; for (const item of usable) { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); contents.push(readable(item) ? new Uint8Array(await item.file.arrayBuffer()) : { tooLarge: true, size: item.file.size }); } }
   catch { return failed('READ_FAILED'); }
-  const result = packFolder(new Map(paths.map((path, index) => [path, contents[index]])), { entry, maxBytes: HTML_MAX_BYTES });
+  const result = packFolder(new Map(paths.map((path, index) => [path, contents[index]])), { entry, maxBytes });
   if (!result.ok) return { name, result };
   const file = new File([result.html], packedName(name || result.entry), { type: 'text/html' });
   // The same check the single-HTML field applies before a file is accepted.
-  if (htmlFileError(file)) return failed('TOO_LARGE', { size: file.size, limit: HTML_MAX_BYTES, detail: result.inlined.slice(0, 3).map(item => item.path).join(', ') });
+  if (!file.size || file.size > maxBytes) return failed('TOO_LARGE', { size: file.size, limit: maxBytes, detail: result.inlined.slice(0, 3).map(item => item.path).join(', ') });
   return { name, result, file, summary: { name: file.name, size: file.size, lastModified: file.lastModified, folder: name, entry: result.entry, files: result.inlined.length, warnings: result.warnings } };
+}
+
+function packInWorker(entries, {entry, maxBytes, signal}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('Cancelled', 'AbortError'));
+    const worker = new Worker(new URL('./folder-pack.worker.js', import.meta.url), {type: 'module'});
+    const done = (error, value) => { clearTimeout(timeout); signal?.removeEventListener('abort', abort); worker.terminate(); error ? reject(error) : resolve(value); };
+    const abort = () => done(new DOMException('Cancelled', 'AbortError'));
+    const timeout = setTimeout(() => done(new Error('Packing timed out')), 120000);
+    signal?.addEventListener('abort', abort, {once: true});
+    worker.onmessage = event => done(null, event.data);
+    worker.onerror = () => done(new Error('Packing failed'));
+    try { worker.postMessage({entries, entry, maxBytes}); } catch (error) { done(error); }
+  });
 }
 
 const issues = list => `<ul>${list.map(issue => `<li>${esc(describeIssue(issue))}</li>`).join('')}</ul>`;
 function summaryMarkup(pack, restored) {
   const warnings = Array.isArray(pack.warnings) ? pack.warnings : [];
-  return `<div class="folder-panel"><p class="folder-panel-title">${esc(t('已打包为 {name}', { name: pack.name }))}</p><p class="folder-panel-facts">${esc(t('入口 {entry} · 内嵌 {files} 个文件 · 打包后 {size} MiB（上限 {limit} MiB）', { entry: pack.entry, files: pack.files, size: sizeMiB(pack.size), limit: sizeMiB(HTML_MAX_BYTES) }))}</p>${restored ? `<p class="folder-panel-note">${t('这是之前打包好的结果，浏览器不会保留原文件夹。改动过文件的话，请重新选择文件夹。')}</p>` : ''}${warnings.length ? `<div class="folder-warnings"><p>${esc(t('需要留意 {count} 项', { count: warnings.length }))}</p>${issues(warnings)}</div>` : ''}<div class="folder-panel-actions"><button type="button" class="button quiet small" data-folder-remove>${t('移除')}</button></div></div>`;
+  return `<div class="folder-panel"><p class="folder-panel-title">${esc(t('已打包为 {name}', { name: pack.name }))}</p><p class="folder-panel-facts">${esc(t('入口 {entry} · 内嵌 {files} 个文件 · 打包后 {size} MiB（上限 {limit} MiB）', { entry: pack.entry, files: pack.files, size: sizeMiB(pack.size), limit: sizeMiB(uploadMaxBytes()) }))}</p>${restored ? `<p class="folder-panel-note">${t('这是之前打包好的结果，浏览器不会保留原文件夹。改动过文件的话，请重新选择文件夹。')}</p>` : ''}${warnings.length ? `<div class="folder-warnings"><p>${esc(t('需要留意 {count} 项', { count: warnings.length }))}</p>${issues(warnings)}</div>` : ''}<div class="folder-panel-actions"><button type="button" class="button quiet small" data-folder-remove>${t('移除')}</button></div></div>`;
 }
 function failureMarkup(result) {
   const errors = result.errors || [], warnings = result.warnings || [];
@@ -102,10 +118,11 @@ function failureMarkup(result) {
 // file as the selected game file; onRemove() clears the selected file.
 export function mountFolderUpload(root, { getState, onPacked, onRemove }) {
   const input = root.querySelector('#folder-input'), output = root.querySelector('#folder-result');
-  let status = 'idle', pending = [], choices = [], run = 0, shown = null, disposed = false;
+  let status = 'idle', pending = [], choices = [], run = 0, shown = null, disposed = false, controller = null;
   if (!('webkitdirectory' in input)) root.querySelector('.folder-unsupported').hidden = false;
   function refresh() {
     if (disposed) return;
+    const helper = root.querySelector('[data-folder-hint]'); if (helper) helper.textContent = hint();
     const state = getState(), file = state.file || null, summary = folderSummary(file, state.pack);
     if (failure && failure.file !== file) failure = null;
     input.disabled = Boolean(state.busy) || status === 'packing';
@@ -119,12 +136,12 @@ export function mountFolderUpload(root, { getState, onPacked, onRemove }) {
     if (html !== shown) { output.innerHTML = html; shown = html; }
   }
   async function pack(entries, entry = '') {
-    const current = ++run;
+    const current = ++run; controller?.abort(); controller = new AbortController();
     pending = entries; status = 'packing'; failure = null; refresh();
     // Let the status paint before the synchronous packing starts.
     await new Promise(resolve => setTimeout(resolve, 30));
     let outcome;
-    try { outcome = await packEntries(entries, { entry }); }
+    try { outcome = await packEntries(entries, { entry, signal: controller.signal }); }
     catch { outcome = { result: { ok: false, errors: [{ code: 'READ_FAILED' }], warnings: [] } }; }
     if (disposed || current !== run) return;
     status = 'idle';
@@ -153,7 +170,7 @@ export function mountFolderUpload(root, { getState, onPacked, onRemove }) {
   root.addEventListener('dragenter', over); root.addEventListener('dragover', over); root.addEventListener('dragleave', leave); root.addEventListener('drop', drop);
   refresh();
   return { refresh, dispose() {
-    disposed = true; run++;
+    disposed = true; run++; controller?.abort();
     input.removeEventListener('change', change); output.removeEventListener('click', click);
     root.removeEventListener('dragenter', over); root.removeEventListener('dragover', over); root.removeEventListener('dragleave', leave); root.removeEventListener('drop', drop);
   } };

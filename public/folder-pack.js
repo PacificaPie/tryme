@@ -185,7 +185,8 @@ function pickCandidate(candidates) {
   return densities.filter(candidate => candidate.amount <= 2).at(-1) || densities[0];
 }
 
-function packEntry(files, entry) {
+function packEntry(files, entry, maxBytes) {
+  let expanded = 0;
   const errors = [], warnings = [], inlined = new Map(), referenced = new Set([entry]), dataURLs = new Map(), seen = new Set();
   const root = directory(entry), prefix = root ? root + '/' : '';
   const lookup = new Map([...files.keys()].map(path => [key(path), path]));
@@ -195,11 +196,11 @@ function packEntry(files, entry) {
   };
   const error = (code, values) => issue(errors, code, values), warn = (code, values) => issue(warnings, code, values);
   const display = path => path.startsWith(prefix) ? path.slice(prefix.length) : path;
-  const count = (path, as, bytes) => { const item = inlined.get(path) || { path: display(path), bytes, as, count: 0 }; item.count++; inlined.set(path, item); };
+  const count = (path, as, bytes) => { expanded += as === 'data' ? Math.ceil(bytes / 3) * 4 : bytes; if (expanded > 2 * maxBytes) throw {code: 'TOO_LARGE', size: expanded, limit: maxBytes, detail: display(path)}; const item = inlined.get(path) || { path: display(path), bytes, as, count: 0 }; item.count++; inlined.set(path, item); };
   const text = (path, from) => {
     const value = files.get(path);
     if (typeof value === 'string') return value;
-    if (value?.tooLarge) { error('FILE_TOO_LARGE', { file: display(path), size: value.size }); return null; }
+    if (value?.tooLarge) { error('FILE_TOO_LARGE', { file: display(path), size: value.size, ...(Number.isFinite(maxBytes)?{limit:maxBytes}:{}) }); return null; }
     try { return new TextDecoder('utf-8', { fatal: true }).decode(value); }
     catch { error('NOT_UTF8', { file: display(path), detail: from ? display(from) : '' }); return null; }
   };
@@ -226,7 +227,7 @@ function packEntry(files, entry) {
     if (dataURLs.has(path)) return dataURLs.get(path);
     const value = files.get(path), type = ASSET_TYPES[extension(path)];
     let url = '';
-    if (value?.tooLarge) error('FILE_TOO_LARGE', { file: display(path), size: value.size });
+    if (value?.tooLarge) error('FILE_TOO_LARGE', { file: display(path), size: value.size, ...(Number.isFinite(maxBytes)?{limit:maxBytes}:{}) });
     else if (type) url = 'data:' + type + ';base64,' + base64(typeof value === 'string' ? new TextEncoder().encode(value) : value);
     dataURLs.set(path, url); return url;
   }
@@ -495,6 +496,9 @@ function packEntry(files, entry) {
     edits.push({ start: at, end: at, text: deferred.join('\n') + '\n', order: 1 });
   }
   edits.sort((a, b) => a.start - b.start || (a.order || 0) - (b.order || 0));
+  let projected = byteLength(html), end = 0;
+  for (const edit of edits) { if (edit.start < end) continue; projected += byteLength(edit.text) - byteLength(html.slice(edit.start, edit.end)); end = edit.end; }
+  if (projected > maxBytes) throw {code: 'TOO_LARGE', size: projected, limit: maxBytes, detail: [...inlined.values()].sort((a,b) => b.bytes*b.count-a.bytes*a.count).slice(0, 3).map(item => item.path + (item.count > 1 ? ' ×' + item.count : '')).join(', ')};
   let output = '', last = 0;
   for (const edit of edits) { if (edit.start < last) continue; output += html.slice(last, edit.start) + edit.text; last = edit.end; }
   output += html.slice(last);
@@ -524,10 +528,11 @@ export function packFolder(input, { entry = '', maxBytes = Infinity } = {}) {
   else plan = findEntry([...files.keys()]);
   if (plan.choices) return failure('ENTRY_CHOICE', {}, { choices: plan.choices });
   if (!plan.entry) return failure(source ? 'UNBUILT_SOURCE' : 'NO_HTML');
-  let result = packEntry(files, plan.entry);
+  const attempt = path => { try { return packEntry(files, path, maxBytes); } catch (error) { if (error?.code === 'TOO_LARGE') return failure(error.code, error); throw error; } };
+  let result = attempt(plan.entry);
   if (!result.ok && source && !entry && result.errors.some(item => UNBUILT_SIGNS.has(item.code))) {
     for (const candidate of plan.fallbacks) {
-      const built = packEntry(files, candidate);
+      const built = attempt(candidate);
       if (built.ok) { built.warnings.unshift({ code: 'ENTRY_FALLBACK', file: candidate, detail: plan.entry }); result = built; break; }
     }
     if (!result.ok) result.errors.unshift({ code: 'UNBUILT_SOURCE', file: plan.entry });

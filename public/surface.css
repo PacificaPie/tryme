@@ -633,7 +633,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .game-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Saved-progress note in the frame toolbar: quiet when all is well, visible when progress is not being kept. */
 .game-save-state{font-size:11px;color:var(--text-tertiary);white-space:nowrap;align-self:center;margin-right:4px}
-.game-save-state[data-save-state=failed],.game-save-state[data-save-state=too-large]{color:var(--danger,#b4532a);white-space:normal;text-align:right;line-height:1.3}
+.game-save-state[data-save-state=conflict],.game-save-state[data-save-state=failed],.game-save-state[data-save-state=too-large]{color:var(--danger,#b4532a);white-space:normal;text-align:right;line-height:1.3}
 .game-tool-actions{display:flex;gap:4px;align-items:center;flex-shrink:0}
 .game-display-open,.game-display-open body{overflow:hidden;overscroll-behavior:none}
 .game-display-open .page{animation:none!important;transform:none!important}

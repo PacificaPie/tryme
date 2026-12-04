@@ -52,7 +52,7 @@ test('the frame toolbar shows the title only; a website has no exit control and 
   assert.match(start,/\$\{auto\?'':`<button class="button quiet small" id="exit-game" type="button">\$\{t\(wording\.exit\)\}<\/button>`\}/);
   assert.match(start,/id="expand-game"[^>]*hidden>\$\{t\("全屏"\)\}<\/button>/,'Full screen stays for every kind of work');
   assert.match(start,/if\(auto\)\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=true;\}\);\n\s*else area\.scrollIntoView\(/);
-  assert.match(start,/catch\(error\)\{if\(originRoute===routeNumber\)\{notify\(error\.message\);[^\n]*b\.hidden=false;[^\n]*\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=false;\}\);/,'A failed automatic opening brings the start control out');
+  assert.match(start,/catch\(error\)\{if\(originRoute===routeNumber\)\{[^\n]*notify\(error\.message\);[^\n]*b\.hidden=false;[^\n]*\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=false;\}\);/,'A failed automatic opening brings the start control out');
   assert.match(start,/sandbox="allow-scripts allow-pointer-lock"/,'The sandbox of the frame is unchanged');
 });
 

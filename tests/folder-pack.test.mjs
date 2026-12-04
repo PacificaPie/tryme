@@ -426,3 +426,9 @@ test('every finding the packer can produce has a Chinese and an English sentence
   const toolkit=readFileSync(new URL('../scripts/build-toolkit/bundle.mjs',import.meta.url),'utf8').match(/const types=(\{[^}]+\})/)[1];
   for(const [extension,type] of Object.entries(new Function('return '+toolkit)()))assert.equal(ASSET_TYPES[extension.slice(1)],type,extension);
 });
+
+test('repeated asset references cannot expand a small folder into unbounded HTML',()=>{
+  const result=pack({'index.html':page('<img src="a.png">'.repeat(10000)),'a.png':new Uint8Array(1000000)},{maxBytes:16000000});
+  assert.equal(result.ok,false);assert.equal(result.html,'');assert.equal(result.errors[0].code,'TOO_LARGE');
+  assert(result.errors[0].size<35000000,'Stop after crossing the bounded expansion budget');
+});

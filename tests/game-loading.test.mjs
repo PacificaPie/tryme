@@ -17,7 +17,7 @@ class Element extends EventTarget {
 }
 function fixture(){
   let now=0,next=0;const timers=new Map(),events=[],actions=[],displays=[],page=new Element();
-  const scope={activeSession:null,sessionQueues:new Set(),t:value=>value,esc:value=>value,playWording,
+  const scope={activeSession:null,retiringGames:new Set(),saveClosures:new Set(),sessionQueues:new Set(),t:value=>value,esc:value=>value,playWording,
     $:(selector,root)=>(root||page).querySelector(selector),
     setTimeout(callback,delay){const id=++next;timers.set(id,{callback,at:now+delay});return id;},
     clearTimeout:id=>timers.delete(id),
@@ -98,7 +98,7 @@ test('failure and completion wording follow the category of the work',()=>{
   }
 });
 
-test('a save report goes to the save sync of the current frame only, and is neither readiness nor a play',()=>{
+test('a save report goes to the save sync of the current frame only, and is neither readiness nor a play',async()=>{
   const f=fixture(),s=f.session(),received=[];let closed=0;s.saves={receive:save=>received.push(save),close:()=>{closed++;}};f.activate(s);
   const report=(session,save,overrides={})=>f.message(session,'save',{data:{channel:'funtrack-game',version:1,bridge:session.bridge,type:'save',save},...overrides});
   report(s,{data:{level:'2'}});
@@ -107,7 +107,18 @@ test('a save report goes to the save sync of the current frame only, and is neit
   f.message(s,'save',{data:{channel:'funtrack-game',version:1,bridge:'wrong',type:'save',save:{data:{level:'3'}}}});
   assert.equal(received.length,1,'Another origin, another window or another bridge is ignored');
   f.message(s,'ready');f.message(s,'input');report(s,{tooLarge:true});assert.deepEqual(received.at(-1),{tooLarge:true});assert.deepEqual(f.events,[{type:'play_start',result:undefined}]);
-  f.scope.endSession('exit');assert.equal(closed,1,'Leaving writes what is still waiting');
+  f.scope.endSession('exit');f.tick(30);await Promise.resolve();assert.equal(closed,1,'Leaving writes what is still waiting');
   report(s,{data:{level:'9'}});assert.equal(received.length,2,'A closed frame is no longer heard');
   const plain=f.session();f.activate(plain);report(plain,{data:{level:'1'}});f.scope.endSession('exit');assert.equal(f.scope.activeSession,null,'A session without save sync still works');
+});
+
+test('queued final progress is accepted after frame removal without giving an old frame control of the new game',async()=>{
+  const f=fixture(),old=f.session(),received=[];let closed=false;
+  old.saves={receive:save=>received.push(save),close:()=>{closed=true;}};f.activate(old);
+  const sourceWindow=old.frame.contentWindow;f.scope.endSession('exit');old.frame.contentWindow=null;
+  const current=f.session();f.activate(current);
+  f.scope.receiveGame({source:sourceWindow,origin:'null',data:{channel:'funtrack-game',version:1,bridge:old.bridge,type:'save',save:{data:{level:'9'}}}});
+  assert.deepEqual(received,[{data:{level:'9'}}]);assert.equal(closed,false);
+  f.scope.receiveGame({source:sourceWindow,origin:'null',data:{channel:'funtrack-game',version:1,bridge:old.bridge,type:'ready'}});
+  assert.equal(current.ready,false);f.tick(30);await Promise.resolve();assert.equal(closed,true);
 });

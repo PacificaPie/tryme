@@ -67,7 +67,7 @@ test('findings and limits come back instead of a file, and oversize files are ne
   const ignored=await packEntries([...pickedEntries(picked('site',site)),...Array.from({length:FOLDER_LIMITS.files},(_,index)=>({path:'site/node_modules/p/f'+index+'.js',file:unread(HTML_MAX_BYTES)}))]);
   assert.equal(ignored.file.name,'site.html');
   const film=await packEntries([{path:'site/index.html',file:new File(['<!doctype html><html><body><video src="film.mp4"></video></body></html>'],'index.html')},{path:'site/film.mp4',file:unread(HTML_MAX_BYTES+1)}]);
-  assert.deepEqual(film.result.errors,[{code:'FILE_TOO_LARGE',file:'film.mp4',size:HTML_MAX_BYTES+1}]);
+  assert.deepEqual(film.result.errors,[{code:'FILE_TOO_LARGE',file:'film.mp4',size:HTML_MAX_BYTES+1,limit:HTML_MAX_BYTES}]);
   const unreadable=await packEntries([{path:'site/index.html',file:{size:10,arrayBuffer:async()=>{throw new Error('gone');}}}]);
   assert.deepEqual(unreadable.result.errors,[{code:'READ_FAILED'}]);
 });
@@ -160,4 +160,28 @@ test('several pages ask for the entry, then pack the chosen one',async()=>{
   // A browser without folder selection says so and still accepts the files it can give.
   const plain=fakeField({webkitdirectory:false});mountFolderUpload(plain.root,{getState:()=>({file:null,pack:null,busy:false}),onPacked(){},onRemove(){}}).dispose();
   assert.equal(plain.unsupported.hidden,false);
+});
+
+test('folder limits follow capabilities and keep bounded input even when 100 MB uploads are enabled',async()=>{
+  const {setUploadCapabilities}=await import('../public/import-status.js');
+  try {
+    setUploadCapabilities({enabled:true,maxBytes:100000000});
+    assert.match(folderFieldMarkup(),/95\.37 MiB/);
+    const content={'index.html':'<!doctype html><html><body><img src="large.png"></body></html>','large.png':new Uint8Array(20*1024*1024)};
+    const large=await packEntries(pickedEntries(picked('large',content)));
+    assert(large.file.size>16*1024*1024&&large.file.size<100000000);assert.equal(htmlFileError(large.file),'');
+    // Input is capped at 100 MB, not four times the expanded upload limit.
+    const unread={size:51000000,arrayBuffer(){throw Error('must not read');}};
+    assert.equal((await packEntries([{path:'a.png',file:unread},{path:'b.png',file:unread}])).result.errors[0].code,'FOLDER_TOO_LARGE');
+    setUploadCapabilities({enabled:true,maxBytes:20000000});
+    const reduced=await packEntries(pickedEntries(picked('large',{'index.html':content['index.html'],'large.png':new Uint8Array(16000000)})));
+    assert.equal(reduced.result.errors[0].code,'TOO_LARGE');assert.equal(reduced.result.errors[0].limit,20000000);
+    setUploadCapabilities({enabled:false});
+    assert.equal((await packEntries(pickedEntries(picked('large',content)))).result.errors[0].code,'FILE_TOO_LARGE');
+  } finally { setUploadCapabilities(null); }
+});
+
+test('aborted folder packing does not read input files',()=>{
+  const controller=new AbortController();controller.abort();
+  return assert.rejects(packEntries([], {signal:controller.signal}),{name:'AbortError'});
 });

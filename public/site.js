@@ -1,3 +1,4 @@
+import {createSaveOutbox} from './game-save-outbox.js';
 import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
@@ -85,6 +86,7 @@ let publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key
 // A draft is always a new card: whatever was stored, it has the one layout and back made now.
 let cardDraft={ids:[],signature:'',...read(storage.card,{}),...NEW_CARD_STYLE},preview=read(storage.preview,null),cardPending=false,cardError='',cardKey=uid();
 let sessionQueues=new Set(),actionQueue=new Map();
+const retiringGames=new Set(),saveClosures=new Set();
 const socialState=new Map(),likePending=new Set(),likeRetry=new Map();
 class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code;} }
 async function api(path, options={}) {
@@ -534,7 +536,7 @@ function renderPublish(number){
     kept:publishDraft.categoryKept||(publishDraft.categoryKept={}),onKeep:()=>savePublish()});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
-  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();refreshPublishState();}}).catch(()=>{});
+  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();refreshPublishState();}}).catch(()=>{});
   form.addEventListener('input',event=>{
     if(!['name','desc','url','source','githubURL','category'].includes(event.target.name))return;
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
@@ -804,7 +806,9 @@ function endSession(reason='exit'){
   const session=activeSession;if(!session)return;activeSession=null;
   clearGameLoad(session);
   session.display?.dispose();
-  void session.saves?.close();
+  if(session.saves){session.messageSource=session.frame.contentWindow;retiringGames.add(session);
+  const closing=(async()=>{await new Promise(resolve=>setTimeout(resolve,30));retiringGames.delete(session);await session.saves?.close();})();
+  saveClosures.add(closing);void closing.finally(()=>saveClosures.delete(closing));}
   if(!session.ended){session.ended=true;enqueueSession(session.queue,'session_end',session.clock.finish());}session.queue.closed=true;if(!session.queue.pending.length&&!session.queue.sending)sessionQueues.delete(session.queue);
 }
 function clearGameLoad(session){
@@ -842,6 +846,8 @@ async function startGame(work,{auto=false}={}){
   queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
+    await Promise.all([...saveClosures]);
+    if(originRoute!==routeNumber||ownerId!==draftOwner)return;
     const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
     if(originRoute!==routeNumber){queue.closed=true;enqueueSession(queue,'session_end',{label:'exit'});return;}
     const gameUrl=new URL(session.gameUrl,location.origin);if(gameUrl.origin!==location.origin)throw new Error(t("作品地址不正确，请重试。"));
@@ -849,28 +855,36 @@ async function startGame(work,{auto=false}={}){
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
     area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
     const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
-    activeSession.saves=mountSaveSync(activeSession);
+    const openingSession=activeSession;openingSession.saves=await mountSaveSync(openingSession);
+    if(activeSession!==openingSession||originRoute!==routeNumber){await openingSession.saves.close();return;}
     watchGameLoad(activeSession);frame.src=gameUrl.href;
     $('#exit-game')?.addEventListener('click',()=>restoreGameCover(work,coverHTML));
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
     if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
     else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }catch(error){if(originRoute===routeNumber){notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
+  }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
   finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
 function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
 // What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
 // only when there is something to say, and offers a way to start over once a save exists.
-function mountSaveSync(session){
+async function mountSaveSync(session){
   const note=$('.game-save-state',session.shell),reset=$('#reset-save',session.shell),path='/api/works/'+encodeURIComponent(session.work.id)+'/save';
   const paint=state=>{
     if(!note||!session.shell.isConnected)return;
-    note.textContent=state==='too-large'?t("存档过大，进度不会保存到账号"):state==='failed'?t("进度暂时没能保存"):state==='saved'?t("进度已保存"):'';
+    note.textContent=state==='too-large'?t("存档过大，进度不会保存到账号"):state==='conflict'?t("另一处的进度已更新，请退出后重新打开"):state==='failed'?t("进度暂时没能保存"):state==='saved'?t("进度已保存"):'';
     note.hidden=!note.textContent;note.dataset.saveState=state;if(state==='saved')reset.hidden=false;
   };
-  const saves=createSaveSync({api,workId:session.work.id,onState:paint});
+  const owner=session.queue.ownerId;
+  const saveAPI=(path,options)=>{if(owner!==draftOwner||me?.id!==owner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');return api(path,options);};
+  let outbox=null;try{outbox=createSaveOutbox(owner,session.work.id);}catch{}
+  let saves=createSaveSync({api:saveAPI,workId:session.work.id,onState:paint,outbox});
+  if(saves.hasPending&&!await saves.flush()){
+    if(saves.state==='conflict'&&window.confirm(t('其他窗口已有更新的进度。是否放弃本机未同步的进度，使用账号里的进度继续？'))){saves.discardPending();saves=createSaveSync({api:saveAPI,workId:session.work.id,onState:paint,outbox});}
+    else {saves.suspend();throw new ApiError(t(saves.state==='conflict'?'另一处的进度已更新，请退出后重新打开':'上次的进度尚未同步，请联网后重试。'),0,'SAVE_PENDING');}
+  }
   // Learn what is already stored: it tells whether "重置进度" has anything to reset, and avoids rewriting identical data.
-  api(path).then(({save})=>{if(!save)return;saves.prime(save.data);if(reset&&activeSession===session)reset.hidden=false;}).catch(()=>{});
+  const {save}=await saveAPI(path);saves.prime(save?.data||null);if(save&&reset&&activeSession===session)reset.hidden=false;
   let armed=null;
   reset?.addEventListener('click',async()=>{
     // Two clicks, a few seconds apart at most: progress cannot be brought back.
@@ -883,8 +897,9 @@ function mountSaveSync(session){
   return saves;
 }
 function receiveGame(event){
-  const session=activeSession,message=event.data;if(!session||event.source!==session.frame.contentWindow||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
+  const message=event.data,session=[activeSession,...retiringGames].find(item=>item&&event.source===(item.messageSource||item.frame.contentWindow));if(!session||event.source!==(session.messageSource||session.frame.contentWindow)||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
   if(message.type==='save'){session.saves?.receive(message.save);return;}
+  if(session!==activeSession)return;
   if(message.type==='ready')gameLoadReady(session);
   else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
   else if(message.type==='complete'&&session.started&&!session.completed&&!session.ended){
@@ -903,11 +918,11 @@ function receiveGallery(event){
   }
 }
 window.addEventListener('message',event=>{receiveGame(event);receiveGallery(event);});
-document.addEventListener('visibilitychange',()=>activeSession?.clock.setVisible(!document.hidden));
+document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisible(!document.hidden);if(document.hidden)void activeSession?.saves?.flush();});
 window.addEventListener('hashchange',()=>{opening.cancel();renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
-window.addEventListener('online',()=>{actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
-window.addEventListener('pagehide',()=>{endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});
+window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
+window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});
 document.addEventListener('click',async event=>{
   const creation=$('.creation-menu');if(creation&&(!creation.contains(event.target)||event.target.closest('a')))creation.open=false;
   const edit=event.target.closest('[data-edit-profile]');if(edit&&!edit.closest('.creator-home-page'))editProfile();

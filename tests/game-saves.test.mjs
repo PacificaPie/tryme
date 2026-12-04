@@ -63,7 +63,7 @@ test('every way of writing behaves like localStorage, and each change is reporte
   const f=frame({level:'1'}),local=f.local;
   local.setItem('level','2');local.score=40;local['name']='雨';local.setItem('count',7);local.setItem('flag',true);
   assert.equal(local.level,'2');assert.equal(local.getItem('score'),'40');assert.equal(local.count,'7');assert.equal(local.flag,'true','Values are stored as strings');
-  assert.equal(f.timers.size,1,'A burst of writes waits for one report');assert.equal([...f.timers.values()][0].delay,250);assert.equal(f.saves().length,0);
+  assert.equal(f.timers.size,1,'A burst of writes waits for one report');assert.equal([...f.timers.values()][0].delay,0);assert.equal(f.saves().length,0);
   f.run();assert.deepEqual(f.saves(),[{data:{level:'2',score:'40',name:'雨',count:'7',flag:'true'}}]);
   const report=f.messages.at(-1);assert.equal(report.origin,'https://funtrack.example');assert.deepEqual(Object.keys(report.message).sort(),['bridge','channel','save','type','version']);
   // Writing what is already there is not a change: a game that saves every frame stays silent.
@@ -152,7 +152,7 @@ test('invalid, oversized and misplaced saves are refused without changing what i
   await f.api(savePath(work.id),{method:'POST',body:{data:{level:'3'}}});
   for(const body of [{},{data:null},{data:'text'},{data:[]},{data:{level:3}},{data:{nested:{a:'b'}}},{reset:'yes'}]){const result=await f.api(savePath(work.id),{method:'POST',body});assert.equal(result.status,422,JSON.stringify(body));assert.equal(result.error.code,'INVALID_SAVE');}
   const large=await f.api(savePath(work.id),{method:'POST',body:{data:{world:'x'.repeat(SAVE_MAX_BYTES)}}});assert.equal(large.status,413);assert.equal(large.error.code,'SAVE_TOO_LARGE');
-  const huge=await f.api(savePath(work.id),{method:'POST',body:{data:{world:'x'.repeat(70000)}}});assert.equal(huge.status,413);assert.equal(huge.error.code,'BODY_TOO_LARGE');
+  const huge=await f.api(savePath(work.id),{method:'POST',body:{data:{world:'x'.repeat(70000)}}});assert.equal(huge.status,413);assert.equal(huge.error.code,'SAVE_TOO_LARGE');
   assert.deepEqual((await f.api(savePath(work.id))).save.data,{level:'3'});
   for(const method of ['GET','POST']){const result=await f.api(savePath(external.id),{method,body:{data:{a:'b'}}});assert.equal(result.status,422);assert.equal(result.error.code,'NOT_HOSTED_GAME');}
   assert.equal((await f.api(savePath('missing-work'))).status,404);assert.equal((await f.api(savePath(work.id),{method:'PATCH',body:{data:{a:'b'}}})).status,405);
@@ -162,13 +162,15 @@ test('invalid, oversized and misplaced saves are refused without changing what i
   assert.deepEqual((await f.api(savePath(work.id))).save.data,{level:'3'});
 });
 
-test('a missing saves table or a damaged row never stops a game from opening',async t=>{
+test('failed or invalid save reads refuse to start a fresh game over existing progress',async t=>{
   const f=fixture(t),{work}=await f.publish();
   await f.api(savePath(work.id),{method:'POST',body:{data:{level:'3'}}});
-  f.database.prepare('UPDATE ft_work_saves SET data_json=?').run('{not json');
-  assert.equal(await kept(f,work.versionId),null);assert.equal((await f.api(savePath(work.id))).save,null);
-  f.database.prepare('UPDATE ft_work_saves SET data_json=?').run('[1,2]');assert.equal(await kept(f,work.versionId),null);
-  f.database.exec('DROP TABLE ft_work_saves');assert.equal(await kept(f,work.versionId),null,'The deployment may briefly run ahead of its migration');
+  for(const json of ['{not json','[1,2]']){
+    f.database.prepare('UPDATE ft_work_saves SET data_json=?').run(json);
+    assert.equal((await gameResponse(f.request('/game/'+work.versionId),work.versionId)).status,503);
+  }
+  f.database.exec('DROP TABLE ft_work_saves');
+  assert.equal((await gameResponse(f.request('/game/'+work.versionId),work.versionId)).status,503);
 });
 
 // ---------------------------------------------------------------- the page between frame and server
@@ -232,4 +234,44 @@ test('a reset that fails leaves the work being listened to, so later progress is
   assert.deepEqual({...f.calls.at(-1).body.data},{level:'3'},'Saving continues after the failed reset');assert.equal(f.saves.state,'saved');
   failReset=false;await f.saves.reset();f.saves.receive({data:{level:'4'}});await f.tick(60000);
   assert.deepEqual(f.calls.at(-1).body,{reset:true},'After a successful reset this frame is no longer heard');
+});
+
+test('conditional saves reject another window, accept a lost-response retry, and keep the latest data on conflict',async t=>{
+  const f=fixture(t),{work}=await f.publish(),path=savePath(work.id);
+  assert.equal((await f.api(path,{method:'POST',body:{data:{level:'1'},expectedData:null}})).status,200);
+  const write=body=>f.api(path,{method:'POST',body});
+  assert.equal((await write({data:{level:'2'},expectedData:{level:'1'}})).status,200);
+  assert.equal((await write({data:{level:'2'},expectedData:{level:'1'}})).status,200,'Lost response can be retried');
+  for(const data of [{level:'9'},{}])assert.equal((await write({data,expectedData:{level:'1'}})).status,409);
+  assert.deepEqual((await f.api(path)).save.data,{level:'2'});
+  assert.equal((await write({data:{},expectedData:{level:'2'}})).status,200);
+  assert.equal((await write({data:{level:'3'},expectedData:{level:'2'}})).status,409,'Do not resurrect progress after reset');
+});
+
+test('a full 48 KiB save can be replaced conditionally without exceeding the request envelope',async t=>{
+  const f=fixture(t),{work}=await f.publish(),path=savePath(work.id),first={a:'x'.repeat(48000)},second={a:'y'.repeat(48000)};
+  assert.equal((await f.api(path,{method:'POST',body:{data:first,expectedData:null}})).status,200);
+  assert.equal((await f.api(path,{method:'POST',body:{data:second,expectedData:first}})).status,200);
+});
+
+test('unsynced progress survives a new controller and remains isolated by player and work',async()=>{
+  const {createSaveOutbox}=await import('../public/game-save-outbox.js');
+  const values=new Map(),storage={get length(){return values.size;},key:i=>[...values.keys()][i],getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const outbox=createSaveOutbox('alice','game',storage);
+  const first=createSaveSync({api:async()=>{throw Error('offline');},workId:'game',outbox});first.prime({level:'1'});first.receive({data:{level:'2'}});await first.close();
+  assert.equal(outbox.read().data.level,'2');assert.equal(createSaveOutbox('bob','game',storage).read(),null);assert.equal(createSaveOutbox('alice','other',storage).read(),null);
+  const calls=[],second=createSaveSync({api:async(_,options)=>{calls.push(options.body);},workId:'game',outbox});
+  assert.equal(await second.flush(),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[{data:{level:'2'},expectedData:{level:'1'}}]);assert.equal(outbox.read(),null);await second.close();
+  const pending=createSaveSync({api:async()=>({}),workId:'game',outbox});pending.prime({level:'2'});pending.receive({data:{level:'3'}});await pending.reset();assert.equal(outbox.read(),null);
+});
+
+test('local recovery never overwrites cloud progress silently and unavailable local storage is harmless',async()=>{
+  const {createSaveOutbox}=await import('../public/game-save-outbox.js');
+  const denied=createSaveOutbox('a','w',{getItem(){throw Error('denied');},setItem(){throw Error('denied');}});
+  assert.equal(denied.read(),null);assert.equal(denied.put({x:'1'},null),false);
+  let backup={data:{level:'2'},base:{level:'1'}};
+  const outbox={read:()=>backup,put:(data,base)=>{backup={data,base};},reset:()=>{backup=null;}};
+  const saves=createSaveSync({api:async()=>{throw Object.assign(Error('conflict'),{code:'SAVE_CONFLICT'});},workId:'w',outbox});
+  assert.equal(await saves.flush(),false);assert.equal(saves.state,'conflict');assert.equal(backup.data.level,'2');
+  saves.receive({data:{level:'0'}});assert.equal(backup.data.level,'2');saves.discardPending();assert.equal(backup,null);
 });
