@@ -27,6 +27,7 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     const state=await (await context.request.get(base+'/__workspace')).json();
     await context.addInitScript(({ids,locale})=>{
+      if(location.origin==='null')return;
       localStorage.setItem('funtrack.locale',locale);
       sessionStorage.setItem('funtrack.real.card:publication-owner',JSON.stringify({ids,template:'city',backStyle:'ink'}));
     },{ids:state.works.slice(0,2),locale});
