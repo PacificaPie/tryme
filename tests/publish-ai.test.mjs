@@ -11,7 +11,7 @@ function block(){
   parts['.publish-ai-result'].querySelector=selector=>parts[selector];
   return {hidden:true,parts,querySelector:selector=>parts[selector],querySelectorAll:()=>['[data-ai-run]','[data-ai-again]','[data-ai-use]','[data-ai-drop]'].map(key=>parts[key])};
 }
-function page({capabilities={polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:2}},answers={}}={}){
+function page({capabilities={polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:5}},answers={}}={}){
   const polish=block(),cover=block(),events=[],calls=[],applied=[];
   const desc=node({value:'草稿',dispatchEvent(event){events.push(event.type);},focus(){}});
   const form={isConnected:true,elements:{name:{value:' 小小宇宙 '},desc,category:{value:'game'}},querySelector:selector=>({'#publish-polish':polish,'#publish-ai-cover':cover}[selector])};
@@ -38,12 +38,12 @@ test('both helpers start hidden, sit inside the field they serve and have no Chi
   assert.match(site,/applyCover:file=>\{if\(!publishPending\)void useCoverFile\(file\);\}/);
 });
 
-test('the helpers only appear when the site reports them available with allowance left',async()=>{
+test('polish hides when unavailable; cover retains actionable fallback guidance',async()=>{
   for(const [capabilities,expected] of [
     [{polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:1}},[false,false]],
-    [{polish:{enabled:true,remaining:0},cover:{enabled:false,remaining:3}},[true,true]],
-    [{polish:{enabled:'yes',remaining:5}},[true,true]],
-    [Object.assign(new Error('NOT_FOUND'),{status:404}),[true,true]],
+    [{polish:{enabled:true,remaining:0},cover:{enabled:false,remaining:3}},[true,false]],
+    [{polish:{enabled:'yes',remaining:5}},[true,false]],
+    [Object.assign(new Error('NOT_FOUND'),{status:404}),[true,false]],
   ]){
     const f=page({capabilities});mountPublishAi(f.form,{api:f.api});await settle();
     assert.deepEqual([f.polish.hidden,f.cover.hidden],expected,JSON.stringify(capabilities));
@@ -84,9 +84,6 @@ test('a cover is redrawn from the work’s own picture and only becomes the cove
   const image={mime:'image/jpeg',base64:Buffer.from([255,216,255,1,2,3]).toString('base64')};
   const f=page({answers:{'/api/ai/cover':{image}}});let source=null;
   const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>source,applyCover:file=>f.applied.push(file)});await settle();
-  // No screenshot and no chosen picture yet: nothing is sent.
-  await f.cover.parts['[data-ai-run]'].click();
-  assert.equal(f.calls.filter(call=>call.path==='/api/ai/cover').length,0);assert.equal(f.cover.parts['.publish-ai-status'].textContent,'请先上传一张作品画面，AI 会据此制作封面。');
   source=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
   await f.cover.parts['[data-ai-run]'].click();
   const sent=f.calls.find(call=>call.path==='/api/ai/cover').options.body;

@@ -1,0 +1,101 @@
+{
+  "records": [
+    {
+      "scenario": "existing",
+      "result": "passed",
+      "modelFixtureCalls": []
+    },
+    {
+      "scenario": "screenshot",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:ac9abf70-1dae-47b8-8763-1086be43a2d4",
+          "text": false,
+          "bodyBytes": 86441
+        },
+        {
+          "key": "6bd3c18b-f4cf-41c4-b512-a7898954f837",
+          "text": false,
+          "bodyBytes": 86441
+        }
+      ]
+    },
+    {
+      "scenario": "text",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:48cb0035-86a0-465b-85b9-8194da888672",
+          "text": true,
+          "bodyBytes": 628
+        },
+        {
+          "key": "auto:46e8d5bc-51a8-4047-bbfe-e36f325e5dea",
+          "text": true,
+          "bodyBytes": 574
+        }
+      ]
+    },
+    {
+      "scenario": "text-en-320",
+      "result": "passed"
+    },
+    {
+      "scenario": "failure",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:cce07291-9d45-4b2b-8bad-0d680a117138",
+          "text": true,
+          "bodyBytes": 628
+        }
+      ]
+    },
+    {
+      "scenario": "limit",
+      "result": "passed",
+      "modelFixtureCalls": []
+    },
+    {
+      "scenario": "disabled",
+      "result": "passed",
+      "modelFixtureCalls": []
+    },
+    {
+      "scenario": "lost",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:8f317f67-fe73-47e0-8cb0-913f8b37cfe9",
+          "text": true,
+          "bodyBytes": 628
+        }
+      ]
+    },
+    {
+      "scenario": "switch",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:6f869acd-3dad-411a-9ba0-c018a702bc19",
+          "text": true,
+          "bodyBytes": 628
+        }
+      ]
+    },
+    {
+      "scenario": "selection-race",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:0230baf2-9800-4d76-a3dd-45fa627eb194",
+          "text": true,
+          "bodyBytes": 628
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "paidCalls": 0
+}

@@ -78,7 +78,7 @@ async function outbound(request){
     return Response.json({data:[{b64_json:Buffer.from(bigOutput).toString('base64')}]});
   }
   if(url.pathname.endsWith('/images/generations')){
-    const body=await request.json();record.body={...body,image:body.image.slice(0,27),imageChars:body.image.length};
+    const body=await request.json();record.body={...body,...body.image?{image:body.image.slice(0,27),imageChars:body.image.length}:{}};
     return Response.json({data:[{b64_json:Buffer.from(jpeg(300000)).toString('base64'),size:body.size}],usage:{generated_images:1}});
   }
   return new Response('unknown path',{status:404});
@@ -156,5 +156,13 @@ try{
   assert.equal(ledger.filter(row=>row.status==='done').length,8);assert(!JSON.stringify(ledger).includes('made-up'));
   assert(upstream.seen.every(entry=>entry.host!=='elsewhere.upstream.test'),'A redirect was followed');
   assert.deepEqual(upstream.escaped,[],'A request tried to leave the sandbox');
+  upstream.mode='slow';
+  const textCover=()=>{const data=new FormData();data.set('mode','text');data.set('name','Rain garden');data.set('desc','A garden of rain sounds');return data;};
+  const seen=upstream.seen.length;
+  const requests=await Promise.all(Array.from({length:4},()=>call('/api/ai/cover',{method:'POST',user:'cover-dedup-user',headers:{'Idempotency-Key':'auto:cover-draft'},body:textCover()})));
+  assert.deepEqual(requests.map(r=>r.status).sort(),[200,409,409,409]);assert.equal(upstream.seen.length,seen+1);
+  assert.equal(upstream.seen.at(-1).path,'/v1/images/generations');assert(!upstream.seen.at(-1).body.image);
+  assert.equal((await call('/api/ai/cover',{method:'POST',user:'cover-dedup-user',headers:{'Idempotency-Key':'auto:cover-draft'},body:textCover()})).data.error.code,'AI_ALREADY_ATTEMPTED');
+  assert.equal(upstream.seen.length,seen+1);show('text cover and duplicate fence','one generation; four duplicate requests refused');
   console.log('AI assist runs in workerd with local D1: all checks passed.');
 }finally{await mf.dispose();}

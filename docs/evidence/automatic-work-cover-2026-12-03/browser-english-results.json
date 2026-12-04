@@ -1,0 +1,26 @@
+{
+  "records": [
+    {
+      "scenario": "text",
+      "result": "passed",
+      "modelFixtureCalls": [
+        {
+          "key": "auto:785942fc-62a7-4d85-a8ff-926d4f99bca2",
+          "text": true,
+          "bodyBytes": 628
+        },
+        {
+          "key": "auto:9a76835e-d511-427b-8b8d-6eb54acc53ba",
+          "text": true,
+          "bodyBytes": 574
+        }
+      ]
+    },
+    {
+      "scenario": "text-en-320",
+      "result": "passed"
+    }
+  ],
+  "errors": [],
+  "paidCalls": 0
+}
