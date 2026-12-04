@@ -53,15 +53,12 @@ test('removing the route host disconnects observers and cancels queued layout wo
   }finally{for(const [key,descriptor] of saved){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });
 
-test('sparse results use occupied columns and center the group without oversized cards',()=>{
+test('sparse results start at the left in normal-width columns, like the first cards of a full grid',()=>{
   for(const width of [350,590,720,1180,1450])for(const count of [1,2,3]){
-    const layout=shortestColumnLayout(Array(count).fill(220),width);
-    assert(layout.columns<=count);assert(layout.columnWidth<=400);
-    const left=Math.min(...layout.items.map(item=>item.x));
-    const right=Math.max(...layout.items.map(item=>item.x+item.width));
-    assert(Math.abs(left-(width-right))<0.001,'occupied columns have equal side margins');
+    const layout=shortestColumnLayout(Array(count).fill(220),width),full=feedColumns(width);
+    assert.equal(layout.columnWidth,full.columnWidth,'one result is as wide as a card in a full grid');
+    assert.equal(Math.min(...layout.items.map(item=>item.x)),0,'the group starts at the left edge');
   }
-  const three=shortestColumnLayout([260,260,260],1180);
-  assert.equal(three.columns,3);assert.equal(three.columnWidth,380);
-  assert.deepEqual(three.items.map(item=>item.x),[0,400,800]);
+  const one=shortestColumnLayout([260],1180);
+  assert.equal(one.columns,4);assert.equal(one.columnWidth,277);assert.deepEqual(one.items.map(item=>item.x),[0]);
 });

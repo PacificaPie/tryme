@@ -559,7 +559,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-sort-divider[hidden]{display:none}
 .discovery-page .feed-count{font-size:var(--type-caption);line-height:1.5;color:var(--text-tertiary);white-space:nowrap;font-variant-numeric:tabular-nums}
 .discovery-page .catalog-heading{margin-bottom:12px}
-.feed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:25px 20px;align-items:start;min-width:0}
+.feed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:32px 24px;align-items:start;min-width:0}
 .feed-grid[data-feed-layout=ready]{display:block;position:relative;overflow:visible}
 .feed-grid[data-feed-layout=ready]>.work-tile{position:absolute;margin:0;min-width:0}
 .feed-grid .work-tile{align-self:start;border-radius:14px;overflow:visible}
@@ -581,8 +581,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-grid .work-entry:focus-visible{outline-color:var(--focus);outline-offset:5px}
 .discovery-page .feed-pagination{margin-top:28px}
 .discovery-page .feed-pagination>.button{min-width:142px;border-radius:9px;font-size:var(--type-body)}
-.feed-skeleton{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:25px 20px;align-items:start;min-height:600px;opacity:0;animation:feed-skeleton-appear 180ms ease 120ms forwards}
-.feed-skeleton .skeleton-work>div{position:relative;overflow:hidden;aspect-ratio:1.1;border-radius:14px;background:#f1f3f4}
+.feed-skeleton{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:32px 24px;align-items:start;min-height:600px;opacity:0;animation:feed-skeleton-appear 180ms ease 120ms forwards}
+.feed-skeleton .skeleton-work>div{position:relative;overflow:hidden;aspect-ratio:1.1;border-radius:12px;background:#f1f3f4}
 .feed-skeleton .skeleton-work>div::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent,#ffffff75,transparent);transform:translateX(-100%);animation:feed-skeleton-sheen 2200ms ease-in-out infinite}
 .feed-skeleton .skeleton-work:nth-child(2n)>div::after{animation-delay:160ms}
 .feed-skeleton .skeleton-work:nth-child(3n+1)>div{aspect-ratio:1.55}
@@ -591,7 +591,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @keyframes feed-skeleton-appear{to{opacity:1}}
 @keyframes feed-skeleton-sheen{to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.feed-skeleton{opacity:1;animation:none}.feed-skeleton .skeleton-work>div::after{display:none;animation:none}}
-@media(hover:hover) and (pointer:fine) and (min-width:721px){.feed-grid .work-actions{opacity:0;transition:opacity .16s}.feed-grid .work-tile:hover .work-actions,.feed-grid .work-tile:focus-within .work-actions{opacity:1}.feed-grid .work-entry:hover .cover{transform:none;box-shadow:0 5px 18px #263d4910}.feed-grid .work-entry:hover .cover img{transform:none}}
+@media(hover:hover) and (pointer:fine) and (min-width:721px){.feed-grid .work-tile:hover .cover-action{opacity:1;transform:none}.feed-grid .work-entry:hover .cover{transform:none}.feed-grid .work-entry:hover .cover img{transform:none}}
 @media(max-width:720px){
   .page.discovery-page{padding:24px 20px 40px}
   /* The chips share one line with the menu and scroll sideways from the screen edge. */
@@ -602,15 +602,15 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-grid,.feed-skeleton{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}
   .feed-grid .cover{border-radius:12px}
   .feed-grid .tile-info{padding:9px 2px 0}
-  .feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr);padding:0 2px;gap:0}
+  .feed-grid .tile-bottom{padding:0 2px;gap:0}
   .feed-grid .creator-link{min-height:28px}
-  .feed-grid .work-actions{justify-self:start;opacity:1}
+  .feed-grid .work-comment-count,.feed-grid .cover-action{display:none}
   .feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}
   .feed-grid .cover.empty-cover{padding:16px}
 }
 @media(max-width:420px){.page.discovery-page{padding-inline:16px}.discovery-page .feed-types .filter{padding-inline:10px}.feed-types{gap:4px}.discovery-page .feed-toolbar .filters{margin-left:-16px;padding-left:16px;scroll-padding-inline:16px}}
 @media(max-width:359px){.feed-grid,.feed-skeleton{grid-template-columns:1fr}}
-@media(pointer:coarse){.feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}.feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr)}}
+@media(pointer:coarse){.feed-grid .work-actions button,.feed-grid .work-comment-count{min-width:44px;min-height:44px}}
 
 
 /* Fullscreen retains the existing iframe, session and game state. */
@@ -689,3 +689,54 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(max-width:600px){.feed-card-entry{padding:13px}.feed-card-works>div{gap:7px}.feed-card-footer{gap:8px}}
 
 .feed-controls .filters[hidden]{display:none}
+
+/* Feed card: 12px covers with nothing printed on them; the meta block under it is always shown.
+   Hover shows a white play button in the middle of the cover. */
+.feed-grid .work-tile,.feed-grid .work-entry,.feed-grid .cover{border-radius:12px}
+.feed-grid .work-tile:has(.work-entry:focus-visible){outline:2px solid var(--text);outline-offset:5px}
+.feed-grid .cover-action{display:inline-flex;align-items:center;gap:7px;inset:50% auto auto 50%;right:auto;bottom:auto;padding:12px 20px;border-radius:8px;background:#fff;color:#111;font-size:15px;font-weight:650;white-space:nowrap;box-shadow:0 6px 20px #0000002e;transform:translate(-50%,calc(-50% + 4px))}
+.feed-grid .work-tile:hover .cover-action,.feed-grid .work-entry:focus-visible .cover-action{transform:translate(-50%,-50%)}
+.feed-grid .cover-action svg{width:12px;height:12px;fill:currentColor}
+.feed-grid .tile-title{font-weight:750}
+.feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr) auto}
+.feed-grid .work-actions{justify-self:end}
+
+/* Meta (Webflow): avatar across two lines; title with ♡ and views on the first line, the author in grey
+   under it. Counts are quiet: small grey numbers, lighter icons (Dribbble). */
+.feed-grid .tile-meta{display:flex;align-items:flex-start;gap:10px;padding:12px 2px 0}
+.feed-grid .tile-avatar{flex:none;display:block;margin-top:1px}
+.feed-grid .tile-avatar .feed-author-avatar{width:28px;height:28px}
+.feed-grid .tile-meta .tile-copy{flex:1;min-width:0}
+.feed-grid .tile-head{display:flex;align-items:center;gap:10px;min-width:0}
+.feed-grid .tile-meta .tile-title{flex:1;min-width:0;-webkit-line-clamp:1;font-size:15px;font-weight:600;line-height:1.45}
+.feed-grid .tile-meta .creator-link{display:flex;margin-top:0;font-size:13px;line-height:1.4;color:var(--text-secondary)}
+.feed-grid .tile-meta .creator-link:hover{color:var(--text)}
+.feed-grid .tile-head .work-actions{flex:none;display:flex;align-items:center;gap:10px;margin:0}
+.feed-grid .tile-head .work-actions button,.feed-grid .work-like-count,.feed-grid .work-view-count{display:inline-flex;align-items:center;gap:4px;min-width:0;min-height:24px;padding:0;border:0;background:none;color:var(--text-secondary);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed-grid .tile-head .work-actions button:hover{background:none;color:var(--text)}
+.feed-grid .tile-head .work-actions button.liked{color:var(--accent)}
+.feed-grid .tile-head .work-actions svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;opacity:.6}
+.feed-grid .tile-head .work-actions .liked svg{opacity:1}
+.feed-grid .tile-head .work-actions button.liked svg{fill:currentColor}
+.feed-grid .work-view-count svg{fill:currentColor!important;stroke:none!important}
+@media(max-width:720px){
+  .feed-grid .tile-meta{gap:8px;padding-top:8px}
+  .feed-grid .tile-avatar .feed-author-avatar{width:24px;height:24px}
+  .feed-grid .tile-head{gap:6px}
+  .feed-grid .tile-head .work-actions{gap:7px}
+  .feed-grid .tile-head .work-actions button,.feed-grid .work-like-count,.feed-grid .work-view-count{font-size:11.5px;gap:3px}
+  .feed-grid .tile-head .work-actions svg{width:13px;height:13px}
+  .feed-grid .tile-meta .creator-link{font-size:12px}
+}
+/* A narrow card (phones, tablets, the small tiles beside the large one): the title gets the
+   whole first line and the counts move beside the author. Measured on the card, not the window. */
+.feed-grid .work-tile{container-type:inline-size}
+@container (max-width:240px){
+  .feed-grid .tile-meta .tile-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title title" "author stats";align-items:center;column-gap:6px}
+  .feed-grid .tile-head{display:contents}
+  .feed-grid .tile-meta .tile-title{grid-area:title}
+  .feed-grid .tile-meta .creator-link{grid-area:author;min-width:0}
+  .feed-grid .tile-head .work-actions{grid-area:stats}
+}
+/* A larger tap area without a larger row. */
+@media(pointer:coarse){.feed-grid .tile-head .work-actions button{position:relative;min-width:0;min-height:24px}.feed-grid .tile-head .work-actions button::after{content:"";position:absolute;inset:-10px -6px}}

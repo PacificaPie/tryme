@@ -70,7 +70,7 @@ test('guest Feed uses public reads, keeps search/sort/pagination and gates follo
   await f.mount({userId:null,onSignIn:()=>prompts++,workTile:(work,options)=>{tiles.push(options);return `<article data-rendered-work="${work.id}"></article>`;}});
   assert(f.calls[0].url.startsWith('/api/public/discover?'));assert(!f.calls[0].url.includes('following='));
   f.calls[0].resolve({works:[{id:'public-work-1',name:'Public game'}],nextCursor:'page-two',total:2});await settle();
-  assert.deepEqual(tiles,[{social:false}]);assert.deepEqual(f.social,[]);assert.equal(f.timers.size,0,'Guest views do not start impression timers');
+  assert.deepEqual(tiles,[{social:false,feed:true}]);assert.deepEqual(f.social,[]);assert.equal(f.timers.size,0,'Guest views do not start impression timers');
   f.root.querySelectorAll('[data-feed-scope]').find(b=>b.dataset.feedScope==='1').fire('click');
   assert.equal(prompts,1);assert.equal(f.calls.length,1);assert.deepEqual(f.queries,[]);
   f.root.querySelector('#load-works').fire('click');assert(f.calls[1].url.includes('cursor=page-two'));
