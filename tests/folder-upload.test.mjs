@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {folderFieldMarkup,folderSummary,pickedEntries,droppedEntries,packEntries,mountFolderUpload,FOLDER_LIMITS} from '../public/folder-upload.js';
+import {folderFieldMarkup,folderSummary,pickedEntries,droppedEntries,packEntries as packInBrowser,mountFolderUpload,FOLDER_LIMITS} from '../public/folder-upload.js';
 import {HTML_MAX_BYTES,htmlFileError} from '../public/import-status.js';
 import {setLocale} from '../public/i18n.js';
 import '../public/site.messages.js';
 import {validateSelfContainedHTML} from '../scripts/build-toolkit/self-contained.mjs';
 import {htmlSource} from '../lib/funtrack/rules.mjs';
 
+const packEntries=(entries,options={})=>packInBrowser(entries,{...options,background:false});
 const chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
 const png=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,1]);
 // What a folder input reports: File objects whose webkitRelativePath starts with the folder name.
@@ -69,7 +70,7 @@ test('findings and limits come back instead of a file, and oversize files are ne
   const film=await packEntries([{path:'site/index.html',file:new File(['<!doctype html><html><body><video src="film.mp4"></video></body></html>'],'index.html')},{path:'site/film.mp4',file:unread(HTML_MAX_BYTES+1)}]);
   assert.deepEqual(film.result.errors,[{code:'FILE_TOO_LARGE',file:'film.mp4',size:HTML_MAX_BYTES+1,limit:HTML_MAX_BYTES}]);
   const unreadable=await packEntries([{path:'site/index.html',file:{size:10,arrayBuffer:async()=>{throw new Error('gone');}}}]);
-  assert.deepEqual(unreadable.result.errors,[{code:'READ_FAILED'}]);
+  assert.deepEqual(unreadable.result.errors,[{code:'READ_FAILED',file:'index.html'}]);assert.equal(unreadable.diagnostic.message,'gone');
 });
 
 test('a dropped folder is walked without listing ignored directories',async()=>{
@@ -105,7 +106,7 @@ test('the field packs a chosen folder, shows the result and hands over the file'
   await tick(120);
   assert.equal(packed.length,1);assert.equal(packed[0].name,'coin-game.html');assert.equal(field.input.disabled,false);
   assert.match(field.output.innerHTML,/已打包为 coin-game\.html/);assert.match(field.output.innerHTML,/入口 index\.html · 内嵌 3 个文件 · 打包后 0\.01 MiB（上限 16 MiB）/);
-  assert.match(field.output.innerHTML,/需要留意 1 项/);assert.match(field.output.innerHTML,/没有打包进去：img\/extra\.png/);
+  assert.match(field.output.innerHTML,/需要留意 2 项/);assert.match(field.output.innerHTML,/没有打包进去：img\/extra\.png/);
   // Packed in this page, so it is not described as a restored result.
   assert.doesNotMatch(field.output.innerHTML,/之前打包好的结果/);
   // Publishing disables the picker; the summary stays.
