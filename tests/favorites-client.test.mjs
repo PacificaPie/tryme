@@ -159,7 +159,7 @@ test('我的收藏 loads the first page, renders the shared work tiles in server
   assert.deepEqual(grid.nodes.map(node=>[node.dataset.workId,node.getAttribute('role')]),[['b','listitem'],['a','listitem'],['c','listitem']]);
   assert.deepEqual(f.synced,[['b','number'],['a','number'],['c','number']],'Like and bookmark state are synchronised before tiles render');
   assert.equal(f.count().hidden,false);assert.equal(f.count().textContent,'3 件作品');assert.equal(f.note().hidden,true);assert.equal(f.more().hidden,true);
-  assert.equal(f.results().getAttribute('aria-busy'),'false');assert.equal(f.layouts.length,1);assert.equal(f.layouts[0].grid,grid);assert.equal(f.layouts[0].settings.host,f.root);assert.equal(f.previews.length,1);
+  assert.equal(f.results().getAttribute('aria-busy'),'false');assert.equal(f.layouts.length,1);assert.equal(f.layouts[0].grid,grid);assert.equal(f.layouts[0].settings.host,f.root);assert.equal(f.previews.length,0,'Retired video previews are not mounted, even for older bookmarked works');
   assert(f.calls.every(call=>call.url.startsWith('/api/favorites?')),'Opening the list records no impression or other event');
 });
 

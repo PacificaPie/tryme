@@ -1,7 +1,6 @@
 import {t,getLocale} from './i18n.js';
 import {emptyState,loadingMark} from './empty-state.js';
 import {mountFeedLayout} from './feed-layout.js';
-import {mountVideoPreviews} from './video-preview.js';
 import './discovery-messages.js';
 import './creator-social.messages.js';
 import './favorites.messages.js';
@@ -69,13 +68,13 @@ export function createFavoriteControls({api,notify,owner,root=globalThis.documen
 }
 
 // The 我的收藏 page: existing work tiles, newest favourite first, page by page.
-export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layout:mountLayout=mountFeedLayout,previews:mountPreviews=mountVideoPreviews,now=Date.now}){
-  let disposed=false,controller=null,request=0,pending=false,loaded=false,error='',works=[],cursor=null,total=0,unavailable=0,grid=null,gridLayout=null,gridPreviews=null,drawn=0;
+export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layout:mountLayout=mountFeedLayout,now=Date.now}){
+  let disposed=false,controller=null,request=0,pending=false,loaded=false,error='',works=[],cursor=null,total=0,unavailable=0,grid=null,gridLayout=null,drawn=0;
   root.innerHTML=`<div class="page-head"><div><h1>${t('我的收藏')}</h1><p class="favorites-count" hidden></p></div></div><div class="favorites-results"></div><p class="feed-status skip-label" role="status" aria-live="polite"></p><div class="feed-pagination"><button type="button" class="button" data-more hidden>${t('加载更多')}</button></div><p class="favorites-note" hidden></p>`;
   const results=root.querySelector('.favorites-results'),status=root.querySelector('.feed-status'),count=root.querySelector('.favorites-count'),note=root.querySelector('.favorites-note'),more=root.querySelector('[data-more]');
   const alive=()=>!disposed&&root.isConnected;
   const number=value=>value.toLocaleString(getLocale());
-  function resetGrid(){gridPreviews?.dispose();gridPreviews=null;gridLayout?.dispose();gridLayout=null;grid=null;drawn=0;}
+  function resetGrid(){gridLayout?.dispose();gridLayout=null;grid=null;drawn=0;}
   // A change confirmed while this page is open was still in flight when the
   // list was read. If the list does not show it yet, read the list again.
   const late=new Map();
@@ -104,7 +103,6 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
       for(const work of works.slice(drawn)){grid.insertAdjacentHTML('beforeend',workTile(work,{social:true}).trim());const tile=grid.lastElementChild;tile.dataset.workId=work.id;tile.setAttribute('role','listitem');}
       drawn=works.length;
       if(!gridLayout)gridLayout=mountLayout(grid,{host:root});else if(added)gridLayout.refresh();
-      if(!gridPreviews&&works.some(work=>work.preview))gridPreviews=mountPreviews(grid);else if(added)gridPreviews?.refresh();
       const alert=results.querySelector('.favorites-error');alert.hidden=!error;alert.textContent=error;
     }
     more.hidden=!cursor;more.disabled=pending;more.textContent=t(pending?'正在加载…':error?'重试加载':'加载更多');
