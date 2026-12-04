@@ -34,7 +34,7 @@
 
 ## 验证
 
-- 应用脚本/TypeScript 检查通过；999 项自动化测试、6 项 cloud-builder runner 测试和 standalone 构建通过。
+- 同步最新 main 后，应用脚本/TypeScript 检查通过；1018 项自动化测试、6 项 cloud-builder runner 测试和生产目标的本地 standalone 构建通过。
 - 本地浏览器使用真实前端、HTTP 路由、SQLite 和内存对象存储；所有外部网络被拦截。
 - AI 关闭：1440/390/320 宽度 × 中英文，共 6 组；站内 AI POST 为 0，供应商调用为 0，额度记录为 0。即使 fixture 具有占位密钥，也无法绕过 `all`。
 - mock AI：1440/390 宽度 × 中英文，共 4 组；通过真实 `/api/ai/portrait` 路由，供应商传输由本地函数替代。12 次替身调用中 8 次成功、4 次模拟失败。还检查额度耗尽和 capabilities 读取失败时本地处理仍可用。
