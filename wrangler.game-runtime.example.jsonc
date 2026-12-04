@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tryme-game-runtime-staging",
+  "main": "./worker/game-runtime.ts",
+  "compatibility_date": "2026-05-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Copy this file and choose the isolated content zone and matching R2 bucket.
+  // Do not deploy this example, and do not use a subdomain of trymecard.com.
+  "vars": {
+    "FUNTRACK_GAME_RUNTIME_ENABLED": "0",
+    "APP_ORIGIN": "https://trymecard.com",
+    "GAME_CONTENT_DOMAIN": "replace-with-independent-domain.example",
+    "GAME_CONTENT_DOMAIN_APPROVED": "0",
+    "GAME_NETWORK_ORIGINS": "{}"
+  },
+  "secrets": {"required": ["GAME_TICKET_SECRET"]},
+  "r2_buckets": [{"binding": "BUCKET", "bucket_name": "replace-with-staging-bucket"}],
+  "ratelimits": [{"name": "GAME_ASSET_RATE_LIMIT", "namespace_id": "1002", "simple": {"limit": 600, "period": 60}}]
+  // Once approved, use a wildcard Worker route in this zone:
+  // "routes": [{"pattern": "*.your-content-domain/*", "zone_name": "your-content-domain"}]
+}
