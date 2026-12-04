@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,handleAPI,gameResponse,html} from './helpers/router-fixture.mjs';
+import {randomUUID} from 'node:crypto';
+import {fixture,handleAPI,gameResponse,html,OWNER,OTHER} from './helpers/router-fixture.mjs';
 import {createStandaloneHandler} from '../lib/funtrack/standalone-auth.mjs';
 
 const env={APP_ORIGIN:'https://site.test',CLERK_PUBLISHABLE_KEY:'pk_live_'+Buffer.from('clerk.site.test$').toString('base64'),CLERK_SECRET_KEY:'sk_live_test_fixture'};
@@ -30,7 +31,7 @@ test('anonymous discovery uses real visibility, sorting/search/pagination and a 
   }
   const page=await g.read('/api/public/discover?q=rain&source=html');
   assert.deepEqual(page.works.map(w=>w.id),[a.id]);
-  assert.deepEqual(Object.keys(page.works[0]).sort(),['id','name','desc','source','category','authorName','authorAvatarUrl','coverUrl','likesCount','commentsCount'].sort());
+  assert.deepEqual(Object.keys(page.works[0]).sort(),['id','name','desc','source','category','authorName','authorAvatarUrl','coverUrl','likesCount','commentsCount','viewsCount'].sort());
   assert.equal(page.works[0].coverUrl,`/api/public/works/${a.id}/cover`);
   assert(!JSON.stringify(await g.read('/api/public/discover')).includes('private-launch-url'));
   assert.deepEqual(tables.map(name=>f.count(name)),before);assert.equal(g.checks,0);
@@ -63,4 +64,14 @@ test('anonymous Feed cannot become a private query, game, publishing, session or
   assert.equal((await g.request('/api/public/discover?limit=1&sort=newest&cursor='+encodeURIComponent(privatePage.nextCursor))).status,400);
   const fresh=await g.read('/api/public/discover?limit=1&sort=newest');
   assert.equal((await f.api('/api/discover?limit=1&sort=newest&cursor='+encodeURIComponent(fresh.nextCursor))).status,400);
+});
+
+test('public Feed shows how often others opened a work; the author\'s own views do not count',async t=>{
+  const f=fixture(t),g=guest(),{work}=await f.publish({name:'Counted view'});
+  const view=async owner=>assert.equal((await f.api('/api/events',{method:'POST',owner,body:{eventId:randomUUID(),type:'work_view',workId:work.id,versionId:work.versionId}})).status,200);
+  const views=async()=>(await g.read('/api/public/discover')).works.find(item=>item.id===work.id).viewsCount;
+  assert.equal(await views(),0);
+  await view(OWNER);assert.equal(await views(),0,'The author opening their own work is not a view');
+  await view(OTHER);await view(OTHER);assert.equal(await views(),2);
+  assert.equal((await f.api('/api/discover')).works.find(item=>item.id===work.id).viewsCount,2,'Signed-in Feed carries the same count');
 });
