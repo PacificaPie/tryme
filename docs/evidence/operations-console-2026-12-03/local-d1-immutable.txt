@@ -1,0 +1,5 @@
+{
+  "error": {
+    "text": "OPERATIONS_AUDIT_IMMUTABLE: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_TRIGGER)"
+  }
+}

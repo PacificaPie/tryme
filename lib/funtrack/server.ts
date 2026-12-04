@@ -1,3 +1,4 @@
+import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
 import { createFavoriteService } from './favorite-service.mjs';
 import { createAiService } from './ai-service.mjs';
@@ -70,6 +71,7 @@ async function bodyJSON(request:Request,maxBytes=65536):Promise<Row> {
   try {const body=JSON.parse(new TextDecoder().decode(await limitedBody(request,maxBytes)));if(!body||typeof body!=='object'||Array.isArray(body))throw new Error();return body;}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'INVALID_JSON','JSON 格式无效');}
 }
 const notificationAPI=createNotificationService({db,bodyJSON,json});
+const operations=createOperationsService({db,bodyJSON,json,hash,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
 function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
 async function getWork(id:unknown):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
@@ -116,7 +118,8 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
     (SELECT COALESCE(MAX(rowid),0) FROM ft_works) works,
     (SELECT COALESCE(MAX(rowid),0) FROM ft_events) events,
     (SELECT COALESCE(MAX(rowid),0) FROM ft_feed_impressions) impressions,
-    (SELECT COALESCE(MAX(rowid),0) FROM ft_contribution_credits) credits`)):null);
+    (SELECT COALESCE(MAX(rowid),0) FROM ft_contribution_credits) credits,
+    (SELECT COALESCE(MAX(seq),0) FROM ft_operation_actions) operations`)):null);
   const conditions=['w.created_at<=?',...mine?(state==='all'?[]:[state==='archived'?'w.archived_at IS NOT NULL':'w.archived_at IS NULL']):[DISCOVERY_ELIGIBLE]],values:any[]=[asOf];
   if(snapshot){conditions.push('w.rowid<=?');values.push(snapshot.works);}
   if(query.source!=='all'){conditions.push('w.source=?');values.push(query.source);}
@@ -125,6 +128,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   if(query.following){conditions.push('EXISTS(SELECT 1 FROM ft_creator_follows f WHERE f.follower_id=? AND f.creator_id=w.author_id AND f.created_at<=?)');values.push(user!.id,asOf);}
   // instr treats '%' and '_' literally instead of expanding them as SQL LIKE wildcards.
   if(query.q){conditions.push("instr(lower(w.name||char(10)||w.description||char(10)||w.author_name),lower(?))>0");values.push(query.q);}
+  if(!mine&&query.sort==='recommended')conditions.push(OPERATIONS_RECOMMENDABLE);
   const where=conditions.join(' AND ');
   const recommended=query.sort==='recommended'?recommendationRank(asOf,snapshot):null;
   const rank=recommended?.sql||(query.sort==='likes'?`(SELECT COUNT(*) FROM ft_work_likes l WHERE l.work_id=w.id AND l.created_at<=?)`:query.sort==='comments'?`(SELECT COUNT(*) FROM ft_comments c WHERE c.work_id=w.id AND c.created_at<=?)`:'0');
@@ -483,6 +487,7 @@ export async function handleAPI(request:Request) {
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
+    const operationsResponse=await operations.handle(request,user);if(operationsResponse)return operationsResponse;
     const cardFeedResponse=await cardFeed.handle(request,user);if(cardFeedResponse)return cardFeedResponse;
     const cardCoverResponse=await cardCovers.handle(request,user);if(cardCoverResponse)return cardCoverResponse;
     const notificationResponse=await notificationAPI(request,user);if(notificationResponse)return notificationResponse;
@@ -505,7 +510,7 @@ export async function handleAPI(request:Request) {
     const buildResponse=await handleBuildAPI(request,user);if(buildResponse)return buildResponse;
     const versionResponse=await handleVersionAPI(request,user);if(versionResponse)return versionResponse;
     if(request.method==='GET') {
-      if(parts[0]==='me'&&parts.length===1)return json({user:await userProfile(user),canReview:false,onboarding:await onboarding.status(user,request.headers.get('oai-authenticated-user-created-at'))});
+      if(parts[0]==='me'&&parts.length===1)return json({user:await userProfile(user),canOperate:operations.permitted(user),canReview:false,onboarding:await onboarding.status(user,request.headers.get('oai-authenticated-user-created-at'))});
       if(parts[0]==='discover'&&parts.length===1)return await discoverFeed(url,user);
       if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+DISCOVERY_ELIGIBLE+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
       if(parts[0]==='works'&&parts.length===2)return json({work:(await withWorkStats([workJSON(await getWork(parts[1]))],user))[0]});

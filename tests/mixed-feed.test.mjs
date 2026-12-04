@@ -123,7 +123,7 @@ test('card search uses live identity and authenticated following applies equally
 });
 
 test('0023 upgrades existing data without opting in old cards or changing old migration history',async t=>{
-  const f=fixture(t,{through:22}),{work}=await f.publish(),card=await save(f,work);
+  const f=fixture(t,{through:22,operationsPrerequisite:true}),{work}=await f.publish(),card=await save(f,work);
   const stored=f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json;
   f.migrate();assert.equal(f.count('ft_card_feed_selections'),0);
   assert.equal(f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json,stored);

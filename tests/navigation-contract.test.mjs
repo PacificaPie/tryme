@@ -182,3 +182,8 @@ test('the real card route exposes an unfinished draft without writing or replaci
   assert.deepEqual(ownCard,before);assert.equal(f.context.cardDraft.signature,'Keep this');
   assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);
 });
+
+test('operations entry is rendered only for a server-authorized account capability',()=>{
+  const f=siteFixture();f.context.me={id:'admin-fixture',name:'Admin',canOperate:true};f.context.identity();assert.match(f.identity.innerHTML,/href="\/operations.html"/);
+  f.context.me.canOperate=false;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/operations.html/);
+});

@@ -107,7 +107,7 @@ async function api(path, options={}) {
   try {response=await fetch(path,{...options,credentials:publicRead?'omit':'same-origin',headers});} catch {throw new ApiError("连接暂时中断，请重试。",0,'NETWORK');}
   let data;try{data=await response.json();}catch{throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
   assertCurrent();
-  if(path==='/api/me'&&response.ok)assertAuthAccount(data.user?.id);
+  if(path==='/api/me'&&response.ok){assertAuthAccount(data.user?.id);if(data.user)data.user.canOperate=Boolean(data.canOperate);}
   if(!response.ok){const error=new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);for(const field of ['current','existingWork','existingVersion'])if(data.error?.[field])error[field]=data.error[field];throw error;}
   return data;
 }
@@ -137,6 +137,7 @@ function identity(){
         <p class="account-group-label" id="account-creation-label">${t('创作')}</p>
         <a href="#/studio/works">${t('创作中心')}</a>
         <a href="#/cards">${t('我的名片')}</a>
+        ${me.canOperate?'<a href="/operations.html">运营后台</a>':''}
         ${!onboardingState?.creatorReady?`<a href="#/welcome">${t('创作入门')}</a>`:''}
       </div>
       <div class="account-session"><a href="${esc(authURL('sign-out','/site.html#/feed'))}" target="_top">${t('退出登录')}</a></div>

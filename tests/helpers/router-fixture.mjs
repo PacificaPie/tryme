@@ -24,9 +24,12 @@ const migrations=readdirSync('drizzle').filter(file=>file.endsWith('.sql')).sort
 const png=new Uint8Array([137,80,78,71,13,10,26,10,1,2,3]);
 
 // bindings: extra environment values for the router under test, such as a stand-in provider key.
-export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=false,autoPreview=false,externalCover=false,prepublish=false,bindings={}}={}){
+export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=false,autoPreview=false,externalCover=false,prepublish=false,operationsPrerequisite=false,bindings={}}={}){
   const database=new DatabaseSync(':memory:');t.after(()=>database.close());database.exec('PRAGMA foreign_keys=ON');
-  const applied=migrations.filter(file=>Number(file.slice(0,4))<=through),added=migrations.filter(file=>Number(file.slice(0,4))>through);
+  // Older feature migration tests deliberately omit their target schema. Supply
+  // the independent operations schema when exercising today's router against it.
+  const include=file=>Number(file.slice(0,4))<=through||(operationsPrerequisite&&file.endsWith('_work_operations.sql'));
+  const applied=migrations.filter(include),added=migrations.filter(file=>!include(file));
   for(const file of applied)database.exec(readFileSync('drizzle/'+file,'utf8'));
   const objects=new Map(),deleted=[],testBuilds=new Map(),faults={beforeCommit:false,afterCommit:false,put:false};
   const db={prepare(query){return {query,values:[],bind(...values){this.values=values;return this;},

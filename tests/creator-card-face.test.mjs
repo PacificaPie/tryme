@@ -27,7 +27,7 @@ const sharing=f=>createPublicSharingService({db:()=>({prepare(query){return {bin
 const visit=(f,code,method='GET')=>sharing(f).profile(new Request('https://site.test/u/'+code,{method}),code);
 
 test('migration 0026 is additive and backfills public codes, creator numbers and play counts',async t=>{
-  const f=fixture(t,{through:25}),{work}=await f.publish({cover:true}),theirs=(await f.publish({owner:OTHER,bytes:html('theirs')})).work;
+  const f=fixture(t,{through:25,operationsPrerequisite:true}),{work}=await f.publish({cover:true}),theirs=(await f.publish({owner:OTHER,bytes:html('theirs')})).work;
   await play(f,work,OTHER);await play(f,work,REVIEWER);await play(f,work,OWNER);await play(f,theirs,OWNER);
   // OTHER saves a card first, OWNER second; REVIEWER has a profile and no card.
   const first=await save(f,theirs,{owner:OTHER});assert.equal(first.status,201,'Cards still save before the migration');
@@ -56,7 +56,7 @@ test('migration 0026 is additive and backfills public codes, creator numbers and
 });
 
 test('code deployed ahead of migration 0026 still saves, reads and shares cards; only the new fields are empty',async t=>{
-  const f=fixture(t,{through:25}),{work}=await f.publish(),saved=await save(f,work);
+  const f=fixture(t,{through:25,operationsPrerequisite:true}),{work}=await f.publish(),saved=await save(f,work);
   assert.equal(saved.status,201);const read=(await f.api('/api/cards/'+saved.card.id)).card;
   assert.deepEqual([read.latin,read.serial,read.since,read.portraitUrl,read.profileUrl,read.stats],['',null,'','','',undefined]);
   const open=await anonymous('/api/public/cards/'+saved.card.id);assert.equal(open.status,200);assert.equal(open.body.card.stats,null);assert.equal(open.body.card.profileUrl,'');

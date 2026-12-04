@@ -72,6 +72,17 @@ export const workLikes = sqliteTable('ft_work_likes', {
 export const workFavorites = sqliteTable('ft_work_favorites', {
   workId: text('work_id').notNull().references(()=>works.id), actorId: text('actor_id').notNull(), createdAt: text('created_at').notNull(),
 }, t => [primaryKey({columns:[t.workId,t.actorId]}),index('ft_work_favorites_actor_created').on(t.actorId,t.createdAt,t.workId)]);
+
+// 0029: operations overlays never overwrite author visibility or lifecycle.
+export const workOperations = sqliteTable('ft_work_operations', {
+  workId:text('work_id').primaryKey().references(()=>works.id),revision:integer('revision').notNull(),
+  hidden:integer('hidden').notNull(),excluded:integer('excluded').notNull(),boost:integer('boost').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[check('ft_operations_revision',sql`${t.revision}>0`),check('ft_operations_hidden',sql`${t.hidden} IN (0,1)`),check('ft_operations_excluded',sql`${t.excluded} IN (0,1)`),check('ft_operations_boost',sql`${t.boost} BETWEEN 0 AND 200`)]);
+export const operationActions = sqliteTable('ft_operation_actions', {
+  seq:integer('seq').primaryKey({autoIncrement:true}),workId:text('work_id').notNull().references(()=>works.id),revision:integer('revision').notNull(),
+  action:text('action').notNull(),actorId:text('actor_id').notNull(),reason:text('reason').notNull(),beforeJSON:text('before_json').notNull(),afterJSON:text('after_json').notNull(),
+  idempotencyKey:text('idempotency_key').notNull(),requestHash:text('request_hash').notNull(),createdAt:text('created_at').notNull(),
+},t=>[uniqueIndex('ft_operation_work_revision').on(t.workId,t.revision),uniqueIndex('ft_operation_actor_key').on(t.actorId,t.idempotencyKey),index('ft_operation_work_seq').on(t.workId,t.seq)]);
 // A player's progress in a hosted work (0025). One row per player and work; the whole save is replaced on write.
 export const workSaves = sqliteTable('ft_work_saves', {
   actorId: text('actor_id').notNull(), workId: text('work_id').notNull().references(()=>works.id), dataJson: text('data_json').notNull(),

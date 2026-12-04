@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-03",
+  "base": "389f3292e1b4c1d005a5cce8eba3bdb31bb75147",
+  "scope": "Local only. Synthetic accounts and content. No remote migration, admin assignment, AI calls, production actions or deployment.",
+  "checks": [
+    {
+      "command": "npm run check",
+      "result": "passed"
+    },
+    {
+      "command": "npm test",
+      "result": "1028 passed; 0 failed"
+    },
+    {
+      "command": "node --test cloud-builder/tests/runner.test.mjs",
+      "result": "6 passed"
+    },
+    {
+      "command": "npm run build:standalone",
+      "result": "passed, known Vite warnings only"
+    },
+    {
+      "command": "node scripts/standalone.mjs migrate-local",
+      "result": "all migrations including 0029 applied to fresh local D1"
+    },
+    {
+      "command": "local D1 execute operations-d1.sql",
+      "result": "category, overlay and audit committed; raw audit rewrite rejected with OPERATIONS_AUDIT_IMMUTABLE"
+    },
+    {
+      "command": "node --test tests/operations.test.mjs tests/navigation-contract.test.mjs tests/publication-flow.test.mjs",
+      "result": "41 passed after final recommendation-card exclusion assertions"
+    },
+    {
+      "command": "node tests/integration/operations-browser.mjs",
+      "result": "1440x1000 and 390x844 passed; permission denial and lost-response retry passed; no page errors"
+    }
+  ],
+  "evidenceLimits": [
+    "Browser mobile viewport is emulation, not physical-device acceptance.",
+    "Browser exercises real router and SQLite; authentication identities and R2 are synthetic.",
+    "Local D1 checks are separate from browser fixture; no cloud D1 or production Clerk session was used."
+  ]
+}
