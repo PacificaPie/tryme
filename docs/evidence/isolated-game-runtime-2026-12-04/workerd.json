@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "checks": [
+    "actual service-binding RPC mint",
+    "native R2 range + streaming base64 decode across chunks",
+    "iframe bootstrap",
+    "raw original entry",
+    "no public mint or writes",
+    "account-scoped host"
+  ],
+  "binaryBytes": 270001
+}

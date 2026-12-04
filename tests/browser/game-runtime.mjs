@@ -21,13 +21,13 @@ results.public=await(await fetch('https://jsonplaceholder.typicode.com/todos/1')
 try{await fetch('https://example.org/');results.cors='unexpected';}catch{results.cors='blocked';}
 try{await fetch('https://site.test/api/me',{credentials:'include'});results.platform='unexpected';}catch{results.platform='blocked';}
 try{results.parent=top.document.cookie;}catch{results.parent='blocked';}
-results.cookie=document.cookie;results.storage=localStorage.getItem('platform-token');results.initial=localStorage.getItem('progress');
+try{document.domain='tryme-content.test';results.domainReduced=document.domain==='tryme-content.test';}catch{results.domainReduced=false;}results.cookie=document.cookie;results.storage=localStorage.getItem('platform-token');results.initial=localStorage.getItem('progress');
 results.sdk=typeof funtrack.save;results.cdn=typeof _;document.querySelector('#result').textContent=JSON.stringify(results);window.done=true;
 }catch(e){window.failure=e.message;}})();
 document.querySelector('#save').onclick=()=>localStorage.setItem('progress','level-7');`;
 await mkdir(folder+'/data');await writeFile(folder+'/data/level-7.json','{"level":7}');await writeFile(folder+'/app.js',app);
 await writeFile(folder+'/index.html','<!doctype html><html><head><script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"></script></head><body><h1>Connected fixture</h1><button id="save">Save progress</button><pre id="result"></pre><script src="app.js"></script></body></html>');
-const browser=await chromium.launch({channel:'chrome',headless:true}),context=await browser.newContext({viewport:{width:1200,height:950}}),requests=[],errors=[],corsErrors=[];let actor=OWNER,work;
+const browser=await chromium.launch({channel:'chrome',headless:true}),context=await browser.newContext({viewport:{width:1200,height:950}}),requests=[],errors=[],corsErrors=[];let actor=OWNER,work,blockVersion,releaseVersion;
 try{
  await context.addCookies([{name:'platform-cookie',value:'synthetic-private-cookie',url:env.APP_ORIGIN,httpOnly:true,secure:true}]);
  await context.addInitScript(()=>{if(location.origin==='https://site.test'){localStorage.setItem('funtrack.locale','en');localStorage.setItem('platform-token','synthetic-private-token');}});
@@ -43,6 +43,7 @@ try{
     else if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/')){
      headers['oai-authenticated-user-id']=actor;headers['oai-authenticated-user-email']=actor+'@example.test';headers['oai-authenticated-user-full-name']=actor;
      if(url.pathname.startsWith('/media/'))url.pathname='/api'+url.pathname;
+     if(blockVersion&&/\/versions$/.test(url.pathname)&&req.method()==='POST')await blockVersion;
      response=await handleAPI(new Request(url,{method:req.method(),headers,...!['GET','HEAD'].includes(req.method())?{body:req.postDataBuffer()}: {}}));
      if(url.pathname==='/api/works'&&req.method()==='POST'&&response.ok)work=(await response.clone().json()).work;
     }else{const file=path.resolve('public','.'+decodeURIComponent(url.pathname));if(!file.startsWith(path.resolve('public')+'/'))throw Error('Path');const types={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png'};response=new Response(await readFile(file),{headers:{'Content-Type':types[path.extname(file)]||'application/octet-stream'}});}
@@ -57,7 +58,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-runtime-status]').textContent.includes('Files are ready'));
  await page.locator('[data-runtime-preview]').click();
  const game=async()=>{await page.waitForFunction(()=>document.querySelector('dialog iframe')||document.querySelector('#game-frame'));for(let n=0;n<80;n++){const frame=page.frames().find(frame=>frame.url().includes('/p/')&&frame.url().includes('w-'));try{if(frame&&await frame.evaluate(()=>Boolean(window.done)))return frame;if(frame&&await frame.evaluate(()=>window.failure))throw Error(await frame.evaluate(()=>window.failure));}catch(e){if(!e.message.includes('context was destroyed'))throw e;}await new Promise(r=>setTimeout(r,250));}throw Error('No ready game. '+JSON.stringify(errors));};
- const preview=await game();const previewResult=await preview.evaluate(()=>window.results);assert.equal(previewResult.local.level,7);assert.equal(previewResult.xhr.level,7);assert.equal(previewResult.public.id,1);assert.equal(previewResult.cdn,'function');assert.equal(previewResult.cors,'blocked');assert.equal(previewResult.platform,'blocked');assert.equal(previewResult.parent,'blocked');assert.equal(previewResult.storage,null);assert(!previewResult.cookie.includes('platform-cookie'));assert.equal(previewResult.sdk,'function');
+ const preview=await game();const previewResult=await preview.evaluate(()=>window.results);assert.equal(previewResult.local.level,7);assert.equal(previewResult.xhr.level,7);assert.equal(previewResult.public.id,1);assert.equal(previewResult.cdn,'function');assert.equal(previewResult.cors,'blocked');assert.equal(previewResult.platform,'blocked');assert.equal(previewResult.parent,'blocked');assert.equal(previewResult.domainReduced,false);assert.equal(previewResult.storage,null);assert(!previewResult.cookie.includes('platform-cookie'));assert.equal(previewResult.sdk,'function');
  await page.locator('dialog button').click();
  await page.getByRole('button',{name:'Next',exact:true}).click();await page.locator('#publish-name').fill('Connected browser fixture');await page.locator('#publish-desc').fill('Real local files and public network requests');
  await page.locator('#publish-category').selectOption('game');await page.getByRole('button',{name:'Next',exact:true}).click();
@@ -74,17 +75,19 @@ try{
  await writeFile(folder+'/version.txt','v2');await page.locator('[data-runtime-folder]').setInputFiles(folder);
  for(const box of await page.locator('input[data-kind=connect],input[data-kind=script]').all())await box.check();
  await page.locator('[data-runtime-pack]').click();await page.waitForFunction(()=>document.querySelector('[data-runtime-status]').textContent.includes('Files are ready'));
- await page.locator('#version-preview').click();await game();await page.locator('dialog button').click();
- await page.locator('#version-submit').click();await page.waitForURL(/\/versions$/);
+ await page.locator('.version-secondary summary').click();await page.locator('#version-preview').click();await game();await page.locator('dialog button').click();
+ await page.locator('#version-notes').fill('Connected version 2');blockVersion=new Promise(resolve=>releaseVersion=resolve);await page.locator('#version-submit').click();assert(await page.locator('[data-runtime-folder]').isDisabled());assert(await page.locator('[data-runtime-pack]').isDisabled());assert(await page.locator('[data-runtime-preview]').isDisabled());releaseVersion();await page.waitForURL(/\/versions$/);
  assert.equal((await f.get(work.id)).work.revision,2);await page.goto(env.APP_ORIGIN+'/site.html#/work/'+work.id);await page.locator('[data-action=start-game]').first().click();playing=await game();assert.equal(await playing.evaluate(()=>results.initial),'level-7');
  // Native host-only cookies cannot survive an account switch into the new origin.
  await playing.evaluate(()=>{document.cookie='work-only=first';});actor=OTHER;
  await page.reload();await page.locator('[data-action=start-game]').first().click();playing=await game();assert.equal(await playing.evaluate(()=>results.initial),null);assert.notEqual(new URL(playing.url()).origin,firstOrigin);assert(!await playing.evaluate(()=>document.cookie.includes('work-only')));
+ await playing.evaluate(()=>{const message={channel:'funtrack-game',version:1,type:'save',bridge:new URLSearchParams(location.hash.slice(1)).get('bridge'),save:{data:{forged:'wrong source'}}};top.postMessage(message,'https://site.test');parent.postMessage({...message,bridge:'wrong-nonce'},'https://player.tryme-content.test');});
+ assert.equal((await f.api('/api/works/'+work.id+'/save',{owner:OTHER})).save,null);
+ await page.screenshot({path:out+'/browser.png',fullPage:true});
  // Navigation to the main site is blocked by the trusted shell's frame-src.
  const before=requests.filter(r=>r.url.includes('/platform-navigation-probe')).length;
  await playing.evaluate(()=>{location.href='https://site.test/platform-navigation-probe';});await new Promise(r=>setTimeout(r,400));assert.equal(requests.filter(r=>r.url.includes('/platform-navigation-probe')).length,before);
  assert(!requests.some(r=>r.url.startsWith('https://site.test/api/')&&r.origin?.includes('tryme-content.test')));
  assert(!requests.some(r=>r.url.includes('tryme-content.test')&&(r.cookie||'').includes('platform-cookie')));
- await page.screenshot({path:out+'/browser.png',fullPage:true});
- const result={passed:true,transport:'Playwright virtual HTTPS hosts; real browser security and production handlers; public API/CDN fetched live',browser:browser.version(),checks:['folder packaging through public wizard','isolated preview','dynamic fetch Request and XHR','live public JSON and CDN script','CORS denial','platform CSP and parent DOM/cookie/storage isolation','publish and play','save and iframe/page reload','connected version update and preview','account-scoped origins','navigation escape denied'],preview:previewResult,requests:requests.length,corsErrors,errors};await writeFile(out+'/browser.json',JSON.stringify(result,null,2));assert.deepEqual(errors,[]);assert(corsErrors.length>0);console.log(JSON.stringify(result));
+ const result={passed:true,transport:'Playwright virtual HTTPS hosts; real browser security and production handlers; public API/CDN fetched live',browser:browser.version(),checks:['folder packaging through public wizard','isolated preview','dynamic fetch Request and XHR','live public JSON and CDN script','CORS denial','platform CSP and parent DOM/cookie/storage isolation','publish and play','save and iframe/page reload','connected version update and preview','account-scoped origins','navigation escape denied','document.domain downgrade denied','wrong source/nonce save rejected'],preview:previewResult,requests:requests.length,corsErrors,errors};await writeFile(out+'/browser.json',JSON.stringify(result,null,2));assert.deepEqual(errors,[]);assert(corsErrors.length>0);console.log(JSON.stringify(result));
 }catch(e){console.error(JSON.stringify({errors,requests:requests.slice(-8).map(r=>({...r,url:r.url.slice(0,120)})),pages:await Promise.all(context.pages().map(async p=>({url:p.url(),text:(await p.locator('body').innerText()).slice(0,6000)})))}));throw e;}finally{await browser.close();cleanup.forEach(fn=>fn());await rm(folder,{recursive:true,force:true});}

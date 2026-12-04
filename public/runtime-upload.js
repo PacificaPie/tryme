@@ -30,7 +30,7 @@ export async function previewRuntime(file,api,{isCurrent=()=>true,draftId}={}){
   dialog.querySelector('button').onclick=()=>dialog.close();document.body.append(dialog);frame.src=url.href;dialog.showModal();
   return ()=>dialog.close();
 }
-export function mountRuntimeUpload(root,{api,getFile,getDraftId=()=>null,isBusy=()=>false,onPrepared,onInvalidate=()=>{},onAvailable=()=>{}}){
+export function mountRuntimeUpload(root,{api,getFile,getDraftId=()=>null,canPreview=()=>true,isBusy=()=>false,onPrepared,onInvalidate=()=>{},onAvailable=()=>{}}){
   let entries=[],disposed=false,epoch=0,busy=false,enabled=false,closePreview;
   const q=s=>root.querySelector(s),notice=text=>q('[data-runtime-status]').textContent=text;
   function invalidate(){epoch++;onInvalidate();notice(t('更新文件或连接设置后，请重新准备作品。'));}
@@ -46,8 +46,8 @@ export function mountRuntimeUpload(root,{api,getFile,getDraftId=()=>null,isBusy=
     try{const network=Object.fromEntries(NETWORK_KINDS.map(kind=>[kind,[...root.querySelectorAll(`input[data-kind="${kind}"]:checked`)].map(x=>x.value)]));const file=await makeRuntimePackage(entries,{entry:q('[data-runtime-entry]').value,network,maxBytes:uploadMaxBytes()});if(disposed||current!==epoch)return;await onPrepared(file);notice(t('文件已准备，可继续填写介绍。')+' '+sizeMiB(file.size)+' MiB');}
     catch(e){if(!disposed&&current===epoch)notice(e.message);}finally{busy=false;refresh();}
   };
-  q('[data-runtime-preview]').onclick=async()=>{if(busy||isBusy())return;busy=true;notice(t('正在准备预览…'));refresh();try{closePreview=await previewRuntime(getFile(),api,{isCurrent:()=>!disposed,draftId:getDraftId()});notice(t('文件已准备，可继续填写介绍。'));}catch(e){if(!disposed)notice(e.message);}finally{busy=false;refresh();}};
-  function refresh(){if(disposed)return;const locked=busy||isBusy()||!enabled;root.querySelectorAll('input,select,button').forEach(el=>el.disabled=locked);q('[data-runtime-pack]').disabled=locked||!entries.length;q('[data-runtime-preview]').disabled=locked||!getFile();}
+  q('[data-runtime-preview]').onclick=async()=>{if(busy||isBusy()||!canPreview())return;busy=true;notice(t('正在准备预览…'));refresh();try{closePreview=await previewRuntime(getFile(),api,{isCurrent:()=>!disposed,draftId:getDraftId()});notice(t('文件已准备，可继续填写介绍。'));}catch(e){if(!disposed)notice(e.message);}finally{busy=false;refresh();}};
+  function refresh(){if(disposed)return;const locked=busy||isBusy()||!enabled;root.querySelectorAll('input,select,button').forEach(el=>el.disabled=locked);q('[data-runtime-pack]').disabled=locked||!entries.length;q('[data-runtime-preview]').disabled=locked||!getFile()||!canPreview();}
   api('/api/game-runtime/capabilities').then(data=>{if(disposed)return;enabled=data.enabled;onAvailable(enabled);q('[data-runtime-controls]').hidden=!enabled;notice(enabled?'':t('联网功能尚未开放。'));q('[data-runtime-network]').innerHTML=NETWORK_KINDS.map(kind=>data.network[kind]?.length?`<div><strong>${labels[kind]}</strong>${data.network[kind].map(origin=>`<label><input type="checkbox" data-kind="${kind}" value="${esc(origin)}">${esc(origin)}</label>`).join('')}</div>`:'').join('');refresh();}).catch(()=>{if(!disposed)notice(t('读取联网配置失败，请刷新重试。'));});
   return {refresh,dispose(){disposed=true;epoch++;closePreview?.();}};
 }
