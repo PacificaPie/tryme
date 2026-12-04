@@ -1,3 +1,4 @@
+import {UPLOAD_REQUEST_TIMEOUT_MS} from '../public/request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from '../public/cover-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,7 +90,7 @@ test('a file source sends the hosted HTML file, a GitHub import its build, a lin
 });
 
 function submission(draft,file){
-  const requests=[],context=vm.createContext({FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
+  const requests=[],context=vm.createContext({UPLOAD_REQUEST_TIMEOUT_MS,FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
     draftOwner:'owner',me:{id:'owner'},uid:()=>'next-key',htmlFileError,coverFileError,sourceForm,matchingBuild:()=>null,githubReady:()=>false,
     publishUploadDraft:{canPublish:true,choices:()=>({draftId:'draft-1',coverChoice:'skip',videoChoice:'skip'})},publishedCardPrompt:{published(){}},
     api:async(path,options)=>{requests.push({path,options});return {work:{id:'work-12345678',authorId:'owner'}};},
