@@ -8,13 +8,13 @@ function host(){
   const listeners=[];
   return {html:'',hidden:false,listeners,grids:[],
     set innerHTML(value){this.html=value;this.grids=[...value.matchAll(/data-feed-sort="([^"]+)"/g)].map(match=>({dataset:{feedSort:match[1]}}));},get innerHTML(){return this.html;},
-    querySelectorAll(selector){return selector==='.feed-grid'?this.grids:[];},addEventListener(type,handler){listeners.push(handler);},removeEventListener(type,handler){listeners.splice(listeners.indexOf(handler),1);}};
+    querySelectorAll(selector){return selector==='[data-feed-sort]'?this.grids:[];},addEventListener(type,handler){listeners.push(handler);},removeEventListener(type,handler){listeners.splice(listeners.indexOf(handler),1);}};
 }
 function mount(responses,{guest=true}={}){
   clearFeedShelves();
   const calls=[],picked=[],synced=[],observed=[],target=host();
   const api=url=>{calls.push(url);const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:responses[params.get('sort')==='likes'?'featured':params.get('category')]||[]});};
-  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
+  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
   return {panel,target,calls,picked,synced,observed};
 }
 const base={q:'',category:'all',sort:'recommended',following:'0',type:'works'};
@@ -24,13 +24,14 @@ test('shelves belong to the default Feed only: any category, search, order or fo
   for(const change of [{category:'game'},{q:'rain'},{sort:'newest'},{following:'1'},{type:'cards'}])assert.equal(isShelfView({...base,...change}),false,JSON.stringify(change));
 });
 
-test('most liked opens as one large and four small tiles, then one row per category with 看全部',async()=>{
+test('本周最受欢迎 turns through the five most liked, then one row per category with 看全部',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',8),website:works('web',2),other:works('fun',3)});
   f.panel.update(base);await settle();
   assert.equal(f.calls.length,4);assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
   assert(f.calls.some(url=>/sort=likes/.test(url)&&/limit=5/.test(url)));
   const html=f.target.innerHTML;
-  assert.match(html,/feed-featured/);assert.equal((html.match(/data-work="hot-/g)||[]).length,5);
+  assert.match(html,/本周最受欢迎/);assert.equal((html.match(/data-hero="hot-/g)||[]).length,5);assert.equal((html.match(/data-hero-dot=/g)||[]).length,5);
+  assert.match(html,/class="feed-hero-track" data-feed-sort="likes"/,'Slides are counted under their own ranking');
   assert.match(html,/data-shelf-category="game"/);assert.match(html,/data-shelf-category="other"/);
   assert.doesNotMatch(html,/data-shelf-category="website"/,'A category with fewer than three works gets no row');
   assert(html.indexOf('data-shelf-category="game"')<html.indexOf('data-shelf-category="other"'),'Rows follow the chip order');
@@ -69,4 +70,11 @@ test('shelf impressions use their actual ranking and stop on hide, replacement a
   f.panel.update(base);await settle();
   assert.equal(f.observed.filter(observer=>!observer.disposed).length,3,'Replacing tiles disposes the previous observers');
   f.panel.dispose();assert(f.observed.every(observer=>observer.disposed));assert.equal(f.target.listeners.length,0);
+});
+
+test('本周最受欢迎 needs three works; with fewer it is left out and the rows still show',async()=>{
+  const f=mount({featured:works('hot',2),game:works('game',3)});
+  f.panel.update(base);await settle();
+  assert.doesNotMatch(f.target.innerHTML,/feed-hero/);assert.match(f.target.innerHTML,/data-shelf-category="game"/);
+  f.panel.dispose();
 });

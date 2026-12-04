@@ -18,7 +18,7 @@ const FEED_CATEGORY_ORDER = ['game','website','other'];
 export function clearDiscovery(){ visits.clear(); clearFeedShelves(); }
 export function updateDiscoveryWork(id,patch){for(const visit of visits.values())visit.works=visit.works.map(work=>work.type!=='card'&&work.id===id?{...work,...patch}:work);}
 export async function mountDiscovery(root, options) {
-  const { api, esc, workTile, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false } = options;
+  const { api, esc, workTile, workHero, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false } = options;
   const guest=!userId;
   let query={q:initial.q||'',source:'all',category:isWorkCategory(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0'};
   // When card discovery is enabled, the Feed has works and creator-card views; phase one keeps only works.
@@ -53,7 +53,7 @@ export async function mountDiscovery(root, options) {
 
   root.insertAdjacentHTML('beforeend',`${shelves?'<section class="feed-shelves" hidden></section>':''}<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
   const results=root.querySelector('#discovery-results'),status=root.querySelector('.feed-status'),more=root.querySelector('#load-works');
-  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,syncSocial,esc,onCategory:id=>{change({category:id,source:'all',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0,behavior:'smooth'});}}):null;
+  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>{change({category:id,source:'all',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0,behavior:'smooth'});}}):null;
   function resetLayout(){impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
   function createTile(work,index){
     const template=document.createElement('template');template.innerHTML=(work.type==='card'?feedCardTile(work,{esc}):workTile(work,{social:!guest,feed:true})).trim();

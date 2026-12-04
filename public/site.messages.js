@@ -30,6 +30,8 @@ registerMessages({
   "外链作品": "External",
   "网页游戏": "Web games",
   "创作者": "Creator",
+  "作者": "Creator",
+  "{likes} 个赞 · 浏览 {views} 次": "{likes} likes · {views} views",
   "创作中心": "Studio",
   "数据": "Analytics",
   "互动": "Activity",
