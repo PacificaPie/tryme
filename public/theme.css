@@ -196,6 +196,13 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   body:has(.discovery-page) .site-header .header-search{display:flex;order:3;flex:0 0 100%;max-width:none}
 }
 
+/* Empty states without art: one line and one way out on the page itself, no grey slab. */
+.plain-empty{min-height:280px;background:none}
+.discovery-page .empty-state .button{border-radius:999px;padding-inline:20px}
+/* 加载更多 matches the sort button: a quiet filled pill. */
+.discovery-page .feed-pagination>.button{height:40px;min-width:132px;border:0;border-radius:999px;background:var(--soft);color:var(--text);font-weight:600}
+.discovery-page .feed-pagination>.button:not(:disabled):hover{border:0;background:var(--surface-hover)}
+
 /* Feed categories are plain text tabs: the selected one is bold with a short ink underline
    (Pinterest). The sort button is a small quiet pill. */
 .discovery-page .feed-toolbar .filters{gap:22px}
