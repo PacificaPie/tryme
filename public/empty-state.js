@@ -5,9 +5,9 @@ const drawings = {
   search: '<rect x="30" y="21" width="110" height="85" rx="11" fill="#f2f4f5"/><path d="M45 42h45M45 57h27M45 72h36" stroke="#d0d9dd" stroke-width="3" stroke-linecap="round"/><circle cx="121" cy="69" r="29" fill="#fff" stroke="#b9c7cc" stroke-width="2"/><path d="m142 91 22 23" stroke="#889fa9" stroke-width="6" stroke-linecap="round"/><path d="m111 69 20 0" stroke="#d2dcdf" stroke-width="2" stroke-linecap="round"/>',
   activity: '<path d="M61 35h91a9 9 0 0 1 9 9v47a9 9 0 0 1-9 9h-12v17l-22-17H61a9 9 0 0 1-9-9V44a9 9 0 0 1 9-9Z" fill="#edf2ef" stroke="#d1dbd5"/><path d="M30 16h91a9 9 0 0 1 9 9v49a9 9 0 0 1-9 9H61L39 99V83h-9a9 9 0 0 1-9-9V25a9 9 0 0 1 9-9Z" fill="#fff" stroke="#cbd4d7"/><circle cx="53" cy="50" r="4" fill="#bdccd0"/><circle cx="76" cy="50" r="4" fill="#bdccd0"/><circle cx="99" cy="50" r="4" fill="#bdccd0"/>',
 };
-export function emptyState({ kind = 'works', title, description = '', action = '' }) {
+export function emptyState({ kind = 'works', title, description = '', action = '', art = true }) {
   const illustration = drawings[kind] || drawings.works;
-  return `<section class="empty-state illustrated-empty" data-empty-kind="${Object.hasOwn(drawings,kind)?kind:'works'}"><svg class="empty-art" viewBox="0 0 190 136" aria-hidden="true" focusable="false">${illustration}</svg><h2>${escape(title)}</h2>${description?`<p>${escape(description)}</p>`:''}${action?`<div class="empty-action">${action}</div>`:''}</section>`;
+  return `<section class="empty-state illustrated-empty${art?'':' plain-empty'}" data-empty-kind="${Object.hasOwn(drawings,kind)?kind:'works'}">${art?`<svg class="empty-art" viewBox="0 0 190 136" aria-hidden="true" focusable="false">${illustration}</svg>`:''}<h2>${escape(title)}</h2>${description?`<p>${escape(description)}</p>`:''}${action?`<div class="empty-action">${action}</div>`:''}</section>`;
 }
 export function loadingMark() {
   return '<span class="loading-play" aria-hidden="true"><i></i><i></i><i></i></span>';
