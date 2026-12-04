@@ -54,7 +54,7 @@ export function createSaveSync({ api, workId, interval = 2500, setTimer = setTim
       const save = normalizeSave(message.data);
       // Too big, too many keys or otherwise not storable: say so once instead of silently keeping nothing.
       if (!save.ok) { pending = null; stop(); change('too-large'); return; }
-      if (save.json === stored && !sending) { pending = null; outbox?.reset(); stop(); return; }
+      if (save.json === stored && !sending) { const previous=pending;pending = null; if(previous)outbox?.clear(previous.data); stop(); return; }
       pending = save; outbox?.put(save.data,base); if (failures >= 5) failures = 4; schedule();
     },
     // The work is being closed: write what is still waiting, then stop.
