@@ -309,10 +309,11 @@ test('the pages that hold the city card give it a dark stage in either site them
   const css=readFileSync(new URL('../public/theme.css',import.meta.url),'utf8');
   const stage=/\n\.card-preview:has\(>\.gallery-frame\[src\*="\/lit-city\/"\]\) \{([^}]*)\}/.exec(css);assert(stage,'The stage rule is keyed on the frame every city renderer emits, not on the site theme');
   assert.match(stage[1],/background:var\(--bg\)/);assert.match(stage[1],/color:var\(--text\)/);assert.match(stage[1],/color-scheme:dark/);
-  // The stage re-declares the dark theme's own values; they may not drift apart.
+  // The stage carries the card's own dark palette, not the site's: the site's dark theme may change without it.
+  // It declares every token its controls read, and its background is the card's WebGL stage colour.
   const tokens=block=>Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(match=>[match[1],match[2].trim()]));
-  const dark=tokens(css.slice(css.indexOf(':root[data-theme="dark"] {')).split('}')[0]),island=tokens(stage[1]);
-  for(const name of ['--bg','--surface','--surface-raised','--surface-hover','--text','--text-secondary','--text-tertiary','--border','--line','--soft','--primary','--on-primary','--primary-hover','--accent','--focus','--focus-ring','--shadow-popover'])assert.equal(island[name],dark[name],name);
+  const island=tokens(stage[1]);
+  for(const name of ['--bg','--surface','--surface-raised','--surface-hover','--text','--text-secondary','--text-tertiary','--border','--line','--soft','--primary','--on-primary','--primary-hover','--accent','--focus','--focus-ring','--shadow-popover'])assert.ok(island[name],name);
   assert.equal(island['--bg'],'#15191e');assert.match(city('theme.js'),/CITY_STAGE = '#15191e'/);
   // The frame is dark before its document paints, with or without :has(). Its element keeps the light scheme of
   // the blank document it first holds; with the stage's dark scheme Chrome paints that blank opaque white.

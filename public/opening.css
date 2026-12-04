@@ -6,7 +6,7 @@
 body.opening-active{overflow:hidden}
 .opening-active #site-shell{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
 .opening-entering #site-shell{z-index:1001;box-shadow:0 -24px 90px #0003;will-change:transform;transform:translateY(100dvh)}
-[data-theme="dark"] .opening-active #site-shell{background:#15191e;color:#ebeff3}
+[data-theme="dark"] .opening-active #site-shell{background:#121211;color:#f5f4ef}
 .opening-actions{position:absolute;z-index:1;left:50%;bottom:max(40px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;white-space:nowrap;animation:opening-actions-in .5s ease both}
 .opening-actions[hidden]{display:none}
 .opening-actions button{min-height:48px;padding:0 24px;border-radius:999px;font:500 15px/1.2 system-ui,sans-serif;cursor:pointer;letter-spacing:.02em}

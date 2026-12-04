@@ -1,30 +1,32 @@
 /* Site chrome uses semantic colors. Uploaded artwork and game canvases retain
-   their authored palette; they are never inverted or recolored by filters. */
+   their authored palette; they are never inverted or recolored by filters.
+   The neutrals are warm (a faint stone tint, never blue-grey) so the chrome
+   stays quiet and the covers carry the color. */
 :root {
-  --bg:#fcfcfd;--surface:#fff;--surface-raised:#fff;--surface-hover:#f1f3f5;
-  --text:#252c34;--text-secondary:#5c6672;--text-tertiary:#687582;
-  --border:#dfe4e8;--line:#e5e9ed;--soft:#f3f5f7;
-  --primary:#29333c;--on-primary:#fff;--primary-hover:#424e59;
+  --bg:#ffffff;--surface:#fff;--surface-raised:#fff;--surface-hover:#e9e8e3;
+  --text:#111111;--text-secondary:#62625b;--text-tertiary:#73726c;
+  --border:#dad9d3;--line:#ebeae5;--soft:#f1f0ec;
+  --primary:#111111;--on-primary:#fff;--primary-hover:#35342f;
   --accent:#a75a45;--focus:#527b8c;
   --success:#386b52;--success-bg:#edf5ef;--danger:#a54c40;--danger-bg:#fbefec;
   --warning:#8a6634;--warning-bg:#faf3e7;
   --muted:var(--text-secondary);--ink:var(--text);
-  --shadow-popover:0 4px 12px #18212b06,0 16px 48px #18212b12;
-  --header-bg:#fcfcfdec;--skeleton:#ecf0f3;--skeleton-sheen:#ffffffa8;
-  --focus-ring:#62899b20;--backdrop:#1119235c;
+  --shadow-popover:0 4px 12px #1c1b1b06,0 16px 48px #1c1b1b12;
+  --header-bg:#ffffffec;--skeleton:#efeee9;--skeleton-sheen:#ffffffa8;
+  --focus-ring:#62899b20;--backdrop:#1c1b1b5c;
   color:var(--text);background:var(--bg);color-scheme:light;
 }
 :root[data-theme="dark"] {
-  --bg:#15191e;--surface:#1c2229;--surface-raised:#232b34;--surface-hover:#2b3540;
-  --text:#ebeff3;--text-secondary:#b7c0cb;--text-tertiary:#94a0af;
-  --border:#394450;--line:#303a45;--soft:#232c36;
-  --primary:#e4ebf0;--on-primary:#1b242d;--primary-hover:#fff;
+  --bg:#121211;--surface:#1c1b1a;--surface-raised:#252423;--surface-hover:#2e2d2b;
+  --text:#f5f4ef;--text-secondary:#b8b6af;--text-tertiary:#96948d;
+  --border:#3d3c39;--line:#2e2d2b;--soft:#232220;
+  --primary:#f5f4ef;--on-primary:#111111;--primary-hover:#fff;
   --accent:#e6a088;--focus:#9bbdce;
   --success:#a2c9af;--success-bg:#22392c;--danger:#efac9e;--danger-bg:#3a2828;
   --warning:#dcc292;--warning-bg:#382f24;
   --shadow-popover:0 8px 20px #0004,0 20px 54px #0005;
-  --header-bg:#15191eeb;--skeleton:#28323d;--skeleton-sheen:#ffffff0a;
-  --focus-ring:#9bbdce25;--backdrop:#050a12b3;
+  --header-bg:#121211eb;--skeleton:#2a2927;--skeleton-sheen:#ffffff0a;
+  --focus-ring:#9bbdce25;--backdrop:#0a0a09b3;
   color-scheme:dark;
 }
 html,body{background:var(--bg);color:var(--text)}
@@ -78,9 +80,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .gallery-load-status[data-state="timeout"]{color:var(--text)}
 /* The lit city card has one look, so its stage is dark in either site theme:
    the frame before it paints, the loading strip, the retry button and the
-   no-3D sample list share the dark tokens (kept equal to the dark theme by a
-   test). Keyed on the frame every city renderer emits; the rest of the page
-   keeps following the site theme. */
+   no-3D sample list share the card's own dark tokens. They are the card's
+   palette, not the site's: the site's dark theme may change without touching
+   them (a test pins them to CITY_STAGE). Keyed on the frame every city
+   renderer emits; the rest of the page keeps following the site theme. */
 .card-preview:has(>.gallery-frame[src*="/lit-city/"]) {
   --bg:#15191e;--surface:#1c2229;--surface-raised:#232b34;--surface-hover:#2b3540;
   --text:#ebeff3;--text-secondary:#b7c0cb;--text-tertiary:#94a0af;
