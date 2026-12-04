@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {fixture,OWNER,OTHER,handleAPI} from './helpers/router-fixture.mjs';
+import {fixture,OWNER,OTHER,handleAPI} from './helpers/legacy-media-fixture.mjs';
 import {createCoverDraftService} from '../lib/funtrack/cover-draft-service.mjs';
 import {createCoverReviewService,COVER_REVIEW_LIMITS} from '../lib/funtrack/cover-review-service.mjs';
 const jpeg=new Uint8Array([255,216,255,224,1,2,3]);

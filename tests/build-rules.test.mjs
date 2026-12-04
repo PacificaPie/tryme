@@ -44,7 +44,7 @@ test('capabilities distinguish unconfigured, offline and fresh heartbeats withou
   const unconfigured=buildCapabilities({configured:false,lastHeartbeatAt:fresh,now});
   assert.equal(unconfigured.status,'unconfigured');assert.equal(unconfigured.online,false);assert.equal(unconfigured.lastHeartbeatAt,null);
   assert.deepEqual(unconfigured.imports,{html:true,repository:false});assert.equal(unconfigured.heartbeatTtlSeconds,90);
-  assert.deepEqual(unconfigured.limits,{htmlBytes:16777216,coverBytes:2097152,publicationBytes:19005440});
+  assert.deepEqual(unconfigured.limits,{htmlBytes:16777216,coverBytes:4194304,publicationBytes:21102592});
   assert.equal(buildCapabilities({configured:true,now}).status,'offline');
   assert.equal(buildCapabilities({configured:true,lastHeartbeatAt:'invalid',now}).online,false);
   assert.equal(buildCapabilities({configured:true,lastHeartbeatAt:'2026-11-16T15:00:01.000Z',now}).online,false);

@@ -18,12 +18,7 @@ export function rebaseWorkEditDraft(draft, work, key) {
     desc: draft.desc.trim() === draft.base.desc.trim() ? work.desc : draft.desc,
   };
 }
-export function coverFileError(file) {
-  if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return '请选择 PNG、JPG 或 WebP 图片。';
-  if (!file.size) return '图片文件为空，请重新选择。';
-  if (file.size > 2 * 1024 * 1024) return '封面不能超过 2 MiB，请压缩图片后重新选择。';
-  return '';
-}
+export {coverFileError} from './cover-rules.js';
 export function workEditReturnPath(value, workId) {
   if (typeof value !== 'string') return '/studio/works';
   const [path, query = ''] = value.split('?');

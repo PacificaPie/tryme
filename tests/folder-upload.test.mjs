@@ -21,7 +21,7 @@ const tick=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 test('the folder field asks for a directory and states the limit from the shared constant',()=>{
   const zh=folderFieldMarkup();
   assert.match(zh,/<div class="field" id="folder-field"><label for="folder-input">作品文件夹<\/label><input id="folder-input" type="file" webkitdirectory multiple>/);
-  assert.match(zh,/里面要有 index\.html/);assert(zh.includes('打包后最大 '+HTML_MAX_BYTES/1048576+' MiB'));assert.match(zh,/<div id="folder-result" class="folder-result" aria-live="polite"><\/div>/);
+  assert.match(zh,/选择 HTML 入口/);assert(zh.includes('打包后最大 '+HTML_MAX_BYTES/1048576+' MiB'));assert.match(zh,/<div id="folder-result" class="folder-result" aria-live="polite"><\/div>/);
   setLocale('en');try{const en=folderFieldMarkup();assert.doesNotMatch(en,chinese);assert(en.includes('up to 16 MiB'));}finally{setLocale('zh-CN');}
   assert(FOLDER_LIMITS.bytes>=HTML_MAX_BYTES&&FOLDER_LIMITS.files>=1000);
 });

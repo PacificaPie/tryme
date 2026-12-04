@@ -105,3 +105,16 @@ test('a version references the completed upload, retains CAS, and survives tempo
  assert.equal((await f.api('/api/works/'+first.work.id+'/versions',{method:'POST',body:form})).status,409);
  await f.api('/api/uploads/'+id+'/cancel',{method:'POST',body:{}});await f.service.cleanup();assert(f.objects.has('games/uploads/'+id+'.html'));
 });
+
+test('completed multipart uploads accept a 4 MiB cover for publication and version replacement',async t=>{
+ const f=setup(t),cover=new Uint8Array(4*1024*1024);cover.set([137,80,78,71,13,10,26,10]);
+ const coverFile=new File([cover],'cover.png',{type:'image/png'}),id=await f.upload(f.body('multipart with cover'));
+ const draft=new FormData();draft.set('id',randomUUID());draft.set('source','html');draft.set('uploadId',id);draft.set('cover',coverFile);
+ const prepared=await f.api('/api/publish-drafts',{method:'POST',body:draft});assert.equal(prepared.status,200,JSON.stringify(prepared));
+ const form=new FormData();for(const [key,value] of Object.entries({source:'html',name:'Large cover',desc:'Exact boundary',uploadId:id,draftId:prepared.id,coverChoice:'manual',videoChoice:'skip'}))form.set(key,value);form.set('cover',coverFile);
+ const result=await f.api('/api/works',{method:'POST',body:form});assert.equal(result.status,201,JSON.stringify(result));
+ const next=await f.upload(f.body('next multipart'));const version=new FormData();version.set('uploadId',next);version.set('expectedRevision','1');version.set('releaseNotes','next');version.set('cover',coverFile);
+ assert.equal((await f.api('/api/works/'+result.work.id+'/versions',{method:'POST',body:version})).status,201);
+ const oversized=new Uint8Array(cover.length+1);oversized.set(cover);version.set('cover',new File([oversized],'cover.png',{type:'image/png'}));version.set('expectedRevision','2');
+ assert.equal((await f.api('/api/works/'+result.work.id+'/versions',{method:'POST',body:version})).error.code,'COVER_TOO_LARGE');
+});

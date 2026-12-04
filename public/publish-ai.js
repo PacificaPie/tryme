@@ -1,14 +1,16 @@
 // Two optional helpers in the publish form: a suggested description and a cover
-// redrawn from the work's own screenshot. Both only appear when the site reports
+// redrawn from a picture chosen by the author. Both only appear when the site reports
 // them available, both only suggest: nothing changes until the creator accepts.
 import { t, registerMessages } from './i18n.js';
+import {COVER_MAX_BYTES} from './cover-rules.js';
+export {COVER_MAX_BYTES};
 
 registerMessages({
   '帮我润色':'Polish this for me', '用这段':'Use this', '再来一次':'Try again', '不用了':'Discard',
   '正在写，稍等几秒…':'Writing, a few seconds…', '还缺这些信息：':'Still missing:',
   'AI 做一张封面':'Draw a cover with AI', '用这张':'Use this one', '再来一张':'Draw another',
   '正在画，大约半分钟…':'Drawing, about half a minute…', 'AI 画的封面':'Cover drawn by AI',
-  '先等截图完成，或者先传一张作品画面。':'Wait for the screenshot, or upload a picture of the work first.',
+  '请先上传一张作品画面，AI 会据此制作封面。':'Upload a picture of your work first. AI will use it to create the cover.',
   '今天的次数用完了，明天再来。':'No more for today. Come back tomorrow.',
   '这次没有成功，可以再试一次。':'That did not work. You can try again.',
 });
@@ -21,9 +23,8 @@ export function pageTextFromHTML(html){
     .replace(/\s+/g,' ').trim().slice(0,PAGE_TEXT_MAX);
 }
 
-// A cover may be at most 2 MiB; a drawn one can come back larger. It is re-encoded, then made
+// A cover may be at most 4 MiB; a drawn one can come back larger. It is re-encoded, then made
 // smaller, until it fits, so accepting it never ends in a size error the creator did not cause.
-export const COVER_MAX_BYTES=2*1024*1024;
 export async function fitCoverFile(file,{limit=COVER_MAX_BYTES,decode=source=>createImageBitmap(source),createCanvas=()=>document.createElement('canvas')}={}){
   if(file.size<=limit)return file;
   const image=await decode(file);
@@ -69,9 +70,9 @@ function helper(root,{run,show,use,clear=()=>{}}){
 // getCoverSource: the picture a cover is redrawn from (a Blob) or null. applyCover: takes the accepted File.
 export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile}){
   const polishRoot=form.querySelector('#publish-polish'),coverRoot=form.querySelector('#publish-ai-cover');
-  if(!polishRoot||!coverRoot)return {dispose(){}};
+  if(!coverRoot)return {dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
-  const polish=helper(polishRoot,{
+  const polish=polishRoot&&helper(polishRoot,{
     async run(say){
       say(t('正在写，稍等几秒…'));
       const file=getFile();let pageText='';
@@ -90,7 +91,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
   const cover=helper(coverRoot,{
     async run(say){
       const source=await getCoverSource();
-      if(!source){say(t('先等截图完成，或者先传一张作品画面。'));return null;}
+      if(!source){say(t('请先上传一张作品画面，AI 会据此制作封面。'));return null;}
       say(t('正在画，大约半分钟…'));
       const body=new FormData();body.set('image',new File([source],'source',{type:source.type||'image/png'}));body.set('name',form.elements.name.value.trim().slice(0,80));body.set('desc',form.elements.desc.value.trim().slice(0,500));
       const {image}=await api('/api/ai/cover',{method:'POST',body,signal:AbortSignal.timeout(150000)});
@@ -108,7 +109,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
   // Shown only when the site has the feature switched on and today's allowance is not used up.
   Promise.resolve().then(()=>api('/api/ai/capabilities')).then(result=>{
     if(!alive())return;const available=name=>result?.capabilities?.[name]?.enabled===true&&result.capabilities[name].remaining>0;
-    polishRoot.hidden=!available('polish');coverRoot.hidden=!available('cover');
+    if(polishRoot)polishRoot.hidden=!available('polish');coverRoot.hidden=!available('cover');
   }).catch(()=>{});
-  return {dispose(){disposed=true;polish.reset();cover.reset();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
+  return {dispose(){disposed=true;polish?.reset();cover.reset();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
 }
