@@ -96,3 +96,24 @@ test('interrupted capture lease reports a retryable timeout without spending ano
  finish();assert.equal((await pending).status,'failed');
  assert.equal((await capture(f,service(f),d)).status,'ready');
 });
+
+test('video pause advertises capability, blocks capture and permits publishing without a video choice',async t=>{
+ const f=fixture(t,{prepublish:true}),d=await draft(f);let calls=0;
+ assert.equal(d.videoGenerationEnabled,false);
+ const s=service(f,{configured:kind=>kind==='cover',captureVideo:async()=>{calls++;assert.fail('recording must stay paused');}});
+ await assert.rejects(()=>capture(f,s,d,'video'),{code:'VIDEO_GENERATION_DISABLED'});
+ const cover=await capture(f,s,d);assert.equal(cover.status,'ready');assert.equal(calls,0);
+ assert.equal(f.database.prepare("SELECT COUNT(*) n FROM ft_publish_captures WHERE kind='video'").get().n,0);
+ assert.equal((await f.publish({extra:{draftId:d.id,coverChoice:'candidate',coverCaptureId:cover.id}})).status,201);
+ assert.equal(f.count('ft_video_preview_jobs'),0);assert.equal(f.count('ft_video_preview_attempts'),0);
+});
+
+test('already-created draft videos can still be read and selected after generation is disabled',async t=>{
+ const f=fixture(t,{prepublish:true}),d=await draft(f),video=await capture(f,service(f),d,'video');
+ assert.equal((await f.api('/api/publish-drafts/'+d.id)).videoGenerationEnabled,false);
+ const media=await handleAPI(f.request(video.url,{extraHeaders:{Range:'bytes=4-7'}}));assert.equal(media.status,206);assert.equal(await media.text(),'ftyp');
+ const paused=await f.api('/api/publish-drafts/'+d.id+'/capture',{method:'POST',body:{kind:'video',id:video.id,waitMs:5000}});
+ assert.equal(paused.error.code,'VIDEO_GENERATION_DISABLED');assert.equal(f.count('ft_publish_captures'),1);
+ const result=await f.publish({extra:{draftId:d.id,coverChoice:'skip',videoChoice:'candidate',videoCaptureId:video.id}});
+ assert.equal(result.status,201);const published=(await f.get(result.work.id)).work;assert(published.preview?.url);assert.equal((await handleAPI(new Request('https://site.test'+published.preview.url))).status,200);
+});

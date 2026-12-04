@@ -63,10 +63,10 @@ const sandbox = {
 };
 const experience = {
   'zh-CN': f => `- 电脑和手机都要能用：在 1280×800 的电脑窗口和 390×844 的手机竖屏里都能完整显示、正常操作，支持触摸。
-- 打开后的第一屏就要有内容，并且有明确的开始方式。TryMe 会在打开约 ${f.coverSeconds} 秒后自动截一张图作为候选封面；如果第一屏有一个文字是「${f.startLabel}」的 <button>，自动录制预览视频时会点它。
+- 打开后的第一屏就要有内容，并且有明确的开始方式。TryMe 会在打开约 ${f.coverSeconds} 秒后自动截一张图作为候选封面；建议在第一屏提供文字是「${f.startLabel}」的 <button>，方便用户开始体验。
 - （可选）一局结束时调用一次 window.funtrack?.complete({ score: 分数, label: "一句话结果" })，TryMe 会记录这次结果并显示分数。在本地直接打开时没有这个对象，所以要用 ?. 。`,
   en: f => `- It must work on desktop and phone: fully visible and usable in a 1280×800 desktop window and on a 390×844 portrait phone screen, with touch support.
-- The first screen must show content and a clear way to start. TryMe takes a screenshot about ${f.coverSeconds} seconds after opening as a suggested cover. If the first screen has a <button> whose text is "${f.startLabelEnglish}", the automatic preview recording clicks it.
+- The first screen must show content and a clear way to start. TryMe takes a screenshot about ${f.coverSeconds} seconds after opening as a suggested cover. A <button> labelled "${f.startLabelEnglish}" on the first screen makes it easy for people to begin.
 - Optional: when a round ends, call window.funtrack?.complete({ score: number, label: "one-line result" }) once. TryMe records the result and shows the score. The object does not exist when the file is opened locally, hence the ?. .`,
 };
 

@@ -607,7 +607,7 @@ async function submitPublish(form){
   if(d.source==='github'&&!githubReady()){publishError="请先完成当前 GitHub 项目的导入。";refreshPublishState();return;}
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
-  if(!publishCoverDraft?.canPublish){publishError='请先确认封面和视频，或明确选择跳过。';refreshPublishState();return;}
+  if(!publishCoverDraft?.canPublish){publishError='请先确认封面与可用预览，或选择跳过。';refreshPublishState();return;}
   const body=sourceForm({...publishMediaSource(),uploadId:publishCoverDraft?.state?.uploadId});body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(coverFile)body.set('cover',coverFile);
   for(const [key,value] of Object.entries(publishCoverDraft.choices))body.set(key,value);
@@ -620,7 +620,7 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(3)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布，已保存你确认的封面和视频选择。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(3)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布，已保存你确认的展示设置。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
   mountPublishedCardChoice($('#published-card-choice'),{prompt:publishedCardPrompt,owner,work,current:()=>number===routeNumber&&owner===draftOwner&&me?.id===owner,go});
   publishedVideos=mountVideoPreviews($('#published-work-tile'));
 

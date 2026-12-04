@@ -57,7 +57,7 @@ export function createAutoCoverController({api,work,onChange=()=>{},onReady=()=>
           await Promise.resolve();if(!current())return;
           const result=await api(path,{signal:controller.signal,...(action?{method:'POST',body:{action,versionId:work.versionId}}:{})});
           if(!current())return;
-          if(!statuses.has(result?.status)||result.workId!==work.id)throw new Error('Invalid cover state');
+          if(!(statuses.has(result?.status)||resource==='auto-preview'&&result?.status==='paused')||result.workId!==work.id)throw new Error('Invalid cover state');
           if(resource==='auto-preview'&&result.versionId!==work.versionId)throw new Error('Preview version changed');
           update({...result,reason:result.reason||null,pending:false,paused:false});
           if(result.status==='ready'){
