@@ -1,4 +1,5 @@
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
+import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
 import { createFavoriteService } from './favorite-service.mjs';
 import { createAiService } from './ai-service.mjs';
@@ -193,8 +194,43 @@ async function readPublicationForm(request:Request,max=PUBLICATION_MAX_BYTES){
   try{return await new Response(await limitedBody(request,max),{headers:{'Content-Type':ct}}).formData();}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'INVALID_FORM','上传表单无效');}
 }
 const uploads=createLargeUploadService({db,bucket,env:()=>env,bodyJSON});
-const readArtifact=(form:FormData,source:string,owner:string)=>publicationArtifact(form,source,owner,getBuildArtifact,uploads.artifact);
-const publishDrafts=createPublishDraftService({db,bucket,putObject:storageBudget.put,readForm:readPublicationForm,readArtifact,bodyJSON,hash,
+const runtimeEnv=()=>env as unknown as Record<string,any>;
+function connectedConfig(){
+  try{return runtimeConfig(runtimeEnv());}
+  catch{throw new ApiError(503,'GAME_RUNTIME_UNAVAILABLE','联网作品配置暂不可用');}
+}
+function validateConnected(manifest:any){
+  if(!manifest)return;
+  const c=connectedConfig();
+  if(!c||typeof runtimeEnv().FUNTRACK_GAME_RUNTIME?.launch!=='function')fail(503,'GAME_RUNTIME_DISABLED','联网作品尚未开放');
+  try{approveRuntime(manifest,c);}
+  catch{fail(422,'GAME_NETWORK_NOT_APPROVED','作品声明了尚未开放的外部服务，请调整连接清单');}
+}
+const readArtifact=async(form:FormData,source:string,owner:string)=>{
+  const artifact=await publicationArtifact(form,source,owner,getBuildArtifact,uploads.artifact);
+  try{
+    const bytes=typeof artifact.gameBytes==='string'?new TextEncoder().encode(artifact.gameBytes):artifact.gameBytes;
+    const manifest=bytes?parseRuntimeHeader(bytes.subarray(0,RUNTIME_HEADER_BYTES),bytes.length):artifact.gameKey?await runtimeManifest(bucket(),artifact.gameKey):null;
+    validateConnected(manifest);
+  }catch(e){
+    if(e instanceof ApiError)throw e;
+    fail(422,'INVALID_RUNTIME_PACKAGE','联网作品文件无效，请重新选择完整构建文件夹');
+  }
+  return artifact;
+};
+async function launchConnected(key:string,workId:string,versionId:string,parentOrigin:string,actorId:string){
+  let manifest;
+  try{manifest=await runtimeManifest(bucket(),key);}
+  catch{fail(422,'INVALID_RUNTIME_PACKAGE','作品文件不可读取');}
+  if(!manifest)return null;
+  validateConnected(manifest);
+  try{
+    const launched=await runtimeEnv().FUNTRACK_GAME_RUNTIME.launch({key,workId,versionId,parentOrigin,actorId}),c=connectedConfig();
+    if(launched.origin!==c!.shell||new URL(launched.gameUrl).origin!==c!.shell)throw Error();
+    return launched;
+  }catch{fail(503,'GAME_RUNTIME_UNAVAILABLE','联网作品暂时无法打开，请稍后重试');}
+}
+const publishDrafts=createPublishDraftService({db,bucket,canCapture:async(draft:any)=>!draft.game_key||!await runtimeManifest(bucket(),draft.game_key),putObject:storageBudget.put,readForm:readPublicationForm,readArtifact,bodyJSON,hash,
  configured:(kind:string='')=>typeof bindings().BROWSER?.fetch==='function'&&(kind==='cover'?bindings().FUNTRACK_COVER_REVIEW_ENABLED:bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED)==='1',
  captureCover:(content:string,options:{source:string;waitMs:number})=>options.source==='html'?captureHostedHTML(bindings().BROWSER,content,{settleMs:options.waitMs}):captureExternalCover(bindings().BROWSER,content,options),
  captureVideo:(content:string)=>captureVideoPreview(bindings().BROWSER,content)});
@@ -266,8 +302,9 @@ async function createSession(request:Request,user:User) {
   if(!version||!version.game_key||w.source!=='html')throw new ApiError(422,'NOT_HOSTED_GAME','该版本没有平台托管的游戏');
   await rateLimit(user,'ft_play_sessions','created_at',30);
   const id=uuid(),token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),createdAt=iso(),expiresAt=new Date(Date.now()+3600000).toISOString();
+  const runtime=await launchConnected(version.game_key,w.id,version.id,new URL(request.url).origin,user.id);
   await sql('INSERT INTO ft_play_sessions (id,actor_id,work_id,version_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?,?,?)',id,user.id,w.id,version.id,await hash(token),createdAt,expiresAt).run();
-  return json({id,token,gameUrl:`/game/${version.id}`,expiresAt},201);
+  return json({id,token,gameUrl:runtime?.gameUrl||`/game/${version.id}`,expiresAt,...runtime?{runtime:{mode:runtime.mode,origin:runtime.origin,network:runtime.network}}:{}},201);
 }
 
 async function ingestSession(request:Request,user:User,id:string) {
@@ -491,6 +528,17 @@ export async function handleAPI(request:Request) {
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
+    if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){
+      const c=connectedConfig(),enabled=Boolean(c&&typeof runtimeEnv().FUNTRACK_GAME_RUNTIME?.launch==='function');
+      return json({enabled,network:enabled?c!.approved:{}});
+    }
+    if(url.pathname==='/api/game-runtime/preview'&&request.method==='POST'){
+      const input=await bodyJSON(request),draft=await first('SELECT * FROM ft_publish_drafts WHERE id=? AND owner_id=? AND expires_at>?',eventId(input.draftId),user.id,iso());
+      if(!draft?.game_key)throw new ApiError(404,'DRAFT_EXPIRED','上传草稿已失效，请重新准备');
+      const runtime=await launchConnected(draft.game_key,'p-'+draft.id,draft.id,new URL(request.url).origin,user.id);
+      if(!runtime)fail(422,'NOT_CONNECTED_WORK','请选择联网作品包');
+      return json({gameUrl:runtime.gameUrl,runtime:{mode:runtime.mode,origin:runtime.origin,network:runtime.network}});
+    }
     const operationsResponse=await operations.handle(request,user);if(operationsResponse)return operationsResponse;
     const cardFeedResponse=await cardFeed.handle(request,user);if(cardFeedResponse)return cardFeedResponse;
     const cardCoverResponse=await cardCovers.handle(request,user);if(cardCoverResponse)return cardCoverResponse;

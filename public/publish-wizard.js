@@ -16,7 +16,7 @@ registerMessages({
 });
 // A work comes from a file, a folder packed into one file, a GitHub project, or
 // a link to a site that is already live somewhere else.
-export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url']);
+export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url','runtime']);
 // A stored draft with a source this page does not know becomes a file upload
 // from the first step. Its text is kept; media prepared for it is not reused.
 export function normalizePublishDraft(draft){
@@ -47,7 +47,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const panels=Array.from({length:3},(_,i)=>{const p=document.createElement('section');p.className='publish-panel';p.dataset.step=i;p.setAttribute('aria-label',t(labels[i]));stage.append(p);return p;});
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
- move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
+ move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),form.querySelector('#runtime-field'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
  move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
  move(2,[form.querySelector('#publish-upload-status'),field('cover-file')]);
  const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。'];
