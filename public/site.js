@@ -189,8 +189,9 @@ function workTile(work,{from=route().raw,creator=true,cardId='',social=false,fee
 }
 // One slide of 本周最受欢迎 on the Feed: the cover fills the slide; over its lower left, in a colour taken
 // from the cover, sit what it is and its name, then a rule, then who made it, its counts and 查看作品 ↗.
+// 趣味互动 is no longer a Feed category, so those works carry no category line here.
 function workHero(work){
-  const href=workHref(work,route().raw),src=safeCover(work.coverUrl),category=WORK_CATEGORIES.find(item=>item.id===work.category);
+  const href=workHref(work,route().raw),src=safeCover(work.coverUrl),category=WORK_CATEGORIES.find(item=>item.id===work.category&&item.id!=='other');
   const avatar=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-hero-avatar'});
   const who=`${avatar}<span class="feed-hero-who"><small>${t('作者')}</small><b>${esc(work.authorName||t('创作者'))}</b><small>${t('{likes} 个赞 · 浏览 {views} 次',{likes:n(work.likesCount||0),views:n(work.viewsCount||0)})}</small></span>`;
   return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}"><a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:''}</a><div class="feed-hero-copy"><div class="feed-hero-top">${category?`<p class="feed-hero-kind">${esc(t(category.short))}</p>`:''}<h3 class="feed-hero-name"><a href="${esc(href)}">${esc(work.name)}</a></h3>${work.desc?`<p class="feed-hero-desc">${esc(work.desc)}</p>`:''}</div><div class="feed-hero-foot">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<a class="feed-hero-play" href="${esc(href)}">${t("查看作品")} ↗</a></div></div></article>`;

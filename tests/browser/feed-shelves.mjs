@@ -36,7 +36,7 @@ try{
     await page.locator('.feed-shelves .work-tile').first().waitFor();
     await page.waitForFunction(()=>document.querySelector('#discovery-results')?.getAttribute('aria-busy')==='false');
     const cards=await page.locator('.feed-shelves .work-tile,.feed-shelves .feed-hero-slide').evaluateAll(tiles=>tiles.map(tile=>({id:tile.dataset.workId,href:tile.querySelector('.work-entry,.feed-hero-play').getAttribute('href')})));
-    assert.equal(cards.length,18);assert(cards.every(card=>card.id&&card.href.includes(card.id)));
+    assert.equal(cards.length,13,"Five slides, then four 网站灵感 and four 游戏");assert(cards.every(card=>card.id&&card.href.includes(card.id)));
     assert.equal(await page.locator('video[data-preview-src],.preview-toggle,[data-auto-preview]').count(),0);
     const first=page.locator('.feed-shelf-row .work-entry').first(),action=first.locator('.cover-action');
     if(width<500){assert.equal(await action.evaluate(node=>getComputedStyle(node).display),'none');}

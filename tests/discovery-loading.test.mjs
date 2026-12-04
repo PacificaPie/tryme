@@ -134,7 +134,7 @@ test('categories start on 全部作品, switch exclusively, and picking the acti
   const filters=f.root.querySelectorAll('[data-filter]'),selected=()=>filters.filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
   const category=id=>filters.find(button=>button.dataset.filter===id);
   const active=()=>filters.filter(button=>button.classes.has('active')).map(button=>button.dataset.filter);
-  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','game','website','other']);
+  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','website','game']);
   assert.deepEqual(selected(),['all']);assert.deepEqual(active(),['all']);
   assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'all');
   category('all').fire('click');assert.equal(f.calls.length,1,'全部作品 is already selected: no new request');assert.deepEqual(f.queries,[]);
@@ -151,22 +151,22 @@ test('categories start on 全部作品, switch exclusively, and picking the acti
   old.resolve({works:[{id:'stale-game'}],total:1,nextCursor:null});await settle();assert.equal(f.results().innerHTML,html);
   assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'all');
   assert.deepEqual(selected(),['all']);
-  category('other').fire('click');assert.deepEqual(selected(),['other']);
+  category('website').fire('click');assert.deepEqual(selected(),['website']);
   category('all').fire('click');assert.deepEqual(selected(),['all']);assert.equal(f.queries.at(-1).category,'all');
 });
 
 test('category links and restored visits keep the same selection, including 全部作品 after toggling a category off',async t=>{
-  const f=fixture(t),initial={type:'works',category:'other',sort:'newest'};
+  const f=fixture(t),initial={type:'works',category:'website',sort:'newest'};
   const panel=await f.mount({mixed:true,initial});
   const selected=root=>root.querySelectorAll('[data-filter]').filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
-  assert.deepEqual(selected(f.root),['other']);
-  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'other');
-  f.calls[0].resolve({works:[{id:'other-work'}],total:1,nextCursor:null});await settle();panel.dispose();
+  assert.deepEqual(selected(f.root),['website']);
+  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'website');
+  f.calls[0].resolve({works:[{id:'website-work'}],total:1,nextCursor:null});await settle();panel.dispose();
   const returnedRoot=new Element(),returned=await f.mount({mixed:true,initial},returnedRoot);
-  assert.equal(f.calls.length,1,'Returning restores the matching category cache');assert.deepEqual(selected(returnedRoot),['other']);
-  returnedRoot.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='other').fire('click');
+  assert.equal(f.calls.length,1,'Returning restores the matching category cache');assert.deepEqual(selected(returnedRoot),['website']);
+  returnedRoot.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
   const cleared={...f.queries.at(-1)};assert.equal(cleared.category,'all');assert.deepEqual(selected(returnedRoot),['all']);
-  f.calls.at(-1).resolve({works:[{id:'other-work'},{id:'game-work'}],total:2,nextCursor:null});await settle();returned.dispose();
+  f.calls.at(-1).resolve({works:[{id:'website-work'},{id:'game-work'}],total:2,nextCursor:null});await settle();returned.dispose();
   const restoredRoot=new Element();await f.mount({mixed:true,initial:cleared},restoredRoot);
   assert.equal(f.calls.length,2);assert.deepEqual(selected(restoredRoot),['all']);
   assert.equal(restoredRoot.querySelector('.feed-grid').children.length,2,'The unfiltered visit must not restore the old category results');
@@ -286,10 +286,10 @@ test('retired card URLs normalize to works, keep filters and restore only the wo
   assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'game');
 });
 
-test('Feed toolbar is one row of category chips (games, websites, interactive) and one menu for order and 只看关注; search lives in the header',async t=>{
+test('Feed toolbar is one row of category chips (websites, games) and one menu for order and 只看关注; search lives in the header',async t=>{
   const f=fixture(t);await f.mount({mixed:true,initial:{following:'1'}});
-  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['all','game','website','other']);
-  assert(/>全部<\/button>.*>游戏<\/button>.*>网站<\/button>.*>趣味互动<\/button>/.test(f.root.innerHTML));
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['all','website','game']);
+  assert(/>全部<\/button>.*>网站灵感<\/button>.*>游戏<\/button>/.test(f.root.innerHTML));assert.doesNotMatch(f.root.innerHTML,/趣味互动/);
   assert.equal(f.root.querySelector('#work-search'),null,'Search is the header box passed in, not part of the toolbar');
   assert(f.root.querySelector('.feed-toolbar'));
   const html=f.root.innerHTML,order=['class="feed-controls feed-toolbar"','class="filters"','class="feed-sort-menu"','data-feed-scope="1"'].map(part=>html.indexOf(part));
@@ -301,14 +301,14 @@ test('Feed toolbar is one row of category chips (games, websites, interactive) a
   assert.equal(f.root.querySelector('.feed-count'),null,'The Feed does not show a result count');
 });
 
-test('看全部 on the Feed is one category at a time: no 全部 tab, no order menu, and a bare 看全部 link opens 游戏',async t=>{
+test('看全部 on the Feed is one category at a time: no 全部 tab, no order menu, and a bare 看全部 link opens 网站灵感',async t=>{
   const f=fixture(t);await f.mount({mixed:true,shelves:true,initial:{view:'all',sort:'likes',following:'1'}});
-  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['game','website','other']);
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['website','game']);
   assert.equal(f.root.querySelector('.feed-sort-menu'),null);assert(f.root.querySelector('[data-feed-home]'),'← 发现 leads back to the front page');
-  const params=new URL(f.calls.find(call=>/category=game/.test(call.url)).url,'https://site.test').searchParams;
+  const params=new URL(f.calls.find(call=>/category=website/.test(call.url)).url,'https://site.test').searchParams;
   assert.equal(params.get('sort'),'recommended');assert.equal(params.get('following'),'0','An old 只看关注 link is not kept');assert.equal(params.get('view'),null,'view stays in the page address, not the API');
-  const game=f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game'),before=f.calls.length;
-  game.fire('click');assert.equal(f.calls.length,before,'The picked category stays picked');
-  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
-  assert.equal(f.queries.at(-1).category,'website');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
+  const website=f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website'),before=f.calls.length;
+  website.fire('click');assert.equal(f.calls.length,before,'The picked category stays picked');
+  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game').fire('click');
+  assert.equal(f.queries.at(-1).category,'game');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
 });

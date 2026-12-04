@@ -15,7 +15,7 @@ for(let i=0;i<names.length;i++){
   await f.api('/api/me/profile',{method:'POST',owner,body:{name:authors[i%authors.length],bio:'把日常的小小灵感，做成可以亲手探索的世界。',headline:i%2?'独立开发者 · 交互实验':'设计师 · 网页游戏',avatarPreset:['sun','moon','sprout','wave'][i%4]}});
   const form=new FormData();form.set('name',names[i]);form.set('desc','一个轻巧的互动作品，点开来探索片刻。');form.set('source','html');form.set('category',i%3?'game':'interactive');form.set('file',new File(['<!doctype html><body><button>'+names[i]+'</button></body>'],'game.html',{type:'text/html'}));form.set('cover',new File([await readFile(path.join(root,'examples',covers[i%covers.length]))],'cover.png',{type:'image/png'}));
   // The category catalog is validated by the actual publication service.
-  form.set('category',i%3?'game':'other');
+  form.set('category',['other','game','website'][i%3]);
   const result=await f.api('/api/works',{method:'POST',owner,body:form});if(result.status!==201)throw Error(JSON.stringify(result));
   const saved=await f.api('/api/cards',{method:'POST',owner,body:{name:authors[i%authors.length],template:'editorial',signature:'Make something small.',workIds:[result.work.id]}});if(saved.status!==201)throw Error(JSON.stringify(saved));
   if(i<6)await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',owner,body:{listed:true,expectedRevision:0}});

@@ -1,6 +1,6 @@
 import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {feedCardTile,feedItemKey} from './feed-card.js';
-import {WORK_CATEGORIES,isWorkCategory} from './work-categories.js';
+import {WORK_CATEGORIES} from './work-categories.js';
 import { mountFeedLayout } from './feed-layout.js';
 import { mountFeedImpressions } from './feed-impressions.js';
 import { createFeedMediaRefresh, mergeGeneratedMedia } from './feed-media-refresh.js';
@@ -13,8 +13,8 @@ registerMessages({'还没有公开名片':'No public cards yet','关注的人还
 
 // Page-sized server queries; keep the current visit when returning from a work.
 const visits = new Map();
-// Feed chips run games, websites, interactive.
-const FEED_CATEGORY_ORDER = ['game','website','other'];
+// Feed categories: 网站灵感 first, then 游戏. 趣味互动 is no longer a Feed category.
+const FEED_CATEGORY_ORDER = ['website','game'];
 export function clearDiscovery(){ visits.clear(); clearFeedShelves(); }
 export function updateDiscoveryWork(id,patch){for(const visit of visits.values())visit.works=visit.works.map(work=>work.type!=='card'&&work.id===id?{...work,...patch}:work);}
 export async function mountDiscovery(root, options) {
@@ -22,9 +22,9 @@ export async function mountDiscovery(root, options) {
   const guest=!userId;
   // The Feed has no order menu: its pages follow 推荐, so an old link's order or 只看关注 is not kept.
   const fixed=shelves?{sort:'recommended',following:'0'}:{};
-  // 看全部 is one category at a time; a link to 看全部 without one opens the first.
+  // 看全部 is one category at a time; a link to 看全部 without one opens 网站灵感.
   if(shelves&&initial.view==='all'&&!FEED_CATEGORY_ORDER.includes(initial.category))fixed.category=FEED_CATEGORY_ORDER[0];
-  let query={q:initial.q||'',source:'all',category:isWorkCategory(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0',...shelves&&initial.view==='all'?{view:'all'}:{},...fixed};
+  let query={q:initial.q||'',source:'all',category:FEED_CATEGORY_ORDER.includes(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0',...shelves&&initial.view==='all'?{view:'all'}:{},...fixed};
   // When card discovery is enabled, the Feed has works and creator-card views; phase one keeps only works.
   // The former mixed "全部内容" view is no longer offered; a link that still asks for it opens works.
   if(mixed&&!authorId)query.type=FEED_CARDS_ENABLED&&initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
