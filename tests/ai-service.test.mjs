@@ -294,7 +294,7 @@ test('portrait: consent is required, the photo is the only image sent, and the s
   const body=h.calls[0].init.body;assert.equal(h.calls[0].url,OPENAI+'/images/edits');
   assert.deepEqual(['model','size','quality','output_format','prompt'].map(name=>body.get(name)),['gpt-image-2.6-sunburst','1024x1024','medium','jpeg',PORTRAIT_PROMPT]);
   assert.equal(body.getAll('image[]').length,1);assert.equal(body.get('image[]').type,'image/jpeg');assert.equal(body.get('image[]').name,'input.jpg');assert.deepEqual(new Uint8Array(await body.get('image[]').arrayBuffer()),photo);
-  for(const phrase of ['smooth clay-like 3D cartoon','greyscale only','soft light from the upper left','pure black background (#000000)','head and shoulders, centred','No text, no logo','no extra people, no hands, no props','Square image'])assert(PORTRAIT_PROMPT.includes(phrase),phrase);
+  for(const phrase of ['stylised 3D cartoon character','Style, which matters more than likeness','smooth matte clay figurine','must not look like a photograph','Greyscale only','soft light from the upper left','pure black background (#000000)','head and shoulders, centred','No text, no logo','no extra people, no hands, no props','Square image'])assert(PORTRAIT_PROMPT.includes(phrase),phrase);
   assert(!/second image|style of the/i.test(PORTRAIT_PROMPT),'No style reference image in v1');
   h.calls.length=0;
   assert.equal((await h.portrait({country:'MO'},portraitForm(photo))).status,200);
@@ -587,7 +587,7 @@ test('nothing but the ledger row is written: no photo, screenshot, prompt materi
   assert.equal((await h.polish({name:'方块小跑',pageText})).status,200);assert.equal((await h.cover({},coverForm(png(3000),{name:'封面名 mm72qa'}))).status,200);assert.equal((await h.portrait({},portraitForm(photo))).status,200);
   assert.deepEqual(tables().map(name=>[name,h.f.count(name)]).filter(([name,count])=>count!==before.find(entry=>entry[0]===name)[1]),[['ft_ai_attempts',3]]);
   assert.equal(h.f.objects.size,0,'No object is stored');
-  const stored=dump();for(const secret of ['zq81kd','pw30xm','mm72qa','方块小跑',base64(photo).slice(0,40),base64(out).slice(0,40),'clay-like','cover illustration'])assert(!stored.includes(secret),secret);
+  const stored=dump();for(const secret of ['zq81kd','pw30xm','mm72qa','方块小跑',base64(photo).slice(0,40),base64(out).slice(0,40),'clay figurine','cover illustration'])assert(!stored.includes(secret),secret);
   assert.deepEqual(h.ledger().map(row=>[row.owner_id,row.kind,row.status,row.provider,row.model,row.reason]),[[OWNER,'polish','done','openai','gpt-6-luna',null],[OWNER,'cover','done','openai','gpt-image-2.6-sunburst',null],[OWNER,'portrait','done','openai','gpt-image-2.6-sunburst',null]]);
 });
 
