@@ -47,7 +47,7 @@ export function mountFeedLayout(grid, { host = grid } = {}) {
     if (image?.complete) rememberRatio(image);
     const ratio = image ? imageRatios.get(image.currentSrc || image.src) : null;
     cover.style.setProperty('--feed-ratio', feedCoverRatio(item.dataset.workId, ratio));
-    item.style.setProperty('--feed-paper', ['#f0f1ed', '#edf1f3', '#f3efeb', '#eeefee'][hash(item.dataset.workId) % 4]);
+    item.style.setProperty('--feed-paper', ['#f3f2ee', '#efeee9', '#f5f4ed', '#ecebe6'][hash(item.dataset.workId) % 4]);
     if (image && !imageListeners.has(image)) {
       const load = () => { rememberRatio(image); setCover(item); schedule(); };
       const error = () => {
