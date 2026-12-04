@@ -3,13 +3,13 @@ registerMessages({
  '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','确认媒体':'Choose cover','预览结果':'Preview result',
  '选择作品的来源':'Choose where your work comes from','上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。':'Upload a single HTML file or a folder, import a GitHub project, or enter a live website URL.',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
- '准备好第一眼的样子':'Choose the first impression','确认封面和视频后发布，也可以上传自己的图片或明确跳过。':'Choose your cover and video before publishing, or upload an image or explicitly skip.',
+ '准备好第一眼的样子':'Choose the first impression','确认封面后发布，也可以上传自己的图片或选择跳过。':'Choose your cover before publishing, upload an image, or skip.',
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish','预览正在准备':'Preparing your preview',
  '截图正在后台处理，你可以先填写介绍。':'Your cover is being captured while you add the details.',
  '候选封面已准备好，下一步确认。':'Your suggested cover is ready to review in the next step.',
  '封面已选好。':'Your cover is selected.','先填写介绍，随后选择封面。':'Add the details, then choose your cover.',
  '发布后在这里查看自动截图和 8 秒视频预览，不会自动跳回 Feed。':'After publishing, review the automatic cover and 8-second video here. You will stay on this page.',
- '作品已发布，已保存你确认的封面和视频选择。':'Your work is published with the cover and video choices you confirmed.',
+ '作品已发布，已保存你确认的展示设置。':'Your work is published with the presentation settings you confirmed.',
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
  '作品已发布，可以在这里确认自动封面、查看视频。':'Your work is published. Review its cover and video here.',
  '外链封面已保存，可以查看作品的展示效果。':'Your website cover is saved. Review how your work appears.',
@@ -52,7 +52,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related'),form.querySelector('.sample-links:not(#publish-related)')]);
  move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
  move(2,[form.querySelector('#publish-cover-draft'),field('cover-file')]);
- const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','确认封面和视频后发布，也可以上传自己的图片或明确跳过。'];
+ const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','确认封面后发布，也可以上传自己的图片或选择跳过。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2><p>${t(subtitles[i])}</p>`;p.prepend(intro);});
  const status=document.createElement('div');status.className='publish-background-status';status.setAttribute('role','status');panels[1].append(status);
  const videoNote=document.createElement('p');videoNote.className='publish-video-note';videoNote.textContent=t('预览仅自己可见，确认并发布后才会进入 Feed。');panels[2].append(videoNote);

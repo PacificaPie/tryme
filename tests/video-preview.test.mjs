@@ -120,3 +120,25 @@ test('cloud browser timeout closes a late launch without rendering the game',asy
   await assert.rejects(result,{code:'CAPTURE_TIMEOUT'});finish({async close(){closed++;},async newPage(){pages++;}});
   await new Promise(resolve=>setTimeout(resolve,5));assert.equal(pages,0);assert.equal(closed,1);
 });
+
+test('pausing new recordings preserves existing playback, freezes jobs without spending, and can be reversed',async t=>{
+ const f=fixture(t),{work}=await f.publish(),enabled=service(f);
+ await enabled.enqueue(work.id,work.versionId,OWNER);await enabled.processPending();
+ const saved=(await f.get(work.id)).work,old=saved.preview.url;
+ assert.equal((await state(f,work)).status,'ready');assert.equal((await publicRead(old)).status,200);
+ assert.equal((await publicRead(old,{headers:{Range:'bytes=4-7'}})).status,206);
+ assert.equal((await publicRead(old,{method:'HEAD'})).status,200);
+ const queued=(await f.publish({bytes:html('queued-before-pause')})).work;
+ await enabled.enqueue(queued.id,queued.versionId,OWNER);
+ let calls=0;const paused=service(f,{configured:()=>false,capture:async()=>{calls++;assert.fail('no capture while paused');}});
+ const jobs=f.database.prepare('SELECT * FROM ft_video_preview_jobs ORDER BY id').all(),attempts=f.count('ft_video_preview_attempts');
+ assert.equal((await state(f,queued)).status,'paused');assert.equal((await state(f,queued)).retryable,false);
+ for(const action of ['generate','retry'])assert.equal((await generate(f,queued,action)).status,'paused');
+ assert.deepEqual(await paused.processPending(),{processed:false});assert.equal(calls,0);
+ assert.deepEqual(f.database.prepare('SELECT * FROM ft_video_preview_jobs ORDER BY id').all(),jobs);assert.equal(f.count('ft_video_preview_attempts'),attempts);
+ const fresh=(await f.publish({bytes:html('new-during-pause')})).work;await paused.enqueue(fresh.id,fresh.versionId,OWNER);assert.equal(f.count('ft_video_preview_jobs'),jobs.length);
+ await f.discovery(work.id,'hide');assert.equal((await publicRead(old)).status,404);
+ const privateURL=(await f.get(work.id)).work.preview.url;assert.equal((await handleAPI(f.request(privateURL))).status,200);assert.equal((await handleAPI(f.request(privateURL,{owner:OTHER}))).status,404);
+ await f.discovery(work.id,'restore');assert.equal((await publicRead(old)).status,200);
+ assert.equal((await enabled.processPending()).status,'ready');assert.equal(f.count('ft_video_preview_attempts'),attempts+1);
+});

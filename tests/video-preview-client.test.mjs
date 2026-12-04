@@ -33,3 +33,11 @@ test('external, archived or other-owner views never fetch preview generation con
     assert.doesNotThrow(()=>mountAutoPreview({}, {work,owner:'owner',api:()=>assert.fail('unexpected request')}));
   }
 });
+
+test('paused video state has no generation action or polling, while ready videos remain visible',async()=>{
+ assert.equal(previewStatusView({status:'paused'}).action,undefined);
+ let calls=0;const controller=createAutoCoverController({work:{id:'work-test',versionId:'version-one'},resource:'auto-preview',pollDelay:1,api:async()=>{calls++;return {workId:'work-test',versionId:'version-one',status:'paused',retryable:false};}});
+ await controller.refresh();assert.equal(controller.state.status,'paused');await controller.generate();await controller.generate('retry');
+ await new Promise(resolve=>setTimeout(resolve,10));assert.equal(calls,1);controller.dispose();
+ assert.equal(previewStatusView({status:'ready'}).action,undefined);
+});

@@ -2,6 +2,7 @@ import { t, registerMessages } from './i18n.js';
 import { createAutoCoverController } from './auto-cover.js';
 
 registerMessages({
+  '视频录制已暂停，已有视频仍可播放。':'Video recording is paused. Existing videos remain playable.',
   '播放预览':'Play preview','暂停预览':'Pause preview','视频暂不可用':'Preview unavailable',
   '自动视频预览':'Automatic video preview','生成视频预览':'Generate video preview',
   '正在检查视频预览…':'Checking video preview…','视频正在排队，作品已可试玩。':'Preview queued. Your work is ready to play.',
@@ -75,6 +76,7 @@ export function mountVideoPreviews(root, { timers = globalThis } = {}) {
 }
 
 export function previewStatusView(state = {}) {
+  if (state.status === 'paused') return { message: '视频录制已暂停，已有视频仍可播放。' };
   if (state.status === 'queued' && ['DAILY_BUDGET', 'MONTHLY_BUDGET'].includes(state.reason)) return { message: '录制额度已用完，任务保留并等待下一周期。', action: 'refresh', label: '刷新预览状态' };
   if (state.status === 'none') return { message: '发布后自动录制约 8 秒静音预览，不影响发布与试玩。', action: 'generate', label: '生成视频预览' };
   if (state.status === 'ready') return { message: '预览已生成，公开展示时会出现在 Feed。' };
