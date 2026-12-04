@@ -14,6 +14,6 @@ registerMessages({
   '这条内容已不可用':'This content is no longer available','这位用户已不可用':'This profile is no longer available',
   '当前显示指定作品的互动':'Showing activity for the selected work','查看全部作品的互动':'Show activity for all works',
   '历史记录':'History','历史互动':'Activity history','全部评论记录':'All comment records','返回互动消息':'Back to activity',
-  '打开互动不会自动清除未读。':'Opening activity does not mark it as read.','没有未读互动':'No unread activity',
+  '没有未读互动':'No unread activity',
   '查看全部互动':'View all activity','关闭互动消息':'Close activity','更多点赞者':'More people','返回发现':'Back to discover',
 });
