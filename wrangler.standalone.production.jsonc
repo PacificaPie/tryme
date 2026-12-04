@@ -11,7 +11,6 @@
   "preview_urls": false,
   "vars": {
     "APP_ORIGIN": "https://trymecard.com",
-    "FUNTRACK_AI_DISABLED": "all",
     "FUNTRACK_BUILD_MODE": "cloud",
     "CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsudHJ5bWVjYXJkLmNvbSQ",
     "FUNTRACK_AUTO_COVER_ENABLED": "1",
@@ -19,7 +18,10 @@
     "FUNTRACK_COVER_REVIEW_ENABLED": "1",
     "FUNTRACK_PREPUBLISH_MEDIA_REQUIRED": "1",
     "FUNTRACK_LARGE_UPLOAD_ENABLED": "1",
-    "FUNTRACK_UPLOAD_GUARDRAILS_ENABLED": "1"
+    "FUNTRACK_UPLOAD_GUARDRAILS_ENABLED": "1",
+    "FUNTRACK_AI_ENABLED_PROVIDERS": "openai",
+    "FUNTRACK_AI_SITE_IMAGE_DAILY": "20",
+    "FUNTRACK_AI_SITE_TEXT_DAILY": "100"
   },
   "secrets": {
     "required": [

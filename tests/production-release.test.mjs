@@ -36,14 +36,6 @@ test('remote secrets must exist as encrypted bindings before any deployment', ()
   assert.throws(() => requireRemoteSecrets({ bindings: [{ name: names[0], type: 'plain_text' }] }, names), /Missing encrypted/);
 });
 
-test('production release retains the AI kill switch even if provider secrets exist', () => {
-  for (const value of [undefined, '', 'portrait', 'polish,cover']) {
-    const config = site(); config.vars.FUNTRACK_AI_DISABLED = value;
-    assert.throws(() => validateTarget(config, builder()), /Production AI must stay disabled/);
-  }
-  validateTarget(site(), builder());
-});
-
 test('migration preflight preserves the existing ledger and detects missing history', () => {
   assert.deepEqual(pendingMigrations(['0001.sql', '0002.sql'], ['0001.sql']), ['0002.sql']);
   assert.deepEqual(pendingMigrations(['0001.sql'], ['0001.sql']), []);

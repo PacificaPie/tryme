@@ -1,0 +1,171 @@
+{
+  "browser": "159.0.8154.6",
+  "records": [
+    {
+      "mode": "normal",
+      "version": "before",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 16 MiB）移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 18,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "pr66",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 95.37 MiB）移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 23,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "current",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 95.37 MiB）移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 17,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "blocked",
+      "version": "before",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 16 MiB）移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 14,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "blocked",
+      "version": "pr66",
+      "folder": "small",
+      "text": "这个文件夹还不能上传没能读取文件夹里的文件，请重新选择。修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。",
+      "bytes": 0,
+      "entry": null,
+      "beats": 14,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "blocked",
+      "version": "current",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 95.37 MiB）需要留意 1 项后台打包不可用，已尝试兼容模式（最多 200 个文件、4 MiB 原始文件和 8 MiB 打包结果）。移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 13,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "missing",
+      "version": "pr66",
+      "folder": "small",
+      "text": "这个文件夹还不能上传没能读取文件夹里的文件，请重新选择。修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。",
+      "bytes": 0,
+      "entry": null,
+      "beats": 15,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "missing",
+      "version": "current",
+      "folder": "small",
+      "text": "已打包为 small.html入口 index.html · 内嵌 1 个文件 · 打包后 0.01 MiB（上限 95.37 MiB）需要留意 1 项后台打包不可用，已尝试兼容模式（最多 200 个文件、4 MiB 原始文件和 8 MiB 打包结果）。移除",
+      "bytes": 176,
+      "entry": "index.html",
+      "beats": 15,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "blocked",
+      "version": "current",
+      "folder": "large",
+      "text": "本次文件夹处理未完成后台打包程序未能启动或加载。请刷新页面后重试；若仍失败，请换用新版浏览器或上传已打包的 HTML。诊断信息（可复制给开发者）{\n  \"code\": \"WORKER_START_FAILED\",\n  \"stage\": \"start\",\n  \"errorName\": \"Error\",\n  \"message\": \"Folder worker failed to load or execute\",\n  \"stack\": \"Error: Folder worker failed to load or execute\\n    at worker.onerror (http://127.0.0.1:51473/blocked/current/folder-pack.client.js:64:128)\",\n  \"workerURL\": \"/blocked/current/folder-pack.worker.js\",\n  \"files\": 2,\n  \"inputBytes\": 20971567,\n  \"maxBytes\": 100000000,\n  \"elapsedMs\": 1,\n  \"time\": \"2026-12-04T00:57:29.854Z\",\n  \"browser\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36\"\n}",
+      "bytes": 0,
+      "entry": null,
+      "beats": 13,
+      "errors": "{\n  \"code\": \"WORKER_START_FAILED\",\n  \"stage\": \"start\",\n  \"errorName\": \"Error\",\n  \"message\": \"Folder worker failed to load or execute\",\n  \"stack\": \"Error: Folder worker failed to load or execute\\n    at worker.onerror (http://127.0.0.1:51473/blocked/current/folder-pack.client.js:64:128)\",\n  \"workerURL\": \"/blocked/current/folder-pack.worker.js\",\n  \"files\": 2,\n  \"inputBytes\": 20971567,\n  \"maxBytes\": 100000000,\n  \"elapsedMs\": 1,\n  \"time\": \"2026-12-04T00:57:29.854Z\",\n  \"browser\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36\"\n}",
+      "pageErrors": []
+    },
+    {
+      "mode": "readfail",
+      "version": "current",
+      "folder": "small",
+      "text": "本次文件夹处理未完成浏览器没能读取 index.html。请确认文件仍在本机、已从网盘下载且有读取权限，再重新选择文件夹。诊断信息（可复制给开发者）{\n  \"code\": \"READ_FAILED\",\n  \"stage\": \"read\",\n  \"errorName\": \"NotReadableError\",\n  \"message\": \"Synthetic unreadable file\",\n  \"stack\": \"\",\n  \"file\": \"index.html\",\n  \"files\": 2,\n  \"inputBytes\": 130,\n  \"maxBytes\": 100000000,\n  \"elapsedMs\": 16,\n  \"time\": \"2026-12-04T00:57:30.279Z\",\n  \"browser\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36\"\n}",
+      "bytes": 0,
+      "entry": null,
+      "beats": 16,
+      "errors": "{\n  \"code\": \"READ_FAILED\",\n  \"stage\": \"read\",\n  \"errorName\": \"NotReadableError\",\n  \"message\": \"Synthetic unreadable file\",\n  \"stack\": \"\",\n  \"file\": \"index.html\",\n  \"files\": 2,\n  \"inputBytes\": 130,\n  \"maxBytes\": 100000000,\n  \"elapsedMs\": 16,\n  \"time\": \"2026-12-04T00:57:30.279Z\",\n  \"browser\": \"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36\"\n}",
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "current",
+      "folder": "large",
+      "text": "已打包为 large.html入口 index.html · 内嵌 1 个文件 · 打包后 26.67 MiB（上限 95.37 MiB）移除",
+      "bytes": 27962088,
+      "entry": "index.html",
+      "beats": 54,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "before",
+      "folder": "project",
+      "text": "这个文件夹还不能上传index.html 从外部网址加载脚本：https://cdnjs.cloudflare.com/ajax/libs/three.js/0.159.0/three.min.js。作品在站内不能联网，这个脚本加载不到。请把它下载到文件夹里再引用，或打包进你的脚本。另外还需要留意：已去掉外部字体样式 https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng（站内不能联网），文字会用设备自带的字体显示。想保留字体，请把字体文件下载到文件夹里。脚本里有联网或读取文件的代码（fetch，在 index.html <script 1>）。站内不能联网，靠它们加载的数据和素材都会失败；请在发布前的预览里确认作品能正常运行。文件夹里还有 4 个页面没有打包：dist/artifact.html, page.html, tests/claude-mock.html, worker/public/index.html。站内每件作品只运行入口这一个页面。有 5 个文件没有被页面直接引用，没有打包进去：build.mjs, server/server.mjs, src/00-core.js, src/05-data.js, src/06-story.js。如果脚本是用拼出来的路径加载它们（比如 \"img/\" + name + \".png\"），站内会加载不到。修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。",
+      "bytes": 0,
+      "entry": null,
+      "beats": 15,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "pr66",
+      "folder": "project",
+      "text": "这个文件夹还不能上传index.html 从外部网址加载脚本：https://cdnjs.cloudflare.com/ajax/libs/three.js/0.159.0/three.min.js。作品在站内不能联网，这个脚本加载不到。请把它下载到文件夹里再引用，或打包进你的脚本。另外还需要留意：已去掉外部字体样式 https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng（站内不能联网），文字会用设备自带的字体显示。想保留字体，请把字体文件下载到文件夹里。脚本里有联网或读取文件的代码（fetch，在 index.html <script 1>）。站内不能联网，靠它们加载的数据和素材都会失败；请在发布前的预览里确认作品能正常运行。文件夹里还有 4 个页面没有打包：dist/artifact.html, page.html, tests/claude-mock.html, worker/public/index.html。站内每件作品只运行入口这一个页面。有 5 个文件没有被页面直接引用，没有打包进去：build.mjs, server/server.mjs, src/00-core.js, src/05-data.js, src/06-story.js。如果脚本是用拼出来的路径加载它们（比如 \"img/\" + name + \".png\"），站内会加载不到。修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。",
+      "bytes": 0,
+      "entry": null,
+      "beats": 26,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "normal",
+      "version": "current",
+      "folder": "project",
+      "text": "这个文件夹还不能上传index.html 从外部网址加载脚本：https://cdnjs.cloudflare.com/ajax/libs/three.js/0.159.0/three.min.js。作品在站内不能联网，这个脚本加载不到。请把它下载到文件夹里再引用，或打包进你的脚本。另外还需要留意：已去掉外部字体样式 https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng（站内不能联网），文字会用设备自带的字体显示。想保留字体，请把字体文件下载到文件夹里。脚本里有联网或读取文件的代码（fetch，在 index.html <script 1>）。站内不能联网，靠它们加载的数据和素材都会失败；请在发布前的预览里确认作品能正常运行。文件夹里还有 4 个页面没有打包：dist/artifact.html, page.html, tests/claude-mock.html, worker/public/index.html。站内每件作品只运行入口这一个页面。有 5 个文件没有被页面直接引用，没有打包进去：build.mjs, server/server.mjs, src/00-core.js, src/05-data.js, src/06-story.js。如果脚本是用拼出来的路径加载它们（比如 \"img/\" + name + \".png\"），站内会加载不到。修好后重新选择文件夹；也可以改用「GitHub 项目」导入，或复制下面的提示词，让 AI 帮你整理。本次检查入口：index.html。还发现了其他页面，可以改选后重新打包；页面是否为构建产物需要确认。dist/artifact.htmlindex.htmlpage.htmltests/claude-mock.htmlworker/public/index.html打包这个页面",
+      "bytes": 0,
+      "entry": null,
+      "beats": 19,
+      "errors": null,
+      "pageErrors": []
+    },
+    {
+      "mode": "entry-recovery",
+      "entry": "dist/artifact.html",
+      "ok": true
+    },
+    {
+      "mode": "real-publish-form",
+      "fallback": true,
+      "mobileNoOverflow": true,
+      "publishedLocally": true,
+      "pageErrors": []
+    }
+  ]
+}

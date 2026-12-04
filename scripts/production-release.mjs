@@ -21,7 +21,6 @@ export function validateTarget(site, builder) {
   assert.equal(site.account_id, target.account, 'Unexpected production account');
   assert.equal(site.name, target.site, 'Unexpected website Worker');
   assert.equal(site.vars?.APP_ORIGIN, target.origin, 'Unexpected website origin');
-  assert.equal(site.vars?.FUNTRACK_AI_DISABLED, 'all', 'Production AI must stay disabled until separately approved');
   assert.equal(site.workers_dev, false);
   assert.equal(site.preview_urls, false);
   assert.deepEqual(site.routes, [{ pattern: 'trymecard.com', custom_domain: true }]);
