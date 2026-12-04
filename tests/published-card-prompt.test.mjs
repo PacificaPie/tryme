@@ -61,7 +61,7 @@ function submission(kind, { fail = false, leave = false, invalid = false } = {})
     publishPending: false, githubPending: false, publishError: '', publishFailure: null, publishFile: invalid ? null : {}, coverFile: null,
     draftOwner: owner, me: { id: owner }, uid: () => 'next-key',
     htmlFileError: () => '', githubReady: () => !invalid, safeExternal: value => invalid ? '' : value,
-    publishCoverDraft: { canPublish: true, choices: {} }, publishMediaSource: () => ({}), sourceForm: () => new FormData(),
+    publishUploadDraft: { canPublish: true, choices: () => ({}) }, publishSource: () => ({}), sourceForm: () => new FormData(),
     api: async (...args) => { requests.push(args); if (fail) throw Error('Publish failed'); return { work }; },
     stopBuildPolling() {}, refreshPublishState() {}, refreshCoverPreview() {}, savePublish() {}, fileStore: async () => {}, clearDiscovery() {},
     route: () => ({ path: leave ? '/studio/works' : '/publish' }), go: path => paths.push(path), notify() {}, t: value => value, importErrorText: error => error.message,

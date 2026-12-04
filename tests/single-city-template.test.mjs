@@ -90,7 +90,7 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
     applyHTML:(value,number)=>{if(number!==context.routeNumber)return false;html.push(value);return true;},safeCover:()=>'',
     $:selector=>{if(!nodes.has(selector))nodes.set(selector,element());return nodes.get(selector);},$$:()=>[],
     syncCardPreview(){},cardMarkup:card=>`<div data-preview-template="${card.template}" data-preview-back="${card.backStyle}"></div>`,mountCard(){},saveCard(){},
-    cardFaceStep:null,cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {canSubmit:()=>true,dispose(){}};},getLocale,ApiError,identity(){},notify(){},
+    cardStatsPanel:null,cardStatsMarkup:()=>'',mountCardStats:()=>({dispose(){}}),mountLiveCardStats(){},cardFaceStep:null,cardFaceStepMarkup,mountCardFaceStep:options=>{mounts.push(options);return {canSubmit:()=>true,dispose(){}};},getLocale,ApiError,identity(){},notify(){},
   });
   vm.runInContext([constant('steps'),...['renderBuilder','cardsPage','cardBuilderTop','head','invalidatePreview','saveCardDraft'].map(declaration)].join('\n'),context);
   return {context,html,navigations,writes,form,nodes,mounts,render:()=>context.renderBuilder({path,raw:path,params:new URLSearchParams()},1)};
@@ -104,8 +104,8 @@ test('the builder has no layout or back choice: step two is profile and portrait
       const page=f.html.at(-1);
       assert.doesNotMatch(page,/data-template=|template-grid|name="backStyle"|data-fold-options/,'No picker for a layout or a card back');
       assert.match(page,/id="card-profile"/);assert.match(page,/id="card-signature" name="signature"/);assert.match(page,/data-edit-profile/);
-      // The step shows the portrait face being made: a preview, the picture, the one line. No style controls.
-      assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="range"|type="color"/);
+      // The step shows the portrait face being made: a preview, the picture, the one line. Portrait tone controls do not reintroduce layout or paper choices.
+      assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="color"/);
       assert.equal(f.mounts.length,1);assert.equal(f.mounts[0].user.id,'mine');assert.equal(f.mounts[0].english,locale==='en');
       assert.match(page,new RegExp('<h1>'+t('资料与形象').replace('&','&amp;')+'</h1>'));assert.equal((page.match(/aria-current="step"/g)||[]).length,1);
       for(const label of ['选作品','资料与形象','生成名片'])assert(page.includes(t(label)),label);
@@ -219,7 +219,7 @@ test('through the real API, an old client’s earlier-layout card is updated int
 
 function cardPageFixture(card,viewer='visitor'){
   const html=[],mounted=[];
-  const context=vm.createContext({t,esc,CARD_TEMPLATES,remixActionLabel,renderPortfolioCard,avatarMarkup,cardShareText,publicCardPath,getLocale,encodeURIComponent,decodeURIComponent,URL,
+  const context=vm.createContext({FEED_CARDS_ENABLED:false,cardStatsMarkup:()=>'',mountLiveCardStats(){},t,esc,CARD_TEMPLATES,remixActionLabel,renderPortfolioCard,avatarMarkup,cardShareText,publicCardPath,getLocale,encodeURIComponent,decodeURIComponent,URL,
     me:{id:viewer},location:{origin:'https://tryme.test'},visitRecorded:false,discoveryPanel:null,
     api:async()=>({card:structuredClone(card)}),applyHTML:value=>{html.push(value);return true;},
     safeCover:value=>value||'',safeExternal:()=>'',workHref:work=>'#/work/'+work.id,workTile:work=>`<article data-wall-tile="${work.id}"></article>`,
@@ -230,15 +230,15 @@ function cardPageFixture(card,viewer='visitor'){
 }
 const ownRenderer={wall:/class="white-card"/,fold:/src="\/gallery\/\?lang=/,collection:/src="\/collection\/\?lang=/,editorial:/portfolio-editorial/,filmstrip:/portfolio-filmstrip/,city:/src="\/lit-city\/\?lang=/};
 
-test('a saved card of every layout is still drawn by its own renderer and named by its own layout in the app',async()=>{
+test('saved cards preserve their renderer without the retired template promotion strip',async()=>{
   for(const template of [...OLD,'city']){
     const f=cardPageFixture(savedCard(template));await f.render();const page=f.html.at(-1);
     assert.match(page,ownRenderer[template],template);
     for(const other of Object.keys(ownRenderer))if(other!==template)assert.doesNotMatch(page,ownRenderer[other],template+' must not use '+other);
-    assert(page.includes(`<section class="card-template-reuse"><div><h2>${names[template]}</h2>`),template);
+    assert.doesNotMatch(page,/card-template-reuse/,template);
     if(template!=='city')assert.doesNotMatch(page,/灯城名片|lit-city/,template);
-    assert(page.includes(`href="#/cards/me?templateFrom=${cardId}">${template==='city'?'用同款制作':'制作我的名片'} ↗</a>`),template);
-    assert.equal((page.match(/用同款制作/g)||[]).length,template==='city'?1:0);
+    assert.doesNotMatch(page,/templateFrom=/,template);
+    assert.equal((page.match(/用同款制作/g)||[]).length,0);
     assert.deepEqual(f.mounted,[template]);
   }
 });

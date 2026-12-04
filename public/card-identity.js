@@ -10,7 +10,7 @@ export function withCardIdentity(card, user) {
     // The portrait face. Numbers are only known once the maker has asked for them.
     latin: text('latinName'), portraitUrl: text('portraitUrl'), profileUrl: text('profileUrl'),
     serial: Number.isInteger(user.serial) ? user.serial : null, since: text('since'),
-    stats: user.stats && typeof user.stats === 'object' ? user.stats : card.stats ?? null,
+    stats: Object.hasOwn(user,'stats') ? user.stats ?? null : card.stats ?? null,
     works: (card.works || []).map(work => work.authorId === user.id
       ? { ...work, authorName: text('name'), authorAvatarUrl: text('avatarUrl') }
       : work),

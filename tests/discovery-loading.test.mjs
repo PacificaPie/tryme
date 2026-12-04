@@ -259,52 +259,25 @@ test('empty worksOnly author view remains a clean public portfolio empty state',
   assert.equal(f.root.querySelector('#load-works').hidden,true);assert.equal(f.results().getAttribute('aria-busy'),'false');
 });
 
-test('Feed opens on works with its sub-filters; creator cards are the second view, with namespaced IDs and social state only for works',async t=>{
+test('phase one has no card switch and ignores card items from an older server response',async t=>{
   const f=fixture(t);await f.mount({mixed:true,userId:null});
-  const types=f.root.querySelectorAll('[data-feed-type]'),pressed=()=>types.filter(x=>x.getAttribute('aria-pressed')==='true').map(x=>x.dataset.feedType);
-  assert.deepEqual(types.map(x=>x.dataset.feedType),['works','cards'],'There is no mixed 全部内容 view any more');assert.deepEqual(pressed(),['works']);
-  assert.equal(f.root.querySelector('.filters').hidden,false,'The works view opens with 全部作品 and the category chips');
-  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('type'),'works');assert.deepEqual(f.queries,[],'Opening the default view does not rewrite the address');
-  // The renderer still namespaces works and cards, should one response ever carry both.
-  const work={type:'work',id:'same-id',name:'Work'},card={type:'card',id:'same-id',name:'Creator',works:[{name:'Saved title',version:'v1',coverUrl:''}]};
-  f.calls[0].resolve({items:[work,card],works:[work],total:4,nextCursor:'next'});await settle();
-  const tiles=f.root.querySelector('.feed-grid').children;
-  assert.equal(tiles.length,2);assert.equal(tiles[0].dataset.workId,'same-id');assert.equal(tiles[1].dataset.cardId,'same-id');assert.equal(tiles[1].dataset.workId,undefined);
-  assert.match(tiles[1].getAttribute('class'),/feed-card-tile/);assert.deepEqual(f.social,[]);
-  assert.equal(f.root.querySelector('.feed-count').textContent,'4 件作品');
-  f.root.querySelector('#load-works').fire('click');
-  f.calls[1].resolve({items:[work,card,{...card,id:'another-card'},{...card,id:'another-card'}],works:[work],total:3,nextCursor:null});await settle();
-  assert.equal(f.root.querySelector('.feed-grid').children.length,3,'append deduplicates within and between pages');
-  types.find(x=>x.dataset.feedType==='cards').fire('click');assert.deepEqual(pressed(),['cards']);
-  let params=new URL(f.calls[2].url,'https://site.test').searchParams;assert.equal(params.get('type'),'cards');assert.equal(f.root.querySelector('.filters').hidden,true,'Categories belong to the works view');
-  f.calls[2].resolve({items:[],works:[],total:0,nextCursor:null});await settle();
-  assert.match(f.results().innerHTML,/还没有公开名片/);assert.match(f.results().innerHTML,/去看作品/);assert.doesNotMatch(f.results().innerHTML,/全部内容|发布作品|href="#\/publish"/);
-  f.root.querySelectorAll('[data-sort]').find(x=>x.dataset.sort==='likes').fire('click');
-  params=new URL(f.calls[3].url,'https://site.test').searchParams;assert.equal(params.get('type'),'works');assert.equal(params.get('sort'),'likes');assert.equal(f.root.querySelector('.filters').hidden,false);
-  types.find(x=>x.dataset.feedType==='cards').fire('click');params=new URL(f.calls[4].url,'https://site.test').searchParams;assert.equal(params.get('type'),'cards');assert.equal(params.get('sort'),'recommended');assert.equal(f.root.querySelector('.filters').hidden,true);
-  f.calls[4].resolve({items:[card,{...card,id:'another-card'}],works:[],total:2,nextCursor:null});await settle();assert.equal(f.root.querySelector('.feed-count').textContent,'2 张名片');
-  const search=f.root.querySelector('#work-search');search.value='nobody';search.fire('input');f.tick(250);
-  f.calls.at(-1).resolve({items:[],works:[],total:0,nextCursor:null});await settle();assert.match(f.results().innerHTML,/没有找到名片/);search.value='';
-  types.find(x=>x.dataset.feedType==='works').fire('click');assert.equal(f.root.querySelector('.filters').hidden,false);
-  assert.deepEqual(f.root.querySelectorAll('[data-filter]').filter(x=>x.getAttribute('aria-pressed')==='true').map(x=>x.dataset.filter),['all']);
-  f.root.querySelectorAll('[data-filter]').find(x=>x.dataset.filter==='game').fire('click');params=new URL(f.calls.at(-1).url,'https://site.test').searchParams;assert.equal(params.get('type'),'works');assert.equal(params.get('category'),'game');
+  assert.equal(f.root.querySelectorAll('[data-feed-type]').length,0);
+  assert.equal(f.root.querySelector('.filters').hidden,false);
+  const work={type:'work',id:'work-id'},card={type:'card',id:'card-id',name:'Creator',works:[]};
+  f.calls[0].resolve({items:[card,work],works:[work],total:1,nextCursor:null});await settle();
+  assert.equal(f.root.querySelector('.feed-grid').children.length,1);
+  assert.equal(f.root.querySelector('.feed-grid').children[0].dataset.workId,'work-id');
+  assert.deepEqual(f.social,[]);
 });
-
-test('old links that asked for the mixed view, or for cards together with a works-only filter, open the works view',async t=>{
-  const f=fixture(t);
-  const type=async initial=>{const root=new Element(),count=f.calls.length;await f.mount({mixed:true,initial},root);assert.equal(f.calls.length,count+1);return {type:new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('type'),filtersHidden:root.querySelector('.filters').hidden};};
-  assert.deepEqual(await type({type:'all'}),{type:'works',filtersHidden:false});
-  assert.deepEqual(await type({}),{type:'works',filtersHidden:false});
-  assert.deepEqual(await type({type:'unknown'}),{type:'works',filtersHidden:false});
-  assert.deepEqual(await type({type:'cards'}),{type:'cards',filtersHidden:true});
-  assert.deepEqual(await type({type:'cards',category:'game'}),{type:'works',filtersHidden:false});
-  assert.deepEqual(await type({type:'cards',sort:'likes'}),{type:'works',filtersHidden:false});
-});
-
-test('mixed Feed ignores card data in social updates and preserves type in visit cache',async t=>{
-  const f=fixture(t),card={type:'card',id:'card-id',name:'Creator',works:[]},work={type:'work',id:'work-id'};
-  const panel=await f.mount({mixed:true,initial:{type:'cards'}});
-  f.calls[0].resolve({items:[card,work],works:[work],total:2,nextCursor:null});await settle();assert.deepEqual(f.social,[work]);
-  panel.dispose();const restored=new Element();await f.mount({mixed:true,initial:{type:'cards'}},restored);assert.equal(f.calls.length,1);
-  await f.mount({mixed:true,initial:{type:'works'}},new Element());assert.equal(f.calls.length,2);
+test('retired card URLs normalize to works, keep filters and restore only the works cache',async t=>{
+  const f=fixture(t),initial={type:'cards',q:'rain',sort:'newest',following:'1'};
+  const panel=await f.mount({mixed:true,initial});
+  assert.equal(f.queries.at(-1).type,'works');assert.equal(f.queries.at(-1).q,'rain');assert.equal(f.queries.at(-1).following,'1');
+  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('type'),'works');
+  const work={id:'work-id'};f.calls[0].resolve({works:[work],total:1,nextCursor:null});await settle();panel.dispose();
+  const returned=new Element();await f.mount({mixed:true,initial:{...initial,type:'works'}},returned);
+  assert.equal(f.calls.length,1);assert.equal(returned.querySelector('.feed-grid').children[0].dataset.workId,'work-id');
+  const root=new Element();await f.mount({mixed:true,initial:{type:'all',category:'game',sort:'likes'}},root);
+  assert.equal(f.queries.at(-1).type,'works');assert.equal(root.querySelector('.filters').hidden,false);
+  assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'game');
 });

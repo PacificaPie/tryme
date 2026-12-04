@@ -77,3 +77,9 @@ test('explicit retry gets one recovery budget, and disposal cancels recovery',()
   env.bridge.retry();assert.equal(env.navigations,4);env.bridge.dispose();env.tick(30000);assert.equal(env.navigations,4);assert.equal(env.pending.size,0);
   const fresh=setup();fresh.bridge.dispose();fresh.tick(30000);assert.equal(fresh.navigations,0);assert.equal(fresh.pending.size,0);
 });
+
+test('refresh sends a new payload revision without navigating the frame and rejects an obsolete acknowledgement',()=>{
+  const env=setup();env.ready('same-document');env.ack();const previous=env.sent.at(-1).message.requestId;
+  env.bridge.refresh();assert.equal(env.sent.at(-1).message.requestId,previous+1);assert.equal(env.navigations,0);
+  env.ack('rendered',previous);assert.equal(env.statuses.at(-1),'loading');env.ack();assert.equal(env.statuses.at(-1),'rendered');assert.equal(env.pending.size,0);env.bridge.dispose();
+});

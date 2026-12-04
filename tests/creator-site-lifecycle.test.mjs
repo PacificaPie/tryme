@@ -147,3 +147,12 @@ test('an old account’s save completion cannot clear another account’s in-fli
   f.calls[1].resolve({card:{id:'other-card'}});await newSave;
   assert.equal(f.context.cardPending,false);assert.deepEqual(f.navigations,['/card/other-card?saved=1']);
 });
+
+test('live numbers refresh an unchanged preview in place without replacing its pending save identity',()=>{
+  const f=fixture(),preview=f.context.preview,key=preview.saveKey,fingerprint=preview.fingerprint;
+  f.context.syncCardPreview({...f.context.me,stats:{works:2,plays:3,favorites:1}});
+  assert.equal(f.context.preview,preview);assert.equal(preview.saveKey,key);assert.equal(preview.fingerprint,fingerprint);
+  assert.deepEqual(plain(preview.stats),{works:2,plays:3,favorites:1});assert.equal(f.writes.length,1);
+  f.context.syncCardPreview({...f.context.me,stats:{works:2,plays:3,favorites:1}});assert.equal(f.writes.length,1);
+  f.context.syncCardPreview({...f.context.me,stats:null});assert.equal(preview.stats,null);assert.equal(preview.saveKey,key);
+});

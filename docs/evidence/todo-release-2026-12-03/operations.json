@@ -1,0 +1,47 @@
+{
+  "scope": "Local fixture: real router + SQLite, synthetic identities, no production or provider calls",
+  "checks": [
+    {
+      "lostResponseRetry": true,
+      "auditWrittenOnce": true
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "pagination": true,
+      "search": true,
+      "category": true,
+      "boost": true,
+      "hideRestore": true,
+      "excludeRestore": true,
+      "concurrentConflict": true,
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "pagination": true,
+      "search": true,
+      "category": true,
+      "boost": true,
+      "hideRestore": true,
+      "excludeRestore": true,
+      "concurrentConflict": true,
+      "horizontalOverflow": false
+    },
+    {
+      "actor": "author",
+      "consoleDenied": true
+    },
+    {
+      "actor": "guest",
+      "consoleDenied": true
+    }
+  ],
+  "errors": [],
+  "browser": "159.0.8154.6"
+}

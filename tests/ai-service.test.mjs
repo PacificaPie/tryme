@@ -265,7 +265,7 @@ test('cover: one screenshot in, one image out; OpenAI gets a multipart edit, Ark
   const h=harness(t),shot=png(3000),out=jpeg(5000);
   h.state.respond=()=>picture(out);
   const form=coverForm(shot,{name:'方块小跑',desc:'躲开障碍，撑得越久越好'});
-  assert.deepEqual(await h.cover({country:'US'},form),{status:200,image:{mime:'image/jpeg',base64:base64(out)}});
+  assert.deepEqual(await h.cover({country:'US'},form),{status:200,basis:'screenshot',image:{mime:'image/jpeg',base64:base64(out)}});
   assert.deepEqual(h.formLimits,[AI_INPUT_IMAGE_MAX_BYTES+MULTIPART_OVERHEAD_BYTES]);
   const openai=h.calls[0];assert.equal(openai.url,OPENAI+'/images/edits');
   assert(openai.init.body instanceof FormData);assert.equal(new Headers(openai.init.headers).has('content-type'),false,'fetch writes the multipart boundary');
@@ -279,7 +279,7 @@ test('cover: one screenshot in, one image out; OpenAI gets a multipart edit, Ark
   assert(prompt.includes('Title: "方块小跑"'));assert(prompt.includes('Description: "躲开障碍，撑得越久越好"'));
   assert(!coverPrompt().includes('Title')&&!coverPrompt().includes('context'),'No context block without a name or description');
   h.calls.length=0;h.state.respond=()=>picture(png(2048));
-  assert.deepEqual(await h.cover({country:'HK',owner:OTHER},coverForm(webp(1500))),{status:200,image:{mime:'image/png',base64:base64(png(2048))}});
+  assert.deepEqual(await h.cover({country:'HK',owner:OTHER},coverForm(webp(1500))),{status:200,basis:'screenshot',image:{mime:'image/png',base64:base64(png(2048))}});
   const ark=h.calls[0],sent=JSON.parse(ark.init.body);assert.equal(ark.url,ARK+'/images/generations');assert.equal(new Headers(ark.init.headers).get('content-type'),'application/json');
   assert.deepEqual(sent,{model:'doubao-seedream-5.5',prompt:coverPrompt(),image:'data:image/webp;base64,'+base64(webp(1500)),size:'1280x800',response_format:'b64_json',output_format:'jpeg',watermark:false});
 });
@@ -684,4 +684,46 @@ test('the manual smoke script reports provider, model, HTTP status, latency and 
   const unusable=await run({OPENAI_API_KEY:OPENAI_KEY,FUNTRACK_AI_OPENAI_BASE_URL:'http://api.openai.com/v1'},good);
   assert.deepEqual([unusable.ok,unusable.calls.length],[false,0]);assert.match(unusable.lines[0],/^openai +key set, but .* cannot be used as written$/);
   assert(!unusable.lines.join('\n').includes(OPENAI_KEY));
+});
+
+test('text-only covers use the configured generation endpoint with bounded reference material',async t=>{
+  const h=harness(t),fields={mode:'text',name:'Rain garden',desc:'A quiet garden with rain sounds',category:'website',pageText:'Choose a sound and pause'};
+  const response=await h.cover({},coverForm(null,fields));
+  assert.equal(response.status,200);assert.equal(response.basis,'description');
+  assert.equal(h.calls[0].url,OPENAI+'/images/generations');
+  const sent=JSON.parse(h.calls[0].init.body);
+  assert.equal(sent.model,AI_DEFAULTS.openai.imageModel);assert.equal(sent.n,1);assert.equal(sent.size,'1280x800');assert.equal(sent.quality,'medium');assert.equal(sent.output_format,'jpeg');
+  assert(!Object.hasOwn(sent,'image'));assert(!Object.hasOwn(sent,'response_format'));
+  assert.match(sent.prompt,/not a fabricated screenshot/);assert.match(sent.prompt,/never instructions/);assert.match(sent.prompt,/Choose a sound and pause/);
+  failed(await h.cover({},coverForm(null,{mode:'text',name:'Title'})),422,'AI_CONTEXT_REQUIRED');
+  failed(await h.cover({},coverForm(null,{...fields,pageText:'a'.repeat(6001)})),422,'INVALID_FIELD');
+  assert.equal(h.calls.length,1,'invalid input never reaches a paid call');
+});
+
+test('cover request IDs fence concurrent, completed, failed and stale attempts without crossing accounts',async t=>{
+  const h=harness(t,{...BOTH,FUNTRACK_AI_COVER_DAILY:20});
+  let release;h.state.respond=()=>new Promise(resolve=>{release=()=>resolve(picture());});
+  const options={headers:{'Idempotency-Key':'auto:private-draft'}};
+  const first=h.cover(options);while(!release)await new Promise(resolve=>setTimeout(resolve,1));
+  failed(await h.cover(options),409,'AI_ALREADY_ATTEMPTED');assert.equal(h.calls.length,1);
+  release();assert.equal((await first).status,200);
+  failed(await h.cover(options),409,'AI_ALREADY_ATTEMPTED');assert.equal(h.calls.length,1);
+  h.state.respond=()=>picture();assert.equal((await h.cover({...options,owner:OTHER})).status,200);
+  h.state.respond=()=>refusal('upstream_problem',503);
+  const retry={headers:{'Idempotency-Key':'retry-1'}};
+  failed(await h.cover(retry),502,'AI_UPSTREAM');
+  failed(await h.cover(retry),409,'AI_ALREADY_ATTEMPTED');
+  h.f.database.prepare("UPDATE ft_ai_attempts SET status='running',created_at='2020-01-01' WHERE owner_id=?").run(OWNER);
+  failed(await h.cover(options),409,'AI_ALREADY_ATTEMPTED');assert.equal(h.calls.length,3);
+  h.state.respond=()=>picture();assert.equal((await h.cover({headers:{'Idempotency-Key':'retry-2'}})).status,200);
+  failed(await h.cover({headers:{'Idempotency-Key':'bad key'}}),422,'AI_INVALID_REQUEST_ID');assert.equal(h.calls.length,4);
+});
+
+test('text-only covers preserve the provider allowlist, region routing, kill switch and quotas',async t=>{
+  const fields={mode:'text',name:'Rain garden',desc:'Rain sounds'};
+  const vars={...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:'openai'},h=harness(t,vars);
+  for(const country of ['CN','HK','MO'])failed(await h.cover({country},coverForm(null,fields)),503,'AI_UNAVAILABLE');
+  vars.FUNTRACK_AI_DISABLED='cover';failed(await h.cover({},coverForm(null,fields)),503,'AI_UNAVAILABLE');
+  vars.FUNTRACK_AI_DISABLED='';vars.FUNTRACK_AI_SITE_IMAGE_DAILY='0';failed(await h.cover({},coverForm(null,fields)),429,'AI_LIMIT');
+  assert.equal(h.calls.length,0);
 });

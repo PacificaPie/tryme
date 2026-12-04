@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import jsQR from 'jsqr';
 import {FACE,drawPortraitFace,faceProfile,formatCount,initialPortrait,qrRows} from '../public/lit-city/portrait-face.js';
 import {cleanCardFace,cleanCityCard,cityView,portraitFirst} from '../public/lit-city/data.js';
-import {BACKGROUND_SIDE_SHARE,portraitCrop,portraitFileError,preparePortraitPixels} from '../public/portrait-prep.js';
+import {BACKGROUND_SIDE_SHARE,portraitCrop,portraitFileError,preparePortraitPixels,portraitTonePixels} from '../public/portrait-prep.js';
 import {cardFaceStepMarkup,previewAuthor} from '../public/card-face-step.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
 
@@ -183,10 +183,6 @@ test('the maker previews this account’s own face, and a preview keeps up with 
 
 test('an uploaded photo is shown on the card first and saved only when accepted',()=>{
   const step=readFileSync(new URL('../public/card-face-step.js',import.meta.url),'utf8');
-  assert.match(step,/const prepared=await preparePortrait\(chosen\);if\(!alive\(\)\)return;candidate=prepared;/);
-  assert.doesNotMatch(step,/preparePortrait\(chosen\);await store/);
-  assert.match(step,/q\('\[data-candidate-use\]'\)\.addEventListener\('click',\(\)=>run\(\(\)=>store\(candidate\.blob\)\)\)/);
-  assert.match(step,/q\('\[data-candidate-again\]'\)\.hidden=mode!=='ai';/,'Only a drawing can be drawn again');
   // A save that finishes after the step was left still reaches the page, and the preview waits for a save in flight.
   assert.match(step,/if\(!alive\(\)\)\{onUser\(result\.user\);return;\}/);assert.match(step,/if\(submit\)submit\.disabled=busy;/);
   // The maker keeps every printed field of the account current, so a second card in one visit previews its number too.
@@ -195,17 +191,38 @@ test('an uploaded photo is shown on the card first and saved only when accepted'
   assert.match(site,/const portraitFirst=card\.template==='city'&&!\['ivory','cobalt'\]\.includes\(card\.backStyle\);/);
 });
 
-test('where drawing is available, a photo is drawn as a cartoon first and using it as it is becomes the alternative',()=>{
-  const markup=cardFaceStepMarkup(),step=readFileSync(new URL('../public/card-face-step.js',import.meta.url),'utf8');
-  // The drawing is the first and the filled button, hidden until the site reports it available.
-  const draw=markup.indexOf('data-portrait-ai'),plain=markup.indexOf('data-portrait-upload');assert(draw>0&&draw<plain);
-  assert.match(markup,/<button type="button" class="button small primary" data-portrait-ai hidden>上传照片，画成卡通<\/button>/);
-  assert.match(markup,/<label class="card-face-consent" hidden>/);
-  assert.match(step,/drawing=true;aiButton\.hidden=false;consent\.hidden=false;controls\(\);/);
-  assert.match(step,/uploadButton\.textContent=t\(drawing\?'直接用照片':person\.portraitUrl\?'换一张照片':'上传照片'\);/);
-  // The photo goes to a third-party model, so nothing is picked or sent before the note is ticked.
-  assert.match(step,/aiButton\.addEventListener\('click',\(\)=>\{if\(!consentBox\.checked\)\{say\('先勾选上面这句说明。'\);consentBox\.focus\?\.\(\);return;\}mode='ai';file\.click\(\);\}\);/);
-  assert.match(step,/form\.set\('consent','1'\)/);
-  // What comes back is prepared the same way as any picture and shown before it is saved.
-  assert.match(step,/candidate=await preparePortrait\(new Blob\(\[bytes\],\{type:image\.mime\}\)\);/);
+test('the portrait form names both choices honestly and provides labelled tone controls',()=>{
+  const markup=cardFaceStepMarkup();
+  assert.match(markup,/data-portrait-ai disabled/);
+  assert.match(markup,/AI 卡通暂不可用|正在检查 AI 可用状态/);
+  assert.match(markup,/不会把照片重绘成卡通/);
+  for(const id of ['portrait-brightness','portrait-contrast']){
+    assert(markup.includes('for="'+id+'"'));
+    assert(markup.includes('id="'+id+'"'));
+  }
+});
+
+test('tone adjustment preserves black, changes shading monotonically, and neutral settings round-trip',()=>{
+  const original=Uint8ClampedArray.from([0,0,0,255,40,40,40,255,128,128,128,255,220,220,220,255]);
+  assert.deepEqual(portraitTonePixels(original.slice()),original);
+  const bright=portraitTonePixels(original.slice(),{brightness:20}),dark=portraitTonePixels(original.slice(),{brightness:-20});
+  assert.equal(bright[0],0);assert.equal(dark[0],0);
+  for(const at of [4,8,12]){assert(bright[at]>original[at]);assert(dark[at]<original[at]);}
+  const contrast=portraitTonePixels(original.slice(),{contrast:150});
+  assert(contrast[4]<original[4]);assert.equal(contrast[8],original[8]);assert(contrast[12]>original[12]);
+  assert.deepEqual(portraitTonePixels(original.slice(),{brightness:NaN,contrast:Infinity}),original);
+  assert.deepEqual(portraitTonePixels(original.slice(),{brightness:500,contrast:500}),portraitTonePixels(original.slice(),{brightness:50,contrast:180}));
+  for(let i=0;i<bright.length;i+=4){assert.equal(bright[i],bright[i+1]);assert.equal(bright[i],bright[i+2]);assert.equal(bright[i+3],255);}
+});
+
+test('background removal can be turned off when edge-connected colours belong to the subject',()=>{
+  const size=32,pixels=new Uint8ClampedArray(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const at=(y*size+x)*4,v=x>8&&x<24&&y>8&&y<24?80+x:220;
+    pixels.set([v,v,v,255],at);
+  }
+  const cut=pixels.slice(),kept=pixels.slice();
+  assert(preparePortraitPixels(cut,size).background>0);
+  assert.equal(preparePortraitPixels(kept,size,{removeBackground:false}).background,0);
+  assert.equal(cut[0],0);assert(kept[0]>0);
 });

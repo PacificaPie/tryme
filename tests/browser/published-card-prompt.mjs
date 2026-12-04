@@ -66,7 +66,6 @@ async function publish(kind, { failFirst = false } = {}) {
   await page.locator('#publish-desc').fill('一件用于本地验收的新作品。A local acceptance work.');
   await page.locator('#publish-category').selectOption('game');
   await page.getByRole('button', { name: /^(下一步|Next)$/ }).click();
-  await page.locator('[data-media-action="cover:skip"]').click(); await page.locator('[data-media-action="video:skip"]').click();
   const submit = page.getByRole('button', { name: /^(确认并发布|Confirm and publish)$/ });
   if (failFirst) {
     await page.route('**/api/works', route => route.request().method() === 'POST' ? route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Local failure test' } } }) : route.continue(), { times: 1 });

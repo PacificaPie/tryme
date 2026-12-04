@@ -1,0 +1,44 @@
+{
+  "records": [
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "source": "html",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "source": "folder",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "source": "github",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "result": "passed"
+    }
+  ],
+  "errors": [],
+  "postPaths": [
+    "/api/publish-drafts",
+    "/api/publish-drafts/482a79c6-35ee-40de-b4e5-71b14f007737/capture",
+    "/api/works",
+    "/api/publish-drafts",
+    "/api/publish-drafts/c40ddd70-d7fb-4db0-bc6f-3e32de1f6ca9/capture",
+    "/api/works",
+    "/api/imports/github",
+    "/api/publish-drafts",
+    "/api/publish-drafts/b8e4b0bf-7f65-4a6c-8b4d-6ef00831c2fb/capture",
+    "/api/works"
+  ]
+}

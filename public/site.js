@@ -1,3 +1,5 @@
+import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
+import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {createSaveOutbox} from './game-save-outbox.js';
 import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
@@ -7,7 +9,8 @@ import { renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
-import { mountPublishMedia, sourceForm } from './publish-media.js';
+import { mountPublishDraft, sourceForm } from './publish-draft.js';
+import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import { publishPolishMarkup, publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
@@ -15,8 +18,7 @@ import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
 import { mountCategoryHint } from './category-hint.js';
-import { mountCoverReview } from './cover-review.js';
-import { previewMarkup, previewButton, mountVideoPreviews, mountAutoPreview } from './video-preview.js';
+import { previewMarkup, previewButton, mountVideoPreviews } from './video-preview.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
 import { createSaveSync } from './game-saves.js';
@@ -68,8 +70,8 @@ let onboardingState=null, onboardingPanel=null;
 const onboardingInvitation=createOnboardingInvitation();
 const publishedCardPrompt=createPublishedCardPrompt();
 mountMenus();
-let discussionPanel = null, cardFaceStep = null;
-let finishRouteLoading = null, publishedExternalCover = null, publishCoverDraft = null, publishWizard = null, publishedAutoCover = null, publishedAutoPreview = null, publishedVideos = null;
+let discussionPanel = null, cardFaceStep = null, cardStatsPanel = null;
+let finishRouteLoading = null, publishUploadDraft = null, publishWizard = null, publishedVideos = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => crypto.randomUUID();
 const read = (key, fallback) => { try { return JSON.parse(sessionStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -107,7 +109,7 @@ async function api(path, options={}) {
   try {response=await fetch(path,{...options,credentials:publicRead?'omit':'same-origin',headers});} catch {throw new ApiError("连接暂时中断，请重试。",0,'NETWORK');}
   let data;try{data=await response.json();}catch{throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
   assertCurrent();
-  if(path==='/api/me'&&response.ok)assertAuthAccount(data.user?.id);
+  if(path==='/api/me'&&response.ok){assertAuthAccount(data.user?.id);if(data.user)data.user.canOperate=Boolean(data.canOperate);}
   if(!response.ok){const error=new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);for(const field of ['current','existingWork','existingVersion'])if(data.error?.[field])error[field]=data.error[field];throw error;}
   return data;
 }
@@ -137,6 +139,7 @@ function identity(){
         <p class="account-group-label" id="account-creation-label">${t('创作')}</p>
         <a href="#/studio/works">${t('创作中心')}</a>
         <a href="#/cards">${t('我的名片')}</a>
+        ${me.canOperate?'<a href="/operations.html">运营后台</a>':''}
         ${!onboardingState?.creatorReady?`<a href="#/welcome">${t('创作入门')}</a>`:''}
       </div>
       <div class="account-session"><a href="${esc(authURL('sign-out','/site.html#/feed'))}" target="_top">${t('退出登录')}</a></div>
@@ -194,7 +197,7 @@ function saveCardDraft(){for(const key of ['name','bio','headline','website','av
 function syncCardPreview(user){
   if(!preview||preview.authorId!==user?.id)return;
   const updated=withCardIdentity(preview,user),fingerprint=cardPreviewFingerprint(updated);
-  if(cardPreviewFingerprint(preview)===fingerprint)return;
+  if(cardPreviewFingerprint(preview)===fingerprint){if(JSON.stringify(preview.stats??null)!==JSON.stringify(updated.stats??null)){preview.stats=updated.stats;write(storage.preview,preview);}return;}
   preview={...updated,fingerprint,saveKey:uid()};write(storage.preview,preview);
 }
 function savePublish(){write(storage.publish,publishDraft);}
@@ -231,8 +234,9 @@ async function renderRoute(options={}){
   if(!options.localeOnly)visitRecorded=false;
   onboardingPanel?.dispose();onboardingPanel=null;
   notificationPage?.dispose();notificationPage=null;notificationCenter.onRoute();
+  cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
-  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishCoverDraft?.dispose();publishCoverDraft=null;publishedExternalCover?.dispose();publishedExternalCover=null;publishedAutoCover?.dispose();publishedAutoCover=null;publishedAutoPreview?.dispose();publishedAutoPreview=null;publishedVideos?.dispose();publishedVideos=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
+  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishUploadDraft?.dispose();publishUploadDraft=null;publishedVideos?.dispose();publishedVideos=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
@@ -287,7 +291,7 @@ async function renderDiscover(r,number){
   });
   const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
     if(number!==routeNumber)return;
-    const params=new URLSearchParams();if(query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
+    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
@@ -443,7 +447,7 @@ const githubFileLink=isGithubHTMLURL;
 function githubReady(){return matchingBuild()?.status==='ready'||Boolean(publishFile&&publishDraft.githubImport?.url&&publishDraft.githubImport?.commitSha&&publishDraft.githubImport.url===publishDraft.githubURL?.trim());}
 function stopBuildPolling(){clearTimeout(buildPollTimer);buildPollRevision++;}
 // A packed folder is a local HTML file from here on. A link sends only its address.
-function publishMediaSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
+function publishSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
 function refreshPublishState(){
   const form=$('#publish-form');if(!form)return;
   const d=publishDraft,build=matchingBuild(),building=activeBuild(build),ready=githubReady(),isFile=githubFileLink(d.githubURL),availability=publishAvailability?.state||{status:'checking'},blocked=repositoryImportBlocked(availability,d.githubURL);
@@ -468,12 +472,13 @@ function refreshPublishState(){
   $('#game-file-name').textContent=publishFile?.name||'';
   const sizeNotice=$('#publish-size-notice');sizeNotice.textContent=htmlImportSizeNotice({source:d.source,file:publishFile,build,ready,pending:githubPending});sizeNotice.hidden=!sizeNotice.textContent;
   $('#game-file-remove').hidden=!publishFile;$('#game-file-remove').disabled=publishPending||githubPending;
+  $('#cover-file-name').textContent=coverFile?.name||'';
   $('#cover-file-remove').hidden=!coverFile;$('#cover-file-remove').disabled=publishPending;
-  $('#cover-upload-hint').textContent=t('PNG、JPG 或 WebP，最大 2 MiB。');
+  $('#cover-upload-hint').textContent=t(COVER_UPLOAD_HINT);
   const selectedCover=$('#cover-preview');if(coverPreview){if(selectedCover.getAttribute('src')!==coverPreview)selectedCover.src=coverPreview;selectedCover.hidden=false;}else{selectedCover.removeAttribute('src');selectedCover.hidden=true;}
-  const draftRoot=$('#publish-cover-draft');draftRoot.hidden=false;draftRoot.inert=publishPending;
-  publishCoverDraft?.sync(publishMediaSource());
-  const submit=$('[type="submit"]',form);submit.disabled=!publishCoverDraft?.canPublish||publishPending||githubPending||(d.source==='github'&&!ready);submit.classList.toggle('primary',d.source!=='github'||ready);submit.textContent=publishPending?t("正在发布…"):t("发布作品");
+  const draftRoot=$('#publish-upload-status');draftRoot.hidden=false;draftRoot.inert=publishPending;
+  publishUploadDraft?.sync(publishSource());
+  const submit=$('[type="submit"]',form);submit.disabled=!publishUploadDraft?.canPublish||publishPending||githubPending||(d.source==='github'&&!ready);submit.classList.toggle('primary',d.source!=='github'||ready);submit.textContent=publishPending?t("正在发布…"):t("发布作品");
   $('#publish-error').textContent=t(publishError||(d.source==='github'&&build?.status==='failed'?importErrorText(build):''));
   const related=$('#publish-related');if(related){let repository='';try{const u=new URL(d.githubURL);if(u.hostname==='github.com')repository=u.pathname.replace(/^\/|\/$/g,'').replace(/\.git$/i,'').toLowerCase();}catch{}const matches=d.source==='github'&&repository?publishRelatedWorks.filter(w=>w.source==='html'&&w.build?.repository?.toLowerCase()===repository):[];related.hidden=!matches.length;related.innerHTML=matches.length?`<summary>${t('已有同源作品')}</summary><div>${matches.slice(0,5).map(w=>`<a class="text-link" href="#/studio/works/${encodeURIComponent(w.id)}/update">${esc(t('更新 {name}',{name:w.name}))}</a>`).join('')}</div>`:'';}
   const actions=$('#publish-recovery');if(actions){actions.innerHTML=publishFailure&&publishError===publicationFailureMessage(publishFailure)?publicationFailureActions(publishFailure,{esc}):'';actions.hidden=!actions.innerHTML;}
@@ -498,8 +503,8 @@ async function cancelGithubBuild(){
 }
 function renderPublish(number){
   const d=publishDraft;
-  // Old URL-only drafts stored generated covers as uploaded files. Reconfirm
-  // these through the private controller so a source switch cannot reuse them.
+  if(d.media&&!d.upload)d.key=uid(); // Media choices changed; keep the upload ID, renew the publication request.
+  // Retire source-bound automatic cover files from old drafts; keep manually chosen files.
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
   if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works">${t("← 我的作品")}</a>${head(t("发布作品"))}
     <form id="publish-form" class="form">
@@ -512,17 +517,15 @@ function renderPublish(number){
       ${folderFieldMarkup()}
       <div class="field" id="github-field"><label for="github-url">${t("GitHub 链接")}</label><div class="github-input"><input id="github-url" name="githubURL" type="url" placeholder="${t("https://github.com/作者/仓库")}" value="${esc(d.githubURL||'')}"><button id="github-read" class="button" type="button">${t("导入并构建")}</button></div><p id="github-status" class="file-selected" role="status"></p><section id="github-build-panel" class="build-panel" hidden><progress id="build-progress" max="5" aria-label="${t("构建进度")}"></progress><div class="build-actions"><a id="build-preview" class="button small" target="_blank" rel="noopener">${t("预览试玩 ↗")}</a><button id="build-cancel" class="button quiet small" type="button">${t("取消构建")}</button></div><details class="build-details"><summary>${t("构建记录")}</summary><p id="build-source"></p><pre id="build-logs"></pre></details><p id="build-poll-error" class="error" role="status"></p></section></div>
       <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small>${t("已部署的网站（含 GitHub Pages），将在新窗口打开。")}</small></div>
-      <section id="publish-cover-draft" class="external-cover" hidden></section>
+      <section id="publish-upload-status" class="publish-upload-status" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
-      <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><small id="cover-upload-hint">${t("PNG、JPG 或 WebP，最大 2 MiB。")}</small>${publishAiCoverMarkup()}</div>
+      <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><span id="cover-file-name" class="file-selected"></span><small id="cover-upload-hint">${t(COVER_UPLOAD_HINT)}</small>${publishAiCoverMarkup()}</div>
       <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><a class="button quiet" href="#/studio/works">${t("保存草稿并返回")}</a></div>
-      <details class="sample-links"><summary>${t("示例文件")}</summary><div><a class="text-link" href="/examples/more.html" target="_blank" rel="noopener">${t("浏览 9 个可玩示例 ↗")}</a></div></details>
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
-  publishCoverDraft=mountPublishMedia($('#publish-cover-draft'),{api,saved:publishDraft.media,onPersist:value=>{publishDraft.media=value;savePublish();},onChange:()=>refreshPublishState(),onChoice:(kind)=>{publishDraft.key=uid();if(kind==='cover'){coverFile=null;refreshCoverPreview();void fileStore('delete','cover');}}});
-  if(coverFile)publishCoverDraft.manual(true);
+  publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
@@ -536,7 +539,7 @@ function renderPublish(number){
     kept:publishDraft.categoryKept||(publishDraft.categoryKept={}),onKeep:()=>savePublish()});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
-  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();refreshPublishState();}}).catch(()=>{});
+  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
   form.addEventListener('input',event=>{
     if(!['name','desc','url','source','githubURL','category'].includes(event.target.name))return;
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
@@ -552,7 +555,7 @@ function renderPublish(number){
     if(publishPending||githubPending)return;githubJob++;publishFile=null;publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
   $('#cover-file-remove').addEventListener('click',async()=>{
-    if(publishPending)return;publishCoverDraft?.manual(false);coverFile=null;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');$('#cover-file')?.focus();
+    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');$('#cover-file')?.focus();
   });
   $('#github-read').addEventListener('click',importGithub);$('#build-cancel').addEventListener('click',cancelGithubBuild);pollGithubBuild();
   $('#publish-import-availability').addEventListener('click',event=>{
@@ -561,17 +564,22 @@ function renderPublish(number){
   });
   // One path for a cover the creator picked and for one they accepted from the AI helper.
   const useCoverFile=async(file,input=null)=>{
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024){publishError="请选择不超过 2 MB 的 PNG、JPG 或 WebP 图片。";if(input)input.value='';refreshPublishState();return;}
-    coverFile=file;publishCoverDraft?.manual(true);delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
+    const error=coverFileError(file);if(error){publishError=error;if(input)input.value='';refreshPublishState();return;}
+    coverFile=file;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
   };
   $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(file)return useCoverFile(file,event.target);});
-  // A cover is redrawn from the picture already chosen, else from the screenshot taken of the work.
+  // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
   const publishAi=mountPublishAi(form,{api,isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file);},
-    getCoverSource:async()=>{if(coverFile)return coverFile;const capture=publishCoverDraft?.state.cover;if(capture?.status!=='ready'||!capture.url)return null;const response=await fetch(capture.url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
-  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile),captureStatus:publishCoverDraft?.state.cover?.status}),onStep:step=>{publishDraft.step=step;savePublish();},onError:message=>{publishError=message;refreshPublishState();}});
+    getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===2&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:''};},
+    savedCovers:d.aiCovers||{},
+    persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
+    restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
+    getCoverSource:async()=>coverFile});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile)}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();}};
+  publishWizard={refresh(){folder.refresh();wizard.refresh();publishAi.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();}};
+  publishAi.refresh();
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
 async function importGithub(){
@@ -607,20 +615,20 @@ async function submitPublish(form){
   if(d.source==='github'&&!githubReady()){publishError="请先完成当前 GitHub 项目的导入。";refreshPublishState();return;}
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
-  if(!publishCoverDraft?.canPublish){publishError='请先确认封面和视频，或明确选择跳过。';refreshPublishState();return;}
-  const body=sourceForm({...publishMediaSource(),uploadId:publishCoverDraft?.state?.uploadId});body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
-  if(coverFile)body.set('cover',coverFile);
-  for(const [key,value] of Object.entries(publishCoverDraft.choices))body.set(key,value);
+  if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
+  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
+  if(coverFile){const error=coverFileError(coverFile);if(error){publishError=error;refreshPublishState();return;}body.set('cover',coverFile);}
+  for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);
   publishPending=true;refreshPublishState();
   try{
-    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','cover')]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
+    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','cover'),...Object.keys(d.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
   }catch(error){publishPending=false;publishFailure=error;publishError=['DUPLICATE_WORK','VERSION_UNCHANGED','VERSION_ALREADY_EXISTS'].includes(error.code)?publicationFailureMessage(error):importErrorText(error);refreshPublishState();if(route().path==='/publish'&&error.status===401)$('#publish-error').innerHTML=esc(t(error.message))+` <a class="text-link" target="_top" href="${esc(signinURL())}">${t("重新登录")}</a>`;}
 }
 async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(3)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布，已保存你确认的封面和视频选择。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(3)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布。可以查看展示效果，或继续编辑作品信息。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
   mountPublishedCardChoice($('#published-card-choice'),{prompt:publishedCardPrompt,owner,work,current:()=>number===routeNumber&&owner===draftOwner&&me?.id===owner,go});
   publishedVideos=mountVideoPreviews($('#published-work-tile'));
 
@@ -662,11 +670,12 @@ async function renderBuilder(r,number){
     $('#selection-order').addEventListener('click',event=>{const button=event.target.closest('[data-reorder]');if(!button)return;const from=cardDraft.ids.indexOf(button.dataset.reorder),to=from+Number(button.dataset.direction);if(to<0||to>=cardDraft.ids.length)return;[cardDraft.ids[from],cardDraft.ids[to]]=[cardDraft.ids[to],cardDraft.ids[from]];invalidatePreview();refresh();});$('#to-template').addEventListener('click',()=>go('/cards/me/template'));return;
   }
   if(step===1){
-    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与形象"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile">${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>`,'mine'),number))return;
+    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与形象"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile">${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>${cardStatsMarkup()}`,'mine'),number))return;
     const form=$('#card-profile'),owner=me.id;
     const faceStep=cardFaceStep=mountCardFaceStep({root:form,user:me,english:getLocale()==='en',isCurrent:current,notify,
       api:(path,options)=>{if(me?.id!==owner||draftOwner!==owner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');return api(path,options);},
       onUser:user=>{if(me?.id!==owner||user?.id!==owner)return;me={...me,...user};identity();syncCardPreview(me);}});
+    cardStatsPanel=mountCardStats($('[data-card-stats]'),{initialStats:me.stats,isCurrent:current,read:async signal=>(await api('/api/me/card-face',{signal,cache:'no-store'})).face.stats,onStats:stats=>{me={...me,stats};faceStep.update({stats});syncCardPreview(me);}});
     const captureProfile=()=>{cardDraft.signature=form.elements.signature.value;invalidatePreview();};
     form.addEventListener('input',captureProfile);
     form.addEventListener('submit',event=>{
@@ -676,8 +685,8 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}`,'mine'),number))return;
-  mountCard(preview,'/cards/me/preview');$('#save-card').addEventListener('click',saveCard);
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
+  mountCard(preview,'/cards/me/preview');mountLiveCardStats(preview,number);$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
@@ -727,13 +736,21 @@ function mountCard(card,key){
     status.hidden=state==='rendered'||state==='empty';status.dataset.state=state;
     if(!status.hidden){status.innerHTML=busy?`${loadingMark()}<span>${t('正在加载 3D 名片…')}</span>`:`<span>${t(state==='fallback'?'当前浏览器暂未显示 3D，作品列表仍可查看。':'3D 名片加载超时，请重试。')}</span><button type="button" class="button small">${t('重新加载 3D')}</button>`;status.querySelector('button')?.addEventListener('click',()=>bridge.retry());}
   }});
+  gallery.refresh=()=>bridge.refresh();
   gallery.dispose=()=>{bridge.dispose();clearTimeout(gallery.restoreTimer);};
 }
 function initializeGallery(gallery){
   gallery.view=normalizeGalleryView(gallery.card,gallery.view);
-  const card=gallery.card,mine=card.id==='preview'&&card.authorId===me?.id;
+  const card=gallery.card;
   return {locale:getLocale(),author:{id:card.authorId,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||"",...cardProfile(card),
-    latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:(mine&&me.stats)||card.stats||null},works:gallery.card.works.map(w=>({id:w.id,name:w.name,desc:w.desc,cover:safeCover(w.coverUrl),kind:w.source==='url'?"外链作品":"网页游戏",version:w.version})),...gallery.view};
+    latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:card.stats||null},works:gallery.card.works.map(w=>({id:w.id,name:w.name,desc:w.desc,cover:safeCover(w.coverUrl),kind:w.source==='url'?"外链作品":"网页游戏",version:w.version})),...gallery.view};
+}
+function mountLiveCardStats(card,number){
+  const owner=me?.id,current=()=>number===routeNumber&&me?.id===owner;
+  cardStatsPanel=mountCardStats($('[data-card-stats]'),{initialStats:card.stats,isCurrent:current,
+    read:async signal=>card.id==='preview'?(await api('/api/me/card-face',{signal,cache:'no-store'})).face.stats:(await api('/api/cards/'+encodeURIComponent(card.id),{signal,cache:'no-store'})).card.stats,
+    onStats:stats=>{card.stats=stats;if(card.id==='preview'&&card.authorId===me?.id){me={...me,stats};syncCardPreview(me);}if(currentGallery?.card===card)currentGallery.refresh();},
+  });
 }
 async function saveCard(){
   if(cardPending||!preview)return;syncCardPreview(me);if(!isPinnedPreview(preview)){go('/cards/me/template');return;}
@@ -758,10 +775,10 @@ async function saveCard(){
   }
 }
 async function renderCard(r,number,countView=true){
-  const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id),template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}<section class="card-template-reuse"><div><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}</p></div><a class="button" href="#/cards/me?templateFrom=${encodeURIComponent(card.id)}">${t(remixActionLabel(card))} ↗</a></section><div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t("更新名片封面")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
-  if(own)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
-  mountCard(card,r.raw);if(countView){postAction('card_view',{cardId:card.id});visitRecorded=true;}
+  const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?cardStatsMarkup():''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t("更新名片封面")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(own&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
+  mountCard(card,r.raw);if(card.template==='city')mountLiveCardStats(card,number);if(countView){postAction('card_view',{cardId:card.id});visitRecorded=true;}
 }
 
 function syncSocial(work,requestedAt=performance.now()){

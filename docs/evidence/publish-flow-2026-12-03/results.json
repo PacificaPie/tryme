@@ -1,0 +1,79 @@
+{
+  "records": [
+    {
+      "width": 1440,
+      "locale": "zh-CN",
+      "source": "html",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "coverBytes": 4194304,
+      "restoredDraft": true,
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "source": "folder",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "coverBytes": 4194304,
+      "restoredDraft": true,
+      "result": "passed"
+    },
+    {
+      "width": 320,
+      "locale": "zh-CN",
+      "source": "github",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "coverBytes": 4194304,
+      "restoredDraft": false,
+      "result": "passed"
+    },
+    {
+      "width": 390,
+      "locale": "en",
+      "source": "url",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "coverBytes": 0,
+      "restoredDraft": false,
+      "result": "passed"
+    },
+    {
+      "width": 1440,
+      "locale": "en",
+      "source": "build",
+      "existingVideoPlayed": true,
+      "rangeStatus": 206,
+      "newVideoAttempts": 0,
+      "coverBytes": 0,
+      "restoredDraft": false,
+      "result": "passed"
+    }
+  ],
+  "errors": [],
+  "postPaths": [
+    "/api/publish-drafts",
+    "/api/publish-drafts",
+    "/api/ai/cover",
+    "/api/publish-drafts",
+    "/api/works",
+    "/api/works/cb818755-dbaf-4b45-b1c9-29dd72519920/versions",
+    "/api/publish-drafts",
+    "/api/publish-drafts",
+    "/api/works",
+    "/api/imports/github",
+    "/api/publish-drafts",
+    "/api/works",
+    "/api/publish-drafts",
+    "/api/works",
+    "/api/builds",
+    "/api/publish-drafts",
+    "/api/works"
+  ]
+}

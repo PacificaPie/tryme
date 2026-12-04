@@ -1,0 +1,42 @@
+[
+  {
+    "results": [],
+    "success": true,
+    "meta": {
+      "duration": 1
+    }
+  },
+  {
+    "results": [],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  },
+  {
+    "results": [],
+    "success": true,
+    "meta": {
+      "duration": 1
+    }
+  },
+  {
+    "results": [
+      {
+        "author_id": "ops-fixture-author",
+        "archived_at": null,
+        "category": "game",
+        "visibility": "listed",
+        "discovery_revision": 2,
+        "hidden": 1,
+        "boost": 100,
+        "operations_revision": 1,
+        "audit_count": 1
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]

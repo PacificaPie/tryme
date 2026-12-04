@@ -18,7 +18,7 @@ const archive=async(f,id,action='archive')=>{const {work}=await f.get(id),result
 const anonymous=async(path,init={})=>{const response=await handleAPI(new Request('https://site.test'+path,init));return {status:response.status,...await response.json()};};
 
 test('migration 0024 is additive: existing works, interactions, cards and notifications are untouched',async t=>{
-  const f=fixture(t,{through:23}),{work}=await f.publish({cover:true}),legacy=f.seed({owner:OTHER});
+  const f=fixture(t,{through:23,operationsPrerequisite:true}),{work}=await f.publish({cover:true}),legacy=f.seed({owner:OTHER});
   assert.equal((await f.api('/api/works/'+work.id+'/like',{method:'POST',owner:OTHER,body:{liked:true}})).status,200);
   assert.equal((await f.api('/api/works/'+work.id+'/comments',{method:'POST',owner:OTHER,body:{body:'Before favourites'}})).status,201);
   assert.equal((await f.api('/api/creators/'+OWNER+'/follow',{method:'POST',owner:OTHER,body:{following:true}})).status,200);
@@ -151,7 +151,7 @@ test('favourites reach public and frozen DTOs only as one total on an opened car
   const f=fixture(t),{work}=await f.publish({cover:true});
   await favorite(f,work.id,true,OWNER);await favorite(f,work.id,true,OTHER);
   const saved=await f.api('/api/cards',{method:'POST',body:{name:'Creator',bio:'',template:'editorial',workIds:[work.id]}});assert.equal(saved.status,201);
-  assert.equal((await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',body:{listed:true,expectedRevision:0}})).status,200);
+  assert.equal((await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',body:{listed:true,expectedRevision:0}})).status,409);
   const published=await f.publish({bytes:html('second')});
   const signedHeaders={'oai-authenticated-user-id':OTHER,'oai-authenticated-user-email':OTHER+'@example.test'};
   for(const [name,value] of [
@@ -310,7 +310,7 @@ test('a page reads the per-account index in order instead of sorting every favou
 
 test('code deployed ahead of the migration keeps the Feed and work pages working; only favourites fail',async t=>{
   // through:23 stops before 0024, the state of a database whose migration has not run yet.
-  const f=fixture(t,{through:23}),{work}=await f.publish({cover:true});
+  const f=fixture(t,{through:23,operationsPrerequisite:true}),{work}=await f.publish({cover:true});
   const feed=await f.api('/api/discover');assert.equal(feed.status,200,JSON.stringify(feed.error));assert.equal(feed.works.length,1);assert.equal(feed.works[0].favoritedByMe,false);
   const page=await f.api('/api/works/'+work.id);assert.equal(page.status,200);assert.equal(page.work.favoritedByMe,false);assert.equal(page.work.likedByMe,false);
   assert.equal((await f.api('/api/works?mine=1')).status,200);

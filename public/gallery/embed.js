@@ -51,5 +51,5 @@ export function createGalleryBridge({frame, payload, isCurrent = () => true, onS
   function dispose() { if (disposed) return; disposed = true; clear(); events.removeEventListener('message', receive); frame.removeEventListener('load', loaded); frame.removeEventListener('error', failed); }
   events.addEventListener('message', receive); frame.addEventListener('load', loaded); frame.addEventListener('error', failed);
   start();
-  return {retry, dispose};
+  return {retry, refresh:()=>start(), dispose};
 }

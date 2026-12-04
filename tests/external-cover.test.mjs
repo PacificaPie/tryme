@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,OWNER,OTHER,handleAPI} from './helpers/router-fixture.mjs';
+import {fixture,OWNER,OTHER,handleAPI} from './helpers/legacy-media-fixture.mjs';
 import {createCoverReviewService,COVER_REVIEW_LIMITS} from '../lib/funtrack/cover-review-service.mjs';
 import {externalURL,publicAddress,createCaptureNetwork} from '../lib/funtrack/external-cover-network.mjs';
 const jpeg=new Uint8Array([255,216,255,224,1,2,3]),captured=()=>({bytes:jpeg,mime:'image/jpeg'});
@@ -10,7 +10,7 @@ const path=work=>'/api/works/'+work.id+'/cover-review';
 const state=(f,work)=>f.api(path(work));
 const action=(f,work,action,extra={})=>f.api(path(work),{method:'POST',body:{action,versionId:work.versionId,expectedRevision:work.revision,...extra}});
 
-test('external publication queues one private candidate; only explicit acceptance updates immutable metadata',async t=>{
+test('seeded legacy external job keeps one private candidate; only explicit acceptance updates immutable metadata',async t=>{
  const f=fixture(t,{externalCover:true}),{work}=await publish(f),s=service(f);
  assert.equal((await state(f,work)).status,'queued');assert.equal(f.count('ft_auto_cover_jobs'),0);
  const card=await f.api('/api/cards',{method:'POST',body:{name:'Test',bio:'',template:'wall',workIds:[work.id]}});assert.equal(card.status,201);

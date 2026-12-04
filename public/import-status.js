@@ -9,9 +9,9 @@ let uploadMaximum=HTML_MAX_BYTES;
 export function setUploadCapabilities(value){uploadMaximum=value?.enabled===true&&Number.isSafeInteger(value.maxBytes)&&value.maxBytes>0&&value.maxBytes<=100000000?value.maxBytes:HTML_MAX_BYTES;}
 export const uploadMaxBytes=()=>uploadMaximum;
 export const uploadSizeHint=()=>uploadMaximum===HTML_MAX_BYTES?t(HTML_UPLOAD_HINT):t('单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。',{size:uploadMaximum/1000000});
-registerMessages({'单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。':'One HTML file, up to {size} MB; include images, styles and scripts in the file.','HTML 超过当前的 {size} MB 上限，请压缩资源后再上传。':'The HTML exceeds the current {size} MB limit. Compress its resources and try again.'});
+registerMessages({'单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。':'One HTML file, up to {size} MB; include images, styles and scripts in the file.','HTML 超过当前的 {size} MB 上限，请先清理未使用或重复资源。':'The HTML exceeds the current {size} MB limit. Remove unused or duplicate assets first.'});
 const OFFLINE = '仓库构建暂不可用。可上传已打包的 HTML，或直接导入独立 HTML 链接。';
-const OVERSIZE = 'HTML 超过 16 MiB。请压缩图片、音频等资源，重新打包后再上传。';
+const OVERSIZE = 'HTML 超过 16 MiB。请先清理未使用或重复资源，再重新打包上传。';
 const messages = {
   WORK_ARCHIVED: '这件作品已归档，请先恢复再继续。',
   BUILD_RUNNER_OFFLINE: OFFLINE,
@@ -26,7 +26,7 @@ const messages = {
   GITHUB_INACCESSIBLE: 'GitHub 不允许匿名读取此地址。请确认访问权限，或在本地打包后上传 HTML。',
   GITHUB_DISABLED_REPOSITORY: '此仓库已被 GitHub 停用。请使用可公开访问的仓库，或上传有权使用的 HTML。',
   GITHUB_EMPTY_REPOSITORY: '仓库还没有可构建的提交。请先提交项目文件。',
-  GITHUB_MULTIFILE_PROJECT: '这个 HTML 还依赖其他文件。请改填受支持的仓库根链接，或将资源打包为独立 HTML 后上传。',
+  GITHUB_MULTIFILE_PROJECT: '静态检查发现这个 HTML 仍引用文件或运行时请求。请把静态资源内嵌，或使用「作品文件夹」打包。GitHub 构建不开放远程 API、AI 服务或实时联机；这类作品请使用自托管网站及「网站链接」。',
   UNSUPPORTED_PROJECT: '支持已有独立 dist/index.html 或 index.html 的公开仓库，或根目录带 build 脚本、npm 锁文件和 LICENSE 的 Vite 静态项目。其他项目请先打包为独立 HTML。',
   UNSUPPORTED_LOCKFILE: '仓库需要 npm v2 或 v3 格式的 package-lock.json。请更新锁文件，或在本地打包后上传 HTML。',
   UNSUPPORTED_DEPENDENCY: '项目含当前不支持的依赖。请使用锁定的 npm registry 依赖，或在本地打包后上传 HTML。',
@@ -88,7 +88,7 @@ export function importErrorText(error) {
 }
 export function htmlFileError(file) {
   if (!file || !/\.html?$/i.test(file.name || '')) return '请选择 HTML 文件。';
-  if (file.size > uploadMaximum) return uploadMaximum===HTML_MAX_BYTES?OVERSIZE:t('HTML 超过当前的 {size} MB 上限，请压缩资源后再上传。',{size:uploadMaximum/1000000});
+  if (file.size > uploadMaximum) return uploadMaximum===HTML_MAX_BYTES?OVERSIZE:t('HTML 超过当前的 {size} MB 上限，请先清理未使用或重复资源。',{size:uploadMaximum/1000000});
   if (file.size === 0) return 'HTML 文件为空，请选择已打包的游戏文件。';
   return '';
 }
@@ -99,7 +99,7 @@ export function htmlImportSizeNotice({source,file,build,ready=false,pending=fals
   if(pending||!['html','folder','github'].includes(source))return '';
   const bytes=source!=='github'?file?.size:ready?(build?.status==='ready'?build.artifactBytes:file?.size):0;
   if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>(source==='github'?HTML_MAX_BYTES:uploadMaximum))return '';
-  return t('当前 HTML 约 {size} MiB，超过建议的 8 MiB。仍可发布，但移动网络加载可能较慢，建议压缩图片和音频。',{size:sizeMiB(bytes)});
+  return t('当前 HTML 约 {size} MiB，仍可发布。移动网络加载可能较慢，请实测加载体验；可保留原有画质和音频。',{size:sizeMiB(bytes)});
 }
 export function isGithubHTMLURL(value) {
   try { const url = new URL(value); return url.hostname === 'raw.githubusercontent.com' || url.hostname === 'github.com' && /\/blob\/.+\.html?$/i.test(url.pathname); }

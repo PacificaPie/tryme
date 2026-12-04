@@ -42,6 +42,11 @@ function cook(raw) {
 // onToken(type, start, end, value) exists for the comparison with Acorn in tests.
 export function scanScript(code, { module = false, wantString = null, onToken = null, mark = null } = {}) {
   const strings = [], uses = new Map(), hazards = [], marks = [], watched = [], frames = [{ type: 'root', ternary: 0 }];
+  // Only bare, single-literal fetch calls can be embedded by the folder packer.
+  // Any other use of the identifier may bind/replace fetch: fail closed for
+  // rewriting (including bindings in another script in the same document).
+  const fetchCalls = [], fetchInvocations = [], fetchNames = new Set();
+  let dynamicScope = false, globalRoot = false;
   for (const match of code.matchAll(HAZARD)) watched.push({ index: match.index, hazard: true });
   if (mark) { for (const match of code.matchAll(mark)) watched.push({ index: match.index, hazard: false }); watched.sort((a, b) => a.index - b.index); }
   const length = code.length;
@@ -68,7 +73,12 @@ export function scanScript(code, { module = false, wantString = null, onToken = 
   function advanceArgument(current) {
     const a = argument, punct = current.type === 'punct' ? current.value : '';
     // navigator.serviceWorker is recorded where it is read; only register('file') adds a path.
-    const finish = literal => { argument = null; if (literal !== null || a.kind !== 'serviceWorker') use(a.kind, a.api, literal, a.index); };
+    const finish = literal => {
+      argument = null;
+      if (literal !== null || a.kind !== 'serviceWorker') use(a.kind, a.api, literal, a.index);
+      if (a.api === 'fetch') fetchInvocations.push({start: a.calleeStart, literal});
+      if (a.bareFetch && literal !== null && punct === ')') fetchCalls.push({start: a.calleeStart, end: current.end, literal});
+    };
     if (a.stage === 'member') { if (punct === '.') a.stage = 'register'; else argument = null; }
     else if (a.stage === 'register') { if (current.type === 'name' && current.value === 'register') a.stage = 'open'; else argument = null; }
     else if (a.stage === 'open') { if (punct === '(') a.stage = 'first'; else finish(null); }
@@ -87,7 +97,13 @@ export function scanScript(code, { module = false, wantString = null, onToken = 
   }
   function token(type, value, start, end) {
     cover(start, end, type === 'name' || type === 'num' || type === 'punct' ? 'code' : type);
-    const current = { type, value };
+    const current = { type, value, start, end };
+    // Generated response expressions use globalThis. If it is passed around
+    // or bound locally, leave fetch untouched rather than assume its meaning.
+    if (globalRoot && !(type === 'punct' && (value === '.' || value === '?.'))) dynamicScope = true;
+    globalRoot = type === 'name' && value === 'globalThis' && !member(p1);
+    if (type === 'name' && value === 'fetch') fetchNames.add(start);
+    if (type === 'name' && value === 'with') dynamicScope = true;
     onToken?.(type, start, end, value);
     if (storage) {
       // `{localStorage: value}` names a property; it does not read the API.
@@ -116,7 +132,10 @@ export function scanScript(code, { module = false, wantString = null, onToken = 
       else if (callee.value === 'import' && !member(before[0])) argument = { kind: 'import', api: 'dynamic', index: start, stage: 'first' };
       else if (Object.hasOwn(CALLS, callee.value) && global && !(before[0]?.type === 'name' && before[0].value === 'function')) {
         const [kind, api] = CALLS[callee.value];
-        if (api === 'fetch') argument = { kind, api, index: start, stage: 'first' };
+        if (api === 'fetch') {
+          fetchNames.delete(callee.start);
+          argument = { kind, api, index: start, stage: 'first', bareFetch: !optional && !member(before[0]) && !named(before[0], NEW), calleeStart: callee.start };
+        }
         else use(kind, api, null, start);
       }
     }
@@ -239,7 +258,7 @@ export function scanScript(code, { module = false, wantString = null, onToken = 
   if (argument && argument.kind !== 'serviceWorker') use(argument.kind, argument.api, null, argument.index);
   if (storage) use('storage', storage.api, null, storage.index);
   if (frames.some(frame => frame.type === '${')) ok = false;
-  return { ok, strings, uses: [...uses.values()], hazards, marks };
+  return { ok, strings, uses: [...uses.values()], hazards, marks, fetchCalls, fetchInvocations, fetchBinding: dynamicScope || fetchNames.size > 0 };
 }
 
 // Text placed inside <script> must not contain the two sequences that change

@@ -283,12 +283,12 @@ const unsupported=[
   ['a worker file',script('const w=new Worker("worker.js");',{'worker.js':'postMessage(1)'}),'error','WORKER_FILE',/app\.js 要启动 Web Worker（worker\.js）/],
   ['a worker built at run time',script('const w=new Worker(URL.createObjectURL(blob));'),'warning','WORKER',/app\.js 里有创建 Web Worker 的代码/],
   ['a service worker',script('if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");',{'sw.js':'self.x=1'}),'warning','SERVICE_WORKER',/app\.js 会注册 Service Worker.*navigator\.serviceWorker 会直接报错/],
-  ['fetch of a local file',script('fetch("data/levels.json").then(r=>r.json());',{'data/levels.json':'[]'}),'error','NETWORK_PATH',/app\.js 用网络请求读取 data\/levels\.json。站内不能联网/],
-  ['fetch of a backend path',script('fetch("/api/score",{method:"POST"});'),'error','NETWORK_PATH',/app\.js 用网络请求读取 \/api\/score/],
-  ['fetch of an external URL',script('fetch("https://api.example.test/v1/scores");'),'warning','NETWORK_URL',/app\.js 会访问 https:\/\/api\.example\.test\/v1\/scores/],
-  ['a WebSocket',script('const socket=new WebSocket("wss://play.example.test/room");'),'warning','NETWORK_URL',/app\.js 会访问 wss:\/\/play\.example\.test\/room/],
+  ['fetch with options requires explicit adaptation',script('fetch("data/levels.json",{cache:"no-store"}).then(r=>r.json());',{'data/levels.json':'[]'}),'error','NETWORK_PATH',/静态检查发现 app\.js 请求 data\/levels\.json，未能内嵌/],
+  ['fetch of a backend path',script('fetch("/api/score",{method:"POST"});'),'error','NETWORK_PATH',/app\.js 请求 \/api\/score/],
+  ['fetch of an external URL',script('fetch("https://api.example.test/v1/scores");'),'warning','NETWORK_URL',/app\.js 中的外部请求 https:\/\/api\.example\.test\/v1\/scores/],
+  ['a WebSocket',script('const socket=new WebSocket("wss://play.example.test/room");'),'warning','NETWORK_URL',/app\.js 中的外部请求 wss:\/\/play\.example\.test\/room/],
   ['network code with a computed address',script('function load(url){return fetch(url)}const xhr=new XMLHttpRequest();'),'warning','NETWORK_CODE',/联网或读取文件的代码（fetch, XMLHttpRequest，在 app\.js）/],
-  ['a data file read through a library',script('loader.load("models/ship.glb",done);',{'models/ship.glb':bytes(103,108,84,70)}),'error','RUNTIME_FILE',/app\.js 要在运行时读取 models\/ship\.glb/],
+  ['a data file possibly read through a library',script('loader.load("models/ship.glb",done);',{'models/ship.glb':bytes(103,108,84,70)}),'warning','RUNTIME_FILE',/app\.js 中的文件路径 models\/ship\.glb，尚未确认是否用于读取/],
   ['a script loaded at run time',script('const s=document.createElement("script");s.src="js/extra.js";document.head.append(s);',{'js/extra.js':'x'}),'error','RUNTIME_SCRIPT',/app\.js 要在运行时加载脚本 js\/extra\.js/],
   ['a stylesheet loaded at run time',script('link.href="themes/dark.css";',{'themes/dark.css':'a{}'}),'warning','RUNTIME_STYLE',/app\.js 要在运行时加载样式 themes\/dark\.css/],
   ['a script from a CDN',body('<script src="https://cdn.example.test/three.min.js"></script>'),'error','EXTERNAL_SCRIPT',/index\.html 从外部网址加载脚本：https:\/\/cdn\.example\.test\/three\.min\.js/],
@@ -366,7 +366,7 @@ test('warnings describe what was changed in the packed document',()=>{
   const entities=pack({'index.html':page('<div style="background:url(&#39;a.png&#39;);content:&quot;&amp;&quot;" title="x"></div><img src="a.png?x=1&amplitude=2&amp;b=3">'),'a.png':png});
   assert(entities.html.includes('<div style="background:url('+data('image/png',png)+');content:&quot;&amp;&quot;" title="x"></div><img src="'+data('image/png',png)+'">'));
   // Several findings are all listed, so one round of fixes can address them.
-  const many=pack({'index.html':page('<script src="https://cdn.example.test/a.js"></script><script src="b.js"></script><iframe src="c.html"></iframe>'),'b.js':'fetch("d.json");indexedDB.open("x");','c.html':page('<p>c</p>'),'d.json':'{}'});
+  const many=pack({'index.html':page('<script src="https://cdn.example.test/a.js"></script><script src="b.js"></script><iframe src="c.html"></iframe>'),'b.js':'fetch("d.json",{method:"POST"});indexedDB.open("x");','c.html':page('<p>c</p>'),'d.json':'{}'});
   assert.deepEqual(codes(many.errors),['EXTERNAL_SCRIPT','NETWORK_PATH','FRAME_PAGE']);assert.deepEqual(codes(many.warnings),['STORAGE']);
   // localStorage and sessionStorage are provided by the platform, so using them is nothing to warn about.
   const saving=pack({'index.html':page('<script src="b.js"></script>'),'b.js':'const best=localStorage.getItem("best");sessionStorage.tab="1";localStorage.setItem("best","3");'});

@@ -21,7 +21,7 @@ const tick=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 test('the folder field asks for a directory and states the limit from the shared constant',()=>{
   const zh=folderFieldMarkup();
   assert.match(zh,/<div class="field" id="folder-field"><label for="folder-input">作品文件夹<\/label><input id="folder-input" type="file" webkitdirectory multiple>/);
-  assert.match(zh,/里面要有 index\.html/);assert(zh.includes('打包后最大 '+HTML_MAX_BYTES/1048576+' MiB'));assert.match(zh,/<div id="folder-result" class="folder-result" aria-live="polite"><\/div>/);
+  assert.match(zh,/选择 HTML 入口/);assert(zh.includes('打包后最大 '+HTML_MAX_BYTES/1048576+' MiB'));assert.match(zh,/<div id="folder-result" class="folder-result" aria-live="polite"><\/div>/);
   setLocale('en');try{const en=folderFieldMarkup();assert.doesNotMatch(en,chinese);assert(en.includes('up to 16 MiB'));}finally{setLocale('zh-CN');}
   assert(FOLDER_LIMITS.bytes>=HTML_MAX_BYTES&&FOLDER_LIMITS.files>=1000);
 });
@@ -127,17 +127,17 @@ test('the field packs a chosen folder, shows the result and hands over the file'
 test('a folder that cannot be packed lists every finding and keeps the earlier file selected',async()=>{
   const earlier=new File(['<html></html>'],'earlier.html'),state={file:earlier,pack:null,busy:false},packed=[],field=fakeField();
   const mounted=mountFolderUpload(field.root,{getState:()=>state,onPacked:async file=>{packed.push(file);},onRemove(){}});
-  field.choose(picked('site',{'index.html':'<!doctype html><html><body><script src="app.js"></script><iframe src="https://example.test/"></iframe></body></html>','app.js':'fetch("levels.json");indexedDB.open("best");','levels.json':'[]'}));
+  field.choose(picked('site',{'index.html':'<!doctype html><html><body><script src="app.js"></script><iframe src="https://example.test/"></iframe></body></html>','app.js':'fetch("levels.json",{method:"POST"});indexedDB.open("best");','levels.json':'[]'}));
   await tick(120);
   assert.deepEqual(packed,[]);assert.equal(state.file,earlier);
   assert.match(field.output.innerHTML,/<div class="folder-panel is-error" role="alert"><p class="folder-panel-title">这个文件夹还不能上传<\/p>/);
-  assert.match(field.output.innerHTML,/app\.js 用网络请求读取 levels\.json/);assert.match(field.output.innerHTML,/另外还需要留意：/);assert.match(field.output.innerHTML,/app\.js 用了 indexedDB/);
-  assert.match(field.output.innerHTML,/改用「GitHub 项目」导入，或复制下面的提示词/);assert.match(field.output.innerHTML,/当前文件：earlier\.html/);
+  assert.match(field.output.innerHTML,/app\.js 请求 levels\.json/);assert.match(field.output.innerHTML,/另外还需要留意：/);assert.match(field.output.innerHTML,/app\.js 用了 indexedDB/);
+  assert.match(field.output.innerHTML,/GitHub 导入使用相同的沙箱限制/);assert.match(field.output.innerHTML,/当前文件：earlier\.html/);
   // The explanation survives a re-render of the same page (a language switch remounts the field).
   mounted.dispose();const remounted=fakeField();setLocale('en');
   try{
     const next=mountFolderUpload(remounted.root,{getState:()=>state,onPacked(){},onRemove(){}});
-    assert.match(remounted.output.innerHTML,/This folder cannot be uploaded yet/);assert.match(remounted.output.innerHTML,/app\.js requests levels\.json over the network/);assert.doesNotMatch(remounted.output.innerHTML,chinese);
+    assert.match(remounted.output.innerHTML,/This folder cannot be uploaded yet/);assert.match(remounted.output.innerHTML,/request for levels\.json in app\.js/);assert.doesNotMatch(remounted.output.innerHTML,chinese);
     // It is dropped as soon as a different file is selected.
     state.file=new File(['<html></html>'],'new.html');next.refresh();assert.doesNotMatch(remounted.output.innerHTML,/cannot be uploaded/);next.dispose();
   }finally{setLocale('zh-CN');}

@@ -1,0 +1,69 @@
+# 最小作品运营后台
+
+入口：`/operations.html`。管理员登录后，账号菜单出现「运营后台」。非管理员和游客无法读取作品列表、详情、审计或执行操作；静态页面不包含用户数据。
+
+## 配置与发布顺序
+
+1. 先备份目标数据库，应用 `drizzle/0029_work_operations.sql`。它只新增两张表、索引和触发器；现有作品、版本、作者展示设置、名片、统计、上传和 AI 配置不变。必须先迁移再发布此版本，公共发现查询依赖新增表。
+2. 发布经审核的代码。沿用原来的 Clerk / Sites 认证边界。
+3. 在目标 Worker 的服务端绑定中显式配置 `FUNTRACK_ADMIN_IDS`，以逗号或空白分隔**已验证的应用用户 ID**。Clerk 身份形如 `clerk:user_...`，不能填写邮箱、昵称或裸 `user_...`。默认空值拒绝所有管理员请求。管理员可见的 `/api/me` 响应提供自己的 `user.id`；管理员名单由部署维护者核实后配置。
+4. 用授权账号打开后台，核对当前账号与作品身份。无配置时 `/api/operations` 返回 `403 OPERATIONS_FORBIDDEN`。
+
+本 PR 不配置任何真实管理员、不运行远程迁移、不合并或部署，也不处置真实内容。PR #44 的违规访问封禁及其他运维修改没有移植。
+
+## 操作语义
+
+| 操作 | 结果 | 保留的边界 |
+| --- | --- | --- |
+| 从公开发现下架 | 作品退出所有 Feed 排序、搜索、作者公开作品列表；引用该作品的名片退出 Feed | 作者列表仍有作品；作品页、游戏/媒体历史版本、已有名片分享仍可访问 |
+| 解除运营下架 | 只解除运营隐藏 | 作者仍隐藏或归档时不会重新展示；不恢复删除的名片 |
+| 分类修改 | 更新作品现有分类，并推进作者展示版本 | 不更改标题、内容、所有权、上传文件或版本；作者仍可再次改分类 |
+| 推荐加权 | 默认算法分数增加 0–200 的整数分 | 只影响推荐排序；不是固定置顶、流量承诺或内容评分。0 恢复默认算法 |
+| 排除推荐 | 作品和引用它的名片退出推荐排序；加权设为 0 | 最新、点赞、评论排序及已有链接仍可用；恢复推荐也不解除隐藏或归档 |
+
+这是发现层运营控制，**不是违规访问封禁工具**。不能用它承诺撤回已经分享或缓存的内容。当前 API、前端说明、测试均按这一边界实现。
+
+推荐算法原有权重和限额不变。推荐加权从 append-only 审计读取，以首次分页时的最高序号冻结；老游标没有该序号时按 0 处理。本轮分页不因后续加权而跳过或重复作品。隐藏、推荐排除、作者归档仍实时生效；开启新一轮列表读取才能看到新的加权。游客与登录 Feed 使用相同查询规则。
+
+## API、审计与并发
+
+- `GET /api/operations`：授权能力、当前操作者 ID、合法分类、加权上限。
+- `GET /api/operations/works?q=...&state=...&before=...&limit=24`：作品名/ID、作者名/ID 字面搜索；状态筛选；按作品内部序号倒序做 keyset 分页，每页最多 48 件。
+- `GET /api/operations/works/:id?before=...`：当前状态和每页 30 条审计，返回下一页游标。
+- `POST /api/operations/works/:id`：`action`、必填 `reason`、`expected: {work, discovery, operations}`；分类操作另带 `category`，推荐操作另带 `boost` 与布尔 `excluded`。拒绝其他字段。
+
+写请求沿用同源 / CSRF 校验，并带 `X-Funtrack-Expected-User` 以防换号。服务端以认证 ID 查询 allowlist，不信任前端能力开关、邮箱或请求中的用户 ID。
+
+每次写入需要 `Idempotency-Key`。同一操作者重试同一内容返回同一审计回执，并附当前状态；同一 key 改内容返回 409。不同 key 是新的有审计操作。界面连接失败后保留 key，可重试；刷新详情或更改内容会创建新的提交。
+
+单条 `INSERT SELECT` 在数据库写入时匹配作品、作者展示、运营三个版本，捕获实际前后 JSON；触发器同时更新运营覆盖状态与分类。任一步失败整体回滚。审计包含操作者、作品、原因、时间、操作、版本 ID / metadata ID、作者 ID、前后状态及三个版本号。数据库触发器禁止更新或删除审计。并发修改返回 409，必须刷新、重新确认后提交。作者自身的后续操作仍走原有 API，并通过既有版本号使过期运营表单失效。
+
+## 本地验证与复现
+
+```sh
+npm run install:ci
+npm run check
+npm test
+node --test cloud-builder/tests/runner.test.mjs
+npm run build:standalone
+node scripts/standalone.mjs migrate-local
+
+# 可选浏览器依赖安装在本 checkout 的 .preview，不改应用依赖
+npm install --prefix .preview --no-save playwright
+.preview/node_modules/.bin/playwright install chromium
+node tests/integration/operations-browser.mjs
+
+# 人工查看：仅监听 127.0.0.1，合成账号和内存数据库
+node tests/integration/operations-preview.mjs 8907
+```
+
+浏览器脚本使用真实页面、真实 API router、全部 SQLite 迁移和事务；身份、R2、analytics/build transport 是本地 fixture。它不能证明生产 Clerk 登录、真实 D1 网络或真实手机设备行为。截图和结果保存在 `.preview/operations/`；可用 `PLAYWRIGHT_MODULE` 指向已安装的 Playwright 模块。
+
+部分旧功能的迁移测试显式启用 `operationsPrerequisite`，给当今 router 提供独立的 0029 表，同时继续缺省它们正在测试的历史目标迁移；不把旧 schema 无法执行当今查询误当作该旧迁移的数据回归。0029 自身另外从完整 0028 基线验证升级且不改旧数据。
+
+## 回滚与撤销
+
+- 撤销某次运营效果：重新核对当前状态、填写原因，执行恢复/原分类/推荐 0 分和参与推荐。形成新审计；不要修改旧记录。
+- 停止管理员访问：移除 `FUNTRACK_ADMIN_IDS`，已有运营控制继续生效。普通作者不能据此覆盖运营隐藏。
+- 代码回滚：优先回滚 UI/写入入口、保留服务端读取控制的代码。完整回滚到本 PR 之前的版本会忽略运营隐藏和推荐控制，可能重新展示作品；需要维护者明确评估这一结果。旧代码兼容保留新增表，分类更改仍在原分类列中。
+- 保留数据库迁移和审计；没有自动 destructive down migration，不删表、不删作品、不清除日志。

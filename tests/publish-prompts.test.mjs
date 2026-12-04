@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PROMPT_FACTS} from '../public/publish-prompts.js';
-import {HTML_MAX_BYTES,HTML_RECOMMENDED_BYTES} from '../public/import-status.js';
+import {HTML_MAX_BYTES,setUploadCapabilities} from '../public/import-status.js';
 import {ASSET_TYPES} from '../public/folder-pack.js';
 import {setLocale,t} from '../public/i18n.js';
 import {GAME_CSP,gameDocument} from '../lib/funtrack/rules.mjs';
@@ -33,17 +33,16 @@ test('each source has a Chinese and an English prompt that states the real uploa
   assert.equal(publishPrompt('folder'),publishPrompt('folder','zh-CN'));
   assert.equal(publishPrompt('url','zh-CN'),publishPrompt('html','zh-CN'));assert.equal(publishPrompt('html','fr'),publishPrompt('html','zh-CN'));
   const html=publishPrompt('html','zh-CN'),folder=publishPrompt('folder','zh-CN');
-  assert(html.includes(HTML_RECOMMENDED_BYTES/MiB+' MiB'));assert.match(html,/1280×800.*390×844/);assert.match(html,/<!doctype html>/);assert.match(html,/UTF-8/);
-  assert.match(folder,/根目录要有 index\.html/);assert.match(folder,/相对路径/);assert.match(folder,/关闭代码分割/);assert.match(folder,/不要用 import 互相加载/);
-  // Base64 adds a third, so the folder advice must leave room under the limit.
-  assert(folder.includes('不超过 '+PROMPT_FACTS.folderMiB+' MiB'));assert(PROMPT_FACTS.folderMiB*4/3<HTML_MAX_BYTES/MiB&&PROMPT_FACTS.folderMiB>=HTML_MAX_BYTES/MiB/2);
+  assert.doesNotMatch(html,/尽量控制在|先压缩再内嵌/);assert.match(html,/1280×800.*390×844/);assert.match(html,/<!doctype html>/);assert.match(html,/UTF-8/);
+  assert.match(folder,/dist\/artifact\.html/);assert.match(folder,/相对路径/);assert.match(folder,/关闭代码分割/);assert.match(folder,/不要用 import 互相加载/);
+  assert.match(folder,/实测打包后的总字节数/);
 });
 
 test('the sandbox rules in the prompts are the ones the game policy enforces',()=>{
   const directives=Object.fromEntries(GAME_CSP.split(';').map(part=>part.trim().split(/\s+/)).map(([name,...values])=>[name,values]));
   // Each statement in the prompt is tied to the directive that makes it true.
   const claims=[
-    [/fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
+    [/未在打包时转换的 fetch、XMLHttpRequest、WebSocket 都会失败/,()=>directives['connect-src'].join()==="'none'"],
     [/动态 import\(\)、动态插入 <script src>/,()=>directives['script-src'].join()==="'unsafe-inline'"],
     [/Web Worker、Service Worker 都不行/,()=>directives['child-src'].join()==="'none'"&&!('worker-src' in directives)],
     [/IndexedDB 和 cookie 一访问就报错/,()=>!directives.sandbox.includes('allow-same-origin')],
@@ -63,13 +62,9 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
   for(const name of ['folder','github'])for(const [statement] of claims.slice(0,12))assert.match(publishPrompt(name,'zh-CN'),statement,name);
   for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');assert.match(en,new RegExp('Save with localStorage: TryMe keeps it with the player.s account'));assert(en.includes('under '+SAVE_MAX_BYTES/1024+' KB'),name);assert.doesNotMatch(en,/Nothing can be stored/);}
   assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
-  // The page SDK and the automatic cover and preview behave as described.
-  const rules=source('lib/funtrack/rules.mjs'),preview=source('lib/funtrack/preview-interaction.mjs');
-  assert.match(rules,/Object\.defineProperty\(window,'funtrack'/);assert.match(rules,/complete:function\(value\)/);assert.match(zh,/window\.funtrack\?\.complete\(\{ score: 分数, label: "一句话结果" \}\)/);
-  assert(preview.includes(PROMPT_FACTS.startLabel)&&preview.includes(PROMPT_FACTS.startLabelEnglish.toLowerCase()));
-  assert(new RegExp(preview.match(/const allowed=\/(.+)\/i;/)[1],'i').test(PROMPT_FACTS.startLabel)&&new RegExp(preview.match(/const allowed=\/(.+)\/i;/)[1],'i').test(PROMPT_FACTS.startLabelEnglish));
-  assert.match(source('lib/funtrack/publish-draft-service.mjs'),new RegExp('waitMs=input\\.waitMs\\?\\?'+PROMPT_FACTS.coverSeconds*1000+'\\b'));
-  assert(zh.includes('打开约 '+PROMPT_FACTS.coverSeconds+' 秒后自动截一张图')&&zh.includes('「'+PROMPT_FACTS.startLabel+'」'));
+  const rules=source('lib/funtrack/rules.mjs');assert.match(rules,/complete:function/);assert.match(zh,/window\.funtrack\?\.complete/);
+  for(const name of PROMPT_SOURCES)for(const locale of ['zh-CN','en'])assert.doesNotMatch(publishPrompt(name,locale),/自动截|录制|screenshot about|automatic preview recording|undefined/);
+
 });
 
 test('the GitHub prompt states the limits and project rules the repository builder applies',()=>{
@@ -148,4 +143,18 @@ test('a link needs no packaging, so that source shows no prompt',()=>{
   listeners.input({target:{name:'source',value:'url'}});assert.equal(root.hidden,true);assert.equal(root.dataset.promptSource,'url');
   listeners.input({target:{name:'source',value:'folder'}});assert.equal(root.hidden,false);assert(root.innerHTML.includes('data-prompt-copy'));
   listeners.input({target:{name:'name',value:'x'}});assert.equal(root.hidden,false);
+});
+
+test('live capabilities change HTML/folder prompts but never GitHub build or direct-file limits',()=>{
+ try{
+  setUploadCapabilities({enabled:true,maxBytes:100000000});
+  for(const name of ['html','folder'])for(const locale of ['zh-CN','en']){
+   const text=publishPrompt(name,locale);assert.match(text,/100 MB \(100,000,000 bytes, ≈ 95.37 MiB\)/);assert.match(text,/MB = 1,000,000/);assert.match(text,/MiB = 1,048,576/);
+   assert.doesNotMatch(text,/8 MiB|11 MiB|undefined/);
+  }
+  assert.match(publishPrompt('github','en'),/16 MiB \(16,777,216 bytes\)/);assert.doesNotMatch(publishPrompt('github','en'),/100 MB/);
+  const b=fakeBlock(publishPromptsMarkup('html')),written=[],mounted=mountPublishPrompts(b.root,{form:b.form,clipboard:()=>({writeText:async s=>written.push(s)}),timers:{setTimeout:()=>0,clearTimeout(){}}});
+  setUploadCapabilities({enabled:false,maxBytes:100000000});mounted.refresh();assert.match(b.nodes.area.value,/16 MiB/);assert.doesNotMatch(b.nodes.area.value,/100 MB/);
+  setUploadCapabilities({enabled:true,maxBytes:100000000});return b.press().then(()=>{assert.match(written[0],/100 MB/);mounted.dispose();});
+ }finally{setUploadCapabilities(null);}
 });

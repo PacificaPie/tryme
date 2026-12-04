@@ -1,9 +1,10 @@
-import {t} from './i18n.js';
+import {t,registerMessages} from './i18n.js';
 import {WORK_CATEGORIES} from './work-categories.js';
 import './discovery-messages.js';
 import './publication.messages.js';
 import { isArchived, archivedWorkPath, hasPendingArchiveControl, disposeArchiveControls } from './archive-controls.js';
 
+registerMessages({'运营已下架':'Hidden by operations','作品仍由运营下架；此次只恢复你的展示设置。':'Operations has hidden this work. This only restores your own discovery preference.','作者展示设置已恢复，运营下架仍生效':'Your discovery preference was restored; the operations restriction still applies.'});
 const q=(selector,root=document)=>root.querySelector(selector);
 let pending=0;
 export const hasPendingPublicationControl=()=>pending>0||hasPendingArchiveControl();
@@ -11,7 +12,7 @@ export const discoveryPath=id=>'/studio/works/'+encodeURIComponent(id)+'/discove
 export function discoveryState(work){
   if(isArchived(work))return {listed:false,canHide:false,canRestore:false,label:'已归档'};
   const listed=work.discovery?.visibility==='listed';
-  return {listed,canHide:listed,canRestore:!listed,label:listed?'已进入 Feed':'已从 Feed 隐藏'};
+  return {listed,canHide:listed,canRestore:!listed,label:work.discovery?.operationsHidden?'运营已下架':listed?'已进入 Feed':'已从 Feed 隐藏'};
 }
 export function publicationFailureMessage(error){
   if(error?.code==='DUPLICATE_WORK'&&isArchived(error.existingWork))return '这份内容已在归档作品中。请恢复已有作品，无需重复上传。';
@@ -46,11 +47,11 @@ export function changeVisibility(work,action,h){
   if(isArchived(work)){h.notify(t('这件作品已归档，请先恢复再继续。'));return;}
   disposePublicationControls();const dialog=document.createElement('dialog');dialog.id='visibility-dialog';dialog.className='share-dialog';
   const label=action==='hide'?'从 Feed 隐藏':'恢复到 Feed';
-  dialog.innerHTML=`<h2>${h.esc(t(label))}</h2><p class="share-item-title">${h.esc(work.name)}</p><p>${t(action==='hide'?'作品将退出 Feed、搜索和作者作品列表。原链接、名片与历史数据保留；持有链接的人仍可访问。':'作品将重新出现在 Feed、搜索和作者作品列表。')}</p><p class="error" role="alert"></p><div class="form-footer"><button class="button primary" data-confirm>${t(label)}</button><button class="button quiet" data-back>${t('返回')}</button></div>`;
+  dialog.innerHTML=`<h2>${h.esc(t(label))}</h2><p class="share-item-title">${h.esc(work.name)}</p><p>${t(action==='hide'?'作品将退出 Feed、搜索和作者作品列表。原链接、名片与历史数据保留；持有链接的人仍可访问。':work.discovery?.operationsHidden?'作品仍由运营下架；此次只恢复你的展示设置。':'作品将重新出现在 Feed、搜索和作者作品列表。')}</p><p class="error" role="alert"></p><div class="form-footer"><button class="button primary" data-confirm>${t(label)}</button><button class="button quiet" data-back>${t('返回')}</button></div>`;
   document.body.appendChild(dialog);q('[data-back]',dialog).onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   q('[data-confirm]',dialog).onclick=async()=>{
     const button=q('[data-confirm]',dialog);if(button.disabled)return;button.disabled=true;q('[data-back]',dialog).disabled=true;pending++;
-    try{await h.api('/api/works/'+encodeURIComponent(work.id)+'/discovery',{method:'PATCH',body:{action,expectedRevision:work.discovery.revision}});h.onChanged();dialog.close();h.notify(t(action==='hide'?'已从 Feed 隐藏':'已恢复到 Feed'));if(h.isCurrent())h.reload();}
+    try{const result=await h.api('/api/works/'+encodeURIComponent(work.id)+'/discovery',{method:'PATCH',body:{action,expectedRevision:work.discovery.revision}});h.onChanged();dialog.close();h.notify(t(action==='hide'?'已从 Feed 隐藏':result.work?.discovery?.operationsHidden?'作者展示设置已恢复，运营下架仍生效':'已恢复到 Feed'));if(h.isCurrent())h.reload();}
     catch(error){if(dialog.isConnected){q('.error',dialog).textContent=t(error.message);if(error.code==='DISCOVERY_CONFLICT'){button.textContent=t('刷新状态');button.onclick=()=>{dialog.close();if(h.isCurrent())h.reload();};}}}
     finally{pending--;if(dialog.isConnected){button.disabled=false;q('[data-back]',dialog).disabled=false;}}
   };
