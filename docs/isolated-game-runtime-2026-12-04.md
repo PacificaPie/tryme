@@ -33,7 +33,7 @@
 3. 主站仅通过 Cloudflare Service Binding RPC 调用 `launch`。运行 Worker 绑定 R2、专用 HMAC secret 和资源限流器，没有 D1、Clerk、OpenAI 或平台 session 密钥绑定。HTTP 仅 GET/HEAD 读取已签名对象，没有上传、签发或任意 URL 抓取端点。R2 binding 本身具有通用 API；当前处理代码只读允许的游戏对象命名空间，不宣称云权限是只读 IAM。
 4. 票据限定作品、账号范围、不可变对象、入口和一小时有效期，不含账号 ID、主站事件 token、Cookie、存档。运行域名按作品和账号隔离 IndexedDB 等源存储；共享根域的 Domain Cookie **不是** 作品间安全隔离机制，运行服务不使用 Cookie 鉴权，不在该域名放任何平台身份系统。
 5. 主站 iframe 只加载可信播放器壳，壳的 `frame-src` 只允许本次作品源。真正的作品位于下一层；自身导航到主站会被壳阻断。`allow-scripts` 和 `allow-same-origin` 只组合用于与主站隔离的内容源，未用于当前同源 `/game/…` iframe。作品不能改壳的 DOM、sandbox 或 CSP。`Origin-Agent-Cluster: ?1` 与 `document-domain=()` 阻止降级到共享父域。
-6. 壳只转发精确 source、origin、随机 bridge nonce 的初始化/ready/input/complete/save。主站只交付当前账号当前作品的存档；写入继续经主站现有存档验证。初始化也覆盖 iframe 刷新/相对页面导航；SDK 在作者脚本运行前加载存档。
+6. 壳只转发精确 source、origin、随机 bridge nonce 的初始化/ready/input/complete/save。主站只交付当前账号当前作品的存档；写入继续经主站现有存档验证。初始化也覆盖 iframe 刷新/相对页面导航/hash 路由刷新，使用播放器设置的 window.name 保留桥 nonce（作品不要改写它）；SDK 在作者脚本运行前加载存档。
 7. 每次读取重新验证签名、有效期、主机、路径、索引和当前批准清单；关闭运行功能或移除目的源后旧票据不能继续获取文件。已有页面中的已执行脚本/已建立外部连接不会被追溯撤销，紧急下线还需退出播放器/刷新。
 8. 静态包不生成假截图或录像；预发布捕获在占用浏览器预算前明确拒绝。可以上传封面或沿用描述生图。现有模型提供商、密钥、地区路由和配额不变。
 
@@ -70,7 +70,7 @@
 
 - `npm run check`、`npm test`（1081 项）、`node --test cloud-builder/tests/runner.test.mjs`（6 项）、`npm run build:standalone` 均通过。
 - `tests/game-runtime.test.mjs`：包结构、损坏/越界/路径/策略检查，签名/篡改/过期/跨作品/跨账号、撤销/限流，真实 router 发布/私有预览/版本回滚，关闭状态下拒绝伪装普通 HTML 的联网包，以及捕获不消耗浏览器预算。
-- `tests/browser/game-runtime.mjs`：Chrome 158，使用当前公共 UI、生产路由/SQLite、生产运行处理器及合成账号；通过 Playwright 给虚拟 HTTPS 主机传输响应（补齐导航 Sec-Fetch-Dest），保留浏览器 CSP/SOP。真实外网访问 JSONPlaceholder、jsDelivr；example.org 返回无 ACAO，实际浏览器 CORS 控制台确认拒读。验证文件夹准备/预览/发布/游玩/存档/iframe 刷新/整页刷新/版本更新/双账号源，以及父 DOM、主站 storage/Cookie/API、自导航逃逸、document.domain 降级与伪造 source/nonce。没有关闭浏览器安全策略，没有调用模型或生产写接口。这不是域名 DNS/TLS 上线验收。
+- `tests/browser/game-runtime.mjs`：Chrome 158，使用当前公共 UI、生产路由/SQLite、生产运行处理器及合成账号；通过 Playwright 给虚拟 HTTPS 主机传输响应（补齐导航 Sec-Fetch-Dest），保留浏览器 CSP/SOP。真实外网访问 JSONPlaceholder、jsDelivr；example.org 返回无 ACAO，实际浏览器 CORS 控制台确认拒读。验证文件夹准备/预览/发布/游玩/存档/iframe 刷新/相对 HTML 跳页/hash 路由刷新/整页刷新/版本更新/双账号源，以及父 DOM、主站 storage/Cookie/API、自导航逃逸、document.domain 降级与伪造 source/nonce。没有关闭浏览器安全策略，没有调用模型或生产写接口。这不是域名 DNS/TLS 上线验收。
 - `tests/integration/game-runtime-workerd.mjs`：本地真实 workerd、R2 Range、分块解码、FixedLengthStream、Service Binding RPC、真实限流 binding、bootstrap、跨账号主机和公共 HTTP 拒绝签发/写入；270001 字节二进制逐字节一致。这个无外网测试已加入 CI。
 
 复验命令：
