@@ -535,7 +535,7 @@ function renderPublish(number){
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
-  const runtimeUpload=mountRuntimeUpload($('#runtime-field'),{api,getFile:()=>publishFile,getDraftId:()=>publishUploadDraft?.canPublish?publishUploadDraft.state.id:null,isBusy:()=>publishPending,onPrepared:selectGameFile,onInvalidate:()=>{if(publishDraft.source==='runtime')void selectGameFile(null);},onAvailable:enabled=>{$('[data-runtime-option]').hidden=!enabled;}});
+  const runtimeUpload=mountRuntimeUpload($('#runtime-field'),{api,getFile:()=>publishFile,getDraftId:()=>publishUploadDraft?.canPublish?publishUploadDraft.state.id:null,canPreview:()=>publishUploadDraft?.canPublish,isBusy:()=>publishPending,onPrepared:selectGameFile,onInvalidate:()=>{if(publishDraft.source==='runtime')void selectGameFile(null);},onAvailable:enabled=>{$('[data-runtime-option]').hidden=!enabled;}});
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:selectGameFile,onRemove:()=>$('#game-file-remove').click()});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
   // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
