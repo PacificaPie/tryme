@@ -1,3 +1,4 @@
+import {UPLOAD_REQUEST_TIMEOUT_MS} from '../public/request-recovery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -56,7 +57,7 @@ const submit = source.statements.find(node => ts.isFunctionDeclaration(node) && 
 function submission(kind, { fail = false, leave = false, invalid = false } = {}) {
   const prompt = createPublishedCardPrompt(), paths = [], requests = [];
   const context = vm.createContext({
-    FormData, URL, Promise, encodeURIComponent, publishedCardPrompt: prompt,
+    UPLOAD_REQUEST_TIMEOUT_MS, FormData, URL, Promise, encodeURIComponent, publishedCardPrompt: prompt,
     publishDraft: { source: kind, name: 'New work', desc: 'Description', url: 'https://example.test/work', key: 'request-key' },
     publishPending: false, githubPending: false, publishError: '', publishFailure: null, publishFile: invalid ? null : {}, coverFile: null,
     draftOwner: owner, me: { id: owner }, uid: () => 'next-key',

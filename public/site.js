@@ -10,6 +10,7 @@ import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCar
 import { createNotificationCenter } from './notifications.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
+import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
@@ -92,6 +93,7 @@ const retiringGames=new Set(),saveClosures=new Set();
 const socialState=new Map(),likePending=new Set(),likeRetry=new Map();
 class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code;} }
 async function api(path, options={}) {
+  if(options.timeoutMs){const {timeoutMs,...rest}=options;return withRequestDeadline(signal=>api(path,{...rest,signal}),{signal:rest.signal,timeoutMs});}
   const publicRead=path.startsWith('/api/public/')&&(!options.method||options.method==='GET');
   // draftOwner pins this document to the account that loaded its drafts.
   // Switching accounts needs a fresh document, never rebinding old callbacks.
@@ -106,8 +108,8 @@ async function api(path, options={}) {
   if(options.method&&options.method!=='GET')headers['X-Funtrack-CSRF']='1';
   if(options.body && !(options.body instanceof FormData) && !(typeof Blob!=='undefined'&&options.body instanceof Blob)) {headers['Content-Type']='application/json';options={...options,body:JSON.stringify(options.body)};}
   let response;
-  try {response=await fetch(path,{...options,credentials:publicRead?'omit':'same-origin',headers});} catch {throw new ApiError("连接暂时中断，请重试。",0,'NETWORK');}
-  let data;try{data=await response.json();}catch{throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
+  try {response=await fetch(path,{...options,credentials:publicRead?'omit':'same-origin',headers});} catch(error) {throw transportError(error,options.signal);}
+  let data;try{data=await response.json();}catch(error){if(options.signal?.aborted||error instanceof TypeError)throw transportError(error,options.signal);throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
   assertCurrent();
   if(path==='/api/me'&&response.ok){assertAuthAccount(data.user?.id);if(data.user)data.user.canOperate=Boolean(data.canOperate);}
   if(!response.ok){const error=new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);for(const field of ['current','existingWork','existingVersion'])if(data.error?.[field])error[field]=data.error[field];throw error;}
@@ -525,7 +527,7 @@ function renderPublish(number){
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
-  publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
+  publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
@@ -621,7 +623,7 @@ async function submitPublish(form){
   for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);
   publishPending=true;refreshPublishState();
   try{
-    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','cover'),...Object.keys(d.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
+    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body,timeoutMs:UPLOAD_REQUEST_TIMEOUT_MS});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','cover'),...Object.keys(d.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
   }catch(error){publishPending=false;publishFailure=error;publishError=['DUPLICATE_WORK','VERSION_UNCHANGED','VERSION_ALREADY_EXISTS'].includes(error.code)?publicationFailureMessage(error):importErrorText(error);refreshPublishState();if(route().path==='/publish'&&error.status===401)$('#publish-error').innerHTML=esc(t(error.message))+` <a class="text-link" target="_top" href="${esc(signinURL())}">${t("重新登录")}</a>`;}
 }
 async function renderPublished(r,number){

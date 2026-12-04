@@ -5,7 +5,7 @@ const flush=()=>new Promise(r=>setTimeout(r,2));
 async function until(fn){for(let n=0;n<100;n++){if(fn())return;await flush();}assert.fail('draft did not settle');}
 const ready=id=>({id,expiresAt:new Date(Date.now()+86400000).toISOString(),cover:{status:'running'},video:{status:'failed'},videoGenerationEnabled:true});
 function setup(t,extra={}){
- const calls=[];let saved;const c=createPublishDraftController({debounceMs:0,api:async(path,o)=>{calls.push({path,o});assert.equal(path,'/api/publish-drafts');return ready(o.body.get('id'));},onPersist:value=>saved=value,...extra});t.after(()=>c.dispose());return {c,calls,get saved(){return saved;}};
+ const calls=[];let saved;const c=createPublishDraftController({debounceMs:0,api:async(path,o)=>{calls.push({path,o});assert.match(path,/^\/api\/publish-drafts(?:\/[^/]+)?$/);return ready(o.method==='POST'?o.body.get('id'):path.split('/').at(-1));},onPersist:value=>saved=value,...extra});t.after(()=>c.dispose());return {c,calls,get saved(){return saved;}};
 }
 test('every source publishes with optional cover, without capture or media confirmation',async t=>{
  for(const input of [{source:'url',url:'https://example.com'},{source:'html',file:new File(['game'],'game.html')},{source:'github',buildId:'build-1'},{source:'github',file:new File(['github'],'game.html')}]){
@@ -27,7 +27,7 @@ test('same bytes reuse a draft, same name/size with changed bytes revoke it',asy
  c.sync({source:'html',file:new File(['bbbb'],'same.html')});assert.equal(c.canPublish,false);await until(()=>c.canPublish);assert.notEqual(c.state.id,id);
 });
 test('lost responses replay a draft ID; failures retry without captures',async t=>{
- const ids=[];let fail=true;const {c}=setup(t,{api:async(path,o)=>{assert.equal(path,'/api/publish-drafts');ids.push(o.body.get('id'));if(fail)throw Error('response lost');return ready(ids.at(-1));}});
+ const ids=[];let fail=true;const {c}=setup(t,{api:async(path,o)=>{if(o.method==='POST')ids.push(o.body.get('id'));if(fail)throw Error('response lost');return ready(o.method==='POST'?o.body.get('id'):path.split('/').at(-1));}});
  c.sync({source:'html',file:new File(['game'],'a.html')});await until(()=>c.state.status==='failed');fail=false;c.retry();await until(()=>c.canPublish);assert.equal(new Set(ids).size,1);
 });
 test('source changes and disposal reject late responses, expiry retries with a fresh ID',async t=>{

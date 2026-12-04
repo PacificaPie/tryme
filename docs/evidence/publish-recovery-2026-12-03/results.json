@@ -1,0 +1,30 @@
+{
+  "records": [
+    {
+      "case": "legacy deadline failure → same-tab upgrade → lost publication response → refresh and idempotent retry",
+      "passed": true,
+      "deadlineScale": "40 seconds → 40 ms",
+      "sourceAndCoverRestored": true
+    },
+    {
+      "case": "lost draft response reconciled with GET; refresh sends no file",
+      "passed": true,
+      "draftPosts": 1
+    },
+    {
+      "case": "401 offers sign-in, keeps file and cover, retries after session recovers",
+      "passed": true
+    },
+    {
+      "case": "20 MiB interrupted multipart upload resumes after refresh and publishes",
+      "passed": true,
+      "completedPartRetransmissions": 0
+    },
+    {
+      "case": "real 45-second ordinary upload response",
+      "passed": true,
+      "elapsedMs": 46098
+    }
+  ],
+  "errors": []
+}
