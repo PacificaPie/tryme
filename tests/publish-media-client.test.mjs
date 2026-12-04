@@ -56,3 +56,12 @@ test('reselecting identical HTML while capturing resumes the same draft and atte
  e.c.sync({source:'html',file:new File(['same bytes'],'game.html')});await until(()=>e.c.state.video?.status==='ready');
  assert.equal(new Set(drafts).size,1);assert.equal(attempts[0].id,attempts[1].id);assert.equal(attempts[0].path,attempts[1].path);
 });
+
+test('switching an uploaded or AI-accepted cover to screenshot or skip clears the manual marker atomically',async t=>{
+ for(const choice of ['candidate','skip']){
+  const e=setup();t.after(()=>e.c.dispose());e.c.sync({source:'html',file:new File(['one'],'one.html')});await until(()=>e.c.state.video?.status==='ready');
+  e.c.manual(true);e.c.choose('cover',choice);assert.equal(e.c.state.coverChoice,choice);
+  e.c.sync({source:'html',file:new File(['two'],'two.html')});await until(()=>e.c.state.video?.status==='ready');
+  assert.equal(e.c.state.coverChoice,'','a replacement work cannot inherit a nonexistent manual file');
+ }
+});

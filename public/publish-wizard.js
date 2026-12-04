@@ -4,6 +4,9 @@ registerMessages({
  '选择作品的来源':'Choose where your work comes from','上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。':'Upload a single HTML file or a folder, import a GitHub project, or enter a live website URL.',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '准备好第一眼的样子':'Choose the first impression','确认封面和视频后发布，也可以上传自己的图片或明确跳过。':'Choose your cover and video before publishing, or upload an image or explicitly skip.',
+ '选一张已有封面，或让我们为你画一张。喜欢再采用，也可以先跳过。':'Choose an existing cover or let us draw one. Use it if you like it, or skip for now.',
+ '有自己的封面？可以先选好，没有就由我们画一张。':'Have your own cover? Choose it now, or we will draw one for you.',
+ '选择已有封面':'Choose an existing cover',
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish','预览正在准备':'Preparing your preview',
  '截图正在后台处理，你可以先填写介绍。':'Your cover is being captured while you add the details.',
  '候选封面已准备好，下一步确认。':'Your suggested cover is ready to review in the next step.',
@@ -52,8 +55,10 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related'),form.querySelector('.sample-links:not(#publish-related)')]);
  move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
  move(2,[form.querySelector('#publish-cover-draft'),field('cover-file')]);
- const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','确认封面和视频后发布，也可以上传自己的图片或明确跳过。'];
+ const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','选一张已有封面，或让我们为你画一张。喜欢再采用，也可以先跳过。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2><p>${t(subtitles[i])}</p>`;p.prepend(intro);});
+ const existing=document.createElement('div');existing.className='publish-existing-cover';existing.innerHTML=`<p>${t('有自己的封面？可以先选好，没有就由我们画一张。')}</p><button type="button" class="button quiet small" data-existing-cover>${t('选择已有封面')}</button>`;panels[1].append(existing);
+ const selectExisting=()=>form.querySelector('#cover-file')?.click();existing.querySelector('button').addEventListener('click',selectExisting);
  const status=document.createElement('div');status.className='publish-background-status';status.setAttribute('role','status');panels[1].append(status);
  const videoNote=document.createElement('p');videoNote.className='publish-video-note';videoNote.textContent=t('预览仅自己可见，确认并发布后才会进入 Feed。');panels[2].append(videoNote);
  const footer=form.querySelector('.form-footer'),submit=form.querySelector('[type="submit"]');
@@ -68,10 +73,10 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(2,step+1));}
  const previous=()=>{if(!getState().pending){onError('');show(Math.max(0,step-1));}};
  const enter=event=>{if(step<2){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(const index of [0,1])if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
- function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);videoNote.hidden=state.source==='url';submit.textContent=t(state.pending?'正在发布…':'确认并发布');status.dataset.loading=['waiting','running'].includes(state.captureStatus)?'true':'false';status.textContent=t(state.cover?'封面已选好。':state.captureStatus==='ready'?'候选封面已准备好，下一步确认。':['waiting','running'].includes(state.captureStatus)?'截图正在后台处理，你可以先填写介绍。':'先填写介绍，随后选择封面。');}
+ function refresh(){if(disposed)return;const state=getState();existing.querySelector('button').disabled=back.disabled=next.disabled=Boolean(state.pending);videoNote.hidden=state.source==='url';submit.textContent=t(state.pending?'正在发布…':'确认并发布');status.dataset.loading=['waiting','running'].includes(state.captureStatus)?'true':'false';status.textContent=t(state.cover?'封面已选好。':state.captureStatus==='ready'?'候选封面已准备好，下一步确认。':['waiting','running'].includes(state.captureStatus)?'截图正在后台处理，你可以先填写介绍。':'先填写介绍，随后选择封面。');}
  back.addEventListener('click',previous);next.addEventListener('click',advance);form.addEventListener('submit',enter,true);
  // A saved later step is only restored if its earlier requirements still hold.
  for(let i=0;i<step;i++)if(publishStepIssue(i,getState())){step=i;break;}
  show(step,false);
- return {refresh,dispose(){disposed=true;back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
+ return {refresh,dispose(){disposed=true;existing.querySelector('button').removeEventListener('click',selectExisting);back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
 }
