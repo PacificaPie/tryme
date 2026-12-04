@@ -40,10 +40,6 @@ h2{font-size:18px;letter-spacing:-.3px}
 
 .feed-heading{display:flex;align-items:center;justify-content:space-between;gap:32px;margin-bottom:24px}
 .feed-heading h1{font-size:26px;font-weight:600}
-.feed-search{display:flex;align-items:center;width:300px;gap:10px;padding:0 12px;background:#f5f6f7;border:1px solid transparent;border-radius:8px}
-.feed-search:focus-within{border-color:#bdc1c8;background:#fff}
-.feed-search svg{width:18px;height:18px;stroke:#969ca5;fill:none;stroke-width:1.6;flex-shrink:0}
-.feed-search input{padding:11px 0;border:0;background:transparent;border-radius:0;font-size:13px;outline:none}
 .feed-controls{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:24px}
 .feed-controls .filters{margin:0;gap:5px}
 .feed-controls .filter{font-size:13px;border-radius:7px;padding:8px 13px;color:var(--text-secondary)}
@@ -272,8 +268,6 @@ h2{font-size:18px;letter-spacing:-.3px}
 .page{padding:27px 20px 65px}
 .feed-heading{gap:16px;margin-bottom:19px}
 .feed-heading h1{font-size:23px;white-space:nowrap}
-.feed-search{width:230px}
-.feed-search input{font-size:12px}
 .feed-controls{margin-bottom:20px}
 .feed-controls .filter{font-size:12px;padding:8px 10px}
 .feed-controls select{max-width:105px;font-size:11px}
@@ -351,7 +345,6 @@ h2{font-size:18px;letter-spacing:-.3px}
 .brand{font-size:21px}
 .page{padding-left:16px;padding-right:16px}
 .feed-heading{flex-wrap:wrap;gap:18px}
-.feed-search{width:100%}
 .feed-heading h1{font-size:24px}
 .feed-controls{gap:8px}
 .feed-controls .filter{font-size:11px;padding:8px}
@@ -554,8 +547,6 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .page.discovery-page{max-width:1236px;padding:30px 28px 48px}
 .discovery-page .feed-heading{margin-bottom:16px;display:flex}
 .discovery-page .feed-heading h1.skip-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.discovery-page .feed-search{width:min(600px,100%);margin-inline:auto;border-radius:12px;background:var(--soft);padding:0 15px}
-.discovery-page .feed-search input{padding:13px 0;font-size:var(--type-body)}
 .discovery-page .feed-controls{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:20px}
 .feed-type-row{display:flex;align-items:center;gap:16px;flex:1;min-width:0}
 .feed-types{display:flex;gap:6px;flex-wrap:wrap}
@@ -604,8 +595,6 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(hover:hover) and (pointer:fine) and (min-width:721px){.feed-grid .work-actions{opacity:0;transition:opacity .16s}.feed-grid .work-tile:hover .work-actions,.feed-grid .work-tile:focus-within .work-actions{opacity:1}.feed-grid .work-entry:hover .cover{transform:none;box-shadow:0 5px 18px #263d4910}.feed-grid .work-entry:hover .cover img{transform:none}}
 @media(max-width:720px){
   .page.discovery-page{padding:24px 20px 40px}
-  .discovery-page .feed-search{width:100%;padding:0 12px}
-  .discovery-page .feed-search input{padding:12px 0}
   .feed-type-row{flex-basis:100%;gap:8px}
   .feed-type-row .feed-count{margin-left:auto}
   /* The sub-filters sit right under the 作品 / 名片 switch and stay on one line; a longer set scrolls sideways to the screen edge. */

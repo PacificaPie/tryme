@@ -291,7 +291,7 @@ async function renderDiscover(r,number){
     $('.onboarding-invitation')?.remove();
     $('#work-search')?.focus();
   });
-  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
+  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
     if(number!==routeNumber)return;
     const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
@@ -938,7 +938,8 @@ function receiveGallery(event){
 }
 window.addEventListener('message',event=>{receiveGame(event);receiveGallery(event);});
 document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisible(!document.hidden);if(document.hidden)void activeSession?.saves?.flush();});
-window.addEventListener('hashchange',()=>{opening.cancel();renderRoute();});
+// The header search belongs to the Feed; leaving it empties the box, and Enter elsewhere goes to the Feed.
+window.addEventListener('hashchange',()=>{opening.cancel();if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
 window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});
@@ -960,10 +961,17 @@ function renderChrome(){
   const button=$('#locale-toggle');button.textContent=getLocale()==='en'?'中':'EN';
   button.setAttribute('aria-label',getLocale()==='en'?'切换为中文':'Switch to English');
   button.title=getLocale()==='en'?'中文':'English';
+  const headerSearch=$('#work-search');headerSearch.placeholder=t('搜索作品或创作者');headerSearch.setAttribute('aria-label',t('搜索作品或创作者'));
+  $('.header-search').setAttribute('aria-label',t('搜索作品或创作者'));
   $('.site-information nav').setAttribute('aria-label',t('网站信息'));
   $$('[data-footer-label]').forEach(link=>{link.textContent=t(link.dataset.footerLabel);});
   identity();
 }
+$('.header-search').addEventListener('submit',event=>{
+  event.preventDefault();
+  if(route().path==='/feed')return;
+  const q=$('#work-search').value.trim();go('/feed'+(q?'?q='+encodeURIComponent(q):''));
+});
 $('#locale-toggle').addEventListener('click',()=>{
   if(activeSession&&!activeSession.ended){notify(t('结束试玩后可切换语言'));return;}
   if(onboardingPanel?.pending||publishPending||cardPending||startPending||hasPendingCardDeletion()||hasPendingVersionMutation()||hasPendingWorkEdit()||hasPendingPublicationControl()){notify(t('正在提交，请稍后切换语言'));return;}

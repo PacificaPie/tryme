@@ -53,10 +53,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .share-dialog::backdrop,.version-preview-dialog::backdrop{background:var(--backdrop)}
 .share-dialog p,.share-dialog .share-item-title,.share-close,.detail-description,.detail-meta,.tile-desc,.work-row p,.stat dt,.stat small,.data-note,.feedback-record header,.field>label,.field>legend,.file-selected,.sample-links,.steps span,.select-work .select-copy small,.template-copy p,.empty-state p,.illustrated-empty p,.creator-card p,.author-heading p,.work-facts dd,.comment-body,.comment-status,.personalization>summary,.card-secondary>summary,.saved-label{color:var(--text-secondary)}
 .illustrated-empty h2,.sign-in-copy h1,.steps span.active{color:var(--text)}
-.feed-search,.discovery-page .feed-search,.composer-main,.comments-more,.comments-retry,.build-panel,.cover-picker,.import-availability-panel,.work-edit-cover,.empty-state{background:var(--soft);border-color:var(--border)}
-.feed-search input,.comment-composer textarea{background:transparent}
-.feed-search:focus-within{background:var(--surface);border-color:var(--focus)}
-.feed-search svg{stroke:var(--text-tertiary)}
+.composer-main,.comments-more,.comments-retry,.build-panel,.cover-picker,.import-availability-panel,.work-edit-cover,.empty-state{background:var(--soft);border-color:var(--border)}
+.comment-composer textarea{background:transparent}
 .filter,.feed-controls .filter,.feed-controls select{color:var(--text-secondary)}
 .filter.active,.feed-controls .filter.active,.studio-nav a.active{background:var(--soft);color:var(--text)}
 .studio-nav a:not(.active):hover,.cards-nav a:not(.active):hover{background:var(--surface-hover);color:var(--text)}
@@ -182,3 +180,25 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 @media(max-width:359px){.site-header{gap:7px;padding-inline:10px}.site-header nav{gap:8px;font-size:11px}.site-header .brand{font-size:19px}.appearance-menu>summary{width:28px}.locale-toggle{min-width:24px}.header-actions{gap:1px}}
 @media(prefers-reduced-motion:no-preference){.appearance-options{animation:appearance-enter 150ms ease-out both}@keyframes appearance-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}}
+
+/* The search box sits in the header bar between the logo and the actions. */
+.site-header .header-search{display:flex;align-items:center;gap:10px;flex:1 1 auto;max-width:560px;height:44px;margin:0 auto;padding:0 18px;border-radius:999px;background:var(--soft);color:var(--text-secondary);transition:background var(--motion-fast)}
+.site-header .header-search:hover{background:var(--surface-hover)}
+.site-header .header-search:focus-within{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.site-header .header-search svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;opacity:.85}
+.site-header .header-search input{flex:1;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font-size:14px;outline:none;box-shadow:none}
+.site-header .header-search input::placeholder{color:var(--text-tertiary)}
+.site-header .header-search:focus-within input::placeholder{color:var(--text-tertiary)}
+@media(max-width:720px){
+  .site-header .header-search{display:none}
+  /* On the Feed the search drops to a second row of the bar. */
+  body:has(.discovery-page) .site-header{flex-wrap:wrap;height:auto;row-gap:10px;padding-top:11px;padding-bottom:12px}
+  body:has(.discovery-page) .site-header .header-search{display:flex;order:3;flex:0 0 100%;max-width:none}
+}
+
+/* Appearance and language sit in the footer for everyone. */
+.site-information{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 24px}
+.footer-preferences{display:flex;align-items:center;gap:4px}
+.footer-preferences .appearance-menu>summary,.footer-preferences .locale-toggle{min-height:40px;min-width:40px;border-color:transparent;background:transparent;color:var(--text-secondary)}
+.footer-preferences .appearance-menu>summary:hover,.footer-preferences .locale-toggle:hover{background:var(--surface-hover);color:var(--text)}
+.footer-preferences .appearance-options{top:auto;bottom:calc(100% + 8px)}
