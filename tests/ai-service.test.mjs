@@ -567,6 +567,35 @@ test('FUNTRACK_AI_DISABLED switches helpers off by name; "all" or an unknown nam
   }
 });
 
+test('provider activation preserves regional routing and never opens a configured but unverified provider',async t=>{
+  const h=harness(t,{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:'openai'});
+  assert.equal((await h.capabilities({country:'US'})).polish.enabled,true);
+  assert.equal((await h.polish(undefined,{country:'US'})).status,200);
+  assert.equal(h.ledger()[0].provider,'openai');
+  for(const country of ['CN','HK','MO']){
+    assert.deepEqual(await h.capabilities({country}),{polish:NONE,cover:NONE,portrait:NONE});
+    failed(await h.polish(undefined,{country}),503,'AI_UNAVAILABLE');
+  }
+  assert.equal(h.calls.length,1);assert.equal(h.ledger().length,1);
+  const ark=harness(t,{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:'ark'});
+  assert.equal((await ark.polish(undefined,{country:'US'})).status,200);
+  assert.equal(ark.ledger()[0].provider,'ark');
+  const unavailable=harness(t,{ARK_API_KEY:ARK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'openai'});
+  assert.deepEqual(await unavailable.capabilities({country:'US'}),{polish:NONE,cover:NONE,portrait:NONE});
+  assert.equal(unavailable.calls.length,0);
+});
+
+test('provider activation fails closed on empty, malformed or misspelled configuration and obeys the kill switch',async t=>{
+  for(const value of ['', ' ', 'openai,unknown', 'openai;ark', true, ['openai']]){
+    const h=harness(t,{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:value});
+    assert.deepEqual(await h.capabilities(),{polish:NONE,cover:NONE,portrait:NONE});
+    failed(await h.polish(),503,'AI_UNAVAILABLE');assert.equal(h.calls.length,0);
+  }
+  const h=harness(t,{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:' OpenAI, ',FUNTRACK_AI_DISABLED:'all'});
+  assert.deepEqual(await h.capabilities(),{polish:NONE,cover:NONE,portrait:NONE});
+  failed(await h.polish(),503,'AI_UNAVAILABLE');assert.equal(h.calls.length,0);
+});
+
 test('before migration 0027 is applied, configured keys report the helpers as off instead of failing',async t=>{
   const h=harness(t,BOTH,{through:25});
   assert.deepEqual(await h.capabilities(),{polish:NONE,cover:NONE,portrait:NONE});
