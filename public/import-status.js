@@ -7,6 +7,7 @@ export const HTML_RECOMMENDED_BYTES = 8 * 1024 * 1024;
 export const HTML_UPLOAD_HINT = '单个 HTML，最大 16 MiB；图片、样式和脚本需包含在文件里。';
 let uploadMaximum=HTML_MAX_BYTES;
 export function setUploadCapabilities(value){uploadMaximum=value?.enabled===true&&Number.isSafeInteger(value.maxBytes)&&value.maxBytes>0&&value.maxBytes<=100000000?value.maxBytes:HTML_MAX_BYTES;}
+export const uploadMaxBytes=()=>uploadMaximum;
 export const uploadSizeHint=()=>uploadMaximum===HTML_MAX_BYTES?t(HTML_UPLOAD_HINT):t('单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。',{size:uploadMaximum/1000000});
 registerMessages({'单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。':'One HTML file, up to {size} MB; include images, styles and scripts in the file.','HTML 超过当前的 {size} MB 上限，请压缩资源后再上传。':'The HTML exceeds the current {size} MB limit. Compress its resources and try again.'});
 const OFFLINE = '仓库构建暂不可用。可上传已打包的 HTML，或直接导入独立 HTML 链接。';
