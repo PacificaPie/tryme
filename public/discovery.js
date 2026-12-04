@@ -3,7 +3,6 @@ import {feedCardTile,feedItemKey} from './feed-card.js';
 import {WORK_CATEGORIES,isWorkCategory} from './work-categories.js';
 import { mountFeedLayout } from './feed-layout.js';
 import { mountFeedImpressions } from './feed-impressions.js';
-import { mountVideoPreviews } from './video-preview.js';
 import { createFeedMediaRefresh, mergeGeneratedMedia } from './feed-media-refresh.js';
 import { emptyState, loadingMark } from './empty-state.js';
 import { t, getLocale, registerMessages } from './i18n.js';
@@ -26,7 +25,7 @@ export async function mountDiscovery(root, options) {
   // The former mixed "全部内容" view is no longer offered; a link that still asks for it opens works.
   if(mixed&&!authorId)query.type=FEED_CARDS_ENABLED&&initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
   let works=[],cursor=null,total=0,pending=false,loaded=false,error='',request=0,timer,slowTimer,slow=false,controller=null,composing=false,disposed=false;
-  let grid=null,layout=null,impressions=null,previews=null,tileState=new Map(),restored=false;
+  let grid=null,layout=null,impressions=null,tileState=new Map(),restored=false;
   let mediaPages=[];
   const alive=()=>!disposed&&root.isConnected;
   const cacheKey=()=>JSON.stringify([FEED_CARDS_ENABLED,userId,authorId,query]);
@@ -35,7 +34,7 @@ export async function mountDiscovery(root, options) {
     const byId=new Map(fresh.map(work=>[work.id,work]));let changed=false;
     works=works.map(work=>{
       const tile=tileState.get(feedItemKey(work))?.element;
-      if(tile?.contains?.(document.activeElement)||tile?.classList.contains?.('preview-playing'))return work;
+      if(tile?.contains?.(document.activeElement))return work;
       const next=mergeGeneratedMedia(work,byId.get(work.id));if(next!==work)changed=true;return next;
     });
     if(changed){const cached=visits.get(cacheKey());if(cached)cached.works=[...works];draw();}
@@ -55,7 +54,7 @@ export async function mountDiscovery(root, options) {
   root.insertAdjacentHTML('beforeend',`${shelves?'<section class="feed-shelves" hidden></section>':''}<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
   const results=root.querySelector('#discovery-results'),status=root.querySelector('.feed-status'),more=root.querySelector('#load-works');
   const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,workTile,syncSocial,esc,onCategory:id=>{change({category:id,source:'all',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0,behavior:'smooth'});}}):null;
-  function resetLayout(){previews?.dispose();previews=null;impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
+  function resetLayout(){impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
   function createTile(work,index){
     const template=document.createElement('template');template.innerHTML=(work.type==='card'?feedCardTile(work,{esc}):workTile(work,{social:!guest,feed:true})).trim();
     const tile=template.content.firstElementChild;if(work.type==='card')tile.dataset.cardId=work.id;else tile.dataset.workId=work.id;tile.setAttribute('role','listitem');tile.setAttribute('aria-posinset',String(index+1));tile.setAttribute('aria-setsize',String(total));
@@ -104,7 +103,6 @@ export async function mountDiscovery(root, options) {
       if(grid.children[index]!==tile){grid.insertBefore(tile,grid.children[index]||null);changed=true;}
     });
     if(!layout)layout=mountFeedLayout(grid,{host:root});else if(changed)layout.refresh();
-    if(!previews&&works.some(work=>work.preview))previews=mountVideoPreviews(grid);else if(changed)previews?.refresh();
     if(!guest&&!authorId&&query.following!=='1'){if(!impressions)impressions=mountFeedImpressions(grid,{api,userId,sort:query.sort,host:root});else impressions.refresh();}
     more.hidden=!cursor;more.disabled=pending;more.textContent=t(pending?'正在加载…':error?'重试加载':'加载更多');
   }

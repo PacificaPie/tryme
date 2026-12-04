@@ -33,12 +33,12 @@ try{
     const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message));
     page.on('request',request=>{if(request.method()==='POST')requests.push({path:new URL(request.url()).pathname,kind:request.postDataJSON?.bind(request)});});
     const api=async path=>(await context.request.get(base+path)).json(),before=await api('/__workspace');
-    // Existing private/public media and the real browser player remain usable.
+    // Historical media is retained, but no video entry is rendered in the product.
     const previous=(await api('/api/works/'+before.works[0])).work;assert(previous.preview?.url);
     const partial=await context.request.get(base+previous.preview.url,{headers:{Range:'bytes=0-31'}});assert.equal(partial.status(),206);
     await page.goto(base+'/site.html#/feed');
-    const video=page.locator(`video[data-preview-src="${previous.preview.url}"]`);await video.waitFor({state:'attached'});await video.evaluate(el=>{el.src=el.dataset.previewSrc;return el.play();});
-    await page.waitForFunction(()=>[...document.querySelectorAll('video')].some(v=>v.currentTime>0.2));await video.evaluate(el=>el.pause());
+    await page.locator('#discovery-results .work-tile').first().waitFor();
+    assert.equal(await page.locator('video[data-preview-src],.preview-toggle,[data-auto-preview]').count(),0);
     await page.goto(base+'/site.html#/studio/works/'+before.works[1]+'/edit');await page.locator('#work-edit-form').waitFor();
     assert.equal(await page.locator('#work-edit-auto-preview,[data-auto-preview]').count(),0);
     await page.screenshot({path:out+`/${width}-${locale}-paused.png`,fullPage:true});
@@ -64,7 +64,7 @@ try{
     await page.screenshot({path:out+`/${width}-${locale}-publish.png`,fullPage:true});
     await submit.click();await page.locator('.published-result').waitFor();
     const after=await api('/__workspace');assert.equal(after.browserCalls,0);assert.equal(after.videoAttempts,before.videoAttempts);assert.equal(after.videoCaptures,0);assert.deepEqual(after.videoJobs,before.videoJobs);
-    records.push({width,locale,source,existingVideoPlayed:true,rangeStatus:206,newVideoAttempts:0,result:'passed'});console.log('Passed video pause:',width,locale,source);await context.close();
+    records.push({width,locale,source,existingVideoEntryRemoved:true,rangeStatus:206,newVideoAttempts:0,result:'passed'});console.log('Passed video pause:',width,locale,source);await context.close();
   }
   // Inspect actual request bodies rather than treating all captures as videos.
   const videoRequests=requests.filter(request=>request.path.endsWith('/capture'));

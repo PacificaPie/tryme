@@ -694,9 +694,10 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
    Hover shows a white play button in the middle of the cover. */
 .feed-grid .work-tile,.feed-grid .work-entry,.feed-grid .cover{border-radius:12px}
 .feed-grid .work-tile:has(.work-entry:focus-visible){outline:2px solid var(--text);outline-offset:5px}
-.feed-grid .cover-action{display:inline-flex;align-items:center;gap:7px;inset:50% auto auto 50%;right:auto;bottom:auto;padding:12px 20px;border-radius:8px;background:#fff;color:#111;font-size:15px;font-weight:650;white-space:nowrap;box-shadow:0 6px 20px #0000002e;transform:translate(-50%,calc(-50% + 4px))}
+.feed-grid .cover-action{display:none;align-items:center;gap:7px;inset:50% auto auto 50%;right:auto;bottom:auto;padding:12px 20px;border-radius:8px;background:#fff;color:#111;font-size:15px;font-weight:650;white-space:nowrap;box-shadow:0 6px 20px #0000002e;transform:translate(-50%,calc(-50% + 4px))}
 .feed-grid .work-tile:hover .cover-action,.feed-grid .work-entry:focus-visible .cover-action{transform:translate(-50%,-50%)}
 .feed-grid .cover-action svg{width:12px;height:12px;fill:currentColor}
+@media(hover:hover) and (pointer:fine){.feed-grid .cover-action{display:inline-flex}}
 .feed-grid .tile-title{font-weight:750}
 .feed-grid .tile-bottom{grid-template-columns:minmax(0,1fr) auto}
 .feed-grid .work-actions{justify-self:end}
