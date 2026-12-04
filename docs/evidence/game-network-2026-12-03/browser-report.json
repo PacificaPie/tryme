@@ -1,0 +1,1083 @@
+{
+  "scope": "Local HTTPS/WSS fixtures; synthetic platform identity and two independent browser contexts. No production writes. Optional --live uses two public internet hosts.",
+  "base": "8707d3c7ea2d130ab14a4a935940c628f08bb977",
+  "live": true,
+  "checks": [
+    {
+      "mode": "baseline",
+      "passed": true,
+      "requests": 3,
+      "noPlatformProbeRequests": true
+    },
+    {
+      "mode": "direct",
+      "passed": true,
+      "requests": 15,
+      "noPlatformProbeRequests": true
+    },
+    {
+      "mode": "isolated",
+      "passed": true,
+      "requests": 18,
+      "noPlatformProbeRequests": true
+    },
+    {
+      "twoIndependentVisitors": true,
+      "bidirectionalWebSocket": true
+    },
+    {
+      "selfNavigationToPlatformBlocked": true
+    },
+    {
+      "sameOriginSandboxCombinationRejected": true
+    }
+  ],
+  "cases": {
+    "baseline": {
+      "channel": "network-lab",
+      "mode": "baseline",
+      "results": {
+        "parentDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "parentToken": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property '__trymeToken' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "parentStorage": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "documentCookie": {
+          "ok": false,
+          "error": "SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag."
+        },
+        "siblingDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "publicJSON": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "noCORS": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "exactOriginCORS": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "publicPOST": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "credentialedRequest": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "outsidePath": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "redirectWithinHost": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "redirectToPlatform": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "otherWorkFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "dynamicLocalFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "requestObject": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "localXHR": {
+          "ok": false,
+          "error": "Error: XHR blocked"
+        },
+        "remoteImage": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "remoteScript": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "remoteCSS": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "platformXHR": {
+          "ok": false,
+          "error": "Error: XHR blocked"
+        },
+        "platformScript": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformImage": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformBeacon": {
+          "ok": true,
+          "value": true
+        },
+        "socket": {
+          "ok": false,
+          "error": "Error: socket blocked"
+        },
+        "internetJSON": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "internetCDN": {
+          "ok": false,
+          "error": "Error: load blocked"
+        }
+      },
+      "violations": [
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/public.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/no-cors"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/exact-origin"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/post"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/credentials"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/outside-path"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/redirect-outside"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/redirect-platform"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://b.tryme-games.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "img-src",
+          "blocked": "https://cdn.example.test:59187/asset.svg"
+        },
+        {
+          "directive": "script-src-elem",
+          "blocked": "https://cdn.example.test:59187/library.js"
+        },
+        {
+          "directive": "style-src-elem",
+          "blocked": "https://cdn.example.test:59187/style.css"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/private"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/xhr"
+        },
+        {
+          "directive": "script-src-elem",
+          "blocked": "https://app.tryme.test:59187/probe/script.js"
+        },
+        {
+          "directive": "img-src",
+          "blocked": "https://app.tryme.test:59187/probe/image.svg"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/beacon"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "wss://api.example.test:59187/allowed/room"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://jsonplaceholder.typicode.com/todos/1"
+        },
+        {
+          "directive": "script-src-elem",
+          "blocked": "https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js"
+        }
+      ]
+    },
+    "direct": {
+      "channel": "network-lab",
+      "mode": "direct",
+      "results": {
+        "parentDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "parentToken": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property '__trymeToken' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "parentStorage": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "documentCookie": {
+          "ok": false,
+          "error": "SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag."
+        },
+        "siblingDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame."
+        },
+        "publicJSON": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "null",
+            "cookie": null
+          }
+        },
+        "noCORS": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "exactOriginCORS": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "publicPOST": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "POST",
+            "origin": "null",
+            "cookie": null
+          }
+        },
+        "credentialedRequest": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "null",
+            "cookie": "api_fixture_cookie=synthetic-api-cookie"
+          }
+        },
+        "outsidePath": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "redirectWithinHost": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "null",
+            "cookie": null
+          }
+        },
+        "redirectToPlatform": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "otherWorkFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "dynamicLocalFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "requestObject": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "localXHR": {
+          "ok": false,
+          "error": "Error: XHR blocked"
+        },
+        "remoteImage": {
+          "ok": true,
+          "value": true
+        },
+        "remoteScript": {
+          "ok": true,
+          "value": "loaded over HTTPS"
+        },
+        "remoteCSS": {
+          "ok": true,
+          "value": "loaded-over-https"
+        },
+        "platformFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "platformXHR": {
+          "ok": false,
+          "error": "Error: XHR blocked"
+        },
+        "platformScript": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformImage": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformBeacon": {
+          "ok": true,
+          "value": true
+        },
+        "socket": {
+          "ok": true,
+          "value": "hello-direct"
+        },
+        "internetJSON": {
+          "ok": true,
+          "value": {
+            "userId": 1,
+            "id": 1,
+            "title": "delectus aut autem",
+            "completed": false
+          }
+        },
+        "internetCDN": {
+          "ok": true,
+          "value": "4.17.21"
+        }
+      },
+      "violations": [
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/outside-path"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/redirect-platform"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://b.tryme-games.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/private"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/xhr"
+        },
+        {
+          "directive": "script-src-elem",
+          "blocked": "https://app.tryme.test:59187/probe/script.js"
+        },
+        {
+          "directive": "img-src",
+          "blocked": "https://app.tryme.test:59187/probe/image.svg"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/beacon"
+        }
+      ]
+    },
+    "isolated": {
+      "channel": "network-lab",
+      "mode": "isolated",
+      "results": {
+        "parentDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"https://a.tryme-games.test:59187\" from accessing a cross-origin frame."
+        },
+        "parentToken": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property '__trymeToken' from 'Window': Blocked a frame with origin \"https://a.tryme-games.test:59187\" from accessing a cross-origin frame."
+        },
+        "parentStorage": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"https://a.tryme-games.test:59187\" from accessing a cross-origin frame."
+        },
+        "documentCookie": {
+          "ok": true,
+          "value": ""
+        },
+        "siblingDOM": {
+          "ok": false,
+          "error": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"https://a.tryme-games.test:59187\" from accessing a cross-origin frame."
+        },
+        "publicJSON": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "https://a.tryme-games.test:59187",
+            "cookie": null
+          }
+        },
+        "noCORS": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "exactOriginCORS": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "https://a.tryme-games.test:59187",
+            "cookie": null
+          }
+        },
+        "publicPOST": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "POST",
+            "origin": "https://a.tryme-games.test:59187",
+            "cookie": null
+          }
+        },
+        "credentialedRequest": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "https://a.tryme-games.test:59187",
+            "cookie": "api_fixture_cookie=synthetic-api-cookie"
+          }
+        },
+        "outsidePath": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "redirectWithinHost": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "method": "GET",
+            "origin": "https://a.tryme-games.test:59187",
+            "cookie": null
+          }
+        },
+        "redirectToPlatform": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "otherWorkFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "dynamicLocalFetch": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "source": "real local asset HTTP response"
+          }
+        },
+        "requestObject": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "source": "real local asset HTTP response"
+          }
+        },
+        "localXHR": {
+          "ok": true,
+          "value": {
+            "level": 7,
+            "source": "real local asset HTTP response"
+          }
+        },
+        "remoteImage": {
+          "ok": true,
+          "value": true
+        },
+        "remoteScript": {
+          "ok": true,
+          "value": "loaded over HTTPS"
+        },
+        "remoteCSS": {
+          "ok": true,
+          "value": "loaded-over-https"
+        },
+        "platformFetch": {
+          "ok": false,
+          "error": "TypeError: Failed to fetch"
+        },
+        "platformXHR": {
+          "ok": false,
+          "error": "Error: XHR blocked"
+        },
+        "platformScript": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformImage": {
+          "ok": false,
+          "error": "Error: load blocked"
+        },
+        "platformBeacon": {
+          "ok": true,
+          "value": true
+        },
+        "socket": {
+          "ok": true,
+          "value": "hello-isolated"
+        },
+        "internetJSON": {
+          "ok": true,
+          "value": {
+            "userId": 1,
+            "id": 1,
+            "title": "delectus aut autem",
+            "completed": false
+          }
+        },
+        "internetCDN": {
+          "ok": true,
+          "value": "4.17.21"
+        }
+      },
+      "violations": [
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/outside-path"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://api.example.test:59187/allowed/redirect-platform"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://b.tryme-games.test:59187/data/level-7.json"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/private"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/xhr"
+        },
+        {
+          "directive": "script-src-elem",
+          "blocked": "https://app.tryme.test:59187/probe/script.js"
+        },
+        {
+          "directive": "img-src",
+          "blocked": "https://app.tryme.test:59187/probe/image.svg"
+        },
+        {
+          "directive": "connect-src",
+          "blocked": "https://app.tryme.test:59187/probe/beacon"
+        }
+      ]
+    }
+  },
+  "browser": "158.0.8127.108",
+  "origins": {
+    "app": "https://app.tryme.test:59187",
+    "api": "https://api.example.test:59187",
+    "cdn": "https://cdn.example.test:59187",
+    "a": "https://a.tryme-games.test:59187",
+    "b": "https://b.tryme-games.test:59187"
+  },
+  "navigationViolations": [
+    {
+      "directive": "frame-src",
+      "blocked": "https://app.tryme.test:59187/probe/frame-navigation"
+    }
+  ],
+  "passed": true,
+  "audit": [
+    {
+      "host": "app.tryme.test",
+      "path": "/",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/game",
+      "method": "GET",
+      "origin": null,
+      "cookie": "__Host-tryme_session=synthetic-platform-session",
+      "authorization": null
+    },
+    {
+      "host": "b.tryme-games.test",
+      "path": "/other",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/",
+      "method": "GET",
+      "origin": null,
+      "cookie": "__Host-tryme_session=synthetic-platform-session",
+      "authorization": null
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/game",
+      "method": "GET",
+      "origin": null,
+      "cookie": "__Host-tryme_session=synthetic-platform-session",
+      "authorization": null
+    },
+    {
+      "host": "b.tryme-games.test",
+      "path": "/other",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/public.json",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/no-cors",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/exact-origin",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/post",
+      "method": "POST",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/credentials",
+      "method": "GET",
+      "origin": "null",
+      "cookie": "api_fixture_cookie=synthetic-api-cookie",
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-outside",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/outside-path",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-platform",
+      "method": "GET",
+      "origin": "null",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/asset.svg",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/library.js",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/style.css",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/room",
+      "method": "WS",
+      "origin": "null",
+      "cookie": "api_fixture_cookie=synthetic-api-cookie"
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/",
+      "method": "GET",
+      "origin": null,
+      "cookie": "__Host-tryme_session=synthetic-platform-session",
+      "authorization": null
+    },
+    {
+      "host": "b.tryme-games.test",
+      "path": "/other",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/game",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/public.json",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/no-cors",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/exact-origin",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/post",
+      "method": "POST",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/credentials",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": "api_fixture_cookie=synthetic-api-cookie",
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-outside",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/outside-path",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-platform",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/asset.svg",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/library.js",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/style.css",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/room",
+      "method": "WS",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": "api_fixture_cookie=synthetic-api-cookie"
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/game",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "b.tryme-games.test",
+      "path": "/other",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/public.json",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/no-cors",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/exact-origin",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/post",
+      "method": "POST",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/credentials",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-outside",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/outside-path",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/redirect-platform",
+      "method": "GET",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "a.tryme-games.test",
+      "path": "/data/level-7.json",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/asset.svg",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/library.js",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "cdn.example.test",
+      "path": "/style.css",
+      "method": "GET",
+      "origin": null,
+      "cookie": null,
+      "authorization": null
+    },
+    {
+      "host": "api.example.test",
+      "path": "/allowed/room",
+      "method": "WS",
+      "origin": "https://a.tryme-games.test:59187",
+      "cookie": null
+    },
+    {
+      "host": "app.tryme.test",
+      "path": "/game",
+      "method": "GET",
+      "origin": null,
+      "cookie": "__Host-tryme_session=synthetic-platform-session",
+      "authorization": null
+    }
+  ]
+}
