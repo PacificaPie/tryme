@@ -174,6 +174,8 @@ function safeCover(value){try{const u=new URL(value,location.origin);return valu
 function safeExternal(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function date(value){if(!value)return '';const d=new Date(typeof value==='number'&&value<1e12?value*1000:value);return Number.isNaN(d.valueOf())?'':d.toLocaleDateString(getLocale(),{month:'short',day:'numeric'});}
 function n(value){return typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(getLocale()):'—';}
+// The work page's back link says where it goes: the Feed, or the category it was opened from.
+function backLabel(from){const [path,search='']=from.split('?');if(path!=='/feed'&&path!=='/')return t('← 返回');const category=new URLSearchParams(search).get('category'),found=WORK_CATEGORIES.find(item=>item.id===category);return found?t('← 返回{category}',{category:t(found.short)}):t('← 返回发现');}
 function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
 function cover(work, href, label=true){const src=safeCover(work.coverUrl);return `<a class="cover${src?'':' empty-cover'}" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}">${src?`<img src="${esc(src)}" alt="${esc(work.name)}" loading="lazy">`:`<span aria-hidden="true">${esc(work.name)}</span>`}${label?`<span class="tag">${t(workCategoryLabel(work.category))}</span>`:''}</a>`;}
 function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false}={}){
@@ -301,9 +303,9 @@ async function renderDiscover(r,number){
     $('.onboarding-invitation')?.remove();
     $('#work-search')?.focus();
   });
-  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
+  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view')},onQuery:query=>{
     if(number!==routeNumber)return;
-    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
+    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q)params.set('view','all');
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
@@ -361,7 +363,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
   const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
-    <a class="back" href="#${esc(from)}">${t("← 返回")}</a>
+    <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
       <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
       <aside class="work-summary">

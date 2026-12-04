@@ -4,19 +4,19 @@ import { mountFeedImpressions } from './feed-impressions.js';
 
 registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}' });
 
-// Starting points above the Feed grid: the most liked works turn one at a time under 本周最受欢迎,
-// then one sideways row per category. Only the default view shows them (all categories,
-// recommended order, no search, not following). They read the same discover API as the grid.
+// The Feed's front page: the most liked works turn one at a time under 本周最受欢迎, then one
+// sideways row per category; each row's 看全部 opens that category. Only the default view shows
+// this (no category, recommended order, no search, not following, not 看全部).
 const ORDER = ['game', 'website', 'other'];
 const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 6000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
 
 export function isShelfView(query) {
-  return query.category === 'all' && !query.q && query.following !== '1' && query.sort === 'recommended' && (query.type || 'works') === 'works';
+  return query.category === 'all' && !query.q && query.following !== '1' && query.sort === 'recommended' && (query.type || 'works') === 'works' && query.view !== 'all';
 }
 
-export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, impressions = mountFeedImpressions }) {
+export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions }) {
   let disposed = false, controller = null, version = 0, stopCarousel = () => {};
   let observers = [];
   const base = guest ? '/api/public/discover?' : '/api/discover?';
@@ -36,7 +36,8 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
       return `<section class="feed-shelf" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">${esc(label)}</h2><button type="button" class="feed-shelf-more" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}">${t('看全部')} →</button></div><div class="feed-grid feed-shelf-row" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
     }).join('');
-    host.innerHTML = featured || rows ? `${featured}${rows}<h2 class="feed-shelf-all">${t('全部作品')}</h2>` : '';
+    const ready = Boolean(featured || rows);
+    host.innerHTML = ready ? `${featured}${rows}` : '';
     host.querySelectorAll('.work-tile').forEach(item => item.setAttribute('role', 'listitem'));
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
@@ -44,6 +45,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     if (!guest && userId && !host.hidden) observers = [...host.querySelectorAll('[data-feed-sort]')].map(list => impressions(list, { api, userId, sort: list.dataset.feedSort, host }));
     host.querySelectorAll('.feed-hero-slide').forEach(tint);
     stopCarousel = carousel(host.querySelector?.('.feed-hero'));
+    onReady(ready);
   }
 
   // Each slide takes its colour from its own cover, from the lower left where the words sit: the most
@@ -115,7 +117,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       // Re-render only when something changed, so a returning visit does not rebuild tiles under the pointer.
       const same = JSON.stringify(cache.get(key)) === JSON.stringify(data);
       cache.set(key, data); if (!same) render(data);
-    } catch { if (!disposed && current === version && !cache.has(key)) { stopImpressions(); stopCarousel(); host.innerHTML = ''; } }
+    } catch { if (!disposed && current === version && !cache.has(key)) { stopImpressions(); stopCarousel(); host.innerHTML = ''; onReady(false); } }
   }
 
   const click = event => {
@@ -128,7 +130,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     update(query) {
       const show = isShelfView(query);
       host.hidden = !show;
-      if (!show) { controller?.abort(); version++; stopImpressions(); stopCarousel(); return; }
+      if (!show) { controller?.abort(); version++; stopImpressions(); stopCarousel(); onReady(false); return; }
       if (cache.has(key)) render(cache.get(key));
       void load();
     },

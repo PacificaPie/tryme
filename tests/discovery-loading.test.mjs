@@ -29,6 +29,7 @@ class Element {
   querySelectorAll(selector){return this.nodes.flatMap(node=>[...(node.matches(selector)?[node]:[]),...node.querySelectorAll(selector)]);}
   querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
   addEventListener(type,handler){if(!this.listeners.has(type))this.listeners.set(type,[]);this.listeners.get(type).push(handler);}
+  removeEventListener(type,handler){const list=this.listeners.get(type)||[];if(list.includes(handler))list.splice(list.indexOf(handler),1);}
   fire(type,target=this){for(const handler of this.listeners.get(type)||[])handler({target});}
 }
 const settle=async()=>{for(let i=0;i<4;i++)await Promise.resolve();};
@@ -298,4 +299,16 @@ test('Feed toolbar is one row of category chips (games, websites, interactive) a
   assert.equal(f.root.querySelector('#work-sort-label').textContent,'推荐 · 关注');
   f.calls[0].resolve({works:[{id:'one'}],total:1,nextCursor:null});await settle();
   assert.equal(f.root.querySelector('.feed-count'),null,'The Feed does not show a result count');
+});
+
+test('看全部 on the Feed is one category at a time: no 全部 tab, no order menu, and a bare 看全部 link opens 游戏',async t=>{
+  const f=fixture(t);await f.mount({mixed:true,shelves:true,initial:{view:'all',sort:'likes',following:'1'}});
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['game','website','other']);
+  assert.equal(f.root.querySelector('.feed-sort-menu'),null);assert(f.root.querySelector('[data-feed-home]'),'← 发现 leads back to the front page');
+  const params=new URL(f.calls.find(call=>/category=game/.test(call.url)).url,'https://site.test').searchParams;
+  assert.equal(params.get('sort'),'recommended');assert.equal(params.get('following'),'0','An old 只看关注 link is not kept');assert.equal(params.get('view'),null,'view stays in the page address, not the API');
+  const game=f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game'),before=f.calls.length;
+  game.fire('click');assert.equal(f.calls.length,before,'The picked category stays picked');
+  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
+  assert.equal(f.queries.at(-1).category,'website');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
 });

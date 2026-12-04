@@ -742,12 +742,11 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* A larger tap area without a larger row. */
 @media(pointer:coarse){.feed-grid .tile-head .work-actions button{position:relative;min-width:0;min-height:24px}.feed-grid .tile-head .work-actions button::after{content:"";position:absolute;inset:-10px -6px}}
 
-/* Feed shelves: 本周最受欢迎 turns one work at a time, then one sideways row per category. */
+/* Feed front page: 本周最受欢迎 turns one work at a time, then one sideways row per category. */
 .feed-shelves:empty{display:none}
 .feed-shelf{margin-bottom:48px}
 .feed-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
-.feed-shelf-head h2,.feed-shelf-all{display:flex;align-items:center;gap:9px;margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
-.feed-shelf-all{margin:4px 0 16px}
+.feed-shelf-head h2{display:flex;align-items:center;gap:9px;margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
 .feed-shelf-more{min-height:36px;padding:0 4px;border:0;background:none;color:var(--text);font-weight:650;font-size:14px;cursor:pointer}
 .feed-shelf-more:hover{text-decoration:underline;text-underline-offset:4px;background:none}
 .feed-shelves .cover{aspect-ratio:16/10}
@@ -760,7 +759,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(max-width:1000px){.feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/3)}}
 @media(max-width:720px){
   .feed-shelf{margin-bottom:30px}
-  .feed-shelf-head h2,.feed-shelf-all{font-size:20px}
+  .feed-shelf-head h2{font-size:20px}
   .feed-shelves .feed-grid.feed-shelf-row{grid-auto-columns:42%;gap:12px;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
 }
 

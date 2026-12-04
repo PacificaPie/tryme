@@ -12,16 +12,16 @@ function host(){
 }
 function mount(responses,{guest=true}={}){
   clearFeedShelves();
-  const calls=[],picked=[],synced=[],observed=[],target=host();
+  const calls=[],picked=[],synced=[],observed=[],ready=[],target=host();
   const api=url=>{calls.push(url);const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:responses[params.get('sort')==='likes'?'featured':params.get('category')]||[]});};
-  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
-  return {panel,target,calls,picked,synced,observed};
+  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),onReady:value=>ready.push(value),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
+  return {panel,target,calls,picked,synced,observed,ready};
 }
 const base={q:'',category:'all',sort:'recommended',following:'0',type:'works'};
 
-test('shelves belong to the default Feed only: any category, search, order or following hides them',()=>{
+test('shelves are the Feed front page only: any category, search, order, following or 看全部 hides them',()=>{
   assert.equal(isShelfView(base),true);
-  for(const change of [{category:'game'},{q:'rain'},{sort:'newest'},{following:'1'},{type:'cards'}])assert.equal(isShelfView({...base,...change}),false,JSON.stringify(change));
+  for(const change of [{category:'game'},{q:'rain'},{sort:'newest'},{following:'1'},{type:'cards'},{view:'all'}])assert.equal(isShelfView({...base,...change}),false,JSON.stringify(change));
 });
 
 test('本周最受欢迎 turns through the five most liked, then one row per category with 看全部',async()=>{
@@ -35,7 +35,7 @@ test('本周最受欢迎 turns through the five most liked, then one row per cat
   assert.match(html,/data-shelf-category="game"/);assert.match(html,/data-shelf-category="other"/);
   assert.doesNotMatch(html,/data-shelf-category="website"/,'A category with fewer than three works gets no row');
   assert(html.indexOf('data-shelf-category="game"')<html.indexOf('data-shelf-category="other"'),'Rows follow the chip order');
-  assert.match(html,/feed-shelf-all/);assert.match(html,/"feed":true/);
+  assert.doesNotMatch(html,/feed-shelf-all|全部作品/,'The front page ends with the rows; everything else is under 看全部');assert.match(html,/"feed":true/);assert.deepEqual(f.ready,[true]);
   assert.equal(f.observed.length,0,'Anonymous readers do not submit impressions');
   f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'game'}}:null}});
   assert.deepEqual(f.picked,['game']);
@@ -54,7 +54,7 @@ test('a filtered view hides the shelves without another request; signed-in reads
 test('too little content renders nothing rather than half-empty shelves',async()=>{
   const f=mount({featured:works('hot',2),game:works('game',1)});
   f.panel.update(base);await settle();
-  assert.equal(f.target.innerHTML,'');
+  assert.equal(f.target.innerHTML,'');assert.deepEqual(f.ready,[false],'With nothing to show, the plain grid stays');
   f.panel.dispose();
 });
 

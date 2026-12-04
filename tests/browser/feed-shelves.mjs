@@ -58,9 +58,11 @@ try{
     }else{
       await page.waitForTimeout(1200);assert.equal(observations.length,0,'Guests do not submit impressions');
     }
-    await page.locator('[data-filter=game]').click();
-    await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===true);
-    await page.locator('[data-filter=game]').click();
+    // The front page has no category tabs: 看全部 opens them, and ← 发现 comes back.
+    assert.equal(await page.locator('[data-filter]:visible').count(),0);
+    await page.locator('[data-shelf-category=game]').click();
+    await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===true&&location.hash.includes('view=all'));
+    await page.locator('[data-feed-home]').click();
     await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===false);
     await page.locator('.feed-hero-slide').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(1200);
