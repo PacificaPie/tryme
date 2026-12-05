@@ -7,7 +7,6 @@ registerMessages({
   '管理作品':'Manage works', '发布、编辑与版本管理':'Publish, edit and manage versions',
   '管理名片':'Manage cards', '制作、更新与分享':'Create, update and share',
   '查看数据':'View analytics', '访问、试玩与趋势':'Visits, plays and trends',
-  '互动反馈':'Feedback', '评论记录与历史反馈':'Comments and past feedback',
   '继续发布草稿':'Continue publishing draft', '继续草稿':'Continue draft',
   '已保留上次填写的内容':'Your previous progress is saved.',
   '返回作品管理':'Back to works', '返回名片管理':'Back to cards',
@@ -18,7 +17,6 @@ registerMessages({
 // Feed, other creators' cards and the legacy following route keep their views.
 export function workspaceSection({path = '', params} = {}) {
   if (path === '/studio/data') return 'data';
-  if (path === '/studio/feedback') return 'feedback';
   if (path === '/studio' || path === '/studio/works' || path.startsWith('/studio/works/') || path === '/publish' || path.startsWith('/published/')) return 'works';
   if ((path === '/cards' && params?.get('following') !== '1') || path.startsWith('/cards/me') || path.startsWith('/cards/templates/') || path.startsWith('/cards/covers/')) return 'cards';
   return null;
@@ -28,7 +26,6 @@ const sections = [
   ['works', '/studio/works', '管理作品'],
   ['cards', '/cards', '管理名片'],
   ['data', '/studio/data', '查看数据'],
-  ['feedback', '/studio/feedback?tab=history', '互动反馈'],
 ];
 
 export function creatorWorkspace(content, {route, user} = {}) {

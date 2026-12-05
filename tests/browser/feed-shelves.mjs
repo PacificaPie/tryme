@@ -35,21 +35,21 @@ try{
     await page.goto(base+'/site.html#/feed');
     await page.locator('.feed-shelves .work-tile').first().waitFor();
     await page.waitForFunction(()=>document.querySelector('#discovery-results')?.getAttribute('aria-busy')==='false');
-    const cards=await page.locator('.feed-shelves .work-tile').evaluateAll(tiles=>tiles.map(tile=>({id:tile.dataset.workId,href:tile.querySelector('.work-entry').getAttribute('href')})));
-    assert.equal(cards.length,18);assert(cards.every(card=>card.id&&card.href.includes(card.id)));
+    const cards=await page.locator('.feed-shelves .work-tile,.feed-shelves .feed-hero-slide').evaluateAll(tiles=>tiles.map(tile=>({id:tile.dataset.workId,href:tile.querySelector('.work-entry,.feed-hero-play').getAttribute('href')})));
+    assert.equal(cards.length,13,"Five slides, then four 网站灵感 and four 游戏");assert(cards.every(card=>card.id&&card.href.includes(card.id)));
     assert.equal(await page.locator('video[data-preview-src],.preview-toggle,[data-auto-preview]').count(),0);
-    const first=page.locator('.feed-featured .work-entry').first(),action=first.locator('.cover-action');
+    const first=page.locator('.feed-shelf-row .work-entry').first(),action=first.locator('.cover-action');
     if(width<500){assert.equal(await action.evaluate(node=>getComputedStyle(node).display),'none');}
     else{
       await page.mouse.move(0,0);assert.equal(await action.evaluate(node=>getComputedStyle(node).opacity),'0');
-      await first.hover();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.feed-featured .cover-action')).opacity==='1');
+      await first.hover();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.feed-shelf-row .cover-action')).opacity==='1');
       await page.mouse.move(0,0);await page.keyboard.press('Tab');await first.focus();
       assert.equal(await action.evaluate(node=>getComputedStyle(node).opacity),'1','Keyboard focus exposes the play affordance');
       await first.evaluate(node=>node.blur());
     }
     if(!guest){
       await waitFor(()=>observations.some(item=>item.sort==='likes'),'Popular cards did not submit an impression');
-      const popular=await page.locator('.feed-featured .work-tile').evaluateAll(tiles=>tiles.map(tile=>tile.dataset.workId));
+      const popular=await page.locator('.feed-hero-slide').evaluateAll(slides=>slides.map(slide=>slide.dataset.workId));
       assert(observations.filter(item=>item.sort==='likes').every(item=>popular.includes(item.workId)));
       const rowIds=await page.locator('.feed-shelf-row .work-tile').evaluateAll(tiles=>tiles.map(tile=>tile.dataset.workId));
       const target=rowIds.find(id=>!observations.some(item=>item.workId===id));assert(target);
@@ -58,17 +58,19 @@ try{
     }else{
       await page.waitForTimeout(1200);assert.equal(observations.length,0,'Guests do not submit impressions');
     }
-    await page.locator('[data-filter=game]').click();
-    await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===true);
-    await page.locator('[data-filter=game]').click();
+    // The front page has no category tabs: 看全部 opens them, and ← 发现 comes back.
+    assert.equal(await page.locator('[data-filter]:visible').count(),0);
+    await page.locator('[data-shelf-category=game]').click();
+    await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===true&&location.hash.includes('view=all'));
+    await page.locator('[data-feed-home]').click();
     await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===false);
-    await page.locator('.feed-featured .work-tile').first().scrollIntoViewIfNeeded();
+    await page.locator('.feed-hero-slide').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(1200);
     for(const id of new Set(observations.map(item=>item.workId)))assert.equal(new Set(observations.filter(item=>item.workId===id).map(item=>item.eventId)).size,1,'Repeated cards keep one observation ID');
     assert(responses.every(status=>status===200));
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.screenshot({path:`${out}/${width}-${locale}-${guest?'guest':'member'}.png`,fullPage:true});
-    if(!guest){await page.locator('.feed-featured .work-entry').first().click();await page.locator('.work-page').waitFor();}
+    if(!guest){await page.locator('.feed-hero-play').first().click();await page.locator('.work-page').waitFor();}
     assert.deepEqual(errors,[]);
     records.push({width,locale,guest,cards:cards.length,impressions:observations.length,touchOverlayHidden:width<500,videoEntries:0,result:'passed'});
     console.log('Passed Feed shelves:',width,locale,guest?'guest':'member');await context.close();

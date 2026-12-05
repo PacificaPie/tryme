@@ -1,7 +1,7 @@
 import { registerMessages } from './i18n.js';
 
 registerMessages({
-  '全部作品':'All works','网站灵感':'Website inspiration','游戏':'Games','可交互趣味作品':'Interactive pieces','只看关注':'Following only',
+  '全部作品':'All works','← 发现':'← Discover','网站灵感':'Website inspiration','游戏':'Games','可交互趣味作品':'Interactive pieces','只看关注':'Following only',
   '{count} 张名片':'{count} cards','1 张名片':'1 card','去看作品':'Browse works','没有找到名片':'No cards found',
   '选择作品类型':'Choose a work type','按作品内容选择，与上传方式无关。之后可在展示设置中修改。':'Choose by content, regardless of upload method. You can change it later in display settings.',
   '请选择有效的作品类型。':'Choose a valid work type.',
