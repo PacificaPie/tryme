@@ -191,11 +191,12 @@ function workTile(work,{from=route().raw,creator=true,cardId='',social=false,fee
 // One slide of 本周最受欢迎 on the Feed: the cover (or its preview video) on a gradient in its own colour;
 // over it, who made it, the work's name and line, then 查看作品 ↗ and its counts.
 // A work with a ready preview video plays it over the cover; feed-shelves.js loads it only when its slide is showing.
-function workHero(work){
+function workHero(work,index=0){
   const href=workHref(work,route().raw),src=safeCover(work.coverUrl),video=safePreviewURL(work.preview?.url);
   const who=`${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-hero-avatar'})}<span>${esc(work.authorName||t('创作者'))}</span>`;
-  const art=`<a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:''}${video?`<video class="feed-hero-video" data-src="${esc(video)}" muted playsinline preload="none" tabindex="-1"></video>`:''}</a>`;
-  return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${esc(work.name)}</a></h3>${work.desc?`<p class="feed-hero-desc">${esc(work.desc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t("查看作品")} ↗</a></div></div></article>`;
+  // The first slide is what the page opens on, so its cover is not left to lazy loading.
+  const art=`<a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img src="${esc(src)}" alt="" ${index?'loading="lazy"':'fetchpriority="high"'}>`:''}${video?`<video class="feed-hero-video" data-src="${esc(video)}" muted playsinline preload="none" tabindex="-1"></video>`:''}</a>`;
+  return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${esc(work.name)}</a></h3>${work.desc?`<p class="feed-hero-desc">${esc(work.desc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t("查看作品")} <span aria-hidden="true">↗</span></a>${feedStats(work)}</div></div></article>`;
 }
 function workImage(work,className=''){const src=safeCover(work.coverUrl);return src?`<img class="${className}" src="${esc(src)}" alt="${esc(work.name)}">`:`<div class="image-placeholder ${className}">${esc(work.name)}</div>`;}
 function playIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>';}
