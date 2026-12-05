@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNotificationState} from '../public/notification-state.js';
-import {notificationHref,notificationTitle} from '../public/notifications.js';
+import {readFileSync} from 'node:fs';
+import {notificationHref,notificationTitle,notificationKindTabs} from '../public/notifications.js';
 import {setLocale} from '../public/i18n.js';
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const row=(id=1)=>({id,kind:'work_like',actor:{id:'reader',name:'林夏',available:true},actorCount:3,unread:true,available:true,workId:'work-1'});
@@ -106,4 +107,118 @@ test('deep links target the actual work/comment or person, never a card; unavail
   assert.equal(notificationHref({...row(),kind:'follow'}),'#/author/reader');
   setLocale('zh-CN');assert.equal(notificationTitle(row()),'林夏等 3 人赞了你的作品');
   setLocale('en');assert.equal(notificationTitle(row()),'林夏 and 2 others liked your work');setLocale('zh-CN');
+});
+
+// The bell's small window: three kinds, only what is new, and what it has shown counts as read.
+const kinds=(comment=false,like=false,follow=false)=>({comment,like,follow});
+test('the state knows which kinds are waiting, from a summary or a list, and nothing waiting means none',async()=>{
+  let answer=data([row()],{unread:kinds(true,false,true)});
+  const model=createNotificationState({owner:'owner',api:async()=>answer});
+  assert.deepEqual(model.state.unread,kinds());
+  await model.refreshSummary(true);assert.deepEqual(model.state.unread,kinds(true,false,true));
+  answer=data([row()],{unread:kinds(false,true,false)});await model.load();assert.deepEqual(model.state.unread,kinds(false,true,false));
+  // An answer that does not say which kinds leaves them as they were; one that says nothing is waiting clears them.
+  answer=data([row()]);await model.load();assert.deepEqual(model.state.unread,kinds(false,true,false));
+  answer=data([row()],{unread:{comment:'yes',like:true,follow:false}});await model.load();assert.deepEqual(model.state.unread,kinds(false,true,false));
+  answer=data([],{snapshot:1,hasUnread:false,unread:kinds(true,true,true)});await model.load();assert.deepEqual(model.state.unread,kinds());
+  model.dispose();
+});
+
+test('the unread list is asked for as such, and changing what is listed never shows the old rows meanwhile',async()=>{
+  const paths=[],slow=deferred();let calls=0;
+  const model=createNotificationState({owner:'owner',api:path=>{paths.push(path);return ++calls===3?slow.promise:Promise.resolve(data());}});
+  await model.load({filter:'comment',unreadOnly:true});
+  assert.equal(new URLSearchParams(paths[0].split('?')[1]).get('unread'),'1');assert.equal(model.state.unreadOnly,true);
+  await model.load({filter:'like'});assert.equal(new URLSearchParams(paths[1].split('?')[1]).get('unread'),'1','The kind changes, the list stays the unread one');
+  // Leaving for the full list drops the rows at once, before the answer is back.
+  const full=model.load({filter:'like',unreadOnly:false});
+  assert.equal(model.state.unreadOnly,false);assert.deepEqual(model.state.items,[]);assert.equal(model.state.loaded,false);
+  slow.resolve(data());await full;assert.equal(new URLSearchParams(paths[2].split('?')[1]).has('unread'),false);assert.equal(model.state.items.length,1);
+  // Asking afresh for the same list drops the rows too: a window that reopens does not flash what it showed last time.
+  const again=model.load({fresh:true});assert.deepEqual(model.state.items,[]);await again;assert.equal(model.state.items.length,1);
+  model.dispose();
+});
+
+test('what the unread list showed is marked read for that kind only, without holding the list',async()=>{
+  const calls=[],write=deferred();
+  const model=createNotificationState({owner:'owner',api:(path,options)=>{calls.push({path,options});return options.method==='POST'?write.promise:Promise.resolve(data([{...row(7),kind:'comment'}],{unread:kinds(true,true,false)}));}});
+  // Nothing to do before a list is shown, or for the full list.
+  assert.equal(await model.seen(),false);
+  await model.load({filter:'comment'});assert.equal(await model.seen(),false);assert.equal(calls.filter(call=>call.options.method==='POST').length,0);
+  await model.load({filter:'comment',unreadOnly:true});
+  const seeing=model.seen();
+  assert.equal(model.state.pending,false,'The tabs stay usable while it is saved');
+  assert.deepEqual(calls.at(-1).options.body,{expectedRecipientId:'owner',through:7,filter:'comment'});assert.match(calls.at(-1).path,/\/api\/notifications\/read-all$/);
+  write.resolve(data([],{snapshot:7,hasUnread:true,unread:kinds(false,true,false)}));assert.equal(await seeing,true);
+  assert.deepEqual(model.state.unread,kinds(false,true,false));assert.equal(model.state.hasUnread,true);
+  assert.equal(model.state.items.length,1,'The rows stay on screen');assert.equal(model.state.items[0].unread,false);
+  assert.equal(await model.seen(),false,'Nothing unread is left to mark');assert.equal(calls.filter(call=>call.options.method==='POST').length,1);
+  model.dispose();
+});
+
+test('nothing is marked read that was never shown: a list with more to come, a failed list, a work filter',async()=>{
+  let answer=data([{...row(3),kind:'follow'}],{nextCursor:'more',unread:kinds(false,false,true)}),writes=0;
+  const model=createNotificationState({owner:'owner',api:async(path,options)=>{if(options.method==='POST'){writes++;return data([],{snapshot:9,hasUnread:false});}if(answer instanceof Error)throw answer;return answer;}});
+  await model.load({filter:'follow',unreadOnly:true});assert.equal(await model.seen(),false);
+  answer=data([{...row(2),kind:'follow'}]);await model.load({more:true});assert.equal(model.state.items.length,2);
+  assert.equal(await model.seen(),true,'Once the last page is on screen');assert.equal(writes,1);
+  answer=Error('offline');await model.load({fresh:true});assert.equal(await model.seen(),false);
+  answer=data([{...row(4),kind:'follow'}]);await model.load({work:'work-1',fresh:true});assert.equal(await model.seen(),false);assert.equal(writes,1);
+  model.dispose();
+});
+
+test('a summary asked for before the window marked its kind read cannot bring the dot back; a failed write changes nothing',async()=>{
+  const slowSummary=deferred();let fail=false;
+  const model=createNotificationState({owner:'owner',api:async(path,options)=>{
+    if(options.method==='POST'){if(fail)throw Error('offline');return data([],{snapshot:1,hasUnread:false,unread:kinds()});}
+    return path.includes('/summary')?slowSummary.promise:data([{...row(1),kind:'comment'}],{unread:kinds(true)});
+  }});
+  await model.load({filter:'comment',unreadOnly:true});
+  const old=model.refreshSummary(true);
+  assert.equal(await model.seen(),true);assert.equal(model.state.hasUnread,false);
+  slowSummary.resolve(data([],{snapshot:1,hasUnread:true,unread:kinds(true)}));await old;
+  assert.equal(model.state.hasUnread,false);assert.deepEqual(model.state.unread,kinds());
+  fail=true;await model.load({fresh:true});assert.equal(model.state.hasUnread,true);
+  assert.equal(await model.seen(),false);assert.equal(model.state.hasUnread,true);assert.equal(model.state.items[0].unread,true);assert.equal(model.state.error,'','A missed save is retried the next time the window opens; it is not an error to show');
+  model.dispose();
+});
+
+test('the window has the three kinds only; one with something new is lit, except the one on screen',()=>{
+  setLocale('zh-CN');
+  const tab=/<button type="button" data-notification-filter="(\w+)" data-focus-key="filter-(\w+)" aria-pressed="(true|false)"( class="is-lit" aria-label="([^"]+)")?( disabled)?><span class="notification-tab-name">([^<]+)(<span class="notification-tab-dot" aria-hidden="true"><\/span>)?<\/span><\/button>/g;
+  const read=html=>[...html.matchAll(tab)].map(m=>({kind:m[1],key:m[2],pressed:m[3]==='true',label:m[5]||'',disabled:Boolean(m[6]),name:m[7],dot:Boolean(m[8])}));
+  const html=notificationKindTabs({filter:'comment',unread:{comment:true,like:true,follow:false}}),tabs=read(html);
+  assert.equal(tabs.map(tab=>tab.name).join(''),'评论点赞关注');assert.deepEqual(tabs.map(tab=>tab.kind),['comment','like','follow']);
+  assert.equal(html.replace(tab,''),'','Nothing but the three tabs');assert.equal(tabs.length,3);
+  // 评论 is on screen: its new rows are listed under it, so it carries no dot. 点赞 has something new and is lit. 关注 has nothing.
+  assert.deepEqual(tabs.map(tab=>[tab.pressed,tab.dot,tab.label]),[[true,false,''],[false,true,'点赞，有新消息'],[false,false,'']]);
+  assert.deepEqual(read(notificationKindTabs({filter:'follow',unread:{comment:true,like:false,follow:true}})).map(tab=>tab.dot),[true,false,false]);
+  // Before the first summary there is nothing to light; while a read is being saved the tabs wait.
+  assert.deepEqual(read(notificationKindTabs({filter:'comment'})).map(tab=>tab.dot),[false,false,false]);
+  assert.deepEqual(read(notificationKindTabs({filter:'like',unread:{comment:true,like:true,follow:true}},{disabled:true})).map(tab=>tab.disabled),[true,true,true]);
+  setLocale('en');
+  const english=read(notificationKindTabs({filter:'like',unread:{comment:true,like:false,follow:false}}));
+  assert.deepEqual(english.map(tab=>[tab.name,tab.label]),[['Comments','Comments, new activity'],['Likes',''],['Follows','']]);
+  setLocale('zh-CN');
+});
+
+test('the window is tabs, what is new, and the way to everything; the full page keeps the rest and no longer leads to 历史互动',()=>{
+  const source=readFileSync(new URL('../public/notifications.js',import.meta.url),'utf8'),styles=readFileSync(new URL('../public/notifications.css',import.meta.url),'utf8');
+  const pane=source.slice(source.indexOf('function windowPane('),source.indexOf('function pane('));
+  assert.match(pane,/fill\(target,`<nav class="notification-tabs" aria-label="\$\{t\('互动类型'\)\}">\$\{notificationKindTabs\(state,\{disabled:state\.pending\}\)\}<\/nav><div class="notification-records" aria-busy="\$\{state\.loading\}">\$\{rows\(state,false\)\}/);
+  assert.match(pane,/<footer class="notification-footer"><a href="#\/notifications">\$\{t\('查看全部互动'\)\}<\/a><\/footer>`\);/);
+  assert.doesNotMatch(pane,/notification-panel-heading|notification-mark|notification-refresh"|notification-close|全部已读|<h[1-6]/,'No heading, mark-all, refresh or close in the window');
+  for(const text of ['没有新的评论','没有新的点赞','没有新的关注'])assert.match(pane,new RegExp("'"+text+"'"));
+  // Opening: on the first kind with something new, asked for afresh as the unread list, then marked as seen.
+  assert.match(source,/const current=model,first=kinds\.find\(key=>current\.state\.unread\[key\]\)\|\|'comment';/);
+  assert.match(source,/current\.load\(\{filter:first,work:'',unreadOnly:true,fresh:true\}\)/);assert.match(source,/await current\.seen\(\);return;/);
+  // A phone opens the same window; nothing sends it to the full page instead.
+  assert.doesNotMatch(source,/matchMedia|addEventListener\('resize'/);
+  assert.match(styles,/\.notification-popover\{position:absolute;right:0;top:calc\(100% \+ 12px\);z-index:45;width:420px;max-width:calc\(100vw - 32px\);/);
+  assert.match(styles,/@media\(max-width:600px\)\{[^}]*\}\.notifications-page\{padding-inline:14px\}[^@]*\.notifications-page \.notification-row\{padding:18px 0\}/,'The phone rules that drop side padding belong to the full page only');
+  // The full page asks for everything, and its footer is the unread status alone.
+  assert.match(source,/model\?\.load\(\{filter:Object\.hasOwn\(filterNames,filter\)\?filter:'all',work,unreadOnly:false,fresh:true\}\);/);
+  assert.doesNotMatch(source,/studio\/feedback|notification-history|历史记录|全部评论记录|历史私密反馈/);
+  assert.match(styles,/\.notification-tabs button\.is-lit\{color:var\(--text\)\}|\.notification-tabs button:hover,\.notification-tabs button\.is-lit\{color:var\(--text\)\}/);
+  assert.match(styles,/\.notification-tab-dot\{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:var\(--danger\)\}/);
 });
