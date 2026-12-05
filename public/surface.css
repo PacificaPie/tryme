@@ -930,8 +930,9 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 
 /* The white page: the same dot matrix the other way round. Ink dots on paper, inked where a picture is dark;
    the banner is a sheet of the card's bone with ink words on it and an ink button. Wide screens only: on a phone
-   the banner is the upright one of the first design, dark under its words, in either appearance. Only the dark
-   appearance is in use; this one is kept so the two can be put side by side. */
+   the banner is the upright one of the first design, dark under its words, in either appearance. The two were
+   put side by side and the dark one was kept (2026-12-04). This stays as the Feed's part of the light appearance,
+   which the site no longer offers: every page is marked dark, so none of it applies. */
 :root:not([data-theme="dark"]) .feed-dots{--dot:14 15 18;--dot-sense:-1;--light-level:.42;--glow:.3;--cover-edge:#0000001a}
 :root:not([data-theme="dark"]) .feed-dots::before{opacity:.3}
 :root:not([data-theme="dark"]) .feed-city.is-ready{opacity:.78}
