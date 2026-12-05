@@ -36,7 +36,13 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const settle=async(turns=8)=>{for(let i=0;i<turns;i++)await tick();};
 function environment(t){
   const previous={document:globalThis.document,window:globalThis.window,sessionStorage:globalThis.sessionStorage,CSS:globalThis.CSS,requestAnimationFrame:globalThis.requestAnimationFrame};
-  const saved=new Map();saved.scrolls=[];globalThis.document={activeElement:null,querySelector:()=>null};globalThis.window={matchMedia:()=>({matches:true}),innerHeight:800,scrollBy:move=>saved.scrolls.push(move)};globalThis.CSS={escape:value=>value};
+  const saved=new Map();saved.scrolls=[];
+  // The page itself: what is listening on it, with capture, and a way to let something happen on it.
+  const page=new Map();
+  globalThis.document={activeElement:null,querySelector:()=>null,listening:page,
+    addEventListener(type,handler,capture){assert.equal(capture,true,'Page listeners run before the control that was used');const list=page.get(type)||[];list.push(handler);page.set(type,list);},
+    removeEventListener(type,handler,capture){assert.equal(capture,true);page.set(type,(page.get(type)||[]).filter(other=>other!==handler));},
+    async happen(type,event={}){for(const handler of [...(page.get(type)||[])])await handler(event);}};globalThis.window={matchMedia:()=>({matches:true}),innerHeight:800,scrollBy:move=>saved.scrolls.push(move)};globalThis.CSS={escape:value=>value};
   // The next frame arrives at once, unless a test holds frames back to look at what was asked for.
   globalThis.requestAnimationFrame=run=>run();
   globalThis.sessionStorage={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
@@ -293,6 +299,7 @@ test('a comment from another work, or one that no longer exists, is neither lit 
   environment(t);const u=user(),w=work(),root=comment(w,u);
   const foreign=mounted({work:w,user:u,focusId:root.id,api:async path=>path.endsWith('/context')?{workId:'another-work',targetId:root.id,contextOnly:true,thread:{...root,replies:[]}}:{comments:[],commentsCount:0,nextCursor:null}});await settle();
   assert.deepEqual(foreign.notices,['暂时无法定位这条评论。']);assert(!foreign.html().includes('A comment'));assert.doesNotMatch(foreign.html(),/comment-highlight/);
+  assert.equal((document.listening.get('click')||[]).length,0,'With nothing lit the page is not listened to');
   const gone=mounted({work:{...w,id:randomUUID()},user:u,focusId:root.id,api:async path=>{if(path.endsWith('/context'))throw Object.assign(new Error('评论不存在'),{status:404});return {comments:[],commentsCount:0,nextCursor:null};}});await settle();
   assert.deepEqual(gone.notices,['这条评论不存在。']);assert.doesNotMatch(gone.html(),/comment-highlight/);
   let release;const detached=mounted({work:{...w,id:randomUUID()},user:u,focusId:root.id,api:path=>path.endsWith('/context')?new Promise(resolve=>{release=resolve;}):Promise.resolve({comments:[],commentsCount:0,nextCursor:null})});
@@ -300,14 +307,17 @@ test('a comment from another work, or one that no longer exists, is neither lit 
   assert.equal(detached.html(),before);assert.deepEqual(detached.notices,[]);
 });
 
-test('anything the reader does in the discussion ends the highlight and calls off the search',async t=>{
+test('anything the reader does on the page ends the highlight and calls off the search',async t=>{
   environment(t);const u=user(),w=work(),root=comment(w,u,{body:'Notified comment'});
   const view=mounted({work:w,user:u,focusId:root.id,api:async()=>({comments:[root],commentsCount:1,nextCursor:null})});await settle();
   const node=view.find(`[id="comment-${root.id}"]`);assert.match(view.html(),/comment-highlight/);
-  // The listeners run before the control that was used: a click, a key, typing.
-  for(const type of ['click','keydown','input'])assert.equal(view.element.events.get(type).length,1);
-  await view.element.emit('click');
+  // The page is listened to while a comment is lit: a click or tap, a key, typing, anywhere on it. A scroll is not
+  // one of them, so the reader can look at the comment they came for.
+  const listening=()=>['click','keydown','input','scroll','wheel','touchmove','pointerdown'].map(type=>(document.listening.get(type)||[]).length);
+  assert.deepEqual(listening(),[1,1,1,0,0,0,0]);assert.equal(view.element.events.has('click'),false,'It is the page that is listened to, not only the discussion');
+  await document.happen('click');
   assert.deepEqual(node.removed,['comment-highlight'],'the tint fades on the comment itself, without a redraw');
+  assert.deepEqual(listening(),[0,0,0,0,0,0,0],'Once it has ended the page is no longer listened to');
   await answer(view,root.id);assert.doesNotMatch(view.html(),/comment-highlight|tabindex/);
   // Still looking for a comment on a later page when the reader presses a key: no further pages are fetched.
   const w2={...w,id:randomUUID()},calls=[];let release;
@@ -316,8 +326,15 @@ test('anything the reader does in the discussion ends the highlight and calls of
     if(path.includes('cursor=page-2'))return new Promise(resolve=>{release=resolve;});
     return Promise.resolve({comments:[comment(w2,u)],commentsCount:9,nextCursor:'page-2'});}});
   await settle();assert.equal(calls.length,3);
-  await seeking.element.emit('keydown',{key:'Tab'});release({comments:[comment(w2,u)],commentsCount:9,nextCursor:'page-3'});await settle();
+  await document.happen('keydown',{key:'Tab'});release({comments:[comment(w2,u)],commentsCount:9,nextCursor:'page-3'});await settle();
   assert.equal(calls.length,3);assert.doesNotMatch(seeking.html(),/comment-highlight|Notified comment/);
+  // Typing ends it too, and so does leaving the page with the comment still lit: nothing stays listening.
+  const typed=mounted({work:{...w,id:randomUUID()},user:u,focusId:root.id,api:async()=>({comments:[root],commentsCount:1,nextCursor:null})});await settle();
+  assert.match(typed.html(),/comment-highlight/);await document.happen('input');assert.deepEqual(listening(),[0,0,0,0,0,0,0]);
+  const left=mounted({work:{...w,id:randomUUID()},user:u,focusId:root.id,api:async()=>({comments:[root],commentsCount:1,nextCursor:null})});await settle();
+  assert.deepEqual(listening(),[1,1,1,0,0,0,0]);left.panel.dispose();assert.deepEqual(listening(),[0,0,0,0,0,0,0]);
+  // A page opened without a notification's comment listens to nothing.
+  mounted({work:{...w,id:randomUUID()},user:u,api:async()=>({comments:[root],commentsCount:1,nextCursor:null})});await settle();assert.deepEqual(listening(),[0,0,0,0,0,0,0]);
 });
 
 test('the lit comment keeps keyboard focus through redraws, and never takes it back from the composer',async t=>{
@@ -355,13 +372,13 @@ test('only comments that are new to the view arrive with a fade',async t=>{
   assert.equal(count(view.html(),'arriving'),1);assert.match(view.html(),/comment-reply arriving[^>]*>[\s\S]*Second reply/);
 });
 
+
 test('comment links target the precise comment on the current work; labels do not infer unknown versions',()=>{
   const before=getLocale();try{setLocale('en');assert.equal(commentVersionLabel({versionId:null,version:'v9'}),'Version unknown');assert.equal(commentVersionLabel({versionId:'id',version:'v1'}),'v1');
     const href=commentHref({id:'reply/one',workId:'work/one',versionId:'old-id'},'/studio/feedback?work=x');
     const route=href.slice(1),params=new URLSearchParams(route.split('?')[1]);assert.equal(route.split('?')[0],'/work/work%2Fone');assert.equal(params.get('comment'),'reply/one');assert.equal(params.get('from'),'/studio/feedback?work=x');assert.equal(params.has('versionId'),false);assert.equal(params.has('play'),false);
   }finally{setLocale(before);}
 });
-
 
 test('list deadline aborts a hung read, retries without losing text, and ignores the late response',async t=>{
   environment(t);let fire,release,calls=0,signal;const timers={setTimeout(fn){fire=fn;return 1;},clearTimeout(){}};

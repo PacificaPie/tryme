@@ -147,8 +147,12 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
       focus.shown=true;found.scrollIntoView({block:'center',behavior:scrollBehavior()});found.focus({preventScroll:true});
     });
   }
+  // The highlight ends at the first click or tap, key press or typing anywhere on the page, not only in the discussion.
+  // A scroll does not end it: the reader has to be able to look at the comment they came for.
+  const ending=['click','keydown','input'];
+  const unwatch=()=>{for(const type of ending)document.removeEventListener(type,unlight,true);};
   function unlight(){
-    litComment()?.classList.remove('comment-highlight');focus.id='';
+    litComment()?.classList.remove('comment-highlight');focus.id='';unwatch();
   }
   function mergeRoot(incoming,requestedAt){
     syncSocial(incoming,requestedAt);(incoming.replies||[]).forEach(reply=>syncSocial(reply,requestedAt));
@@ -221,7 +225,7 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
       const root=listed();
       for(let page=0;wanted()&&!find(id)&&root.repliesNextCursor&&page<SEEK_PAGES;page++)if(!await moreReplies(root,SEEK_SIZE))break;
       if(wanted()&&!find(id)&&focus.reply)(root.localReplies ||= []).push(focus.reply);
-    }catch(error){if(alive()&&focus.id===id){focus.id='';notice(error.status===404?'这条评论不存在。':'暂时无法定位这条评论。');}}
+    }catch(error){if(alive()&&focus.id===id){focus.id='';unwatch();notice(error.status===404?'这条评论不存在。':'暂时无法定位这条评论。');}}
     finally{focus.seeking=false;refresh();}
   }
   const arrive=()=>{focus.ready=true;reveal();return locate();};
@@ -296,11 +300,11 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
       }finally{state.likes.delete(c.id);refresh();}
     }
   }
-  // Any click, tap or key in the discussion ends the highlight, before the control that was used acts.
-  for(const type of ['click','keydown','input'])element.addEventListener(type,unlight,true);
+  // Listened for on the way down, so the highlight is gone before the control that was used acts.
+  if(focus.id)for(const type of ending)document.addEventListener(type,unlight,true);
   list.addEventListener('click',handleCommentClick);
   more.addEventListener('click',()=>load(true));
   window.visualViewport?.addEventListener('resize',keyboardMoved);
   refresh();load()?.then(arrive);
-  return {dispose(){window.visualViewport?.removeEventListener('resize',keyboardMoved);if(state.view!==view)return;state.view=null;state.cancelLoad?.();state.loading=false;}};
+  return {dispose(){window.visualViewport?.removeEventListener('resize',keyboardMoved);unwatch();if(state.view!==view)return;state.view=null;state.cancelLoad?.();state.loading=false;}};
 }
