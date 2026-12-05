@@ -6,7 +6,7 @@ import { mountBannerDots } from './feed-dots.js';
 registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next' });
 
 // The Feed's front page: the most liked works turn one at a time under 本周最受欢迎, then one
-// sideways row per category; each row's 看全部 opens that category. Only the default view shows
+// sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
 // this (no category, recommended order, no search, not following, not 看全部).
 const ORDER = ['website', 'game'];
 const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 6000;
@@ -17,6 +17,9 @@ export function isShelfView(query) {
   return query.category === 'all' && !query.q && query.following !== '1' && query.sort === 'recommended' && (query.type || 'works') === 'works' && query.view !== 'all';
 }
 
+// A row shows a part of the next work at its edge, and moves a little less than its width, so a step never skips one.
+const EDGE = 96;
+const outward = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16.5 16.5 7.5M9 7.5h7.5V15"/></svg>';
 const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction < 0 ? 'm14.5 5.5-6.5 6.5 6.5 6.5' : 'm9.5 5.5 6.5 6.5-6.5 6.5'}"/></svg>`;
 
 export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountBannerDots }) {
@@ -42,7 +45,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       if (works.length < MIN_ROW) return '';
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
       const steps = `<button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="${esc(t('上一组'))}" disabled>${chevron(-1)}</button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="${esc(t('下一组'))}">${chevron(1)}</button>`;
-      return `<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">${esc(label)}</h2><div class="feed-shelf-tools">${steps}<button type="button" class="feed-shelf-more" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}">${t('看全部')} →</button></div></div><div class="feed-grid feed-shelf-row" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
+      return `<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}"><span id="shelf-${id}">${esc(label)}</span>${outward}</button></h2><div class="feed-shelf-tools">${steps}</div></div><div class="feed-grid feed-shelf-row is-start" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
     }).join('');
     const ready = Boolean(featured || rows);
     host.innerHTML = ready ? `${featured}${rows}` : '';
@@ -69,7 +72,8 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     }).join('');
   }
 
-  // A row moves a screenful at a time with the two arrows; they dim at either end and go away when everything fits.
+  // A row moves about a screenful at a time with the two arrows; they dim at either end and go away when everything
+  // fits. Where there is more to see, the row's edge fades out (is-start / is-end say where it has reached).
   function steppers(shelves) {
     const listeners = new AbortController(), { signal } = listeners;
     for (const shelf of shelves) {
@@ -81,6 +85,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
         back.hidden = forward.hidden = fits;
         back.disabled = row.scrollLeft <= 2;
         forward.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
+        row.classList?.toggle('is-start', back.disabled); row.classList?.toggle('is-end', forward.disabled);
       };
       row.addEventListener('scroll', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(sync); }, { passive: true, signal });
       globalThis.addEventListener?.('resize', sync, { passive: true, signal });
@@ -164,7 +169,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     if (more) { onCategory(more.dataset.shelfCategory); return; }
     const step = event.target.closest('[data-shelf-step]');
     const row = step?.closest('.feed-shelf')?.querySelector('.feed-shelf-row');
-    if (row) row.scrollBy({ left: Number(step.dataset.shelfStep) * row.clientWidth, behavior: still() ? 'auto' : 'smooth' });
+    if (row) row.scrollBy({ left: Number(step.dataset.shelfStep) * Math.max(row.clientWidth - 2 * EDGE, row.clientWidth / 2), behavior: still() ? 'auto' : 'smooth' });
   };
   host.addEventListener('click', click);
 

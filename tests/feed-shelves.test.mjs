@@ -89,7 +89,7 @@ test('rows follow the Feed tabs: 网站灵感, then 游戏',async()=>{
 // The redesigned front page: the list's name sits on the banner, and each row moves a screenful at a time with
 // two arrows. The cover stands whole at the banner's right under a dark veil. The card's dot matrix is drawn by
 // feed-dots.js (tests/feed-dots.test.mjs): the banner's ground from here, the rest by the page (discovery.js).
-test('the banner names itself, tells each slide its place, and every row has arrows beside 看全部',async()=>{
+test('the banner names itself, tells each slide its place, and a row\'s title (with ↗) opens 看全部 beside two arrows',async()=>{
   clearFeedShelves();
   const places=[],target=host(),picked=[];
   const panel=mountFeedShelves(target,{api:url=>{const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:params.get('sort')==='likes'?works('hot',5):works(params.get('category'),8)});},guest:true,userId:null,esc:String,
@@ -101,13 +101,14 @@ test('the banner names itself, tells each slide its place, and every row has arr
   assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
   for(const id of ['website','game']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
-    assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">[^<]+</h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-more" data-shelf-category="${id}"`),id);
+    assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="看全部[^"]+"><span id="shelf-${id}">[^<]+</span><svg[^>]*><path d="[^"]+"/></svg></button></h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button></div></div><div class="feed-grid feed-shelf-row is-start"`),id);
   }
-  // An arrow moves its own row by one screenful, in its own direction; 看全部 still opens the category.
+  // An arrow moves its own row by a little less than a screenful (the faded edges stay in view), in its own
+  // direction; the title still opens the category.
   const moved=[],row={clientWidth:900,scrollBy:options=>moved.push(options)},shelf={querySelector:selector=>selector==='.feed-shelf-row'?row:null};
   const press=step=>target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-step]'?{dataset:{shelfStep:step},closest:inner=>inner==='.feed-shelf'?shelf:null}:null}});
   press('1');press('-1');
-  assert.deepEqual(moved,[{left:900,behavior:'smooth'},{left:-900,behavior:'smooth'}]);assert.deepEqual(picked,[]);
+  assert.deepEqual(moved,[{left:708,behavior:'smooth'},{left:-708,behavior:'smooth'}]);assert.deepEqual(picked,[]);
   target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'game'}}:null}});
   assert.deepEqual(picked,['game']);
   panel.dispose();
