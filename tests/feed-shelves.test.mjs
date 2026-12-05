@@ -27,7 +27,7 @@ test('shelves are the Feed front page only: any category, search, order, followi
 test('本周最受欢迎 turns through the five most liked, then one row per category with 看全部',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',2),website:works('web',8),other:works('fun',8)});
   f.panel.update(base);await settle();
-  assert.equal(f.calls.length,3,'Most liked, 网站灵感 and 游戏');assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
+  assert.equal(f.calls.length,3,'Most liked, 游戏 and 网站灵感');assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
   assert(f.calls.some(url=>/sort=likes/.test(url)&&/limit=5/.test(url)));
   const html=f.target.innerHTML;
   assert.match(html,/本周最受欢迎/);assert.equal((html.match(/data-hero="hot-/g)||[]).length,5);assert.equal((html.match(/data-hero-dot=/g)||[]).length,5);
@@ -78,11 +78,11 @@ test('本周最受欢迎 needs three works; with fewer it is left out and the ro
   f.panel.dispose();
 });
 
-test('rows follow the Feed tabs: 网站灵感, then 游戏',async()=>{
+test('rows follow the Feed tabs: 游戏, then 网站灵感',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)});
   f.panel.update(base);await settle();
   const html=f.target.innerHTML;
-  assert(html.indexOf('data-shelf-category="website"')<html.indexOf('data-shelf-category="game"'));
+  assert(html.indexOf('data-shelf-category="game"')<html.indexOf('data-shelf-category="website"'));
   f.panel.dispose();
 });
 
@@ -99,7 +99,7 @@ test('the banner names itself, tells each slide its place, and every row has arr
   assert.deepEqual(places,[['hot-0',0],['hot-1',1],['hot-2',2],['hot-3',3],['hot-4',4]]);
   assert.match(html,/<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label">本周最受欢迎<\/h2>/);
   assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
-  for(const id of ['website','game']){
+  for(const id of ['game','website']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
     assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">[^<]+</h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-more" data-shelf-category="${id}"`),id);
   }
