@@ -4,18 +4,21 @@ import {creatorWorkspace, workspaceSection, publishResumeMarkup} from '../public
 import {setLocale} from '../public/i18n.js';
 
 test('workspace contains management subroutes, preserves work context and excludes public/guest views',()=>{
-  for(const [path,section] of [['/studio','works'],['/studio/works','works'],['/studio/works/id/edit','works'],['/studio/works/id/versions/v1','works'],['/publish','works'],['/published/id','works'],['/cards','cards'],['/cards/me/preview','cards'],['/cards/templates/city','cards'],['/cards/covers/id','cards'],['/studio/data','data'],['/studio/feedback','feedback']]){
+  for(const [path,section] of [['/studio','works'],['/studio/works','works'],['/studio/works/id/edit','works'],['/studio/works/id/versions/v1','works'],['/publish','works'],['/published/id','works'],['/cards','cards'],['/cards/me/preview','cards'],['/cards/templates/city','cards'],['/cards/covers/id','cards'],['/studio/data','data']]){
     const route={path,params:new URLSearchParams('work=retained')};
     assert.equal(workspaceSection(route),section);
     const html=creatorWorkspace('<h1>Current content</h1>',{route,user:{id:'owner/with?chars'}});
     assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
     assert.match(html,/#\/author\/owner%2Fwith%3Fchars/);
-    assert.match(html,/#\/studio\/feedback\?tab=history/);
+    // Three sections: works, cards, data. The 互动反馈 section is gone; interactions live behind the bell.
+    const nav=/<nav class="creator-workspace-nav"[^>]*>(.*?)<\/nav>/.exec(html)[1];
+    assert.deepEqual([...nav.matchAll(/<a href="#([^"]+)"/g)].map(match=>match[1]),['/studio/works','/cards','/studio/data']);
+    assert.doesNotMatch(html,/studio\/feedback|互动反馈/);
     assert.match(html,/<h1>Current content<\/h1>/);
     assert.equal(route.params.get('work'),'retained');
     assert.equal(creatorWorkspace('sign in',{route}), 'sign in');
   }
-  for(const path of ['/feed','/following','/card/someone','/author/me','/welcome','/notifications','/studio-unknown']){
+  for(const path of ['/feed','/following','/card/someone','/author/me','/welcome','/notifications','/studio-unknown','/studio/feedback']){
     assert.equal(creatorWorkspace('content',{route:{path},user:{id:'me'}}),'content');
   }
   assert.equal(workspaceSection({path:'/cards',params:new URLSearchParams('following=1')}),null);

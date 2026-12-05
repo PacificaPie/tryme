@@ -95,12 +95,12 @@ html:lang(en) .an-metric strong.an-duration-value{font-size:24px}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .cover-action{transform:none}
 }
-.site-header nav,.studio-nav,.cards-nav,.inbox-tabs{position:relative;isolation:isolate}
-.site-header nav>a,.studio-nav>a,.cards-nav>a,.inbox-tabs>a{z-index:1;position:relative}
+.site-header nav,.studio-nav,.cards-nav{position:relative;isolation:isolate}
+.site-header nav>a,.studio-nav>a,.cards-nav>a{z-index:1;position:relative}
 .nav-indicator{position:absolute;left:0;top:0;pointer-events:none;z-index:0;transition:transform 220ms var(--ease-out),width 220ms var(--ease-out),height 220ms var(--ease-out);will-change:transform}
 .nav-indicator.line{background:#333d45;border-radius:2px}
 .nav-indicator.pill{background:#edf0f2;border-radius:7px}
 .site-header nav:has(.nav-indicator) a.active:after{display:none}
 .studio-nav:has(.nav-indicator) a.active{background:transparent}
-.cards-nav:has(.nav-indicator) a.active,.inbox-tabs:has(.nav-indicator) a.active{border-bottom-color:transparent}
+.cards-nav:has(.nav-indicator) a.active{border-bottom-color:transparent}
 @media(max-width:359px){.site-header{gap:10px}.site-header nav{gap:10px;font-size:11px}.brand{font-size:20px}.header-actions{gap:3px}.header-actions .button{padding:6px;font-size:11px;min-height:32px}.locale-toggle{min-width:24px;padding:5px 2px}.header-actions .avatar{width:26px;height:26px}}

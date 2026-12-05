@@ -16,6 +16,7 @@ import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import { publishPolishMarkup, publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
+import { safePreviewURL } from './video-preview.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
 import { mountCategoryHint } from './category-hint.js';
@@ -47,7 +48,7 @@ import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
 import { CARD_TEMPLATES, NEW_CARD_TEMPLATE, NEW_CARD_STYLE, earlierTemplateNotice, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
 import { syncNavigation } from './navigation.js';
-import { mountDiscussion, commentHref, commentVersionLabel } from './discussion.js';
+import { mountDiscussion } from './discussion.js';
 import { createPlayClock } from './play-clock.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
@@ -174,6 +175,8 @@ function safeCover(value){try{const u=new URL(value,location.origin);return valu
 function safeExternal(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function date(value){if(!value)return '';const d=new Date(typeof value==='number'&&value<1e12?value*1000:value);return Number.isNaN(d.valueOf())?'':d.toLocaleDateString(getLocale(),{month:'short',day:'numeric'});}
 function n(value){return typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(getLocale()):'—';}
+// The work page's back link says where it goes: the Feed, or the category it was opened from.
+function backLabel(from){const [path,search='']=from.split('?');if(path!=='/feed'&&path!=='/')return t('← 返回');const category=new URLSearchParams(search).get('category'),found=WORK_CATEGORIES.find(item=>item.id===category);return found?t('← 返回{category}',{category:t(found.short)}):t('← 返回发现');}
 function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
 function cover(work, href, label=true){const src=safeCover(work.coverUrl);return `<a class="cover${src?'':' empty-cover'}" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}">${src?`<img src="${esc(src)}" alt="${esc(work.name)}" loading="lazy">`:`<span aria-hidden="true">${esc(work.name)}</span>`}${label?`<span class="tag">${t(workCategoryLabel(work.category))}</span>`:''}</a>`;}
 function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false}={}){
@@ -183,14 +186,25 @@ function workTile(work,{from=route().raw,creator=true,cardId='',social=false,fee
   // Feed meta: avatar across two lines; the title with ♡ and views on the first, the author under it.
   const authorLink=(cls,inner,extra='')=>work.authorId?`<a class="${cls}" href="#/author/${encodeURIComponent(work.authorId)}"${extra}>${inner}</a>`:`<span class="${cls}">${inner}</span>`;
   const feedMeta=feed?`<div class="tile-info tile-meta">${creator?authorLink('tile-avatar',avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'}),' tabindex="-1" aria-hidden="true"'):''}<div class="tile-copy"><div class="tile-head"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3>${social?socialControls(work,{share:false,views:true}):feedStats(work)}</div>${creator?authorLink('creator-link',`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`):''}</div></div>`:'';
-  return `<article class="work-tile" data-work-id="${esc(work.id)}"><div class="work-tile-media"><a class="work-entry" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}"><div class="cover${src?'':' empty-cover'}">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:`<span>${esc(work.name)}</span>`}<span class="cover-action" aria-hidden="true">${feed&&me?`${playIcon()}${t("试玩")}`:`${t(me?"查看作品":"登录后试玩")} ↗`}</span></div></a></div>${feed?feedMeta:`<div class="tile-info"><div class="tile-copy"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3><p class="tile-desc">${esc(work.desc)}</p></div></div><div class="tile-bottom">${creator?creatorMarkup:''}${social?socialControls(work,{share:false,comments:true}):''}</div>`}</article>`;
+  return `<article class="work-tile" data-work-id="${esc(work.id)}"><div class="work-tile-media"><a class="work-entry" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}"><div class="cover${src?'':' empty-cover'}">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:`<span>${esc(work.name)}</span>`}<span class="cover-action" aria-hidden="true">${feed&&me?`${playIcon()}${t(work.category==='website'?"浏览网站":work.category==='game'?"试玩":"开始体验")}`:`${t(me?"查看作品":"登录后试玩")} ↗`}</span></div></a></div>${feed?feedMeta:`<div class="tile-info"><div class="tile-copy"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3><p class="tile-desc">${esc(work.desc)}</p></div></div><div class="tile-bottom">${creator?creatorMarkup:''}${social?socialControls(work,{share:false,comments:true}):''}</div>`}</article>`;
+}
+// One slide of 本周最受欢迎 on the Feed: the cover (or its preview video) on a gradient in its own colour;
+// over it, who made it, the work's name and line, then 查看作品 ↗ and its counts.
+// A work with a ready preview video plays it over the cover; feed-shelves.js loads it only when its slide is showing.
+function workHero(work,index=0){
+  const href=workHref(work,route().raw),src=safeCover(work.coverUrl),video=safePreviewURL(work.preview?.url);
+  const who=`${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-hero-avatar'})}<span>${esc(work.authorName||t('创作者'))}</span>`;
+  // The cover is shown whole (feed-hero-cover); feed-dots.js fills the rest of the banner with dots made from it.
+  // The first slide is what the page opens on, so its cover is not left to lazy loading.
+  const art=`<a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img class="feed-hero-cover" src="${esc(src)}" alt="" ${index?'loading="lazy"':'fetchpriority="high"'}>`:''}${video?`<video class="feed-hero-video" data-src="${esc(video)}" muted playsinline preload="none" tabindex="-1"></video>`:''}</a>`;
+  return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${esc(work.name)}</a></h3>${work.desc?`<p class="feed-hero-desc">${esc(work.desc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t("查看作品")} <span aria-hidden="true">↗</span></a>${feedStats(work)}</div></div></article>`;
 }
 function workImage(work,className=''){const src=safeCover(work.coverUrl);return src?`<img class="${className}" src="${esc(src)}" alt="${esc(work.name)}">`:`<div class="image-placeholder ${className}">${esc(work.name)}</div>`;}
 function playIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>';}
 function commentIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H4l1.7-4.1A8 8 0 1 1 20 11.5Z"/></svg>';}
 
 
-function empty(title,description,action=''){const path=route().path;return emptyState({kind:path.includes('feedback')?'activity':path.startsWith('/cards')?'cards':'works',title,description,action});}
+function empty(title,description,action=''){return emptyState({kind:route().path.startsWith('/cards')?'cards':'works',title,description,action});}
 function studio(content){return `<div class="page studio-page"><div class="studio-main">${content}</div></div>`;}
 function cardsPage(content,tab='mine'){return `<div class="page cards-page ${tab==='mine'?'card-builder-page':''}">${content}</div>`;}
 function cardBuilderTop(saved=null){return `<div class="card-builder-top"><a class="back" href="#/cards">← ${t("返回名片管理")}</a>${saved?`<a class="text-link" href="#/card/${encodeURIComponent(saved.id)}">${t("我的已保存名片")} ↗</a>`:''}</div>`;}
@@ -273,8 +287,8 @@ async function renderRoute(options={}){
       if(applyHTML(`<div class="page notifications-page"><a class="back" href="#/feed">${t('返回发现')}</a><section id="notification-page" aria-label="${t('互动消息')}"></section></div>`,number))notificationPage=notificationCenter.mountPage($('#notification-page'),{filter:r.params.get('filter')||'all',work:r.params.get('work')||'',returnTo:r.raw});
     }
     else if(r.path==='/studio/feedback'){
-      if(['legacy','history'].includes(r.params.get('tab')))await renderFeedback(r,number);
-      else{const params=new URLSearchParams({filter:'comment'});if(r.params.get('work'))params.set('work',r.params.get('work'));location.replace('#/notifications?'+params);}
+      // The 互动反馈 section is gone. Its old links, with or without a tab, land on the comments in 互动消息 and keep the work they were about.
+      const params=new URLSearchParams({filter:'comment'});if(r.params.get('work'))params.set('work',r.params.get('work'));location.replace('#/notifications?'+params);
     }
     else if(r.path.startsWith('/cards/covers/')){const owner=me.id;await renderCardCoverUpdates(decodeURIComponent(r.path.split('/')[3]),{api,owner,esc,safeCover,root:main,isCurrent:()=>number===routeNumber&&me?.id===owner,render:html=>applyHTML(html,number),onSaved:card=>go('/card/'+encodeURIComponent(card.id)+'?saved=1')});}
     else if(r.path.startsWith('/cards/templates/'))renderTemplateExperience(r,number);
@@ -293,9 +307,9 @@ async function renderDiscover(r,number){
     $('.onboarding-invitation')?.remove();
     $('#work-search')?.focus();
   });
-  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following')},onQuery:query=>{
+  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view')},onQuery:query=>{
     if(number!==routeNumber)return;
-    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');
+    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q)params.set('view','all');
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
@@ -353,7 +367,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
   const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
-    <a class="back" href="#${esc(from)}">${t("← 返回")}</a>
+    <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
       <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
       <aside class="work-summary">
@@ -396,7 +410,7 @@ async function renderMyWorks(r,number){
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
       : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}<a href="#${discoveryPath(w.id)}">${t('展示设置')}</a>${d.canHide?`<button type="button" data-discovery-visibility="hide" data-work-id="${esc(w.id)}">${t('从 Feed 隐藏')}</button>`:d.canRestore?`<button type="button" data-discovery-visibility="restore" data-work-id="${esc(w.id)}">${t('恢复到 Feed')}</button>`:''}`;
-    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/studio/feedback?tab=history&work=${id}">${t("互动")}</a><a href="${esc(workHref(w))}">${t("打开作品")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}">${t('加入或更新名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:''}</div></details></div></article>`;
+    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/notifications?work=${id}">${t("互动")}</a><a href="${esc(workHref(w))}">${t("打开作品")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}">${t('加入或更新名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:''}</div></details></div></article>`;
   }).join('');
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
   if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t("件已发布作品")}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${!archived?publishResumeMarkup(publishDraft,publishFile):''}${rows||none}`,'works'),number))return;
@@ -414,31 +428,6 @@ async function renderData(r,number){
     const next='/studio/data'+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;
   }});
   if(number===routeNumber)analyticsPanel=panel;else panel?.dispose();
-}
-async function renderFeedback(r,number){
-  const work=r.params.get('work')||'',legacy=r.params.get('tab')==='legacy';
-  const scope=work?'&work='+encodeURIComponent(work):'';
-  const [data,works]=await Promise.all([api(legacy?'/api/feedback'+(work?'?work='+encodeURIComponent(work):''):'/api/comments?mine=1'+scope),readMine('all')]);
-  if(!works.length){applyHTML(studio(head(t('历史互动'))+empty(t('还没有作品'),t('发布作品后，评论会出现在这里。'),`<a class="button primary" href="#/publish">${t('发布作品')}</a>`),'feedback'),number);return;}
-  const archivedWorkIds=new Set(works.filter(isArchived).map(w=>w.id));
-  const archivedBadge=id=>archivedWorkIds.has(id)?`<span class="work-archived"> · ${t('已归档')}</span>`:'';
-  const target=tab=>'/studio/feedback?tab='+tab+scope;
-  const legacyRecords=(data.feedback||[]).map(f=>`<article class="feedback-record"><header><a href="#/work/${encodeURIComponent(f.workId)}">${esc(f.workName)} · ${esc(f.type)}</a>${archivedBadge(f.workId)}<time>${date(f.createdAt)}</time></header><p>${esc(f.text)}</p><span class="tiny muted">${esc(f.authorName||t("访客"))}</span></article>`).join('');
-  if(!applyHTML(studio(`${head(t("历史互动"),'',`<a class="text-link" href="#/notifications">${t("返回互动消息")}</a>`)}<nav class="inbox-tabs" aria-label="${t("互动类型")}"><a class="${legacy?'':'active'}" href="#${target('history')}">${t("全部评论记录")}</a><a class="${legacy?'active':''}" href="#${target('legacy')}">${t("历史私密反馈")}</a></nav><div class="field inbox-filter"><label for="feedback-work">${t("作品")}</label><select id="feedback-work"><option value="">${t("全部作品")}</option>${works.map(w=>`<option value="${esc(w.id)}" ${work===w.id?'selected':''}>${esc(w.name)}${isArchived(w)?' · '+t('已归档'):''}</option>`).join('')}</select></div><div id="inbox-records">${legacy?(legacyRecords||empty(t("暂无历史反馈"),'')):''}</div><p class="error" id="inbox-error" role="status"></p><button class="comments-more" id="inbox-more" hidden>${t("查看更多")}</button>`,'feedback'),number))return;
-  $('#feedback-work').addEventListener('change',e=>go('/studio/feedback?tab='+(legacy?'legacy':'history')+(e.target.value?'&work='+encodeURIComponent(e.target.value):'')));
-  if(legacy)return;
-  let comments=data.comments,nextCursor=data.nextCursor,pending=false;
-  const draw=()=>{
-    if(number!==routeNumber)return;
-    $('#inbox-records').innerHTML=comments.length?comments.map(c=>`<article class="inbox-comment">${c.authorId?`<a href="#/author/${encodeURIComponent(c.authorId)}" aria-label="${esc(c.authorName)}">${avatarMarkup({name:c.authorName,avatarUrl:c.authorAvatarUrl},{className:"comment-avatar"})}</a>`:avatarMarkup({name:c.authorName,avatarUrl:c.authorAvatarUrl},{className:"comment-avatar"})}<div class="inbox-main"><header>${c.authorId?`<a href="#/author/${encodeURIComponent(c.authorId)}">${esc(c.authorName)}</a>`:`<span>${esc(c.authorName)}</span>`}${c.isCreator?`<span class="author-badge">${t("作者")}</span>`:''}<span>${c.parentId?t("回复"):t("评论")}</span><span class="comment-version" aria-label="${esc(t('评论版本：{version}',{version:commentVersionLabel(c)}))}">${esc(commentVersionLabel(c))}</span><time>${date(c.createdAt)}</time></header><p>${esc(c.body)}</p><a class="inbox-work" href="${esc(commentHref(c,r.raw))}">${esc(c.workName)} ${t("· 查看讨论")}</a>${archivedBadge(c.workId)}</div></article>`).join(''):empty(t("还没有评论"),'');
-    $('#inbox-more').hidden=!nextCursor;
-  };draw();
-  $('#inbox-more').addEventListener('click',async()=>{
-    if(pending||!nextCursor)return;pending=true;const button=$('#inbox-more');button.disabled=true;button.textContent=t("正在加载…");$('#inbox-error').textContent='';
-    try{const result=await api('/api/comments?mine=1'+scope+'&cursor='+encodeURIComponent(nextCursor));if(number!==routeNumber)return;const ids=new Set(comments.map(c=>c.id));comments.push(...result.comments.filter(c=>!ids.has(c.id)));nextCursor=result.nextCursor;draw();}
-    catch(error){if(number===routeNumber)$('#inbox-error').textContent=t(error.message);}
-    finally{pending=false;if(number===routeNumber){button.disabled=false;button.textContent=t("查看更多");}}
-  });
 }
 function openDraftDB(){return new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('unavailable'));return;}const req=indexedDB.open('funtrack-real-drafts',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function fileStore(action,key,value,unscoped=false){key=(unscoped?'':fileScope)+key;let db;try{db=await openDraftDB();return await new Promise((resolve,reject)=>{const tx=db.transaction('files',action==='get'?'readonly':'readwrite'),store=tx.objectStore('files');const req=action==='get'?store.get(key):action==='delete'?store.delete(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error||req.error);tx.onerror=()=>reject(tx.error||req.error);});}catch{return null;}finally{db?.close();}}

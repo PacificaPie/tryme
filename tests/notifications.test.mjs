@@ -136,3 +136,58 @@ test('live profiles and comment versions are projected without inventing version
   row=(await list(f)).items.find(n=>n.actor.id===OTHER&&n.kind==='reply'&&n.id>3);
   assert(row);assert.equal(row.available,false);assert.equal(row.body,null);
 });
+
+// The bell's small window shows only what is new, under three kinds, and what it has shown counts as read.
+test('the summary says which kinds are waiting, and the list can be asked for the unread only',async t=>{
+  const f=fixture(t),{work}=await f.publish();
+  assert.deepEqual((await summary(f)).unread,{comment:false,like:false,follow:false});
+  await like(f,work.id);
+  assert.deepEqual((await summary(f)).unread,{comment:false,like:true,follow:false});
+  const root=(await comment(f,work.id,'First words')).comment;await follow(f);
+  assert.deepEqual((await summary(f)).unread,{comment:true,like:true,follow:true});
+  // A list answers with the same summary, so the tabs light without a second request.
+  const everything=await list(f);assert.deepEqual(everything.unread,{comment:true,like:true,follow:true});assert.equal(everything.items.length,3);
+  // Reading one comment leaves the other kinds waiting and takes the comment out of the unread list.
+  const first=(await list(f,OWNER,'&filter=comment&unread=1')).items;assert.deepEqual(first.map(n=>n.commentId),[root.id]);
+  assert.deepEqual((await read(f,first[0].id)).unread,{comment:false,like:true,follow:true});
+  assert.equal((await list(f,OWNER,'&filter=comment&unread=1')).items.length,0);
+  assert.equal((await list(f,OWNER,'&filter=comment')).items.length,1,'The full list still has it');
+  assert.equal((await list(f,OWNER,'&filter=comment&unread=0')).items.length,1);
+  assert.deepEqual((await list(f,OWNER,'&unread=1')).items.map(n=>n.kind).sort(),['follow','work_like']);
+  // A group of likes stays in the unread list while any one of its likes is unread.
+  const group=(await list(f,OWNER,'&filter=like&unread=1')).items[0];await read(f,group.id);
+  assert.equal((await list(f,OWNER,'&filter=like&unread=1')).items.length,0);
+  await like(f,work.id,true,REVIEWER);
+  const again=(await list(f,OWNER,'&filter=like&unread=1')).items;assert.equal(again.length,1);assert.equal(again[0].actorCount,2);
+  assert.equal((await list(f,OWNER,'&unread=yes')).status,422);
+});
+
+test('an unread page continues only as an unread page',async t=>{
+  const f=fixture(t),{work}=await f.publish();
+  for(let i=0;i<3;i++)await comment(f,work.id,'Words '+i);
+  const page=await list(f,OWNER,'&filter=comment&unread=1&limit=2');assert.equal(page.items.length,2);assert(page.nextCursor);
+  const rest=await list(f,OWNER,'&filter=comment&unread=1&limit=2&cursor='+page.nextCursor);
+  assert.equal(rest.items.length,1);assert.equal(rest.nextCursor,null);
+  assert.equal(new Set([...page.items,...rest.items].map(n=>n.id)).size,3);
+  assert.equal((await list(f,OWNER,'&filter=comment&limit=2&cursor='+page.nextCursor)).status,422,'A cursor from the unread list is not one for the full list');
+  const full=await list(f,OWNER,'&filter=comment&limit=2');
+  assert.equal((await list(f,OWNER,'&filter=comment&unread=1&limit=2&cursor='+full.nextCursor)).status,422);
+});
+
+test('what one kind showed can be marked read without touching the other kinds or later arrivals',async t=>{
+  const f=fixture(t),{work}=await f.publish();
+  await like(f,work.id);await comment(f,work.id,'Shown');await follow(f);
+  const shown=await list(f,OWNER,'&filter=comment&unread=1');
+  await comment(f,work.id,'Arrived after the list',REVIEWER);
+  const seen=await f.api('/api/notifications/read-all',{method:'POST',body:{expectedRecipientId:OWNER,through:shown.snapshot,filter:'comment'}});
+  assert.equal(seen.status,200);assert.deepEqual(seen.unread,{comment:true,like:true,follow:true},'The later comment is still waiting');
+  assert.deepEqual((await list(f,OWNER,'&filter=comment&unread=1')).items.map(n=>n.body),['Arrived after the list']);
+  const later=await list(f,OWNER,'&filter=comment&unread=1');
+  assert.deepEqual((await f.api('/api/notifications/read-all',{method:'POST',body:{expectedRecipientId:OWNER,through:later.snapshot,filter:'comment'}})).unread,{comment:false,like:true,follow:true});
+  assert.deepEqual((await f.api('/api/notifications/read-all',{method:'POST',body:{expectedRecipientId:OWNER,through:later.snapshot,filter:'follow'}})).unread,{comment:false,like:true,follow:false});
+  assert.equal((await f.api('/api/notifications/read-all',{method:'POST',body:{expectedRecipientId:OWNER,through:later.snapshot,filter:'everything'}})).status,422);
+  assert.equal((await summary(f)).hasUnread,true);
+  // Without a kind it still means all of them.
+  assert.deepEqual((await all(f,later.snapshot)).unread,{comment:false,like:false,follow:false});
+  assert.equal((await summary(f)).hasUnread,false);
+});

@@ -1,47 +1,147 @@
 import { t, registerMessages } from './i18n.js';
 import { WORK_CATEGORIES } from './work-categories.js';
 import { mountFeedImpressions } from './feed-impressions.js';
+import { mountBannerDots } from './feed-dots.js';
 
-registerMessages({ '最受欢迎': 'Popular', '看全部': 'See all', '看全部{category}': 'See all {category}' });
+registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next' });
 
-// Starting points above the Feed grid: the most liked works as one large and four small tiles,
-// then one sideways row per category. Only the default view shows them (all categories,
-// recommended order, no search, not following). They read the same discover API as the grid.
-const ORDER = ['game', 'website', 'other'];
-const FEATURED = 5, ROW = 8, MIN_ROW = 3;
+// The Feed's front page: the most liked works turn one at a time under 本周最受欢迎, then one
+// sideways row per category; each row's 看全部 opens that category. Only the default view shows
+// this (no category, recommended order, no search, not following, not 看全部).
+const ORDER = ['website', 'game'];
+const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 6000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
 
 export function isShelfView(query) {
-  return query.category === 'all' && !query.q && query.following !== '1' && query.sort === 'recommended' && (query.type || 'works') === 'works';
+  return query.category === 'all' && !query.q && query.following !== '1' && query.sort === 'recommended' && (query.type || 'works') === 'works' && query.view !== 'all';
 }
 
-export function mountFeedShelves(host, { api, guest, userId, workTile, syncSocial, esc, onCategory, impressions = mountFeedImpressions }) {
-  let disposed = false, controller = null, version = 0;
+const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction < 0 ? 'm14.5 5.5-6.5 6.5 6.5 6.5' : 'm9.5 5.5 6.5 6.5-6.5 6.5'}"/></svg>`;
+
+export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountBannerDots }) {
+  let disposed = false, controller = null, version = 0, stopCarousel = () => {}, stopRows = () => {}, undoDots = () => {};
   let observers = [];
+  // Taken off once: hiding the page and then drawing it again must not undo the same decoration twice.
+  const stopDots = () => { const undo = undoDots; undoDots = () => {}; undo(); };
   const base = guest ? '/api/public/discover?' : '/api/discover?';
   const key = guest ? 'guest' : 'member:' + userId;
   const tile = work => workTile(work, { social: !guest, feed: true });
   const stopImpressions = () => { observers.forEach(observer => observer.dispose()); observers = []; };
+  const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   function render(data) {
     if (disposed) return;
-    stopImpressions();
-    const featured = data.featured.length >= FEATURED ? `<section class="feed-shelf" aria-labelledby="shelf-featured"><div class="feed-shelf-head"><h2 id="shelf-featured">${t('最受欢迎')}</h2></div><div class="feed-grid feed-featured" data-feed-sort="likes" role="list">${data.featured.slice(0, FEATURED).map(tile).join('')}</div></section>` : '';
+    stopImpressions(); stopCarousel(); stopRows(); stopDots();
+    const slides = data.featured.slice(0, FEATURED);
+    const dots = slides.length > 1 ? `<div class="feed-hero-dots" role="group" aria-label="${esc(t('本周最受欢迎'))}">${slides.map((work, index) => `<button type="button" data-hero-dot="${index}" aria-label="${esc(t('第 {index} 件，共 {total} 件', { index: index + 1, total: slides.length }))}" aria-current="${index === 0}"></button>`).join('')}</div>` : '';
+    // The name of the list sits on the banner itself, above the words of whichever work is showing.
+    const featured = slides.length >= MIN_HERO ? `<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label">${t('本周最受欢迎')}</h2>${dots}${slides.length > 1 ? `<div class="feed-hero-thumbs" role="group" aria-label="${esc(t('本周最受欢迎'))}"></div>` : ''}<div class="feed-hero-track" data-feed-sort="likes">${slides.map((work, index) => workHero(work, index)).join('')}</div></div></section>` : '';
     const rows = ORDER.map(id => {
       const works = data.rows[id] || [];
       if (works.length < MIN_ROW) return '';
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
-      return `<section class="feed-shelf" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">${esc(label)}</h2><button type="button" class="feed-shelf-more" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}">${t('看全部')} →</button></div><div class="feed-grid feed-shelf-row" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
+      const steps = `<button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="${esc(t('上一组'))}" disabled>${chevron(-1)}</button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="${esc(t('下一组'))}">${chevron(1)}</button>`;
+      return `<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">${esc(label)}</h2><div class="feed-shelf-tools">${steps}<button type="button" class="feed-shelf-more" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}">${t('看全部')} →</button></div></div><div class="feed-grid feed-shelf-row" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
     }).join('');
-    host.innerHTML = featured || rows ? `${featured}${rows}<h2 class="feed-shelf-all">${t('全部作品')}</h2>` : '';
+    const ready = Boolean(featured || rows);
+    host.innerHTML = ready ? `${featured}${rows}` : '';
     host.querySelectorAll('.work-tile').forEach(item => item.setAttribute('role', 'listitem'));
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
-    if (!guest && userId && !host.hidden) observers = [...host.querySelectorAll('.feed-grid')].map(grid => impressions(grid, { api, userId, sort: grid.dataset.feedSort, host }));
-    // The large tile shows the whole cover; a blurred copy of the same image fills the edges instead of cropping.
-    const big = host.querySelector?.('.feed-featured .cover'), src = big?.querySelector('img')?.getAttribute('src');
-    if (src) big.style.setProperty('--cover-src', `url("${src.replace(/["\\\n]/g, encodeURIComponent)}")`);
+    // A slide counts once it is half on screen, like a tile; slides scrolled aside are not.
+    if (!guest && userId && !host.hidden) observers = [...host.querySelectorAll('[data-feed-sort]')].map(list => impressions(list, { api, userId, sort: list.dataset.feedSort, host }));
+    thumbs(host.querySelector?.('.feed-hero'));
+    stopCarousel = carousel(host.querySelector?.('.feed-hero'));
+    stopRows = steppers([...(host.querySelectorAll?.('.feed-shelf') || [])]);
+    onReady(ready);
+    // The banner's dots (feed-dots.js) last, and never in the way: if they cannot be drawn the page is the same page.
+    try { undoDots = ready ? dotMatrix(host) : () => {}; } catch { undoDots = () => {}; }
+  }
+
+  // On wide screens the other works wait as small covers in the corner (on phones, dots); either one picks a slide.
+  // The line under the cover that is showing fills while its turn lasts.
+  function thumbs(section) {
+    const box = section?.querySelector('.feed-hero-thumbs'); if (!box) return;
+    box.innerHTML = [...section.querySelectorAll('.feed-hero-slide')].map((slide, index, all) => {
+      const src = slide.querySelector('.feed-hero-art img')?.getAttribute('src');
+      return `<button type="button" data-hero-dot="${index}" aria-label="${esc(t('第 {index} 件，共 {total} 件', { index: index + 1, total: all.length }))}" aria-current="${index === 0}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}<i class="feed-hero-progress" aria-hidden="true"></i></button>`;
+    }).join('');
+  }
+
+  // A row moves a screenful at a time with the two arrows; they dim at either end and go away when everything fits.
+  function steppers(shelves) {
+    const listeners = new AbortController(), { signal } = listeners;
+    for (const shelf of shelves) {
+      const row = shelf.querySelector?.('.feed-shelf-row'), [back, forward] = shelf.querySelectorAll?.('[data-shelf-step]') || [];
+      if (!row || !back || !forward || typeof row.addEventListener !== 'function') continue;
+      let frame = 0;
+      const sync = () => {
+        const fits = row.scrollWidth <= row.clientWidth + 2;
+        back.hidden = forward.hidden = fits;
+        back.disabled = row.scrollLeft <= 2;
+        forward.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
+      };
+      row.addEventListener('scroll', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(sync); }, { passive: true, signal });
+      globalThis.addEventListener?.('resize', sync, { passive: true, signal });
+      signal.addEventListener('abort', () => cancelAnimationFrame(frame));
+      sync();
+    }
+    return () => listeners.abort();
+  }
+
+  // Turns every few seconds; holds still while the pointer or focus is on it, while the tab is hidden,
+  // and for people who ask for reduced motion. Swiping and the dots move it by hand.
+  // A slide with a video plays it (muted) only while it is the one showing and the banner is on screen,
+  // and moves on when the video ends rather than after a fixed time. Reduced motion and data saver keep the cover.
+  function carousel(section) {
+    const track = section?.querySelector('.feed-hero-track'), dots = [...(section?.querySelectorAll('[data-hero-dot]') || [])];
+    const slides = [...(track?.children || [])];
+    if (!track || slides.length < 2) return () => {};
+    const count = slides.length, calm = still();
+    const quiet = calm || navigator.connection?.saveData === true;
+    let index = 0, held = false, timer = null, inView = true, target = null;
+    section.style?.setProperty('--turn', TURN + 'ms');
+    const videoAt = i => slides[i]?.querySelector('.feed-hero-video');
+    const usable = video => video && !quiet && video.dataset.failed !== '1';
+    const play = () => slides.forEach((slide, i) => {
+      const video = videoAt(i); if (!video) return;
+      if (i === index && usable(video) && inView && !document.hidden) { if (!video.getAttribute('src')) video.src = video.dataset.src; video.muted = true; video.play()?.catch?.(() => {}); }
+      else video.pause();
+    });
+    // The line fills only while a turn is being timed: not while held, hidden, or while a video decides when to move on.
+    const timing = on => { dots.forEach(dot => dot.classList?.remove('is-timing')); if (!on) return; void section.offsetWidth; dots.filter(dot => Number(dot.dataset.heroDot) === index).forEach(dot => dot.classList?.add('is-timing')); };
+    const mark = next => { index = next; dots.forEach(dot => dot.setAttribute('aria-current', String(Number(dot.dataset.heroDot) === next))); play(); };
+    // While the banner glides to a slide, the slides it passes are not picked along the way.
+    const show = next => { mark((next + count) % count); target = index; track.scrollTo({ left: index * track.clientWidth, behavior: calm ? 'auto' : 'smooth' }); };
+    const schedule = () => {
+      clearTimeout(timer); timer = null; play();
+      if (!calm && !held && !document.hidden && !usable(videoAt(index))) timer = setTimeout(() => { show(index + 1); schedule(); }, TURN);
+      timing(timer !== null);
+    };
+    slides.forEach((slide, i) => {
+      const video = videoAt(i); if (!video) return;
+      video.addEventListener('playing', () => video.classList.add('is-playing'));
+      video.addEventListener('ended', () => { if (i !== index) return; if (held || !inView) { video.currentTime = 0; play(); } else { show(index + 1); schedule(); } });
+      video.addEventListener('error', () => { video.dataset.failed = '1'; video.classList.remove('is-playing'); if (i === index) schedule(); });
+    });
+    const seen = globalThis.IntersectionObserver ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; play(); }, { threshold: .25 }) : null;
+    seen?.observe(section);
+    const hold = value => () => { held = value; schedule(); };
+    let frame = 0;
+    const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { const at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (target !== null) { if (at === target) target = null; return; } if (at !== index) { mark(Math.min(count - 1, at)); schedule(); } }); };
+    const onDot = event => { const dot = event.target.closest('[data-hero-dot]'); if (dot) { show(Number(dot.dataset.heroDot)); schedule(); } };
+    const listeners = new AbortController(), { signal } = listeners;
+    track.addEventListener('scroll', onScroll, { passive: true, signal });
+    track.addEventListener('pointerdown', () => { target = null; }, { passive: true, signal });
+    section.addEventListener('click', onDot, { signal });
+    section.addEventListener('pointerenter', hold(true), { signal });
+    section.addEventListener('pointerleave', hold(false), { signal });
+    section.addEventListener('focusin', hold(true), { signal });
+    section.addEventListener('focusout', event => { if (!section.contains(event.relatedTarget)) hold(false)(); }, { signal });
+    document.addEventListener('visibilitychange', schedule, { signal });
+    schedule();
+    return () => { listeners.abort(); clearTimeout(timer); cancelAnimationFrame(frame); seen?.disconnect(); slides.forEach((slide, i) => videoAt(i)?.pause()); };
   }
 
   async function load() {
@@ -56,12 +156,15 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, syncSocia
       // Re-render only when something changed, so a returning visit does not rebuild tiles under the pointer.
       const same = JSON.stringify(cache.get(key)) === JSON.stringify(data);
       cache.set(key, data); if (!same) render(data);
-    } catch { if (!disposed && current === version && !cache.has(key)) { stopImpressions(); host.innerHTML = ''; } }
+    } catch { if (!disposed && current === version && !cache.has(key)) { stopImpressions(); stopCarousel(); stopRows(); stopDots(); host.innerHTML = ''; onReady(false); } }
   }
 
   const click = event => {
     const more = event.target.closest('[data-shelf-category]');
-    if (more) onCategory(more.dataset.shelfCategory);
+    if (more) { onCategory(more.dataset.shelfCategory); return; }
+    const step = event.target.closest('[data-shelf-step]');
+    const row = step?.closest('.feed-shelf')?.querySelector('.feed-shelf-row');
+    if (row) row.scrollBy({ left: Number(step.dataset.shelfStep) * row.clientWidth, behavior: still() ? 'auto' : 'smooth' });
   };
   host.addEventListener('click', click);
 
@@ -69,10 +172,10 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, syncSocia
     update(query) {
       const show = isShelfView(query);
       host.hidden = !show;
-      if (!show) { controller?.abort(); version++; stopImpressions(); return; }
+      if (!show) { controller?.abort(); version++; stopImpressions(); stopCarousel(); stopRows(); stopDots(); onReady(false); return; }
       if (cache.has(key)) render(cache.get(key));
       void load();
     },
-    dispose() { disposed = true; version++; controller?.abort(); stopImpressions(); host.removeEventListener('click', click); },
+    dispose() { disposed = true; version++; controller?.abort(); stopImpressions(); stopCarousel(); stopRows(); stopDots(); host.removeEventListener('click', click); },
   };
 }

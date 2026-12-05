@@ -15,7 +15,7 @@ for(let i=0;i<names.length;i++){
   await f.api('/api/me/profile',{method:'POST',owner,body:{name:authors[i%authors.length],bio:'把日常的小小灵感，做成可以亲手探索的世界。',headline:i%2?'独立开发者 · 交互实验':'设计师 · 网页游戏',avatarPreset:['sun','moon','sprout','wave'][i%4]}});
   const form=new FormData();form.set('name',names[i]);form.set('desc','一个轻巧的互动作品，点开来探索片刻。');form.set('source','html');form.set('category',i%3?'game':'interactive');form.set('file',new File(['<!doctype html><body><button>'+names[i]+'</button></body>'],'game.html',{type:'text/html'}));form.set('cover',new File([await readFile(path.join(root,'examples',covers[i%covers.length]))],'cover.png',{type:'image/png'}));
   // The category catalog is validated by the actual publication service.
-  form.set('category',i%3?'game':'other');
+  form.set('category',['other','game','website'][i%3]);
   const result=await f.api('/api/works',{method:'POST',owner,body:form});if(result.status!==201)throw Error(JSON.stringify(result));
   const saved=await f.api('/api/cards',{method:'POST',owner,body:{name:authors[i%authors.length],template:'editorial',signature:'Make something small.',workIds:[result.work.id]}});if(saved.status!==201)throw Error(JSON.stringify(saved));
   if(i<6)await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',owner,body:{listed:true,expectedRevision:0}});
@@ -27,6 +27,22 @@ for(let i=0;i<names.length;i++){
     if(session.status===201)await f.api('/api/sessions/'+session.id+'/events',{method:'POST',owner:viewer,body:{token:session.token,events:[{id:randomUUID(),type:'play_start',seq:1}]}});
     if(v%3===0)await f.api('/api/works/'+result.work.id+'/like',{method:'POST',owner:viewer,body:{liked:true}});
   }
+}
+// Optional: FEED_HERO_VIDEO=<mp4 ≤ 2 MB> [FEED_HERO_COVER=<jpg/png>] adds one game whose preview video is
+// ready and that is the most liked, so 本周最受欢迎 opens on a video. Written the way a finished preview job is.
+if(process.env.FEED_HERO_VIDEO){
+  const owner='preview-creator-video',video=await readFile(process.env.FEED_HERO_VIDEO);
+  await f.api('/api/me/profile',{method:'POST',owner,body:{name:'Sora',bio:'把日常的小小灵感，做成可以亲手探索的世界。',headline:'独立开发者 · 动作游戏',avatarPreset:'moon'}});
+  const form=new FormData();form.set('name','GATE CRASH 乱入');form.set('desc','各路英雄，今夜乱入。一款街头乱斗的 3D 格斗小游戏。');form.set('source','html');form.set('category','game');
+  form.set('file',new File(['<!doctype html><body><button>GATE CRASH</button></body>'],'game.html',{type:'text/html'}));
+  form.set('cover',new File([await readFile(process.env.FEED_HERO_COVER||path.join(root,'examples','prism-breaker.png'))],'cover'+path.extname(process.env.FEED_HERO_COVER||'.png'),{type:process.env.FEED_HERO_COVER?.endsWith('.jpg')?'image/jpeg':'image/png'}));
+  const result=await f.api('/api/works',{method:'POST',owner,body:form});if(result.status!==201)throw Error(JSON.stringify(result));
+  const saved=await f.api('/api/cards',{method:'POST',owner,body:{name:'Sora',template:'editorial',signature:'Make something small.',workIds:[result.work.id]}});
+  await f.api('/api/cards/'+saved.card.id+'/discovery',{method:'PATCH',owner,body:{listed:true,expectedRevision:0}});
+  const {content_hash:hash}=f.database.prepare('SELECT content_hash FROM ft_work_versions WHERE id=?').get(result.work.versionId),key='previews/hero-video/prepared.mp4',now=new Date().toISOString();
+  await f.bucket.put(key,video);
+  f.database.prepare("INSERT INTO ft_video_preview_jobs(id,work_id,version_id,owner_id,content_hash,status,attempts,object_key,byte_size,duration_ms,created_at,updated_at) VALUES(?,?,?,?,?,'ready',1,?,?,?,?,?)").run(randomUUID(),result.work.id,result.work.versionId,owner,hash,key,video.length,8000,now,now);
+  for(let v=0;v<12;v++){const viewer='preview-viewer-'+v;await f.api('/api/events',{method:'POST',owner:viewer,body:{eventId:randomUUID(),type:'work_view',workId:result.work.id,versionId:result.work.versionId}});await f.api('/api/works/'+result.work.id+'/like',{method:'POST',owner:viewer,body:{liked:true}});}
 }
 const sharing=createPublicSharingService({db:()=>f.db,bucket:()=>f.bucket,origin:()=>origin});
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'};

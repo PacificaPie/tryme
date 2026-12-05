@@ -25,7 +25,7 @@ for(let i=0;i<23;i++)await post(`当前版本评论 ${i+1}`,current.versionId,nu
 const missing=randomUUID(),deepReply=replies.at(-1);
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const routes={
-  '互动列表（作者）':'#/studio/feedback',
+  '互动消息里的评论（作者）':'#/notifications?filter=comment',
   '当前 v2 讨论':`#/work/${current.id}?discussion=1`,
   '旧名片固定 v1（可提交新评论）':`#/work/${published.id}?card=${old.id}&discussion=1`,
   '定位第二页根评论（v1）':`#/work/${current.id}?comment=${oldRoot.id}`,

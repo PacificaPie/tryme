@@ -26,12 +26,9 @@ try{
   await nav('/cards').click();await ready('.card-workspace-current');await shot('mobile-cards');await noOverflow();
   await page.setViewportSize({width:1440,height:1050});await shot('desktop-cards');
   await nav('/studio/data').click();await ready('.an-metrics');await noOverflow();
-  await nav('/studio/feedback?tab=history').click();await ready('#feedback-work');
-  await page.locator('#feedback-work').selectOption(before.works[0]);await ready('#feedback-work');
-  assert.equal(new URL(page.url()).hash.includes('work='+before.works[0]),true);
-  await page.getByRole('link',{name:'历史私密反馈',exact:true}).click();await ready('#feedback-work');
-  assert.equal(await page.locator('#feedback-work').inputValue(),before.works[0]);
-  checks.push('Works, cards, analytics and feedback navigation; work filter survives feedback tab switch');
+  // The workspace has three sections; the 互动反馈 section is gone and its old links land in 互动消息.
+  assert.deepEqual(await page.locator('.creator-workspace-nav a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#/studio/works','#/cards','#/studio/data']);
+  checks.push('Works, cards and analytics navigation; three sections');
   await page.locator('.creator-workspace-links [data-edit-profile]').click();await ready('#profile-editor-dialog');
   await page.locator('#profile-editor-dialog [data-cancel]').first().click();
   await page.locator('.creator-workspace-links a[href^="#/author/"]').click();await ready('.creator-home-hero');
