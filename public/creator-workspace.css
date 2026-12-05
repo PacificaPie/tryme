@@ -3,7 +3,7 @@
 .creator-workspace-links{display:flex;align-items:center;flex-wrap:wrap;gap:6px 22px}
 .creator-workspace-links a,.creator-workspace-links button{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--text-secondary);font:inherit;font-size:var(--type-secondary);text-decoration:none;cursor:pointer}
 .creator-workspace-links a:hover,.creator-workspace-links button:hover{color:var(--text);text-decoration:underline;text-underline-offset:4px}
-.creator-workspace-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;margin-bottom:28px;border:1px solid var(--border);border-radius:14px;background:var(--soft)}
+.creator-workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px;margin-bottom:28px;border:1px solid var(--border);border-radius:14px;background:var(--soft)}
 .creator-workspace-nav a{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:12px 20px;border-radius:9px;text-decoration:none;color:var(--text-secondary)}
 .creator-workspace-nav a>span{font-size:var(--type-body);font-weight:var(--weight-control)}
 .creator-workspace-nav a:hover{background:var(--surface-hover);color:var(--text)}
@@ -33,4 +33,4 @@
   .workspace-resume{align-items:flex-start;padding:16px;gap:12px}
   .workspace-resume .button{font-size:var(--type-secondary);padding:10px;min-height:44px}
 }
-@media(max-width:380px){.creator-workspace-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-resume{flex-direction:column}}
+@media(max-width:380px){.workspace-resume{flex-direction:column}}
