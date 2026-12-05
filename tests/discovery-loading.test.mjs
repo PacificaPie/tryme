@@ -134,7 +134,7 @@ test('categories start on 全部作品, switch exclusively, and picking the acti
   const filters=f.root.querySelectorAll('[data-filter]'),selected=()=>filters.filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.filter);
   const category=id=>filters.find(button=>button.dataset.filter===id);
   const active=()=>filters.filter(button=>button.classes.has('active')).map(button=>button.dataset.filter);
-  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','website','game']);
+  assert.deepEqual(filters.map(button=>button.dataset.filter),['all','game','website']);
   assert.deepEqual(selected(),['all']);assert.deepEqual(active(),['all']);
   assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('category'),'all');
   category('all').fire('click');assert.equal(f.calls.length,1,'全部作品 is already selected: no new request');assert.deepEqual(f.queries,[]);
@@ -286,10 +286,10 @@ test('retired card URLs normalize to works, keep filters and restore only the wo
   assert.equal(new URL(f.calls.at(-1).url,'https://site.test').searchParams.get('category'),'game');
 });
 
-test('Feed toolbar is one row of category chips (websites, games) and one menu for order and 只看关注; search lives in the header',async t=>{
+test('Feed toolbar is one row of category chips (games, websites) and one menu for order and 只看关注; search lives in the header',async t=>{
   const f=fixture(t);await f.mount({mixed:true,initial:{following:'1'}});
-  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['all','website','game']);
-  assert(/>全部<\/button>.*>网站灵感<\/button>.*>游戏<\/button>/.test(f.root.innerHTML));assert.doesNotMatch(f.root.innerHTML,/趣味互动/);
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['all','game','website']);
+  assert(/>全部<\/button>.*>游戏<\/button>.*>网站灵感<\/button>/.test(f.root.innerHTML));assert.doesNotMatch(f.root.innerHTML,/趣味互动/);
   assert.equal(f.root.querySelector('#work-search'),null,'Search is the header box passed in, not part of the toolbar');
   assert(f.root.querySelector('.feed-toolbar'));
   const html=f.root.innerHTML,order=['class="feed-controls feed-toolbar"','class="filters"','class="feed-sort-menu"','data-feed-scope="1"'].map(part=>html.indexOf(part));
@@ -301,16 +301,16 @@ test('Feed toolbar is one row of category chips (websites, games) and one menu f
   assert.equal(f.root.querySelector('.feed-count'),null,'The Feed does not show a result count');
 });
 
-test('看全部 on the Feed is one category at a time: no 全部 tab, no order menu, and a bare 看全部 link opens 网站灵感',async t=>{
+test('看全部 on the Feed is one category at a time: no 全部 tab, no order menu, and a bare 看全部 link opens 游戏',async t=>{
   const f=fixture(t);await f.mount({mixed:true,shelves:true,initial:{view:'all',sort:'likes',following:'1'}});
-  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['website','game']);
+  assert.deepEqual(f.root.querySelectorAll('[data-filter]').map(button=>button.dataset.filter),['game','website']);
   assert.equal(f.root.querySelector('.feed-sort-menu'),null);assert(f.root.querySelector('[data-feed-home]'),'← 发现 leads back to the front page');
-  const params=new URL(f.calls.find(call=>/category=website/.test(call.url)).url,'https://site.test').searchParams;
+  const params=new URL(f.calls.find(call=>/category=game/.test(call.url)).url,'https://site.test').searchParams;
   assert.equal(params.get('sort'),'recommended');assert.equal(params.get('following'),'0','An old 只看关注 link is not kept');assert.equal(params.get('view'),null,'view stays in the page address, not the API');
-  const website=f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website'),before=f.calls.length;
-  website.fire('click');assert.equal(f.calls.length,before,'The picked category stays picked');
-  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game').fire('click');
-  assert.equal(f.queries.at(-1).category,'game');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
+  const game=f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game'),before=f.calls.length;
+  game.fire('click');assert.equal(f.calls.length,before,'The picked category stays picked');
+  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
+  assert.equal(f.queries.at(-1).category,'website');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
 });
 
 test('every page of the Feed wears the dot matrix, an author\'s page does not, and no page depends on it',async t=>{
