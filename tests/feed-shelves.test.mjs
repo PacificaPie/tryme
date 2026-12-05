@@ -10,11 +10,11 @@ function host(){
     set innerHTML(value){this.html=value;this.grids=[...value.matchAll(/data-feed-sort="([^"]+)"/g)].map(match=>({dataset:{feedSort:match[1]}}));},get innerHTML(){return this.html;},
     querySelectorAll(selector){return selector==='[data-feed-sort]'?this.grids:[];},addEventListener(type,handler){listeners.push(handler);},removeEventListener(type,handler){listeners.splice(listeners.indexOf(handler),1);}};
 }
-function mount(responses,{guest=true}={}){
+function mount(responses,{guest=true,dotMatrix}={}){
   clearFeedShelves();
   const calls=[],picked=[],synced=[],observed=[],ready=[],target=host();
   const api=url=>{calls.push(url);const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:responses[params.get('sort')==='likes'?'featured':params.get('category')]||[]});};
-  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),onReady:value=>ready.push(value),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;}});
+  const panel=mountFeedShelves(target,{api,guest,userId:guest?null:'viewer-a',esc:String,workTile:(work,options)=>`<article data-work="${work.id}" data-options='${JSON.stringify(options)}'></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial:work=>synced.push(work.id),onCategory:id=>picked.push(id),onReady:value=>ready.push(value),impressions:(grid,options)=>{const observer={grid,options,disposed:false,dispose(){this.disposed=true;}};observed.push(observer);return observer;},...(dotMatrix?{dotMatrix}:{})});
   return {panel,target,calls,picked,synced,observed,ready};
 }
 const base={q:'',category:'all',sort:'recommended',following:'0',type:'works'};
@@ -86,8 +86,9 @@ test('rows follow the Feed tabs: 网站灵感, then 游戏',async()=>{
   f.panel.dispose();
 });
 
-// The redesigned front page: the cover fills the banner under a dark veil (no colour taken from the cover),
-// the list's name sits on the banner, and each row moves a screenful at a time with two arrows.
+// The redesigned front page: the list's name sits on the banner, and each row moves a screenful at a time with
+// two arrows. The cover stands whole at the banner's right under a dark veil; the card's dot matrix is laid over
+// the page by feed-dots.js (tests/feed-dots.test.mjs).
 test('the banner names itself, tells each slide its place, and every row has arrows beside 看全部',async()=>{
   clearFeedShelves();
   const places=[],target=host(),picked=[];
@@ -112,30 +113,87 @@ test('the banner names itself, tells each slide its place, and every row has arr
   panel.dispose();
 });
 
-test('the banner shows the cover itself under a dark veil; nothing reads or recolours the picture',async()=>{
+test('the banner shows the cover whole at its right, under a dark veil that carries the words',async()=>{
   const {readFileSync}=await import('node:fs');
   const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
   const module=read('feed-shelves.js'),styles=read('surface.css'),site=read('site.js');
-  assert.doesNotMatch(module,/getImageData|willReadFrequently|--t[hsl]\b/,'No colour is sampled from a cover any more');
+  assert.doesNotMatch(module,/getImageData|willReadFrequently|--t[hsl]\b/,'The shelves read no picture themselves; what does is feed-dots.js');
   const block=styles.slice(styles.indexOf('/* Feed front page:'));
-  assert.doesNotMatch(block,/mask-image|--t[hsl]\b|hsl\(var\(/,'The cover is not masked into a colour wash');
-  assert.match(block,/\.feed-hero-art\{position:absolute;inset:0;display:block\}/,'The cover fills the banner');
-  assert.match(block,/\.feed-hero-art::before\{background:linear-gradient\(90deg,#08080a 0%,/,'A near-black veil starts solid at the left edge');
-  assert.match(block,/#08080a00 82%\)\}/,'and is gone before the right edge');
-  // The veils sit above the picture and the video, and under the words and the small covers.
+  assert.doesNotMatch(block,/--t[hsl]\b|hsl\(var\(/,'The banner is not washed in a colour taken from the cover');
+  assert.match(block,/\.feed-hero-art\{position:absolute;inset:0;display:block\}/);
+  // Whole: as tall as the banner and as wide as its own shape makes it. It used to fill the banner and lose its top and bottom.
+  assert.match(block,/\.feed-hero-cover,\.feed-hero-video\{position:absolute;top:0;right:0;height:100%;width:auto;max-width:100%;object-fit:contain\}/);
+  const hero=site.slice(site.indexOf('function workHero('),site.indexOf('function workImage('));
+  assert.match(hero,/<img class="feed-hero-cover" src="\$\{esc\(src\)\}" alt="" \$\{index\?'loading="lazy"':'fetchpriority="high"'\}>/,'The first slide is what the page opens on; the rest load when they are needed');
+  assert.match(hero,/function workHero\(work,index=0\)\{/);
+  assert.match(hero,/<div class="feed-hero-foot"><a class="feed-hero-play" href="\$\{esc\(href\)\}">\$\{t\("查看作品"\)\} <span aria-hidden="true">↗<\/span><\/a>\$\{feedStats\(work\)\}<\/div>/);
+  assert.match(block,/\.feed-hero-art::before\{background:linear-gradient\(90deg,#08080ad9 0%,/,'A near-black veil under the words');
+  assert.match(block,/#08080a00 54%\)\}/,'gone before the middle of the banner, so the picture keeps its colours');
+  // The veils sit above the picture, the video and the dots, and under the words and the small covers.
   assert.match(block,/\.feed-hero-art::before,\.feed-hero-art::after\{content:"";position:absolute;inset:0;z-index:1;pointer-events:none\}/);
   assert.match(block,/\.feed-hero-copy\{position:absolute;z-index:2;/);assert.match(block,/\.feed-hero-thumbs\{position:absolute;z-index:3;/);
-  // The first slide is what the page opens on; the rest load when they are needed.
-  const hero=site.slice(site.indexOf('function workHero('),site.indexOf('function workImage('));
-  assert.match(hero,/function workHero\(work,index=0\)\{/);assert.match(hero,/\$\{index\?'loading="lazy"':'fetchpriority="high"'\}/);
-  assert.match(hero,/<div class="feed-hero-foot"><a class="feed-hero-play" href="\$\{esc\(href\)\}">\$\{t\("查看作品"\)\} <span aria-hidden="true">↗<\/span><\/a>\$\{feedStats\(work\)\}<\/div>/);
-  // Phones and reduced motion keep working: the line that times a turn is decoration only.
+  assert.match(block,/\.feed-hero-play\{[^}]*background:#fff;color:#0d0d0f;/,'The button stays white, as in the first design');
+  // On a phone the banner stands upright and the picture fills it; the dots are for wide screens.
+  const phone=block.slice(block.indexOf('@media(max-width:720px){\n  .feed-hero{margin:0 0 36px}'));
+  assert.match(phone,/^[^]*?\.feed-hero-cover,\.feed-hero-video\{left:0;width:100%;object-fit:cover\}\n  \.feed-hero-curtain,\.feed-hero-ground\{display:none\}/);
+  // Reduced motion keeps working: the line that times a turn is decoration only.
   assert.match(block,/@media\(prefers-reduced-motion:reduce\)\{\.feed-hero-progress\{display:none\}\}/);
   assert.match(block,/@media\(max-width:420px\)\{\.feed-shelves \.feed-grid\.feed-shelf-row\{margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px\}\}/,'A row never reaches past the page padding on a narrow phone');
-  // A cover's edge is drawn over its picture (the picture is positioned, so an outline on the cover would sit under it),
-  // faint dark on the light theme and faint light on the dark one, so a white screenshot still has an edge on a white page.
-  assert.match(block,/\.feed-shelves\{--hero-ink:#08080a;--cover-edge:#0000001a\}\n:root\[data-theme="dark"\] \.feed-shelves\{--cover-edge:#ffffff1a\}/);
+  // One appearance, dark: a cover's edge is a faint light line drawn over its picture (the picture is positioned, so an
+  // outline on the cover would sit under it).
+  assert.match(block,/\.feed-shelves\{position:relative;isolation:isolate;--hero-ink:#08080a;--cover-edge:#ffffff1a;--cell:4px;/);
+  assert.doesNotMatch(block,/data-theme=/,'Nothing here depends on a second appearance');
   assert.match(block,/\.feed-shelves \.work-tile \.cover::after\{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var\(--cover-edge\);pointer-events:none\}/);
   const {t,setLocale}=await import('../public/i18n.js');
   setLocale('en');try{assert.equal(t('上一组'),'Previous');assert.equal(t('下一组'),'Next');}finally{setLocale('zh-CN');}
+});
+
+test('a work lights up in its own colour: a ring and a halo, no fixed accent, and room for both in a row that scrolls',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+  const styles=read('surface.css'),site=read('site.js'),dots=read('feed-dots.js');
+  const block=styles.slice(styles.indexOf('/* Feed front page:'));
+  // The ring takes --light, which feed-dots.js sets from the work's own cover; until then, and for a grey cover, it is bone.
+  assert.match(block,/\.feed-shelves \.feed-grid \.work-tile:hover \.cover,\.feed-shelves \.feed-grid \.work-tile:focus-within \.cover\{transform:none;box-shadow:0 0 0 1\.5px rgb\(var\(--light,236 233 226\)\),0 0 30px -6px rgb\(var\(--light,236 233 226\) \/ \.55\)\}/);
+  assert.match(dots,/tile\.style\.setProperty\('--light',color\.join\(' '\)\)/);assert.match(dots,/accentFromPixels\(data\)\)\|\|BONE/);
+  const hover=block.slice(block.indexOf('/* With the pointer (or the keyboard) on a work'),block.indexOf('/* 游戏: a poster.'));
+  assert.doesNotMatch(hover,/#[0-9a-f]{6}\b(?<!#000000)/i,'No colour is fixed for the ring or the halo');
+  assert.match(hover,/\.work-halo\{position:absolute;z-index:0;opacity:0;transition:opacity \.3s ease\}/);
+  assert.match(hover,/\.feed-shelves \.work-tile:hover \.work-halo,\.feed-shelves \.work-tile:focus-within \.work-halo\{opacity:1\}/);
+  assert.match(hover,/\.feed-shelves \.work-tile:hover \.work-tile-media,\.feed-shelves \.work-tile:focus-within \.work-tile-media\{transform:translateY\(-4px\)\}/);
+  // A row that scrolls would clip the halo, so it is given room for it: at the sides exactly the gap between two
+  // works (the halo's reach), so the next work stays out of sight until the row is moved.
+  const reach=Number(dots.match(/const REACH=(\d+);/)[1])*Number(dots.match(/export const CELL=(\d+);/)[1]);
+  assert.equal(reach,24);
+  assert.match(block,/\.feed-grid\.feed-shelf-row\{[^}]*gap:24px;/);
+  assert.match(block,/\.feed-shelves \.feed-grid\.feed-shelf-row\{padding:30px 24px 32px;margin:-30px -24px -32px;scroll-padding-inline:24px\}/);
+  assert.match(block,/\.feed-shelf-head\{position:relative;z-index:1;/,'The heading and its buttons stay above that room');
+  // What the button on a cover says depends on what the work is.
+  assert.match(site,/\$\{playIcon\(\)\}\$\{t\(work\.category==='website'\?"浏览网站":work\.category==='game'\?"试玩":"开始体验"\)\}/);
+  const {t,setLocale}=await import('../public/i18n.js');await import('../public/site.messages.js');
+  setLocale('en');try{assert.equal(t('浏览网站'),'Browse site');assert.equal(t('开始体验'),'Start');}finally{setLocale('zh-CN');}
+});
+
+test('the dot matrix is laid on once the page is in place, taken off before it is replaced, and never in its way',async()=>{
+  const log=[];let laid=0;
+  const dotMatrix=target=>{const id=++laid;log.push('on '+id+(target.innerHTML.endsWith('<div class="feed-city" aria-hidden="true"><canvas></canvas></div>')?' with the city strip':''));return ()=>log.push('off '+id);};
+  const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)},{dotMatrix});
+  f.panel.update(base);await settle();
+  assert.deepEqual(log,['on 1 with the city strip']);assert.deepEqual(f.ready,[true]);
+  f.panel.update({...base,category:'game'});
+  assert.deepEqual(log,['on 1 with the city strip','off 1'],'A hidden front page keeps no listeners');
+  f.panel.update(base);await settle();
+  assert.deepEqual(log.slice(2),['on 2 with the city strip'],'Shown again from what was already read');
+  f.panel.dispose();assert.deepEqual(log.slice(3),['off 2']);
+  // With nothing to show there is nothing to decorate.
+  const empty=mount({featured:works('hot',2),game:works('game',1)},{dotMatrix:()=>{throw new Error('not called');}});
+  empty.panel.update(base);await settle();assert.equal(empty.target.innerHTML,'');assert.deepEqual(empty.ready,[false]);empty.panel.dispose();
+  // If it cannot be drawn, the page is the same page without it: the rows are in place and the plain grid is put away.
+  const broken=mount({featured:works('hot',5),website:works('web',3)},{dotMatrix:()=>{throw new Error('no canvas');}});
+  assert.doesNotThrow(()=>broken.panel.update(base));await settle();
+  assert.match(broken.target.innerHTML,/data-shelf-category="website"/);assert.deepEqual(broken.ready,[true]);
+  assert.doesNotThrow(()=>{broken.panel.update(base);broken.panel.dispose();},'Not on a second showing from the cache either');
+  // By default it is feed-dots.js, which does nothing where there is no document (as here).
+  const plain=mount({featured:works('hot',5),website:works('web',3)});
+  plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[true]);plain.panel.dispose();
 });

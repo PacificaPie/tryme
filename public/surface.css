@@ -737,12 +737,20 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 
 /* Feed front page: 本周最受欢迎 turns one work at a time, then one sideways row per category. */
 .feed-shelves:empty{display:none}
-.feed-shelves{--hero-ink:#08080a;--cover-edge:#0000001a}
-:root[data-theme="dark"] .feed-shelves{--cover-edge:#ffffff1a}
+/* The front page is its own layer, so what is laid behind it (the dust) stays behind its rows. */
+.feed-shelves{position:relative;isolation:isolate;--hero-ink:#08080a;--cover-edge:#ffffff1a;--cell:4px;--glide:cubic-bezier(.22,1,.36,1)}
+/* The card's dust: a few bone specks on the ground, the same ones on every visit (feed-dots.js makes the tile).
+   It reaches across the window, past the column the rows stand in (feed-dots.js measures how far that is).
+   Wide screens only, like the rest of the dots: the phone layout is as it was. */
+.feed-shelves::before{content:"";position:absolute;z-index:-1;inset:-30px calc(-1*var(--bleed-right,28px)) 0 calc(-1*var(--bleed-left,28px));background-image:var(--dust,none);background-size:1024px 1024px;image-rendering:pixelated;opacity:.5;pointer-events:none}
+/* Every dotted canvas holds one pixel per cell and is shown at four px a cell; this cuts each cell down to a
+   three px square, so the cells read as dots with a gap between them, as on the card. */
+.feed-hero-ground,.work-halo,.feed-city canvas{max-width:none;image-rendering:pixelated;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);-webkit-mask-size:var(--cell) var(--cell);mask-size:var(--cell) var(--cell);-webkit-mask-composite:source-in;mask-composite:intersect}
 
-/* 本周最受欢迎: the cover (or its preview video) fills the banner and keeps its own colours. A near-black veil
-   on the left carries the words and thins out toward the picture; a lighter one along the bottom carries the
-   small covers of the other works. */
+/* 本周最受欢迎: the cover (or its preview video) is shown whole, at the banner's height, at the right, and
+   keeps its own colours. At its left edge it turns, cell by cell, into its own dots, black and white as on the
+   card; left of that the same picture goes on mirrored, out of focus and fainter, still as dots. A near-black
+   veil on the left carries the words; a lighter one along the bottom carries the small covers of the other works. */
 .feed-hero{margin:4px 0 60px}
 .feed-hero-frame{position:relative;border-radius:28px;overflow:hidden;background:var(--hero-ink);isolation:isolate}
 .feed-hero-label{position:absolute;z-index:3;left:56px;top:40px;margin:0;display:flex;align-items:center;gap:11px;font-size:13px;line-height:1;font-weight:600;letter-spacing:.14em;color:#ffffffc2;pointer-events:none}
@@ -751,12 +759,16 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-hero-track::-webkit-scrollbar{display:none}
 .feed-hero-slide{position:relative;flex:0 0 100%;aspect-ratio:2.36;min-height:440px;max-height:560px;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;color:#fff;background:var(--hero-ink)}
 .feed-hero-art{position:absolute;inset:0;display:block}
-.feed-hero-art img{display:block;width:100%;height:100%;object-fit:cover}
+/* Whole: the banner's height and its own width, whatever its shape; never cut to the banner's. */
+.feed-hero-cover,.feed-hero-video{position:absolute;top:0;right:0;height:100%;width:auto;max-width:100%;object-fit:contain}
+/* Over the cover's left edge: ink cells where the picture gives way, then the dots (feed-dots.js draws both). */
+.feed-hero-curtain{position:absolute;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none}
+.feed-hero-ground{position:absolute;left:0;top:0;opacity:.92}
 .feed-hero-art::before,.feed-hero-art::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none}
-.feed-hero-art::before{background:linear-gradient(90deg,#08080a 0%,#08080af7 12%,#08080ae6 24%,#08080ac2 36%,#08080a85 48%,#08080a42 60%,#08080a14 71%,#08080a00 82%)}
+.feed-hero-art::before{background:linear-gradient(90deg,#08080ad9 0%,#08080ac2 14%,#08080a8f 28%,#08080a4d 40%,#08080a00 54%)}
 .feed-hero-art::after{background:linear-gradient(180deg,#08080a33 0%,#08080a00 26%,#08080a00 56%,#08080a33 78%,#08080a8c 100%)}
-/* The preview video sits on the cover, under the veils, and fades in once it is actually playing. */
-.feed-hero-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;pointer-events:none}
+/* The preview video takes the cover's place, under the veils, once it is actually playing. */
+.feed-hero-video{opacity:0;transition:opacity .4s ease;pointer-events:none}
 .feed-hero-video.is-playing{opacity:1}
 @media(prefers-reduced-motion:reduce){.feed-hero-video{display:none}}
 .feed-hero-copy{position:absolute;z-index:2;left:56px;bottom:54px;width:min(520px,44%);display:flex;flex-direction:column;align-items:flex-start}
@@ -802,6 +814,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-hero-frame{border-radius:22px}
   .feed-hero-label{left:20px;top:20px;font-size:12px}
   .feed-hero-slide{aspect-ratio:4/5;min-height:420px;max-height:560px}
+  .feed-hero-cover,.feed-hero-video{left:0;width:100%;object-fit:cover}
+  .feed-hero-curtain,.feed-hero-ground{display:none}
   .feed-hero-art::before{background:linear-gradient(180deg,#08080a94 0%,#08080a33 16%,#08080a00 30%,#08080a00 38%,#08080a94 56%,#08080aeb 72%,#08080afa 86%,#08080a 100%)}
   .feed-hero-art::after{display:none}
   .feed-hero-copy{left:20px;right:20px;bottom:44px;width:auto}
@@ -822,7 +836,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* The rows. 网站灵感 shows three large screenshots at a time, with the words under each; 游戏 shows four posters
    with the words on the picture. Both move a screenful at a time with the arrows, or by swiping. */
 .feed-shelf{margin-bottom:60px}
-.feed-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+/* Above the row, whose room for a halo reaches up under the heading's buttons. */
+.feed-shelf-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
 .feed-shelf-head h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
 .feed-shelf-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .feed-shelf-step{display:grid;place-items:center;width:36px;height:36px;min-width:0;min-height:0;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--text);cursor:pointer;transition:background .15s ease,border-color .15s ease,opacity .15s ease}
@@ -834,8 +849,9 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelf-more:hover{background:var(--surface-hover);border-color:var(--border);text-decoration:none}
 @media(hover:none){.feed-shelf-step{display:none}}
 .feed-grid.feed-shelf-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 72px)/4);gap:24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
-/* Room for a lifted tile and its shadow, which a scrolling row would otherwise clip. */
-.feed-shelves .feed-grid.feed-shelf-row{padding:12px 8px 22px;margin:-12px -8px -22px;scroll-padding-inline:8px}
+/* Room for a lifted tile and its halo, which a scrolling row would otherwise clip. At the sides it is exactly the
+   gap between two works, so the next work stays out of sight until the row is moved. */
+.feed-shelves .feed-grid.feed-shelf-row{padding:30px 24px 32px;margin:-30px -24px -32px;scroll-padding-inline:24px}
 .feed-shelf-row::-webkit-scrollbar{display:none}
 .feed-shelf-row>.work-tile{scroll-snap-align:start}
 .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/3)}
@@ -845,11 +861,22 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelves .work-tile .cover::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--cover-edge);pointer-events:none}
 .feed-shelves .cover img{object-fit:cover}
 .feed-shelves .tile-info{padding:14px 2px 0}
-@media(hover:hover){
-  .feed-shelves .work-entry .cover{transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s ease}
-  .feed-shelves .work-entry .cover img{transition:transform .6s cubic-bezier(.2,.7,.2,1)}
-  .feed-shelves .work-entry:hover .cover{transform:translateY(-4px);box-shadow:0 18px 38px #00000029}
-  .feed-shelves .work-entry:hover .cover img{transform:scale(1.035)}
+/* With the pointer (or the keyboard) on a work it lights up in its own colour: a ring the colour of its cover,
+   and around it a halo of dots (feed-dots.js reads the colour and draws the halo the first time). The ring is
+   drawn over the halo, so the cover and its link sit one step above it. */
+.feed-shelves .work-tile-media{isolation:isolate}
+.feed-shelves .work-entry{position:relative;z-index:1}
+.work-halo{position:absolute;z-index:0;opacity:0;transition:opacity .3s ease}
+@media(hover:hover) and (pointer:fine){
+  .feed-shelves .work-tile-media{transition:transform .4s var(--glide)}
+  .feed-shelves .work-tile:hover .work-tile-media,.feed-shelves .work-tile:focus-within .work-tile-media{transform:translateY(-4px)}
+  .feed-shelves .work-tile:hover .work-halo,.feed-shelves .work-tile:focus-within .work-halo{opacity:1}
+  .feed-shelves .work-entry .cover{transition:box-shadow .3s ease}
+  .feed-shelves .work-entry .cover img{transition:transform .7s var(--glide)}
+  /* One class more specific than the rule (in a later style sheet) that holds every other grid's covers still. */
+  .feed-shelves .feed-grid .work-tile:hover .cover,.feed-shelves .feed-grid .work-tile:focus-within .cover{transform:none;box-shadow:0 0 0 1.5px rgb(var(--light,236 233 226)),0 0 30px -6px rgb(var(--light,236 233 226) / .55)}
+  .feed-shelves .work-tile:hover .cover::after,.feed-shelves .work-tile:focus-within .cover::after{box-shadow:inset 0 0 0 1px #0000}
+  .feed-shelves .work-tile:hover .cover img{transform:scale(1.035)}
 }
 /* 游戏: a poster. The name, the author and the counts sit on the picture, over a veil that rises from its foot. */
 .feed-shelf--game .work-tile{position:relative;border-radius:18px}
@@ -857,16 +884,18 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelf--game .work-tile .cover{border-radius:18px}
 .feed-shelf--game .tile-info{position:absolute;left:0;right:0;bottom:0;padding:40px 14px 12px;border-radius:0 0 18px 18px;background:linear-gradient(180deg,#08080a00 0%,#08080a94 42%,#08080ae6 100%);color:#fff;pointer-events:none}
 .feed-shelf--game .tile-avatar{display:none}
+/* The button that shows with the pointer sits above the veil, not half under it. */
+.feed-shelf--game .feed-grid .cover-action{top:38%}
 .feed-shelf--game .tile-info a,.feed-shelf--game .tile-info button{pointer-events:auto}
 .feed-shelf--game .tile-title,.feed-shelf--game .tile-title a{color:#fff}
 .feed-shelf--game .creator-link,.feed-shelf--game .creator-name{color:#ffffffc2}
-/* As specific as the rule that colours these controls in every other grid, so they stay light on the veil in the light theme too. */
+/* As specific as the rule that colours these controls in every other grid, so they stay light on the veil. */
 .feed-shelves .feed-shelf--game .tile-head .work-actions button,.feed-shelves .feed-shelf--game .tile-head .work-actions span{color:#ffffffd6}
 .feed-shelves .feed-shelf--game .tile-head .work-actions button.liked{color:#ff9d8a}
-@media(hover:hover){
-  .feed-shelf--game .work-tile{transition:transform .3s cubic-bezier(.2,.7,.2,1)}
-  .feed-shelf--game .work-tile:hover{transform:translateY(-4px)}
-  .feed-shelf--game .work-entry:hover .cover{transform:none;box-shadow:0 18px 38px #00000038}
+@media(hover:hover) and (pointer:fine){
+  /* The words ride up with the poster. */
+  .feed-shelf--game .tile-info{transition:transform .4s var(--glide)}
+  .feed-shelf--game .work-tile:hover .tile-info,.feed-shelf--game .work-tile:focus-within .tile-info{transform:translateY(-4px)}
 }
 @media(max-width:1000px){
   .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/3)}
@@ -881,3 +910,11 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-shelf--game .tile-info{padding:34px 11px 10px}
 }
 @media(max-width:420px){.feed-shelves .feed-grid.feed-shelf-row{margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}}
+
+/* The city of lights at the foot of the page: a strip of dots from one edge of the window to the other, fading
+   out at both ends, brighter around the pointer and lit for good where it is clicked. It is decoration: it is
+   not read out, and it takes no clicks itself (feed-dots.js hears them on the page under it). */
+.feed-city{position:relative;height:352px;margin:-36px calc(-1*var(--bleed-right,28px)) -44px calc(-1*var(--bleed-left,28px));overflow:hidden;pointer-events:none;opacity:0;transition:opacity .9s ease;-webkit-mask-image:linear-gradient(90deg,#0000 0,#000 9%,#000 91%,#0000 100%);mask-image:linear-gradient(90deg,#0000 0,#000 9%,#000 91%,#0000 100%)}
+.feed-city.is-ready{opacity:.72}
+.feed-city canvas{position:absolute;left:50%;top:0;margin-left:-1280px}
+@media(max-width:720px){.feed-city,.feed-shelves::before{display:none}}
