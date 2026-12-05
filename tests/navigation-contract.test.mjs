@@ -46,6 +46,12 @@ test('header uses the brand to return home and keeps creation in its dedicated m
   assert.match(shell,/id="creation-menu"/);
 });
 
+test('the notification entry comes after the account control, last in the header',()=>{
+  const shell=readFileSync(new URL('../public/site.html',import.meta.url),'utf8');
+  const actions=/<div class="header-actions">(.*?)<\/div><\/header>/.exec(shell)[1];
+  assert.deepEqual([...actions.matchAll(/<div id="([\w-]+)"/g)].map(match=>match[1]),['creation-menu','identity','notification-entry']);
+});
+
 test('the creation menu leads to the publish flow and to the card workspace, not into the middle of the card builder',async()=>{
   const {creationMenuMarkup}=await import('../public/creation-menu.js');
   const markup=creationMenuMarkup();
