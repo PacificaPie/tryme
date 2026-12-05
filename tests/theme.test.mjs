@@ -2,78 +2,44 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { createThemeController, THEME_STORAGE_KEY, THEME_CHANGE_EVENT } from '../public/theme.js';
+import { THEME, applyTheme } from '../public/theme.js';
 
-function environment(saved = null, systemDark = false, denied = false) {
-  const events = new EventTarget(), media = new EventTarget();
-  media.matches = systemDark;
-  const root = { dataset: {}, style: {} }, writes = [], updates = [];
-  const store = { getItem() { if (denied) throw new Error('Denied'); return saved; }, setItem(key, value) { if (denied) throw new Error('Denied'); writes.push([key, value]); } };
-  events.addEventListener(THEME_CHANGE_EVENT, event => updates.push(event.detail));
-  const controller = createThemeController({ root, storage: () => store, events, media });
-  return { controller, root, events, media, writes, updates, store,
-    changeSystem(dark) { media.matches = dark; media.dispatchEvent(new Event('change')); },
-    changeStorage(value, key = THEME_STORAGE_KEY, storageArea = store) { const event = new Event('storage'); Object.assign(event, { key, newValue: value, storageArea }); events.dispatchEvent(event); },
-  };
-}
+const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('default follows system while an explicit choice survives system changes', () => {
-  const env = environment(null, true);
-  assert.deepEqual(env.controller.getState(), { preference: 'system', theme: 'dark' });
-  env.changeSystem(false);
-  assert.equal(env.root.dataset.theme, 'light');
-  env.controller.setPreference('dark');
-  env.changeSystem(true); env.changeSystem(false);
-  assert.equal(env.root.dataset.theme, 'dark');
-  assert.equal(env.root.style.colorScheme, 'dark');
-  assert.deepEqual(env.writes, [[THEME_STORAGE_KEY, 'dark']]);
-  env.controller.setPreference('system');
-  assert.equal(env.root.dataset.theme, 'light');
-  env.changeSystem(true);
-  assert.equal(env.root.dataset.theme, 'dark');
-  env.controller.dispose();
+// The site has one appearance, dark. Before 2026-12-04 it followed the system or a saved choice.
+test('the appearance is dark, and applying it reads nothing', async () => {
+  assert.equal(THEME, 'dark');
+  const root = { dataset: {}, style: {} };
+  assert.equal(applyTheme(root), 'dark');
+  assert.equal(root.dataset.theme, 'dark');
+  assert.equal(root.style.colorScheme, 'dark');
+  assert.equal(applyTheme(null), 'dark', 'A page without a document is not an error');
+  const source = await read('public/theme.js');
+  assert.doesNotMatch(source, /localStorage|matchMedia|prefers-color-scheme|data-theme-control|addEventListener/, 'Nothing saved, nothing from the system, and no control to mount');
 });
 
-test('another tab updates appearance without writing back or echo loops', () => {
-  const env = environment('light', false);
-  env.changeStorage('dark');
-  assert.deepEqual(env.controller.getState(), { preference: 'dark', theme: 'dark' });
-  env.changeStorage('light', 'funtrack.locale');
-  env.changeStorage('light', THEME_STORAGE_KEY, {});
-  assert.equal(env.root.dataset.theme, 'dark');
-  env.changeStorage(null);
-  assert.deepEqual(env.controller.getState(), { preference: 'system', theme: 'light' });
-  assert.deepEqual(env.writes, []);
-  env.controller.dispose();
-});
-
-test('denied storage does not block switching, and invalid preferences are ignored', () => {
-  const env = environment(null, false, true);
-  assert.doesNotThrow(() => env.controller.setPreference('dark'));
-  assert.equal(env.root.dataset.theme, 'dark');
-  env.controller.setPreference('invalid');
-  assert.equal(env.root.dataset.themePreference, 'dark');
-  env.controller.dispose();
-});
-
-test('disposal stops system and cross-tab changes', () => {
-  const env = environment(null, false);
-  env.controller.dispose();
-  env.changeSystem(true); env.changeStorage('dark'); env.controller.setPreference('dark');
-  assert.equal(env.root.dataset.theme, 'light');
-});
-
-test('first-paint script matches controller for saved, system and denied-storage cases', async () => {
-  const source = await readFile(new URL('../public/theme-init.js', import.meta.url), 'utf8');
-  for (const [saved, dark, denied] of [[null, true, false], ['light', true, false], ['dark', false, false], ['bad', true, false], [null, true, true]]) {
+test('the first-paint script sets dark whatever was saved before and whatever the system prefers', async () => {
+  const source = await read('public/theme-init.js');
+  for (const [saved, systemDark, denied] of [[null, false, false], ['light', false, false], ['dark', true, false], ['bad', false, false], [null, false, true]]) {
     const root = { dataset: {}, style: {} };
-    vm.runInNewContext(source, { document: { documentElement: root }, localStorage: { getItem() { if (denied) throw new Error('Denied'); return saved; } }, matchMedia: () => ({ matches: dark }) });
-    const env = environment(saved, dark, denied);
-    assert.equal(root.dataset.theme, env.root.dataset.theme);
-    assert.equal(root.dataset.themePreference, env.root.dataset.themePreference);
-    assert.equal(root.style.colorScheme, env.root.style.colorScheme);
-    env.controller.dispose();
+    vm.runInNewContext(source, { document: { documentElement: root }, localStorage: { getItem() { if (denied) throw new Error('Denied'); return saved; } }, matchMedia: () => ({ matches: systemDark }) });
+    assert.equal(root.dataset.theme, 'dark');
+    assert.equal(root.style.colorScheme, 'dark');
   }
+  // It does not even look: a browser that refuses storage and has no matchMedia gets the same page.
+  const root = { dataset: {}, style: {} };
+  vm.runInNewContext(source, { document: { documentElement: root } });
+  assert.equal(root.dataset.theme, 'dark');
+});
+
+test('no page offers a way to change the appearance', async () => {
+  for (const path of ['public/site.html', 'public/auth/sign-in.html', 'public/auth/sign-out.html', 'lib/funtrack/public-sharing.mjs']) {
+    const source = await read(path);
+    assert.doesNotMatch(source, /data-theme-control|appearance-menu/, path);
+    assert.match(source, /theme-init\.js/, path + ' still sets the appearance before it paints');
+  }
+  const css = (await read('public/theme.css')) + (await read('public/experience.css'));
+  assert.doesNotMatch(css, /appearance-menu|appearance-options|appearance-check/);
 });
 
 function luminance(hex) {
@@ -83,16 +49,15 @@ function luminance(hex) {
 }
 function contrast(a, b) { const one = luminance(a), two = luminance(b); return (Math.max(one, two) + .05) / (Math.min(one, two) + .05); }
 
-test('both themes preserve readable small text and primary action contrast', async () => {
-  const css = await readFile(new URL('../public/theme.css', import.meta.url), 'utf8');
-  for (const selector of [':root', ':root[data-theme="dark"]']) {
-    const content = css.slice(css.indexOf(selector + ' {')).split('}')[0];
-    const tokens = Object.fromEntries([...content.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{3,6})(?=[;\s])/gi)].map(match => [match[1], match[2]]));
-    for (const foreground of ['--text', '--text-secondary', '--text-tertiary']) {
-      for (const background of ['--bg', '--surface', '--surface-raised']) {
-        assert.ok(contrast(tokens[foreground], tokens[background]) >= 4.5, `${selector}: ${foreground} on ${background}`);
-      }
+test('dark keeps small text and the primary action readable', async () => {
+  const css = await read('public/theme.css');
+  const selector = ':root[data-theme="dark"]';
+  const content = css.slice(css.indexOf(selector + ' {')).split('}')[0];
+  const tokens = Object.fromEntries([...content.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{3,6})(?=[;\s])/gi)].map(match => [match[1], match[2]]));
+  for (const foreground of ['--text', '--text-secondary', '--text-tertiary']) {
+    for (const background of ['--bg', '--surface', '--surface-raised']) {
+      assert.ok(contrast(tokens[foreground], tokens[background]) >= 4.5, `${foreground} on ${background}`);
     }
-    assert.ok(contrast(tokens['--primary'], tokens['--on-primary']) >= 4.5, `${selector}: primary action`);
   }
+  assert.ok(contrast(tokens['--primary'], tokens['--on-primary']) >= 4.5, 'primary action');
 });

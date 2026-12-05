@@ -84,7 +84,7 @@ test('share HTML serves escaped card-specific OG metadata and no-script content 
   assert(markup.includes('<link rel="canonical" href="https://share.funtrack.test/c/'+card.id+'">'));
   assert(markup.includes('property="og:image" content="https://share.funtrack.test/api/public/cards/'+card.id+'/works/'+work.id+'/cover"'));
   assert(markup.includes('A &quot;quiet&quot; game &amp; room'));assert(!markup.includes('<script>alert(1)</script>'));
-  assert(markup.includes('<noscript><article>'));assert(markup.includes(work.name));assert(markup.includes('id="public-card-root"'));assert(markup.includes('data-theme-control'));assert(markup.includes('/public-card.js'));assert(!markup.includes('src="/site.js"'));
+  assert(markup.includes('<noscript><article>'));assert(markup.includes(work.name));assert(markup.includes('id="public-card-root"'));assert(!markup.includes('data-theme-control'));assert(markup.includes('/public-card.js'));assert(!markup.includes('src="/site.js"'));
   assert.equal(page.headers.has('set-cookie'),false);assert.equal(f.count('ft_events'),0);assert.equal(f.count('ft_play_sessions'),0);
   const head=await sharing.page(anonymous('/c/'+card.id,{method:'HEAD'}),card.id);assert.equal(head.status,200);assert.equal(await head.text(),'');
   const absent=await sharing.page(anonymous('/c/'+randomUUID()),randomUUID());assert.equal(absent.status,404);assert((await absent.text()).includes('名片不存在'));

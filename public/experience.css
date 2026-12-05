@@ -16,7 +16,7 @@ button:active:not(:disabled),.button:active:not(:disabled){transform:scale(.97)}
 .work-entry .cover,.creator-card,.template,.select-work{transition:box-shadow var(--motion-base) var(--ease-out),border-color var(--motion-fast),background var(--motion-fast)}
 .select-work.selected,.template.selected{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
 .filter{transition:background var(--motion-fast),color var(--motion-fast)}
-.account-options,.appearance-options,[data-action-menu][open]>.action-menu-panel,.an-date-form{animation:popover-arrive var(--motion-fast) var(--ease-out)}
+.account-options,[data-action-menu][open]>.action-menu-panel,.an-date-form{animation:popover-arrive var(--motion-fast) var(--ease-out)}
 @keyframes popover-arrive{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
 dialog[open]{animation:dialog-arrive 180ms var(--ease-out)}
 dialog::backdrop{background:#10151f66;backdrop-filter:blur(4px)}

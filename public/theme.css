@@ -126,19 +126,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 :root[data-theme="dark"] .sign-in-cover{box-shadow:0 3px 8px #0003,0 18px 40px -15px #0009}
 :root[data-theme="dark"] .sign-in-art svg>rect:first-child{fill:var(--soft)}
 
-/* Small native disclosure: keyboard operable, no dialog or route interruption. */
-.appearance-menu{position:relative;flex:none}
-.appearance-menu>summary{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:8px;list-style:none;cursor:pointer;color:var(--text-secondary);background:transparent}
-.appearance-menu>summary::-webkit-details-marker{display:none}
-.appearance-menu>summary:hover,.appearance-menu[open]>summary{background:var(--surface-hover);color:var(--text)}
-.appearance-menu svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.appearance-options{position:absolute;right:0;top:calc(100% + 10px);z-index:50;min-width:170px;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--surface-raised);box-shadow:var(--shadow-popover)}
-.appearance-options>button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;min-height:40px;padding:9px 10px;text-align:left;font-size:13px;border-radius:7px;color:var(--text-secondary)}
-.appearance-options>button:hover,.appearance-options>button[aria-pressed="true"]{background:var(--surface-hover);color:var(--text)}
-.appearance-options svg{width:16px;height:16px}
-.appearance-check{margin-left:auto;font-size:12px}
 .auth-header-actions{display:flex;gap:12px;align-items:center}
-.auth-header .appearance-options button{border:0;color:var(--text-secondary)}
 .auth-header #auth-locale{border-color:var(--border);color:var(--text-secondary)}
 .auth-panel{background:var(--surface);border-color:var(--border)}
 .auth-panel p,.auth-back,.auth-loading{color:var(--text-secondary)}
@@ -174,12 +162,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 [data-portfolio-embed] .fallback p{color:var(--text-secondary)}
 @media(max-width:480px){
   .site-header{gap:10px;padding-inline:14px}.site-header nav{gap:12px}.site-header .brand{font-size:21px}
-  .header-actions{gap:3px}.appearance-menu>summary{width:32px;height:36px}.locale-toggle{min-width:28px;padding-inline:3px}
+  .header-actions{gap:3px}.locale-toggle{min-width:28px;padding-inline:3px}
   .site-header #identity .button{padding-inline:4px;font-size:11px}
-  .appearance-options{min-width:158px}
 }
-@media(max-width:359px){.site-header{gap:7px;padding-inline:10px}.site-header nav{gap:8px;font-size:11px}.site-header .brand{font-size:19px}.appearance-menu>summary{width:28px}.locale-toggle{min-width:24px}.header-actions{gap:1px}}
-@media(prefers-reduced-motion:no-preference){.appearance-options{animation:appearance-enter 150ms ease-out both}@keyframes appearance-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}}
+@media(max-width:359px){.site-header{gap:7px;padding-inline:10px}.site-header nav{gap:8px;font-size:11px}.site-header .brand{font-size:19px}.locale-toggle{min-width:24px}.header-actions{gap:1px}}
 
 /* The search box sits in the header bar between the logo and the actions. */
 .site-header .header-search{display:flex;align-items:center;gap:10px;flex:1 1 auto;max-width:560px;height:44px;margin:0 auto;padding:0 18px;border-radius:999px;background:var(--soft);color:var(--text-secondary);transition:background var(--motion-fast)}
@@ -229,6 +215,5 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Appearance and language sit in the footer for everyone. */
 .site-information{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 24px}
 .footer-preferences{display:flex;align-items:center;gap:4px}
-.footer-preferences .appearance-menu>summary,.footer-preferences .locale-toggle{min-height:40px;min-width:40px;border-color:transparent;background:transparent;color:var(--text-secondary)}
-.footer-preferences .appearance-menu>summary:hover,.footer-preferences .locale-toggle:hover{background:var(--surface-hover);color:var(--text)}
-.footer-preferences .appearance-options{top:auto;bottom:calc(100% + 8px)}
+.footer-preferences .locale-toggle{min-height:40px;min-width:40px;border-color:transparent;background:transparent;color:var(--text-secondary)}
+.footer-preferences .locale-toggle:hover{background:var(--surface-hover);color:var(--text)}
