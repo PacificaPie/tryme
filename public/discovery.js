@@ -9,6 +9,7 @@ import { t, getLocale, registerMessages } from './i18n.js';
 import './discovery-messages.js';
 import './experience.messages.js';
 import { mountFeedShelves, clearFeedShelves, isShelfView } from './feed-shelves.js';
+import { mountFeedDots } from './feed-dots.js';
 registerMessages({'还没有公开名片':'No public cards yet','关注的人还没有公开名片':'No public cards from followed creators yet'});
 
 // Page-sized server queries; keep the current visit when returning from a work.
@@ -18,7 +19,7 @@ const FEED_CATEGORY_ORDER = ['website','game'];
 export function clearDiscovery(){ visits.clear(); clearFeedShelves(); }
 export function updateDiscoveryWork(id,patch){for(const visit of visits.values())visit.works=visit.works.map(work=>work.type!=='card'&&work.id===id?{...work,...patch}:work);}
 export async function mountDiscovery(root, options) {
-  const { api, esc, workTile, workHero, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false } = options;
+  const { api, esc, workTile, workHero, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false, dots = mountFeedDots } = options;
   const guest=!userId;
   // The Feed has no order menu: its pages follow 推荐, so an old link's order or 只看关注 is not kept.
   const fixed=shelves?{sort:'recommended',following:'0'}:{};
@@ -57,6 +58,12 @@ export async function mountDiscovery(root, options) {
 
   root.insertAdjacentHTML('beforeend',`${shelves?'<section class="feed-shelves" hidden></section>':''}<div id="discovery-results"></div><p class="feed-status" role="status" aria-live="polite"></p><div class="feed-pagination"><button class="button" id="load-works" hidden>${t('加载更多')}</button></div>`);
   const results=root.querySelector('#discovery-results'),status=root.querySelector('.feed-status'),more=root.querySelector('#load-works');
+  // Every page of the Feed (the front page and the ones behind 看全部) wears the card's dot matrix: dust behind it,
+  // a halo round a work, and the city at its foot. feed-dots.js draws them; without it the pages are the same pages.
+  root.classList?.toggle('feed-dots',shelves);
+  if(shelves)root.insertAdjacentHTML('beforeend','<div class="feed-city" aria-hidden="true"><canvas></canvas></div>');
+  let stopDots=()=>{};
+  if(shelves)try{stopDots=dots(root)||stopDots;}catch{/* decoration only */}
   // The front page has no categories or order; 看全部 opens the page that has them.
   const browse=next=>{change({category:'all',source:'all',view:'all',...mixed?{type:'works'}:{},...next});window.scrollTo?.({top:0});};
   const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>browse({category:id}),onReady:ready=>root.classList.toggle('feed-home-ready',ready)}):null;
@@ -192,5 +199,5 @@ export async function mountDiscovery(root, options) {
   if(cached){restored=true;works=[...cached.works];cursor=cached.cursor;total=cached.total;mediaPages=[...(cached.mediaPages||[])];loaded=true;if(authorId&&!authorCard&&!worksOnly&&works[0]){root.querySelector('#author-name').textContent=works[0].authorName;root.querySelector('.large-avatar').textContent=[...(works[0].authorName||t('创作者'))][0];}draw();for(const page of mediaPages)mediaRefresh.watch(page.url,works.filter(work=>page.ids.includes(work.id)));requestAnimationFrame(()=>{if(alive())restoreScroll();});}
   // Return disposal immediately, including while the first request is pending.
   else void load();
-  return {dispose(){if(disposed)return;disposed=true;listeners.abort();shelfPanel?.dispose();request++;controller?.abort();mediaRefresh.dispose();document.removeEventListener?.('visibilitychange',resumeMedia);clearTimeout(timer);clearTimeout(slowTimer);resetLayout();}};
+  return {dispose(){if(disposed)return;disposed=true;listeners.abort();stopDots();shelfPanel?.dispose();request++;controller?.abort();mediaRefresh.dispose();document.removeEventListener?.('visibilitychange',resumeMedia);clearTimeout(timer);clearTimeout(slowTimer);resetLayout();}};
 }

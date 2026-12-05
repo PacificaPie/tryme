@@ -1,7 +1,7 @@
 import { t, registerMessages } from './i18n.js';
 import { WORK_CATEGORIES } from './work-categories.js';
 import { mountFeedImpressions } from './feed-impressions.js';
-import { mountFeedDots } from './feed-dots.js';
+import { mountBannerDots } from './feed-dots.js';
 
 registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next' });
 
@@ -19,7 +19,7 @@ export function isShelfView(query) {
 
 const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction < 0 ? 'm14.5 5.5-6.5 6.5 6.5 6.5' : 'm9.5 5.5 6.5 6.5-6.5 6.5'}"/></svg>`;
 
-export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountFeedDots }) {
+export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountBannerDots }) {
   let disposed = false, controller = null, version = 0, stopCarousel = () => {}, stopRows = () => {}, undoDots = () => {};
   let observers = [];
   // Taken off once: hiding the page and then drawing it again must not undo the same decoration twice.
@@ -45,8 +45,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       return `<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2 id="shelf-${id}">${esc(label)}</h2><div class="feed-shelf-tools">${steps}<button type="button" class="feed-shelf-more" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}">${t('看全部')} →</button></div></div><div class="feed-grid feed-shelf-row" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
     }).join('');
     const ready = Boolean(featured || rows);
-    // After the rows, the city of lights as a strip of dots; feed-dots.js draws it and everything else that is dotted.
-    host.innerHTML = ready ? `${featured}${rows}<div class="feed-city" aria-hidden="true"><canvas></canvas></div>` : '';
+    host.innerHTML = ready ? `${featured}${rows}` : '';
     host.querySelectorAll('.work-tile').forEach(item => item.setAttribute('role', 'listitem'));
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
@@ -56,7 +55,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     stopCarousel = carousel(host.querySelector?.('.feed-hero'));
     stopRows = steppers([...(host.querySelectorAll?.('.feed-shelf') || [])]);
     onReady(ready);
-    // Decoration last, and never in the way: if it cannot be drawn the page is the same page without it.
+    // The banner's dots (feed-dots.js) last, and never in the way: if they cannot be drawn the page is the same page.
     try { undoDots = ready ? dotMatrix(host) : () => {}; } catch { undoDots = () => {}; }
   }
 

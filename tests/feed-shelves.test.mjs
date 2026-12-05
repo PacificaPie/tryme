@@ -87,8 +87,8 @@ test('rows follow the Feed tabs: 网站灵感, then 游戏',async()=>{
 });
 
 // The redesigned front page: the list's name sits on the banner, and each row moves a screenful at a time with
-// two arrows. The cover stands whole at the banner's right under a dark veil; the card's dot matrix is laid over
-// the page by feed-dots.js (tests/feed-dots.test.mjs).
+// two arrows. The cover stands whole at the banner's right under a dark veil. The card's dot matrix is drawn by
+// feed-dots.js (tests/feed-dots.test.mjs): the banner's ground from here, the rest by the page (discovery.js).
 test('the banner names itself, tells each slide its place, and every row has arrows beside 看全部',async()=>{
   clearFeedShelves();
   const places=[],target=host(),picked=[];
@@ -141,8 +141,15 @@ test('the banner shows the cover whole at its right, under a dark veil that carr
   assert.match(block,/@media\(max-width:420px\)\{\.feed-shelves \.feed-grid\.feed-shelf-row\{margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px\}\}/,'A row never reaches past the page padding on a narrow phone');
   // One appearance, dark: a cover's edge is a faint light line drawn over its picture (the picture is positioned, so an
   // outline on the cover would sit under it).
-  assert.match(block,/\.feed-shelves\{position:relative;isolation:isolate;--hero-ink:#08080a;--cover-edge:#ffffff1a;--cell:4px;/);
-  assert.doesNotMatch(block,/data-theme=/,'Nothing here depends on a second appearance');
+  assert.match(block,/\.feed-dots\{position:relative;isolation:isolate;[^}]*--hero-ink:#08080a;--cover-edge:#ffffff1a\}/);
+  // The dark appearance is the one written out; the white one (kept for comparison, not in use) only overrides it,
+  // and only where the page is not dark.
+  const white=block.slice(block.indexOf('/* The white page:'));
+  assert.ok(white.length>200&&!block.slice(0,block.indexOf('/* The white page:')).includes('data-theme'));
+  for(const line of white.split('\n').filter(line=>/^\s*[:.@]/.test(line)&&!/^\s*@media/.test(line)))assert.match(line,/^\s*:root:not\(\[data-theme="dark"\]\) /,line.slice(0,80));
+  assert.match(white,/:root:not\(\[data-theme="dark"\]\) \.feed-dots\{--dot:14 15 18;--dot-sense:-1;--light-level:\.42;--glow:\.3;--cover-edge:#0000001a\}/);
+  assert.match(white,/@media\(min-width:721px\)\{\n  :root:not\(\[data-theme="dark"\]\) \.feed-dots\{--dot-ground:236 233 226;--hero-ink:#ece9e2\}\n  :root:not\(\[data-theme="dark"\]\) \.feed-hero-slide\{color:#0e0f12\}/,'On a phone the banner stays the dark upright one');
+  assert.match(white,/\.feed-hero-play\{background:#0e0f12;color:#ece9e2\}/);
   assert.match(block,/\.feed-shelves \.work-tile \.cover::after\{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var\(--cover-edge\);pointer-events:none\}/);
   const {t,setLocale}=await import('../public/i18n.js');
   setLocale('en');try{assert.equal(t('上一组'),'Previous');assert.equal(t('下一组'),'Next');}finally{setLocale('zh-CN');}
@@ -154,36 +161,41 @@ test('a work lights up in its own colour: a ring and a halo, no fixed accent, an
   const styles=read('surface.css'),site=read('site.js'),dots=read('feed-dots.js');
   const block=styles.slice(styles.indexOf('/* Feed front page:'));
   // The ring takes --light, which feed-dots.js sets from the work's own cover; until then, and for a grey cover, it is bone.
-  assert.match(block,/\.feed-shelves \.feed-grid \.work-tile:hover \.cover,\.feed-shelves \.feed-grid \.work-tile:focus-within \.cover\{transform:none;box-shadow:0 0 0 1\.5px rgb\(var\(--light,236 233 226\)\),0 0 30px -6px rgb\(var\(--light,236 233 226\) \/ \.55\)\}/);
-  assert.match(dots,/tile\.style\.setProperty\('--light',color\.join\(' '\)\)/);assert.match(dots,/accentFromPixels\(data\)\)\|\|BONE/);
+  assert.match(block,/\.feed-dots \.feed-grid \.work-tile:hover \.cover,\.feed-dots \.feed-grid \.work-tile:focus-within \.cover\{transform:none;outline-color:#0000;box-shadow:0 0 0 1\.5px rgb\(var\(--light,var\(--dot\)\)\),0 0 30px -6px rgb\(var\(--light,var\(--dot\)\) \/ var\(--glow\)\)\}/);
+  assert.match(dots,/tile\.style\.setProperty\('--light',color\.join\(' '\)\)/);assert.match(dots,/accentFromPixels\(data,\{lightness:tint\.level\}\)\)\|\|tint\.dot/);
   const hover=block.slice(block.indexOf('/* With the pointer (or the keyboard) on a work'),block.indexOf('/* 游戏: a poster.'));
   assert.doesNotMatch(hover,/#[0-9a-f]{6}\b(?<!#000000)/i,'No colour is fixed for the ring or the halo');
-  assert.match(hover,/\.work-halo\{position:absolute;z-index:0;opacity:0;transition:opacity \.3s ease\}/);
-  assert.match(hover,/\.feed-shelves \.work-tile:hover \.work-halo,\.feed-shelves \.work-tile:focus-within \.work-halo\{opacity:1\}/);
-  assert.match(hover,/\.feed-shelves \.work-tile:hover \.work-tile-media,\.feed-shelves \.work-tile:focus-within \.work-tile-media\{transform:translateY\(-4px\)\}/);
+  assert.match(hover,/\.work-halo\{position:absolute;z-index:0;opacity:0;transition:opacity \.3s ease,transform \.4s var\(--glide\)\}/);
+  assert.match(hover,/\.feed-dots \.work-tile:hover \.work-halo,\.feed-dots \.work-tile:focus-within \.work-halo\{opacity:1\}/);
+  // The halo is placed against its own work's holder (nothing else on the page positions that holder), and the
+  // link and the halo rise together. The holder itself stays put: behind 看全部 it carries a work's arrival animation.
+  assert.match(hover,/\.feed-dots \.work-tile-media\{position:relative;isolation:isolate\}/);
+  assert.match(hover,/\.feed-dots \.work-tile:hover \.work-entry,\.feed-dots \.work-tile:focus-within \.work-entry,\.feed-dots \.work-tile:hover \.work-halo,\.feed-dots \.work-tile:focus-within \.work-halo\{transform:translateY\(-4px\)\}/);
+  assert.doesNotMatch(hover,/\.work-tile-media\{[^}]*transform/);
   // A row that scrolls would clip the halo, so it is given room for it: at the sides exactly the gap between two
   // works (the halo's reach), so the next work stays out of sight until the row is moved.
   const reach=Number(dots.match(/const REACH=(\d+);/)[1])*Number(dots.match(/export const CELL=(\d+);/)[1]);
   assert.equal(reach,24);
   assert.match(block,/\.feed-grid\.feed-shelf-row\{[^}]*gap:24px;/);
   assert.match(block,/\.feed-shelves \.feed-grid\.feed-shelf-row\{padding:30px 24px 32px;margin:-30px -24px -32px;scroll-padding-inline:24px\}/);
-  assert.match(block,/\.feed-shelf-head\{position:relative;z-index:1;/,'The heading and its buttons stay above that room');
+  assert.match(block,/\.feed-shelf-head\{position:relative;z-index:1;[^}]*margin-bottom:26px\}/,'The heading and its buttons stay above that room, and clear of a lit halo');
   // What the button on a cover says depends on what the work is.
   assert.match(site,/\$\{playIcon\(\)\}\$\{t\(work\.category==='website'\?"浏览网站":work\.category==='game'\?"试玩":"开始体验"\)\}/);
   const {t,setLocale}=await import('../public/i18n.js');await import('../public/site.messages.js');
   setLocale('en');try{assert.equal(t('浏览网站'),'Browse site');assert.equal(t('开始体验'),'Start');}finally{setLocale('zh-CN');}
 });
 
-test('the dot matrix is laid on once the page is in place, taken off before it is replaced, and never in its way',async()=>{
+test('the banner\'s dots are laid on once the page is in place, taken off before it is replaced, and never in its way',async()=>{
   const log=[];let laid=0;
-  const dotMatrix=target=>{const id=++laid;log.push('on '+id+(target.innerHTML.endsWith('<div class="feed-city" aria-hidden="true"><canvas></canvas></div>')?' with the city strip':''));return ()=>log.push('off '+id);};
+  const dotMatrix=target=>{const id=++laid;log.push('on '+id+(target.innerHTML.includes('class="feed-hero"')?' with the banner in place':''));return ()=>log.push('off '+id);};
   const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)},{dotMatrix});
   f.panel.update(base);await settle();
-  assert.deepEqual(log,['on 1 with the city strip']);assert.deepEqual(f.ready,[true]);
+  assert.deepEqual(log,['on 1 with the banner in place']);assert.deepEqual(f.ready,[true]);
+  assert.doesNotMatch(f.target.innerHTML,/feed-city/,'The city belongs to the page, not to the front page\'s rows');
   f.panel.update({...base,category:'game'});
-  assert.deepEqual(log,['on 1 with the city strip','off 1'],'A hidden front page keeps no listeners');
+  assert.deepEqual(log,['on 1 with the banner in place','off 1'],'A hidden front page keeps no listeners');
   f.panel.update(base);await settle();
-  assert.deepEqual(log.slice(2),['on 2 with the city strip'],'Shown again from what was already read');
+  assert.deepEqual(log.slice(2),['on 2 with the banner in place'],'Shown again from what was already read');
   f.panel.dispose();assert.deepEqual(log.slice(3),['off 2']);
   // With nothing to show there is nothing to decorate.
   const empty=mount({featured:works('hot',2),game:works('game',1)},{dotMatrix:()=>{throw new Error('not called');}});

@@ -187,6 +187,10 @@ test('a picture\'s colour: its strongest hue, bright enough to show on ink; a gr
   assert.equal(accentFromPixels(fill(Array(16).fill([200,30,30,0]))),null);assert.equal(accentFromPixels(new Uint8ClampedArray(0)),null);
   // Reds on both sides of the hue circle are one red.
   const red=accentFromPixels(fill([...Array(30).fill([220,40,60]),...Array(30).fill([220,60,40])]));assert.ok(hueOf(red)>345||hueOf(red)<15,'hue '+hueOf(red));
+  // The same hue can be asked for darker, to show on paper instead of ink; a grey picture still has none.
+  const pixels=fill([...Array(90).fill([150,180,215]),...Array(6).fill([240,120,20])]),onPaper=accentFromPixels(pixels,{lightness:0.42});
+  assert.ok(Math.abs(hueOf(onPaper)-hueOf(blue))<2,`${hueOf(onPaper)} and ${hueOf(blue)}`);assert.ok(Math.abs(lightness(onPaper)-0.42)<0.02&&lightness(blue)>0.6);
+  assert.deepEqual(accentFromPixels(pixels,{}),blue);assert.equal(accentFromPixels(fill(Array(16).fill([128,128,128])),{lightness:0.42}),null);
 });
 
 test('the dust is the card\'s: seeded, sparse, small squares of varying faintness',()=>{

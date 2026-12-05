@@ -737,12 +737,15 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 
 /* Feed front page: 本周最受欢迎 turns one work at a time, then one sideways row per category. */
 .feed-shelves:empty{display:none}
-/* The front page is its own layer, so what is laid behind it (the dust) stays behind its rows. */
-.feed-shelves{position:relative;isolation:isolate;--hero-ink:#08080a;--cover-edge:#ffffff1a;--cell:4px;--glide:cubic-bezier(.22,1,.36,1)}
-/* The card's dust: a few bone specks on the ground, the same ones on every visit (feed-dots.js makes the tile).
-   It reaches across the window, past the column the rows stand in (feed-dots.js measures how far that is).
+/* Every page of the Feed (the front page and the pages behind 看全部) wears the card's dot matrix: dust behind
+   it, a halo round a work, a city at its foot; feed-dots.js draws them. The page is its own layer, so the dust
+   stays behind everything on it. What the dots are made of is said here and read by feed-dots.js: bone dots on
+   ink that follow a picture's lights. (The white page, further down, turns each of these round.) */
+.feed-dots{position:relative;isolation:isolate;--cell:4px;--glide:cubic-bezier(.22,1,.36,1);--dot:236 233 226;--dot-ground:8 8 10;--dot-sense:1;--light-level:.66;--glow:.55;--hero-ink:#08080a;--cover-edge:#ffffff1a}
+/* The card's dust: a few specks on the ground, the same ones on every visit (feed-dots.js makes the tile).
+   It reaches across the window, past the column the page stands in (feed-dots.js measures how far that is).
    Wide screens only, like the rest of the dots: the phone layout is as it was. */
-.feed-shelves::before{content:"";position:absolute;z-index:-1;inset:-30px calc(-1*var(--bleed-right,28px)) 0 calc(-1*var(--bleed-left,28px));background-image:var(--dust,none);background-size:1024px 1024px;image-rendering:pixelated;opacity:.5;pointer-events:none}
+.feed-dots::before{content:"";position:absolute;z-index:-1;inset:-30px calc(-1*var(--bleed-right,28px)) 0 calc(-1*var(--bleed-left,28px));background-image:var(--dust,none);background-size:1024px 1024px;image-rendering:pixelated;opacity:.5;pointer-events:none}
 /* Every dotted canvas holds one pixel per cell and is shown at four px a cell; this cuts each cell down to a
    three px square, so the cells read as dots with a gap between them, as on the card. */
 .feed-hero-ground,.work-halo,.feed-city canvas{max-width:none;image-rendering:pixelated;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);-webkit-mask-size:var(--cell) var(--cell);mask-size:var(--cell) var(--cell);-webkit-mask-composite:source-in;mask-composite:intersect}
@@ -836,8 +839,9 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* The rows. 网站灵感 shows three large screenshots at a time, with the words under each; 游戏 shows four posters
    with the words on the picture. Both move a screenful at a time with the arrows, or by swiping. */
 .feed-shelf{margin-bottom:60px}
-/* Above the row, whose room for a halo reaches up under the heading's buttons. */
-.feed-shelf-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+/* Above the row, whose room for a halo reaches up under the heading's buttons; far enough above it that a lit
+   work's halo stops short of the heading's words. */
+.feed-shelf-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
 .feed-shelf-head h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
 .feed-shelf-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .feed-shelf-step{display:grid;place-items:center;width:36px;height:36px;min-width:0;min-height:0;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--text);cursor:pointer;transition:background .15s ease,border-color .15s ease,opacity .15s ease}
@@ -862,21 +866,26 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelves .cover img{object-fit:cover}
 .feed-shelves .tile-info{padding:14px 2px 0}
 /* With the pointer (or the keyboard) on a work it lights up in its own colour: a ring the colour of its cover,
-   and around it a halo of dots (feed-dots.js reads the colour and draws the halo the first time). The ring is
-   drawn over the halo, so the cover and its link sit one step above it. */
-.feed-shelves .work-tile-media{isolation:isolate}
-.feed-shelves .work-entry{position:relative;z-index:1}
-.work-halo{position:absolute;z-index:0;opacity:0;transition:opacity .3s ease}
+   and around it a halo of dots (feed-dots.js reads the colour and draws the halo the first time). This is the
+   same on the front page's rows and on the pages behind 看全部. The ring is drawn over the halo, so the cover and
+   its link sit one step above it. The link and the halo rise together; their holder stays put, because on the
+   pages behind 看全部 it carries the animation a work arrives with, which would hold it where it is. */
+/* The holder is what the halo is placed against, wherever the work is shown. */
+.feed-dots .work-tile-media{position:relative;isolation:isolate}
+.feed-dots .work-entry{position:relative;z-index:1}
+.work-halo{position:absolute;z-index:0;opacity:0;transition:opacity .3s ease,transform .4s var(--glide)}
 @media(hover:hover) and (pointer:fine){
-  .feed-shelves .work-tile-media{transition:transform .4s var(--glide)}
-  .feed-shelves .work-tile:hover .work-tile-media,.feed-shelves .work-tile:focus-within .work-tile-media{transform:translateY(-4px)}
-  .feed-shelves .work-tile:hover .work-halo,.feed-shelves .work-tile:focus-within .work-halo{opacity:1}
-  .feed-shelves .work-entry .cover{transition:box-shadow .3s ease}
-  .feed-shelves .work-entry .cover img{transition:transform .7s var(--glide)}
-  /* One class more specific than the rule (in a later style sheet) that holds every other grid's covers still. */
-  .feed-shelves .feed-grid .work-tile:hover .cover,.feed-shelves .feed-grid .work-tile:focus-within .cover{transform:none;box-shadow:0 0 0 1.5px rgb(var(--light,236 233 226)),0 0 30px -6px rgb(var(--light,236 233 226) / .55)}
+  .feed-dots .work-entry{transition:transform .4s var(--glide)}
+  .feed-dots .work-tile:hover .work-entry,.feed-dots .work-tile:focus-within .work-entry,.feed-dots .work-tile:hover .work-halo,.feed-dots .work-tile:focus-within .work-halo{transform:translateY(-4px)}
+  .feed-dots .work-tile:hover .work-halo,.feed-dots .work-tile:focus-within .work-halo{opacity:1}
+  .feed-dots .work-entry .cover{transition:box-shadow .3s ease,outline-color .3s ease}
+  .feed-dots .work-entry .cover img{transition:transform .7s var(--glide)}
+  /* One class more specific than the rule (in a later style sheet) that holds every other grid's covers still.
+     Until its own colour has been read, and for a grey cover, the ring is the colour of the dots. A cover's own
+     edge (a line over the picture on the rows, an outline on the pages behind 看全部) gives way to the ring. */
+  .feed-dots .feed-grid .work-tile:hover .cover,.feed-dots .feed-grid .work-tile:focus-within .cover{transform:none;outline-color:#0000;box-shadow:0 0 0 1.5px rgb(var(--light,var(--dot))),0 0 30px -6px rgb(var(--light,var(--dot)) / var(--glow))}
   .feed-shelves .work-tile:hover .cover::after,.feed-shelves .work-tile:focus-within .cover::after{box-shadow:inset 0 0 0 1px #0000}
-  .feed-shelves .work-tile:hover .cover img{transform:scale(1.035)}
+  .feed-dots .work-tile:hover .cover img{transform:scale(1.035)}
 }
 /* 游戏: a poster. The name, the author and the counts sit on the picture, over a veil that rises from its foot. */
 .feed-shelf--game .work-tile{position:relative;border-radius:18px}
@@ -917,4 +926,28 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-city{position:relative;height:352px;margin:-36px calc(-1*var(--bleed-right,28px)) -44px calc(-1*var(--bleed-left,28px));overflow:hidden;pointer-events:none;opacity:0;transition:opacity .9s ease;-webkit-mask-image:linear-gradient(90deg,#0000 0,#000 9%,#000 91%,#0000 100%);mask-image:linear-gradient(90deg,#0000 0,#000 9%,#000 91%,#0000 100%)}
 .feed-city.is-ready{opacity:.72}
 .feed-city canvas{position:absolute;left:50%;top:0;margin-left:-1280px}
-@media(max-width:720px){.feed-city,.feed-shelves::before{display:none}}
+@media(max-width:720px){.feed-city,.feed-dots::before{display:none}}
+
+/* The white page: the same dot matrix the other way round. Ink dots on paper, inked where a picture is dark;
+   the banner is a sheet of the card's bone with ink words on it and an ink button. Wide screens only: on a phone
+   the banner is the upright one of the first design, dark under its words, in either appearance. Only the dark
+   appearance is in use; this one is kept so the two can be put side by side. */
+:root:not([data-theme="dark"]) .feed-dots{--dot:14 15 18;--dot-sense:-1;--light-level:.42;--glow:.3;--cover-edge:#0000001a}
+:root:not([data-theme="dark"]) .feed-dots::before{opacity:.3}
+:root:not([data-theme="dark"]) .feed-city.is-ready{opacity:.78}
+@media(min-width:721px){
+  :root:not([data-theme="dark"]) .feed-dots{--dot-ground:236 233 226;--hero-ink:#ece9e2}
+  :root:not([data-theme="dark"]) .feed-hero-slide{color:#0e0f12}
+  :root:not([data-theme="dark"]) .feed-hero-label{color:#0e0f12c7}
+  :root:not([data-theme="dark"]) .feed-hero-art::before{background:linear-gradient(90deg,#ece9e2e6 0%,#ece9e2cc 14%,#ece9e299 28%,#ece9e252 40%,#ece9e200 54%)}
+  /* Only under the small covers: a shade along the bottom of the picture, none on the paper to its left. */
+  :root:not([data-theme="dark"]) .feed-hero-art::after{background:linear-gradient(180deg,#0e0f1200 58%,#0e0f1217 82%,#0e0f1238 100%);-webkit-mask-image:linear-gradient(90deg,#0000 38%,#000 62%);mask-image:linear-gradient(90deg,#0000 38%,#000 62%)}
+  :root:not([data-theme="dark"]) .feed-hero-author{color:#0e0f12d9}
+  :root:not([data-theme="dark"]) .feed-hero-author:hover{color:#0e0f12}
+  :root:not([data-theme="dark"]) .feed-hero .feed-hero-avatar{box-shadow:0 0 0 1.5px #0e0f1233}
+  :root:not([data-theme="dark"]) .feed-hero-desc{color:#0e0f12bd}
+  :root:not([data-theme="dark"]) .feed-hero-play{background:#0e0f12;color:#ece9e2}
+  :root:not([data-theme="dark"]) .feed-hero-play:hover{box-shadow:0 10px 26px #0e0f1238}
+  :root:not([data-theme="dark"]) .feed-hero-play:focus-visible{outline-color:#0e0f12}
+  :root:not([data-theme="dark"]) .feed-hero-foot .work-actions{color:#0e0f12a8}
+}

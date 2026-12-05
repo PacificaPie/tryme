@@ -126,8 +126,9 @@ export function haloField(cols,rows,{box,reach,strength=0.6,power=1.6}){
 }
 
 // A picture's own colour, for the ring a work lights up with: its strongest hue by how much of the picture
-// carries it (not its loudest pixel), at a lightness that shows on ink. Black, white and greys have none.
-export function accentFromPixels(data){
+// carries it (not its loudest pixel), at a lightness that shows on the ground it is drawn on (the default is for
+// ink; on paper it has to be darker). Black, white and greys have none.
+export function accentFromPixels(data,{lightness=0.66}={}){
   const BINS=12,weight=new Float64Array(BINS),cos=new Float64Array(BINS),sin=new Float64Array(BINS),sat=new Float64Array(BINS);
   let seen=0,total=0;
   for(let i=0;i+3<data.length;i+=4){
@@ -144,7 +145,7 @@ export function accentFromPixels(data){
   let best=0;for(let k=1;k<BINS;k++)if(weight[k]>weight[best])best=k;
   // The winning hue with its two neighbours, averaged round the circle, so a red is one red on both sides of 0.
   let x=0,y=0,w=0,s=0;for(const k of [(best+BINS-1)%BINS,best,(best+1)%BINS]){x+=cos[k];y+=sin[k];w+=weight[k];s+=sat[k];}
-  const hue=(Math.atan2(y,x)*180/Math.PI+360)%360,saturation=Math.min(0.85,Math.max(0.5,s/w*1.15)),lightness=0.66;
+  const hue=(Math.atan2(y,x)*180/Math.PI+360)%360,saturation=Math.min(0.85,Math.max(0.5,s/w*1.15));
   const c=(1-Math.abs(2*lightness-1))*saturation,h=hue/60,m=lightness-c/2,z=c*(1-Math.abs(h%2-1));
   const [r,g,b]=h<1?[c,z,0]:h<2?[z,c,0]:h<3?[0,c,z]:h<4?[0,z,c]:h<5?[z,0,c]:[c,0,z];
   return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];

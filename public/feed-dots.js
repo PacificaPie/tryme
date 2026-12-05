@@ -1,14 +1,24 @@
-// The dot matrix on the Feed's front page: the banner's ground, the halo a work lights up with, the dust on the
-// page and the city at its foot. dot-matrix.js decides which cells are lit; this file reads the pictures, sizes
-// the canvases and follows the pointer. Each canvas holds one pixel per cell and is shown at CELL px a cell.
+// The dot matrix on the Feed. Every page of it (the front page and the pages behind 看全部) has dust behind it,
+// a halo that a work lights up with, and a city at its foot; the front page's banner has a ground of dots as
+// well. dot-matrix.js decides which cells are lit; this file reads the pictures, sizes the canvases and follows
+// the pointer. Each canvas holds one pixel per cell and is shown at CELL px a cell.
 import {BONE,lumaFromPixels,plate,bake,dissolve,echoField,haloField,accentFromPixels,dust} from './dot-matrix.js';
 
 export const CELL=4;
 const REACH=6;                        // how far a work's halo reaches, in cells: the gap between two works
-const INK=[8,8,10];                   // the banner's ground, #08080a
-const CITY={src:'/assets/home/city-luma.png',cols:640,rows:88};
+const CITY={src:'/assets/home/city-luma.png',cols:640,rows:88,sky:16};   // sky: the rows above every roof, which hold only stars
 const wide=()=>globalThis.matchMedia?.('(min-width:721px)').matches!==false;
 const still=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
+
+// What the dots are made of is the style sheet's to say (on .feed-dots), once for each appearance: on the dark
+// page bone dots on ink, lit where a picture is light; on the white page ink dots on paper, inked where a picture
+// is dark. `level` is how light a work's own colour is drawn so that it shows on that ground.
+function palette(element){
+  const css=element?globalThis.getComputedStyle?.(element):null,value=name=>String(css?.getPropertyValue?.(name)||'').trim();
+  const triple=(name,fallback)=>{const parts=value(name).split(/[\s,]+/).map(Number);return parts.length===3&&parts.every(Number.isFinite)?parts:fallback;};
+  const number=(name,fallback)=>{const parsed=parseFloat(value(name));return Number.isFinite(parsed)?parsed:fallback;};
+  return {dot:triple('--dot',BONE),ground:triple('--dot-ground',[8,8,10]),shadows:number('--dot-sense',1)<0,level:number('--light-level',0.66)};
+}
 
 function sheet(cols,rows,name){
   const canvas=document.createElement('canvas');canvas.width=cols;canvas.height=rows;
@@ -31,8 +41,8 @@ function pixels(image,cols,rows){
 
 // The banner. The cover stands whole at the right and keeps its colours. At its left edge it turns, cell by cell,
 // into its own dots; left of that the same picture goes on mirrored, out of focus and fainter, still as dots.
-// Around the pointer the dots brighten and the picture gives way to them a little further.
-function banner(section){
+// Around the pointer the dots gather and the picture gives way to them a little further.
+function banner(section,tint){
   const frame=section?.querySelector('.feed-hero-frame'),track=section?.querySelector('.feed-hero-track'),slides=[...(section?.querySelectorAll('.feed-hero-slide')||[])];
   if(!frame||!track||!slides.length)return ()=>{};
   const plates=new Map(),stop=new AbortController(),{signal}=stop;
@@ -47,11 +57,11 @@ function banner(section){
     // that edge the dots reach a little further in around it; further into the picture nothing is touched.
     const pull=on&&!film?2.4*power*Math.min(1,Math.max(0,1-(lamp.x-p.from-p.width*0.5)/(p.width*0.5+40))):0;
     const shown=pull>0.02?dissolve(p.cols,p.rows,{from:p.from,width:p.width,light:{x:lamp.x,y:lamp.y,radius:34,strength:pull}},p.live):p.shown;
-    const {cols,rows,ink}=p;
-    for(let y=0;y<rows;y++)for(let x=p.first;x<cols;x++){const j=y*cols+x,a=j*4;if(shown[j])ink[a+3]=0;else{ink[a]=INK[0];ink[a+1]=INK[1];ink[a+2]=INK[2];ink[a+3]=255;}}
+    const {cols,rows,ink}=p,ground=tint.ground;
+    for(let y=0;y<rows;y++)for(let x=p.first;x<cols;x++){const j=y*cols+x,a=j*4;if(shown[j])ink[a+3]=0;else{ink[a]=ground[0];ink[a+1]=ground[1];ink[a+2]=ground[2];ink[a+3]=255;}}
     put(p.curtain,ink,cols,rows);
     const light=on?{x:lamp.x,y:lamp.y,radius:46,strength:0.5*power,gain:2*power}:null;
-    put(p.ground,plate(film?p.echo:p.field,cols,rows,{hidden:shown,light,tones:2},p.out),cols,rows);
+    put(p.ground,plate(film?p.echo:p.field,cols,rows,{color:tint.dot,hidden:shown,light,tones:2},p.out),cols,rows);
   }
   function build(slide){
     const art=slide.querySelector('.feed-hero-art'),cover=slide.querySelector('.feed-hero-cover');if(!art)return;
@@ -69,9 +79,12 @@ function banner(section){
       from=(rect.left-box.left+(rect.width-w)/2)/CELL;width=Math.min(60,w/CELL*0.26);
       const data=pixels(cover,pw,ph);
       if(data){
-        // A little more contrast than the picture has, so that it is its lights that become dots, not its shadows.
-        const picture=lumaFromPixels(data,pw,ph);for(let j=0;j<picture.length;j++)picture[j]=Math.min(1,Math.pow(picture[j],1.1)*1.1);
-        field=echoField(picture,pw,ph,cols,rows,{at:from,top});
+        // On ink it is the picture's lights that become dots; on paper, its shadows. A little more contrast than
+        // the picture has, either way.
+        const picture=lumaFromPixels(data,pw,ph);
+        for(let j=0;j<picture.length;j++){const tone=tint.shadows?1-picture[j]:picture[j];picture[j]=Math.min(1,Math.pow(tone,1.1)*1.1);}
+        // On paper the mirror is kept lighter than on ink: a sheet with less on it reads better under ink words.
+        field=echoField(picture,pw,ph,cols,rows,{at:from,top,near:tint.shadows?0.78:0.9,far:tint.shadows?0.1:0.2});
         echo=field.slice();const first=Math.max(0,Math.round(from));for(let y=0;y<rows;y++)echo.fill(0,y*cols+Math.min(cols,first),(y+1)*cols);
       }
     }
@@ -109,9 +122,9 @@ function banner(section){
 }
 
 // A work lights up in its own colour: a ring, and around it a halo of dots that spreads out from the ring. Both
-// are made the first time the pointer (or the keyboard) reaches the work; the style sheet shows them while it
-// stays there.
-function works(host){
+// are made the first time the pointer (or the keyboard) reaches the work, wherever on the Feed it is shown (a
+// row on the front page, or the grid behind 看全部); the style sheet shows them while it stays there.
+function works(host,tint){
   const made=new WeakMap(),stop=new AbortController(),{signal}=stop;
   let on=null,raf=0;
   function prepare(tile){
@@ -119,7 +132,7 @@ function works(host){
     if(!media||!cover||(image&&!loaded(image)))return null;
     const rect=cover.getBoundingClientRect(),w=rect.width/CELL,h=rect.height/CELL,before=made.get(tile);
     if(before&&Math.abs(before.w-w)<0.5&&Math.abs(before.h-h)<0.5)return before;
-    const data=image?pixels(image,16,10):null,color=(data&&accentFromPixels(data))||BONE;
+    const data=image?pixels(image,16,10):null,color=(data&&accentFromPixels(data,{lightness:tint.level}))||tint.dot;
     tile.style.setProperty('--light',color.join(' '));
     const radius=parseFloat(getComputedStyle(cover).borderTopLeftRadius)||16,cols=Math.ceil(w)+2*REACH,rows=Math.ceil(h)+2*REACH;
     before?.halo.remove();
@@ -161,26 +174,32 @@ function bleed(host){
 }
 
 // The card's dust, as a tile the style sheet lays behind the page.
-function specks(host){
+function specks(host,tint){
   // Large enough that the same specks do not come round twice across a screen.
   const size=1024,canvas=sheet(size,size),g=canvas.getContext('2d');
-  g.fillStyle='#ECE9E2';
+  g.fillStyle=`rgb(${tint.dot.join(',')})`;
   for(const speck of dust(size,size,{count:330,seed:11})){g.globalAlpha=speck.alpha;g.fillRect(speck.x,speck.y,speck.size,speck.size);}
   host.style.setProperty('--dust',`url(${canvas.toDataURL('image/png')})`);
 }
 
 // The city at the foot of the page: a strip of brightness (rendered once, kept as a small picture) that is turned
-// into dots here. It is brighter around the pointer, and where it is clicked the lights stay on.
-function city(host){
+// into dots here. The dots gather around the pointer, and where the city is clicked they stay.
+function city(host,tint){
   const band=host.querySelector('.feed-city'),canvas=band?.querySelector('canvas');if(!band||!canvas)return ()=>{};
   const {cols,rows}=CITY,stop=new AbortController(),{signal}=stop,out=new Uint8ClampedArray(cols*rows*4);
   let field=null,lamp={x:0,y:0},glow=0,aim=0,raf=0;
   resize(canvas,cols,rows);
-  const draw=()=>{if(field)put(canvas,plate(field,cols,rows,{tones:2,light:glow>0.01?{x:lamp.x,y:lamp.y,radius:58,strength:0.1*glow,gain:1.5*glow}:null},out),cols,rows);};
+  const draw=()=>{if(field)put(canvas,plate(field,cols,rows,{color:tint.dot,tones:2,light:glow>0.01?{x:lamp.x,y:lamp.y,radius:58,strength:0.1*glow,gain:1.5*glow}:null},out),cols,rows);};
   const tick=()=>{raf=0;glow+=(aim-glow)*0.2;if(Math.abs(aim-glow)<0.01)glow=aim;draw();if(glow!==aim)raf=requestAnimationFrame(tick);};
   const wake=()=>{if(!raf)raf=requestAnimationFrame(tick);};
   const image=new Image();image.decoding='async';
-  image.addEventListener('load',()=>{const data=pixels(image,cols,rows);if(!data||signal.aborted)return;field=lumaFromPixels(data,cols,rows);band.classList.add('is-ready');draw();},{once:true});
+  image.addEventListener('load',()=>{
+    const data=pixels(image,cols,rows);if(!data||signal.aborted)return;
+    field=lumaFromPixels(data,cols,rows);
+    // By day there are no stars: on paper the sky above the roofs is left empty.
+    if(tint.shadows)field.fill(0,0,CITY.sky*cols);
+    band.classList.add('is-ready');draw();
+  },{once:true});
   image.src=CITY.src;
   // The light follows the pointer while it is over the strip, and for a little way above it.
   globalThis.addEventListener?.('pointermove',event=>{
@@ -200,11 +219,23 @@ function city(host){
   return ()=>{stop.abort();cancelAnimationFrame(raf);};
 }
 
-// host: the front page (.feed-shelves) after its markup is in place. Returns what undoes it.
-export function mountFeedDots(host){
-  if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof host?.querySelector!=='function')return ()=>{};
+const here=()=>typeof document!=='undefined'&&typeof document.createElement==='function';
+
+// root: a page of the Feed (.feed-dots), with the city's strip already in it. Lays the dust, tells the style sheet
+// how far the dust and the city may reach, and lights a work up wherever on the page it is. Returns what undoes it.
+export function mountFeedDots(root){
+  if(!here()||typeof root?.querySelector!=='function')return ()=>{};
   let undo=[];
-  try{specks(host);undo=[bleed(host),banner(host.querySelector('.feed-hero')),works(host),city(host)];}
+  try{const tint=palette(root);specks(root,tint);undo=[bleed(root),works(root,tint),city(root,tint)];}
   catch{/* Decoration only: a browser without canvas keeps the plain page. */}
   return ()=>{for(const stop of undo)stop();};
+}
+
+// host: the front page's shelves, after their markup is in place. The banner's ground of dots.
+export function mountBannerDots(host){
+  if(!here()||typeof host?.querySelector!=='function')return ()=>{};
+  let undo=()=>{};
+  try{const section=host.querySelector('.feed-hero');undo=banner(section,palette(section||host));}
+  catch{/* Decoration only. */}
+  return ()=>undo();
 }

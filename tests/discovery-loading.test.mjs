@@ -312,3 +312,27 @@ test('看全部 on the Feed is one category at a time: no 全部 tab, no order m
   f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='game').fire('click');
   assert.equal(f.queries.at(-1).category,'game');assert.equal(f.queries.at(-1).view,'all','Switching tabs stays on 看全部');
 });
+
+test('every page of the Feed wears the dot matrix, an author\'s page does not, and no page depends on it',async t=>{
+  const f=fixture(t),log=[];
+  const dots=root=>{log.push(['on',root===f.root,root.classes.has('feed-dots'),root.querySelectorAll('.feed-city').length]);return ()=>log.push(['off']);};
+  // A page behind 看全部: the page is marked, the city's strip is its last thing, and feed-dots.js is handed the page.
+  const panel=await f.mount({mixed:true,shelves:true,dots,initial:{view:'all',category:'game'}});
+  assert.deepEqual(log,[['on',true,true,1]]);
+  assert.match(f.root.innerHTML,/<div class="feed-pagination">.*<\/div><div class="feed-city" aria-hidden="true"><canvas><\/canvas><\/div>$/);
+  // Changing tabs keeps the same page, so nothing is laid a second time; leaving takes it off once.
+  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
+  assert.equal(log.length,1);
+  panel.dispose();panel.dispose();assert.deepEqual(log.slice(1),[['off']]);
+  // The front page is a page of the Feed too.
+  const front=new Element(),home=await f.mount({mixed:true,shelves:true,workHero:()=>'',dots:root=>{log.push(['front',root===front,root.classes.has('feed-dots')]);return ()=>{};}},front);
+  assert.deepEqual(log.at(-1),['front',true,true]);home.dispose();
+  // An author's page uses the same list without the Feed's dress, even on an element that wore it a moment ago.
+  const author=await f.mount({authorId:'someone',dots:()=>{throw new Error('not for an author\'s page');}},front);
+  assert.equal(front.classes.has('feed-dots'),false);assert.equal(front.querySelectorAll('.feed-city').length,0);author.dispose();
+  // If the dots cannot be drawn, the page is the same page.
+  const plain=new Element();
+  const broken=await f.mount({mixed:true,shelves:true,dots:()=>{throw new Error('no canvas');},initial:{view:'all'}},plain);
+  assert.ok(plain.querySelector('#discovery-results'));assert.doesNotThrow(()=>broken.dispose());
+});
+
