@@ -14,8 +14,8 @@ registerMessages({'还没有公开名片':'No public cards yet','关注的人还
 
 // Page-sized server queries; keep the current visit when returning from a work.
 const visits = new Map();
-// Feed categories: 网站灵感 first, then 游戏. 趣味互动 is no longer a Feed category.
-const FEED_CATEGORY_ORDER = ['website','game'];
+// Feed categories: 游戏 first, then 网站灵感. 趣味互动 is no longer a Feed category.
+const FEED_CATEGORY_ORDER = ['game','website'];
 export function clearDiscovery(){ visits.clear(); clearFeedShelves(); }
 export function updateDiscoveryWork(id,patch){for(const visit of visits.values())visit.works=visit.works.map(work=>work.type!=='card'&&work.id===id?{...work,...patch}:work);}
 export async function mountDiscovery(root, options) {
@@ -23,7 +23,7 @@ export async function mountDiscovery(root, options) {
   const guest=!userId;
   // The Feed has no order menu: its pages follow 推荐, so an old link's order or 只看关注 is not kept.
   const fixed=shelves?{sort:'recommended',following:'0'}:{};
-  // 看全部 is one category at a time; a link to 看全部 without one opens 网站灵感.
+  // 看全部 is one category at a time; a link to 看全部 without one opens 游戏, the first tab.
   if(shelves&&initial.view==='all'&&!FEED_CATEGORY_ORDER.includes(initial.category))fixed.category=FEED_CATEGORY_ORDER[0];
   let query={q:initial.q||'',source:'all',category:FEED_CATEGORY_ORDER.includes(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0',...shelves&&initial.view==='all'?{view:'all'}:{},...fixed};
   // When card discovery is enabled, the Feed has works and creator-card views; phase one keeps only works.
