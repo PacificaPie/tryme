@@ -28,6 +28,8 @@
 .notification-tabs button[aria-pressed=true]{color:var(--text);font-weight:600}
 .notification-tabs button[aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:-1px;width:28px;height:2px;margin-left:-14px;border-radius:2px;background:var(--text)}
 .notification-tabs button:disabled{opacity:.5;cursor:default}
+/* The window clips what reaches past its edge, so a tab's focus ring is drawn inside the tab. */
+.notification-tabs button:focus-visible{outline-offset:-5px;border-radius:10px}
 .notification-tab-name{position:relative;display:inline-block}
 .notification-tab-dot{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:var(--danger)}
 .notification-popover .notification-records{min-height:140px}
