@@ -22,7 +22,7 @@ dialog[open]{animation:dialog-arrive 180ms var(--ease-out)}
 dialog::backdrop{background:#10151f66;backdrop-filter:blur(4px)}
 @keyframes dialog-arrive{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
 .notice{max-width:min(520px,calc(100vw - 32px));text-wrap:pretty;line-height:1.6}
-.comment-thread,.comment-reply{animation:content-arrive var(--motion-base) var(--ease-out)}
+.comment-thread.arriving,.comment-reply.arriving{animation:content-arrive var(--motion-base) var(--ease-out)}
 @keyframes content-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .feed-arriving>.work-tile-media,.feed-arriving>.tile-info{animation:content-arrive var(--motion-enter) var(--ease-out) both;animation-delay:calc(min(var(--enter-index,0),5) * 16ms)}
 .feed-loading-caption{display:flex;align-items:center;gap:12px;color:var(--text-tertiary);font-size:12px;min-height:40px;margin-bottom:14px}

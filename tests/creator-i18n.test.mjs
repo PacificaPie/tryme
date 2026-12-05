@@ -9,7 +9,7 @@ test('creator interface interpolation leaves names, notes and placeholder-like u
   i18n.setLocale('en');
   assert.equal(i18n.t('发布'),'Post');assert.equal(i18n.t('发布新版本'),'Publish new version');
   assert.equal(i18n.t('更新 {name}',{name:'发布 {version} <b>作品</b>'}),'Update 发布 {version} <b>作品</b>');
-  assert.equal(i18n.t('回复 {name}',{name:'创作者'}),'Replying to 创作者');
+  assert.equal(i18n.t('回复 @{name}',{name:'创作者 {name}'}),'Reply to @创作者 {name}');
   assert.equal(i18n.t('查看作品：{name}',{name:'未命名作品'}),'View work: 未命名作品');
   assert.equal(i18n.t('已选 {count} 件作品',{count:3}),'Selected: 3');
   i18n.setLocale('zh-CN');assert.equal(i18n.t('更新 {name}',{name:'My Game'}),'更新 My Game');

@@ -118,19 +118,26 @@ h2{font-size:18px;letter-spacing:-.3px}
 .composer-main{flex:1;min-width:0;background:#f6f7f9;border:0;border-radius:21px;padding:0 16px;transition:box-shadow .15s}
 /* 焦点只用圆角条内侧一圈很淡的线来表示。全站给 textarea 的粗焦点框在这里会套出第二个框，所以单独关掉 */
 .composer-main:focus-within{box-shadow:inset 0 0 0 1px var(--border,#d7dce3)}
-.comment-composer textarea{display:block;width:100%;resize:none;min-height:42px;padding:10px 0;border:0;background:transparent;border-radius:0;line-height:1.6;font-size:13px;box-shadow:none;outline:none;max-height:180px}
-.comment-composer .composer-main textarea:focus,.comment-composer .composer-main textarea:focus-visible{outline:0;box-shadow:none;border-color:transparent}
-.comment-composer textarea::placeholder{color:var(--text-tertiary)}
+.comment-composer textarea,.reply-box textarea{display:block;width:100%;resize:none;min-height:42px;padding:10px 0;border:0;background:transparent;border-radius:0;line-height:1.6;font-size:13px;box-shadow:none;outline:none;max-height:180px}
+.comment-composer .composer-main textarea:focus,.comment-composer .composer-main textarea:focus-visible,.reply-box .composer-main textarea:focus,.reply-box .composer-main textarea:focus-visible{outline:0;box-shadow:none;border-color:transparent}
+.comment-composer textarea::placeholder,.reply-box textarea::placeholder{color:var(--text-tertiary)}
 .comment-composer .composer-send{display:none;flex:none;margin-bottom:5px;padding:0 16px;font-size:12px;min-height:32px;border-radius:16px}
 .comment-composer.expanded .composer-send{display:inline-flex;align-items:center}
-.reply-target{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-secondary);padding:9px 0 3px}
-.reply-target button{border:0;background:transparent;padding:0 4px;min-height:24px;font-size:17px;color:#929ba8}
 .comment-status{font-size:12px;color:#8d5a47;margin:0 0 12px;padding-left:44px;line-height:1.5}
 .comment-status:empty{display:none}
 .comment-loading,.discussion-empty{color:var(--text-tertiary);font-size:12px;margin:30px 0 40px;text-align:center}
 .comment-list{margin-top:28px}
 .comment-thread{margin-bottom:26px}
-.comment{display:flex;align-items:flex-start;gap:12px}
+/* 回复写在被回复的那条评论正下方：同一个输入条，下面一行是「取消」和「发送」。它把所在的那串评论分成上下两段，自己夹在中间 */
+.reply-box{margin:10px 0 0 44px}
+.reply-box[hidden]{display:none}
+.reply-box.to-reply{margin-left:78px}
+.reply-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:8px}
+.reply-actions .comment-status{flex:1;min-width:0;margin:0;padding:0 0 0 16px}
+.reply-actions .button.small{flex:none;padding:0 16px;font-size:12px;min-height:32px;border-radius:16px}
+.comment-thread-open{margin-bottom:0}
+.comment-thread-rest>.comment-replies{margin-top:0}
+.comment{display:flex;align-items:flex-start;gap:12px;border-radius:4px;transition:background-color var(--motion-base,220ms),box-shadow var(--motion-base,220ms)}
 .comment-main{flex:1;min-width:0}
 .comment-byline{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);min-height:21px}
 .comment-byline a:hover{color:#252c35}
@@ -150,7 +157,8 @@ h2{font-size:18px;letter-spacing:-.3px}
 .comment-reply .comment-byline{font-size:11px}
 .replies-more{border:0;background:transparent;font-size:11px;color:var(--text-secondary);margin:9px 0 0 78px;padding:5px 0}
 .comments-more,.comments-retry{border:0;background:#f5f6f8;border-radius:8px;font-size:12px;color:var(--text-secondary);display:block;width:100%;padding:12px}
-.comment-highlight{background:#fbf5e9;outline:8px solid #fbf5e9;border-radius:4px}
+/* 从互动消息点进来的那条评论：留在原位，铺一层很淡的底色；在讨论区里做任何操作后淡出 */
+.comment-highlight{background:#fbf5e9;box-shadow:0 0 0 8px #fbf5e9}
 
 .studio{grid-template-columns:150px minmax(0,1fr);gap:46px}
 .studio-nav{gap:4px}
@@ -302,14 +310,15 @@ h2{font-size:18px;letter-spacing:-.3px}
 .game-tools .button{min-height:32px}
 .game-result{flex-wrap:wrap}
 .game-result p{flex-basis:100%}
-.comment-composer textarea{font-size:14px}
-.comment-composer .composer-send{min-height:36px;border-radius:18px;margin-bottom:3px}
+.comment-composer textarea,.reply-box textarea{font-size:14px}
+.comment-composer .composer-send,.reply-actions .button.small{min-height:36px;border-radius:18px}
+.comment-composer .composer-send{margin-bottom:3px}
 .comment-body{font-size:13px}
 .comment-meta button,.replies-more{min-height:32px}
 .comment-like{min-height:40px;flex-basis:30px}
-.comment-replies{margin-left:38px}
+.comment-replies,.reply-box{margin-left:38px}
 .comment-reply .comment-avatar{width:23px;height:23px;flex-basis:23px}
-.replies-more{margin-left:70px}
+.replies-more,.reply-box.to-reply{margin-left:70px}
 .studio{display:block}
 .studio-nav{flex-direction:row;padding:0 0 12px;margin-bottom:26px}
 .studio-nav a{font-size:12px;padding:9px 14px}
@@ -442,6 +451,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 }
 
 @media(pointer:coarse){.work-actions button,.work-comment-count,.comment-like,.replies-more,.comment-meta button{min-height:44px;min-width:40px}
+.reply-actions .button.small{min-height:44px;border-radius:22px}
 .feed-refresh{width:44px;height:44px}
 }
 
@@ -654,9 +664,6 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 
 /* Version labels describe the comment context, never a claim that it was played. */
 .comment-meta{flex-wrap:wrap}
-.comment-context{margin:24px 0 30px;padding:18px 20px;border:1px solid var(--border,var(--line));border-radius:12px;background:var(--soft)}
-.comment-context[hidden]{display:none}.comment-context-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:12px}.comment-context-head h3{font-size:12px;font-weight:550;color:var(--text-secondary,var(--muted))}.comment-context-head button{background:transparent;border:0;padding:6px 0;font-size:11px;white-space:normal;text-align:right}.comment-context .comment-thread{border-bottom:0;padding-bottom:0}.comment-context .comment-highlight{border-radius:8px}.comment-context .comment-status{margin:12px 0}.comment-context .comments-retry{margin:4px 0 0}
-@media(max-width:600px){.comment-context{padding:14px 12px}.comment-context-head{gap:12px}.comment-context .comment-replies{margin-left:20px}}
 
 #work-category-form{max-width:420px;padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line)}
 #site-shell{min-height:100svh;display:flex;flex-direction:column}

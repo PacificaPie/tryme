@@ -39,7 +39,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,textarea:foc
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible,.work-entry:focus-visible{outline-color:var(--focus)}
 .button.primary,.auth-button{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .button.primary:hover:not(:disabled),.auth-button:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)}
-.button.quiet,.locale-toggle,.work-actions button,.discussion-jump,.comment-meta button,.comment-like,.reply-target button,.replies-more,.share-close,.order-chip button,.feed-controls select{background:transparent}
+.button.quiet,.locale-toggle,.work-actions button,.discussion-jump,.comment-meta button,.comment-like,.replies-more,.share-close,.order-chip button,.feed-controls select{background:transparent}
 .button:not(.primary):not(:disabled):hover,.button.quiet:hover,.locale-toggle:hover,.work-actions button:hover,.work-comment-count:hover,.discussion-jump:hover{background:var(--surface-hover);border-color:var(--border);color:var(--text)}
 .button.quiet:hover{border-color:transparent}
 .site-header{background:var(--header-bg);border-color:var(--line)}
@@ -54,7 +54,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .share-dialog p,.share-dialog .share-item-title,.share-close,.detail-description,.detail-meta,.tile-desc,.work-row p,.stat dt,.stat small,.data-note,.feedback-record header,.field>label,.field>legend,.file-selected,.sample-links,.steps span,.select-work .select-copy small,.template-copy p,.empty-state p,.illustrated-empty p,.creator-card p,.author-heading p,.work-facts dd,.comment-body,.comment-status,.personalization>summary,.card-secondary>summary,.saved-label{color:var(--text-secondary)}
 .illustrated-empty h2,.sign-in-copy h1,.steps span.active{color:var(--text)}
 .composer-main,.comments-more,.comments-retry,.build-panel,.cover-picker,.import-availability-panel,.work-edit-cover,.empty-state{background:var(--soft);border-color:var(--border)}
-.comment-composer textarea{background:transparent}
+.comment-composer textarea,.reply-box textarea{background:transparent}
 .filter,.feed-controls .filter,.feed-controls select{color:var(--text-secondary)}
 .filter.active,.feed-controls .filter.active,.studio-nav a.active{background:var(--soft);color:var(--text)}
 .studio-nav a:not(.active):hover,.cards-nav a:not(.active):hover{background:var(--surface-hover);color:var(--text)}
@@ -71,7 +71,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .game-tools,.game-result{background:var(--surface);border-color:var(--line);color:var(--text-secondary)}
 .game-frame,.version-preview-dialog iframe{color-scheme:normal}
 .related-work,.comment-thread{border-color:var(--line)}
-.comment-highlight{background:var(--warning-bg);outline-color:var(--warning-bg)}
+.comment-highlight{background:var(--warning-bg);box-shadow:0 0 0 8px var(--warning-bg)}
 .data-table th,.data-table tbody tr:hover{background:var(--soft);color:var(--text-secondary)}
 .segmented label,.field input,.field textarea,.profile-fields,.personalization,.card-preview,.select-work,.template{border-color:var(--border)}
 .gallery-load-status{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;padding:18px 24px;background:var(--surface);color:var(--text-secondary);font-size:13px;line-height:1.6;flex-wrap:wrap;text-align:center}
