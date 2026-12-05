@@ -162,7 +162,6 @@ button,.button,[data-action-menu]>summary{transition:background var(--motion-fas
   .discovery-page .filters .filter{padding-inline:8px}
   .discovery-page .feed-sort{min-width:0;gap:4px}
   .feed-sort-menu>summary{min-width:0;padding-inline:8px;gap:6px}
-  .inbox-comment header{flex-wrap:wrap;gap:6px 10px}
 }
 
 /* Saved-card sharing is common to the workspace and public card page. */

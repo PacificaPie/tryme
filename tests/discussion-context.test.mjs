@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mountDiscussion, discussionDraftKey, commentVersionLabel, commentHref } from '../public/discussion.js';
-import { getLocale, setLocale } from '../public/i18n.js';
+import { mountDiscussion, discussionDraftKey } from '../public/discussion.js';
 
 const camel=name=>name.replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());
 // Only the DOM this module uses. A selector that names an attribute value finds a node only while the
@@ -372,13 +371,6 @@ test('only comments that are new to the view arrive with a fade',async t=>{
   assert.equal(count(view.html(),'arriving'),1);assert.match(view.html(),/comment-reply arriving[^>]*>[\s\S]*Second reply/);
 });
 
-
-test('comment links target the precise comment on the current work; labels do not infer unknown versions',()=>{
-  const before=getLocale();try{setLocale('en');assert.equal(commentVersionLabel({versionId:null,version:'v9'}),'Version unknown');assert.equal(commentVersionLabel({versionId:'id',version:'v1'}),'v1');
-    const href=commentHref({id:'reply/one',workId:'work/one',versionId:'old-id'},'/studio/feedback?work=x');
-    const route=href.slice(1),params=new URLSearchParams(route.split('?')[1]);assert.equal(route.split('?')[0],'/work/work%2Fone');assert.equal(params.get('comment'),'reply/one');assert.equal(params.get('from'),'/studio/feedback?work=x');assert.equal(params.has('versionId'),false);assert.equal(params.has('play'),false);
-  }finally{setLocale(before);}
-});
 
 test('list deadline aborts a hung read, retries without losing text, and ignores the late response',async t=>{
   environment(t);let fire,release,calls=0,signal;const timers={setTimeout(fn){fire=fn;return 1;},clearTimeout(){}};

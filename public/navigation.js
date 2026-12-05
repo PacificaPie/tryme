@@ -1,7 +1,7 @@
 // Preserve the selected tab's position across route renders. Only the indicator
 // moves; links stay in place and keep their normal keyboard behavior.
 const positions = new Map();
-const groups = [['.site-header nav','primary','line'],['.studio-nav','studio','pill'],['.cards-nav','cards','line'],['.inbox-tabs','inbox','line']];
+const groups = [['.site-header nav','primary','line'],['.studio-nav','studio','pill'],['.cards-nav','cards','line']];
 export function syncNavigation(root = document, animate = true) {
   for (const [selector,key,kind] of groups) {
     const nav=root.querySelector(selector),active=nav?.querySelector('a.active');if(!nav)continue;

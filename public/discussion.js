@@ -4,11 +4,6 @@ import './creator-module.messages.js';
 const drafts=new Map(),discussions=new Map();
 export const discussionVersionId=work=>typeof work?.versionId==='string'&&work.versionId?work.versionId:null;
 export const discussionDraftKey=(user,work)=>`funtrack.discussion.v2:${encodeURIComponent(user.id)}:${encodeURIComponent(work.id)}:${encodeURIComponent(discussionVersionId(work)||'unknown')}`;
-export const commentVersionLabel=comment=>discussionVersionId(comment)&&typeof comment.version==='string'&&comment.version.trim()?comment.version:t('版本未知');
-export function commentHref(comment,from='/studio/feedback'){
-  const params=new URLSearchParams({from,comment:comment.id});
-  return '#/work/'+encodeURIComponent(comment.workId)+'?'+params;
-}
 const requestKey=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(value)?value:crypto.randomUUID();
 // One draft per account, work and version: the new comment at the top, and the one reply being written under a comment.
 function draftFor(key){
