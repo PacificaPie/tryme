@@ -843,22 +843,32 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
    work's halo stops short of the heading's words. */
 .feed-shelf-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
 .feed-shelf-head h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
-.feed-shelf-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
-.feed-shelf-step{display:grid;place-items:center;width:36px;height:36px;min-width:0;min-height:0;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--text);cursor:pointer;transition:background .15s ease,border-color .15s ease,opacity .15s ease}
-.feed-shelf-step svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.feed-shelf-step:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border)}
-.feed-shelf-step:disabled{opacity:.34;cursor:default}
+/* The row's title is the way into 看全部: the name and a small ↗ that brightens and nudges outward under the pointer. */
+.feed-shelf-title{display:inline-flex;align-items:center;gap:8px;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer}
+.feed-shelf-title svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:opacity .2s ease,transform .25s var(--glide)}
+.feed-shelf-title:hover svg,.feed-shelf-title:focus-visible svg{opacity:1;transform:translate(2px,-2px)}
+/* Two small, quiet arrows; the one that has nowhere to go nearly disappears. */
+.feed-shelf-tools{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.feed-shelf-step{display:grid;place-items:center;width:32px;height:32px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--text) 15%,transparent);color:color-mix(in srgb,var(--text) 40%,transparent);cursor:pointer;transition:background .2s ease,color .2s ease}
+.feed-shelf-step svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.feed-shelf-step:hover:not(:disabled){background:color-mix(in srgb,var(--text) 20%,transparent);color:color-mix(in srgb,var(--text) 62%,transparent)}
+.feed-shelf-step:disabled{background:color-mix(in srgb,var(--text) .3%,transparent);color:color-mix(in srgb,var(--text) 1.5%,transparent);cursor:default}
 .feed-shelf-step[hidden]{display:none}
-.feed-shelf-more{height:36px;min-height:0;margin-left:4px;padding:0 15px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-weight:600;font-size:13px;line-height:1;white-space:nowrap;cursor:pointer;transition:background .15s ease,border-color .15s ease}
-.feed-shelf-more:hover{background:var(--surface-hover);border-color:var(--border);text-decoration:none}
 @media(hover:none){.feed-shelf-step{display:none}}
-.feed-grid.feed-shelf-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 72px)/4);gap:24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.feed-grid.feed-shelf-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 96px)/4.35);gap:24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
 /* Room for a lifted tile and its halo, which a scrolling row would otherwise clip. At the sides it is exactly the
    gap between two works, so the next work stays out of sight until the row is moved. */
 .feed-shelves .feed-grid.feed-shelf-row{padding:30px 24px 32px;margin:-30px -24px -32px;scroll-padding-inline:24px}
 .feed-shelf-row::-webkit-scrollbar{display:none}
 .feed-shelf-row>.work-tile{scroll-snap-align:start}
-.feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/3)}
+.feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 72px)/3.3)}
+/* The row's edges: a part of the next work shows at the side, and where there is more to see the row fades out
+   there. Once moved, a strip of the work before shows at the left too (the room kept by scroll-padding). */
+@media(min-width:721px){
+  .feed-shelves .feed-grid.feed-shelf-row{--fade-l:80px;--fade-r:96px;scroll-padding-inline:80px 24px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent)}
+  .feed-shelves .feed-grid.feed-shelf-row.is-start{--fade-l:0px}
+  .feed-shelves .feed-grid.feed-shelf-row.is-end{--fade-r:0px}
+}
 .feed-shelves .work-entry{border-radius:16px}
 .feed-shelves .work-tile .cover{aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:var(--soft);outline:0}
 /* The edge is drawn over the picture: an outline on the cover itself sits under the positioned image. */
@@ -907,8 +917,8 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-shelf--game .work-tile:hover .tile-info,.feed-shelf--game .work-tile:focus-within .tile-info{transform:translateY(-4px)}
 }
 @media(max-width:1000px){
-  .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/3)}
-  .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 24px)/2)}
+  .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 72px)/3.35)}
+  .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/2.3)}
 }
 @media(max-width:720px){
   .feed-shelf{margin-bottom:36px}
