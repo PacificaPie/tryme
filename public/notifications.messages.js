@@ -15,5 +15,5 @@ registerMessages({
   '当前显示指定作品的互动':'Showing activity for the selected work','查看全部作品的互动':'Show activity for all works',
   '没有未读互动':'No unread activity',
   '查看全部互动':'View all activity','更多点赞者':'More people','返回发现':'Back to discover',
-  '没有新的评论':'No new comments','没有新的点赞':'No new likes','没有新的关注':'No new followers','{kind}，有新消息':'{kind}, new activity',
+  '刚刚':'Just now','没有新的评论':'No new comments','没有新的点赞':'No new likes','没有新的关注':'No new followers','{kind}，有新消息':'{kind}, new activity',
 });

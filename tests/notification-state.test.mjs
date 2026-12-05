@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNotificationState} from '../public/notification-state.js';
 import {readFileSync} from 'node:fs';
-import {notificationHref,notificationTitle,notificationKindTabs} from '../public/notifications.js';
+import {notificationHref,notificationTitle,notificationKindTabs,notificationAgo} from '../public/notifications.js';
 import {setLocale} from '../public/i18n.js';
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const row=(id=1)=>({id,kind:'work_like',actor:{id:'reader',name:'林夏',available:true},actorCount:3,unread:true,available:true,workId:'work-1'});
@@ -205,7 +205,7 @@ test('the window has the three kinds only; one with something new is lit, except
 test('the window is tabs, what is new, and the way to everything; the full page keeps the rest and no longer leads to 历史互动',()=>{
   const source=readFileSync(new URL('../public/notifications.js',import.meta.url),'utf8'),styles=readFileSync(new URL('../public/notifications.css',import.meta.url),'utf8');
   const pane=source.slice(source.indexOf('function windowPane('),source.indexOf('function pane('));
-  assert.match(pane,/fill\(target,`<nav class="notification-tabs" aria-label="\$\{t\('互动类型'\)\}">\$\{notificationKindTabs\(state,\{disabled:state\.pending\}\)\}<\/nav><div class="notification-records" aria-busy="\$\{state\.loading\}">\$\{rows\(state,false\)\}/);
+  assert.match(pane,/fill\(target,`<nav class="notification-tabs" aria-label="\$\{t\('互动类型'\)\}">\$\{notificationKindTabs\(state,\{disabled:state\.pending\}\)\}<\/nav><div class="notification-records" aria-busy="\$\{state\.loading\}">\$\{windowRows\(state\)\}/);
   assert.match(pane,/<footer class="notification-footer"><a href="#\/notifications">\$\{t\('查看全部互动'\)\}<\/a><\/footer>`\);/);
   assert.doesNotMatch(pane,/notification-panel-heading|notification-mark|notification-refresh"|notification-close|全部已读|<h[1-6]/,'No heading, mark-all, refresh or close in the window');
   for(const text of ['没有新的评论','没有新的点赞','没有新的关注'])assert.match(pane,new RegExp("'"+text+"'"));
@@ -214,11 +214,39 @@ test('the window is tabs, what is new, and the way to everything; the full page 
   assert.match(source,/current\.load\(\{filter:first,work:'',unreadOnly:true,fresh:true\}\)/);assert.match(source,/await current\.seen\(\);return;/);
   // A phone opens the same window; nothing sends it to the full page instead.
   assert.doesNotMatch(source,/matchMedia|addEventListener\('resize'/);
-  assert.match(styles,/\.notification-popover\{position:absolute;right:0;top:calc\(100% \+ 12px\);z-index:45;width:420px;max-width:calc\(100vw - 32px\);/);
+  assert.match(styles,/\.notification-popover\{position:absolute;right:0;top:calc\(100% \+ 10px\);z-index:45;width:368px;max-width:calc\(100vw - 32px\);/,'Under the bell, right edges aligned, never wider than the screen');
   assert.match(styles,/@media\(max-width:600px\)\{[^}]*\}\.notifications-page\{padding-inline:14px\}[^@]*\.notifications-page \.notification-row\{padding:18px 0\}/,'The phone rules that drop side padding belong to the full page only');
   // The full page asks for everything, and its footer is the unread status alone.
   assert.match(source,/model\?\.load\(\{filter:Object\.hasOwn\(filterNames,filter\)\?filter:'all',work,unreadOnly:false,fresh:true\}\);/);
   assert.doesNotMatch(source,/studio\/feedback|notification-history|历史记录|全部评论记录|历史私密反馈/);
   assert.match(styles,/\.notification-tabs button\.is-lit\{color:var\(--text\)\}|\.notification-tabs button:hover,\.notification-tabs button\.is-lit\{color:var\(--text\)\}/);
-  assert.match(styles,/\.notification-tab-dot\{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:var\(--danger\)\}/);
+  assert.match(styles,/\.notification-tab-dot\{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:#e23a2e\}/);
+});
+
+// The window is small: a short "how long ago" beside the title, one or two lines of what was said, and the work's name.
+test('the window tells time the short way: just now, minutes, hours, days, then the date',()=>{
+  const now=Date.parse('2026-12-04T12:00:00Z'),at=seconds=>new Date(now-seconds*1000).toISOString();
+  setLocale('zh-CN');
+  assert.equal(notificationAgo(at(5),now),'刚刚');assert.equal(notificationAgo(at(59),now),'刚刚');
+  assert.equal(notificationAgo(at(60),now),'1分钟前');assert.equal(notificationAgo(at(59*60),now),'59分钟前');
+  assert.equal(notificationAgo(at(3600),now),'1小时前');assert.equal(notificationAgo(at(23*3600+59*60),now),'23小时前');
+  assert.equal(notificationAgo(at(86400),now),'1天前');assert.equal(notificationAgo(at(6*86400),now),'6天前');
+  assert.equal(notificationAgo(at(7*86400),now),'11月27日');
+  // A clock that runs ahead of the server's does not produce "in 3 minutes".
+  assert.equal(notificationAgo(at(-180),now),'刚刚');
+  assert.equal(notificationAgo('not a date',now),'');
+  setLocale('en');assert.equal(notificationAgo(at(5),now),'Just now');assert.match(notificationAgo(at(180),now),/^3\s?m.* ago$/);assert.match(notificationAgo(at(7200),now),/^2\s?h.* ago$/);setLocale('zh-CN');
+});
+
+test('a row in the window is compact: title and time on one line, no unread dot, no version, no list of likers',()=>{
+  const source=readFileSync(new URL('../public/notifications.js',import.meta.url),'utf8'),styles=readFileSync(new URL('../public/notifications.css',import.meta.url),'utf8');
+  const rows=source.slice(source.indexOf('function windowRows('),source.indexOf('function windowPane('));
+  assert.match(rows,/<span class="notification-line"><span class="notification-title">\$\{esc\(notificationTitle\(item\)\)\}<\/span><time datetime="\$\{esc\(item\.createdAt\)\}">\$\{esc\(notificationAgo\(item\.createdAt\)\)\}<\/time><\/span>/);
+  assert.doesNotMatch(rows,/notification-unread|item\.version|版本未知|notification-members/,'What the window lists is new by definition, and it is too small for the rest');
+  assert.match(rows,/data-notification-open="\$\{item\.id\}" data-focus-key="item-\$\{item\.id\}"/,'A row still opens what it is about');
+  // The window itself: narrower and shorter than it was, with the tabs and the way to everything kept in view.
+  assert.match(styles,/\.notification-popover\{position:absolute;right:0;top:calc\(100% \+ 10px\);z-index:45;width:368px;max-width:calc\(100vw - 32px\);max-height:min\(540px,calc\(100dvh - 96px\)\);/);
+  assert.match(styles,/\.notification-tabs\{position:sticky;top:0;z-index:1;/);assert.match(styles,/\.notification-popover \.notification-footer\{position:sticky;bottom:0;/);
+  assert.match(styles,/\.notification-popover \.notification-row\{grid-template-columns:32px minmax\(0,1fr\);gap:11px;padding:10px;border:0;border-radius:11px/);
+  assert.match(styles,/\.notification-popover \.notification-title\{[^}]*font-size:13\.5px/);assert.match(styles,/\.notification-popover \.notification-body\{[^}]*font-size:13px[^}]*-webkit-line-clamp:2/);
 });

@@ -33,15 +33,28 @@ export function notificationTitle(item){
   return t(label,{name});
 }
 
+// How long ago, the short way: 刚刚, minutes, hours, days, and after a week the date. A clock that runs ahead of
+// the server's reads as 刚刚 rather than as the future.
+export function notificationAgo(value,now=Date.now()){
+  const then=new Date(value).getTime(),seconds=Math.floor((now-then)/1000);
+  if(!Number.isFinite(seconds))return '';
+  if(seconds<60)return t('刚刚');
+  const relative=new Intl.RelativeTimeFormat(getLocale(),{numeric:'always',style:'narrow'});
+  if(seconds<3600)return relative.format(-Math.floor(seconds/60),'minute');
+  if(seconds<86400)return relative.format(-Math.floor(seconds/3600),'hour');
+  if(seconds<7*86400)return relative.format(-Math.floor(seconds/86400),'day');
+  return new Intl.DateTimeFormat(getLocale(),{month:'short',day:'numeric'}).format(new Date(then));
+}
+
 export function createNotificationCenter({header,api,esc,notify,onSessionChanged}){
   let model=null,owner=null,opened=false,page=null,from='/notifications',expanded=new Set();
   const date=value=>new Intl.DateTimeFormat(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
   const profileLink=(actor,content,className='')=>actor.available?`<a class="${className}" href="#/author/${encodeURIComponent(actor.id)}" aria-label="${esc(actor.name||t('一位用户'))}">${content}</a>`:`<span class="${className}">${content}</span>`;
   function returnPath(){const state=model?.state;if(!state)return from;const params=new URLSearchParams();if(state.filter!=='all')params.set('filter',state.filter);if(state.work)params.set('work',state.work);return '/notifications'+(params.size?'?'+params:'');}
-  function rows(state,marks=true){return state.items.map(item=>{
+  function rows(state){return state.items.map(item=>{
     const href=notificationHref(item,returnPath()),isLike=['work_like','comment_like'].includes(item.kind),members=state.members.get(item.id),showMembers=expanded.has(item.id);
-    const content=`<span class="notification-title">${esc(notificationTitle(item))}</span>${marks&&item.unread?`<span class="notification-unread" aria-label="${t('未读')}"></span>`:''}${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}<span class="notification-context">${esc(item.workName||'')}${item.archived?' · '+t('已归档'):''}${item.commentId?' · '+esc(item.version||t('版本未知')):''}</span>`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}<time datetime="${esc(item.createdAt)}">${esc(date(item.createdAt))}</time>`;
-    return `<article class="notification-row ${marks&&item.unread?'is-unread':''}">${profileLink(item.actor,avatarMarkup({name:item.actor.name||t('一位用户'),avatarUrl:item.actor.avatarUrl},{className:'notification-avatar'}),'notification-person')}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}${isLike&&item.actorCount>1?`<button type="button" class="notification-members-toggle" data-notification-members="${item.id}" data-focus-key="members-${item.id}" aria-expanded="${showMembers}">${esc(t(showMembers?'收起点赞者':'查看点赞者（{count}）',{count:item.actorCount}))}</button>`:''}${showMembers?`<div class="notification-members">${(members?.actors||[]).map(actor=>profileLink(actor,avatarMarkup({name:actor.name||t('一位用户'),avatarUrl:actor.avatarUrl},{className:'notification-member-avatar'})+esc(actor.name||t('一位用户')))).join('')}${members?.loading?`<p role="status">${t('正在加载…')}</p>`:''}${members?.error?`<p role="alert">${esc(t(members.error))}</p>`:''}${members?.nextCursor||members?.error?`<button type="button" data-members-more="${item.id}" data-focus-key="more-members-${item.id}" ${members.loading?'disabled':''}>${t(members.error?'重试':'更多点赞者')}</button>`:''}</div>`:''}</div></article>`;
+    const content=`<span class="notification-title">${esc(notificationTitle(item))}</span>${item.unread?`<span class="notification-unread" aria-label="${t('未读')}"></span>`:''}${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}<span class="notification-context">${esc(item.workName||'')}${item.archived?' · '+t('已归档'):''}${item.commentId?' · '+esc(item.version||t('版本未知')):''}</span>`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}<time datetime="${esc(item.createdAt)}">${esc(date(item.createdAt))}</time>`;
+    return `<article class="notification-row ${item.unread?'is-unread':''}">${profileLink(item.actor,avatarMarkup({name:item.actor.name||t('一位用户'),avatarUrl:item.actor.avatarUrl},{className:'notification-avatar'}),'notification-person')}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}${isLike&&item.actorCount>1?`<button type="button" class="notification-members-toggle" data-notification-members="${item.id}" data-focus-key="members-${item.id}" aria-expanded="${showMembers}">${esc(t(showMembers?'收起点赞者':'查看点赞者（{count}）',{count:item.actorCount}))}</button>`:''}${showMembers?`<div class="notification-members">${(members?.actors||[]).map(actor=>profileLink(actor,avatarMarkup({name:actor.name||t('一位用户'),avatarUrl:actor.avatarUrl},{className:'notification-member-avatar'})+esc(actor.name||t('一位用户')))).join('')}${members?.loading?`<p role="status">${t('正在加载…')}</p>`:''}${members?.error?`<p role="alert">${esc(t(members.error))}</p>`:''}${members?.nextCursor||members?.error?`<button type="button" data-members-more="${item.id}" data-focus-key="more-members-${item.id}" ${members.loading?'disabled':''}>${t(members.error?'重试':'更多点赞者')}</button>`:''}</div>`:''}</div></article>`;
   }).join('');}
   const failure=state=>state.error?`<div class="notification-error" role="alert"><p>${esc(t(state.error))}</p><button type="button" data-notification-refresh data-focus-key="retry" ${state.loading||state.pending?'disabled':''}>${t('重试')}</button></div>`:'';
   const further=state=>state.nextCursor?`<button type="button" class="notification-more" data-notification-more data-focus-key="more" ${state.loading||state.pending?'disabled':''}>${t(state.loading?'正在加载…':'查看更多')}</button>`:'';
@@ -50,12 +63,20 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
     target.innerHTML=markup;
     if(focus)target.querySelector(`[data-focus-key="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
   }
+  // A row in the bell's window is compact: the title with how long ago beside it, a line or two of what was said,
+  // and the work's name. No unread dot (everything listed is new), no version, no list of who liked: those are on
+  // the full page.
+  function windowRows(state){return state.items.map(item=>{
+    const href=notificationHref(item,returnPath());
+    const content=`<span class="notification-line"><span class="notification-title">${esc(notificationTitle(item))}</span><time datetime="${esc(item.createdAt)}">${esc(notificationAgo(item.createdAt))}</time></span>${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}${item.workName?`<span class="notification-context">${esc(item.workName)}${item.archived?' · '+t('已归档'):''}</span>`:''}`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}`;
+    return `<article class="notification-row">${profileLink(item.actor,avatarMarkup({name:item.actor.name||t('一位用户'),avatarUrl:item.actor.avatarUrl},{className:'notification-avatar'}),'notification-person')}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}</div></article>`;
+  }).join('');}
   // The bell's small window: the three kinds, what is new under the one on screen, and the way to everything.
   // It has no heading, no mark-all, no refresh and no close of its own: what it lists is marked read by being listed.
   function windowPane(target){
     if(!model||!target)return;const state=model.state,settled=state.loaded&&!state.loading;
     const none={comment:'没有新的评论',like:'没有新的点赞',follow:'没有新的关注'}[state.filter];
-    fill(target,`<nav class="notification-tabs" aria-label="${t('互动类型')}">${notificationKindTabs(state,{disabled:state.pending})}</nav><div class="notification-records" aria-busy="${state.loading}">${rows(state,false)}${!state.items.length&&!state.error&&settled&&none?`<p class="notification-none" role="status">${t(none)}</p>`:''}</div>${failure(state)}${further(state)}<footer class="notification-footer"><a href="#/notifications">${t('查看全部互动')}</a></footer>`);
+    fill(target,`<nav class="notification-tabs" aria-label="${t('互动类型')}">${notificationKindTabs(state,{disabled:state.pending})}</nav><div class="notification-records" aria-busy="${state.loading}">${windowRows(state)}${!state.items.length&&!state.error&&settled&&none?`<p class="notification-none" role="status">${t(none)}</p>`:''}</div>${failure(state)}${further(state)}<footer class="notification-footer"><a href="#/notifications">${t('查看全部互动')}</a></footer>`);
   }
   // The full page (查看全部互动): everything, read or not, with 全部 beside the three kinds.
   function pane(target){

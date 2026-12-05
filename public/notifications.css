@@ -1,10 +1,14 @@
 #notification-entry{position:relative;flex:none}
 #notification-entry[hidden],.notification-popover[hidden],.notification-dot[hidden]{display:none}
-.notification-bell{position:relative;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text-secondary)}
+.notification-bell{position:relative;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text-secondary);transition:background .2s ease,color .2s ease}
 .notification-bell:hover,.notification-bell[aria-expanded=true]{background:var(--surface-hover);color:var(--text)}
 .notification-bell svg,.notification-empty svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.notification-dot{position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--danger)}
-.notification-popover{position:absolute;right:0;top:calc(100% + 12px);z-index:45;width:420px;max-width:calc(100vw - 32px);max-height:min(720px,calc(100dvh - 110px));overflow:auto;overscroll-behavior:contain;background:var(--surface-raised);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-popover)}
+/* The dots are the card's one red: the vermilion of its sun. */
+.notification-dot{position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:#e23a2e;box-shadow:0 0 0 2px var(--bg)}
+/* The bell's window is a small thing: 368 wide, at most 540 tall, compact rows. The full page is where there is room. */
+.notification-popover{position:absolute;right:0;top:calc(100% + 10px);z-index:45;width:368px;max-width:calc(100vw - 32px);max-height:min(540px,calc(100dvh - 96px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--surface-raised);border:1px solid #ffffff14;border-radius:16px;box-shadow:0 24px 60px -16px #000000cc,0 0 0 1px #00000059;animation:notification-window .2s cubic-bezier(.22,1,.36,1)}
+@keyframes notification-window{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.notification-popover{animation:none}}
 .notifications-page{max-width:760px;margin-inline:auto}
 .notifications-page>.back{display:inline-flex;margin-bottom:20px}
 .notification-panel-heading{display:flex;align-items:center;gap:10px;padding:18px 20px 10px}
@@ -22,20 +26,33 @@
 .notification-filters .notification-refresh{margin-left:auto}
 /* The bell's window: the three kinds across the top. One with something new is lit — full ink and a dot;
    the one on screen has the ink line. The dot hangs off the word, so a tab keeps its place lit or not. */
-.notification-tabs{display:flex;padding:4px 8px 0;border-bottom:1px solid var(--line)}
-.notification-tabs button{position:relative;flex:1;padding:14px 0 15px;border:0;border-radius:0;background:transparent;color:var(--text-tertiary);font-size:15px;line-height:1.2}
+.notification-tabs{position:sticky;top:0;z-index:1;display:flex;padding:2px 6px 0;border-bottom:1px solid var(--line);background:var(--surface-raised)}
+.notification-tabs button{position:relative;flex:1;padding:12px 0 13px;border:0;border-radius:0;background:transparent;color:var(--text-tertiary);font-size:13.5px;font-weight:500;line-height:1.2;transition:color .2s ease}
 .notification-tabs button:hover,.notification-tabs button.is-lit{color:var(--text)}
 .notification-tabs button[aria-pressed=true]{color:var(--text);font-weight:600}
-.notification-tabs button[aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:-1px;width:28px;height:2px;margin-left:-14px;border-radius:2px;background:var(--text)}
+.notification-tabs button[aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:-1px;width:22px;height:2px;margin-left:-11px;border-radius:2px;background:var(--text)}
 .notification-tabs button:disabled{opacity:.5;cursor:default}
 /* The window clips what reaches past its edge, so a tab's focus ring is drawn inside the tab. */
 .notification-tabs button:focus-visible{outline-offset:-5px;border-radius:10px}
 .notification-tab-name{position:relative;display:inline-block}
-.notification-tab-dot{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:var(--danger)}
-.notification-popover .notification-records{min-height:140px}
-.notification-popover .notification-row:first-child{border-top:0}
-.notification-popover .notification-footer{justify-content:center}
-.notification-none{margin:0;padding:56px 24px 30px;text-align:center;font-size:14px;color:var(--text-tertiary)}
+.notification-tab-dot{position:absolute;left:100%;top:-2px;margin-left:3px;width:6px;height:6px;border-radius:50%;background:#e23a2e}
+.notification-popover .notification-records{min-height:92px;padding:6px}
+.notification-popover .notification-row{grid-template-columns:32px minmax(0,1fr);gap:11px;padding:10px;border:0;border-radius:11px;transition:background .15s ease}
+.notification-popover .notification-row:hover,.notification-popover .notification-row:focus-within{background:#ffffff0d}
+.notification-popover .notification-person,.notification-popover .notification-avatar{width:32px;height:32px}
+.notification-popover .notification-open{padding:0}
+.notification-line{display:flex;align-items:baseline;gap:10px}
+.notification-popover .notification-title{flex:1;min-width:0;font-size:13.5px;line-height:1.4;font-weight:500}
+.notification-popover .notification-open:hover .notification-title{text-decoration:none}
+.notification-popover .notification-open time{flex:none;margin:0;font-size:11.5px;color:var(--text-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.notification-popover .notification-body{margin-top:3px;font-size:13px;line-height:1.5;-webkit-line-clamp:2}
+.notification-popover .notification-context{margin-top:4px;font-size:11.5px;color:var(--text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notification-popover .notification-more{margin:4px auto 10px;padding:7px 12px;font-size:12.5px}
+.notification-popover .notification-error{padding:12px 16px;font-size:13px}
+.notification-popover .notification-footer{position:sticky;bottom:0;justify-content:center;padding:10px 16px 11px;background:var(--surface-raised)}
+.notification-popover .notification-footer>a{font-size:12.5px;font-weight:500;color:var(--text-secondary);text-decoration:none;transition:color .2s ease}
+.notification-popover .notification-footer>a:hover{color:var(--text)}
+.notification-none{margin:0;padding:34px 20px 26px;text-align:center;font-size:13px;color:var(--text-tertiary)}
 .notifications-page .notification-filters{padding-inline:0}
 .notification-row{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:18px 20px;border-top:1px solid var(--line)}
 .notification-person{display:block;width:36px;height:36px;align-self:start}
@@ -44,7 +61,7 @@
 .notification-open{display:block;position:relative;text-align:left;padding:0 16px 0 0;width:100%;border:0;background:transparent;color:var(--text)}
 .notification-title{display:block;font-size:14px;font-weight:500;overflow-wrap:anywhere}
 .notification-open:hover .notification-title{text-decoration:underline;text-underline-offset:3px}
-.notification-unread{position:absolute;right:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--danger)}
+.notification-unread{position:absolute;right:0;top:7px;width:6px;height:6px;border-radius:50%;background:#e23a2e}
 .notification-body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;font-size:16px;line-height:1.6;color:var(--text-secondary);margin-top:6px}
 .notification-context{display:block;font-size:12px;color:var(--text-secondary);margin-top:6px;overflow-wrap:anywhere}
 .notification-open time{display:block;font-size:12px;color:var(--text-tertiary);margin-top:5px}
@@ -68,4 +85,4 @@
 .notification-panel-heading button:disabled,.notification-filters button:disabled,.notification-more:disabled{opacity:.5;cursor:default}
 /* On a phone the page gives up its side padding to the rows; the bell's window keeps its own. */
 @media(max-width:600px){.notification-bell{width:36px;height:40px}.notifications-page{padding-inline:14px}.notifications-page .notification-panel-heading h1{font-size:24px}.notifications-page .notification-row{padding:18px 0}.notifications-page .notification-footer{padding-inline:0}.notification-filters{flex-wrap:wrap}.notification-scope{padding-inline:0}.notifications-page .notification-error{padding-inline:0}}
-@media(pointer:coarse){#notification-entry .notification-bell{min-width:44px;min-height:44px}.notification-filters button,.notification-tabs button,.notification-mark,.notification-more,.notification-members-toggle{min-height:44px}.notification-row{grid-template-columns:44px minmax(0,1fr)}.notification-person{min-width:44px;min-height:44px}.notification-open{min-height:44px}.notification-members>a{min-height:44px}}
+@media(pointer:coarse){#notification-entry .notification-bell{min-width:44px;min-height:44px}.notification-popover .notification-row{grid-template-columns:44px minmax(0,1fr)}.notification-filters button,.notification-tabs button,.notification-mark,.notification-more,.notification-members-toggle{min-height:44px}.notification-row{grid-template-columns:44px minmax(0,1fr)}.notification-person{min-width:44px;min-height:44px}.notification-open{min-height:44px}.notification-members>a{min-height:44px}}
