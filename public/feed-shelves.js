@@ -100,13 +100,25 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     if (!track || slides.length < 2) return () => {};
     const count = slides.length, calm = still();
     const quiet = calm || navigator.connection?.saveData === true;
+    const listeners = new AbortController(), { signal } = listeners;
     let index = 0, held = false, timer = null, inView = true, target = null;
     section.style?.setProperty('--turn', TURN + 'ms');
     const videoAt = i => slides[i]?.querySelector('.feed-hero-video');
     const usable = video => video && !quiet && video.dataset.failed !== '1';
+    const failed = (video, i) => {
+      if (signal.aborted || video.dataset.failed === '1') return;
+      video.dataset.failed = '1'; video.classList.remove('is-playing'); video.pause();
+      if (i === index) schedule();
+    };
     const play = () => slides.forEach((slide, i) => {
       const video = videoAt(i); if (!video) return;
-      if (i === index && usable(video) && inView && !document.hidden) { if (!video.getAttribute('src')) video.src = video.dataset.src; video.muted = true; video.play()?.catch?.(() => {}); }
+      if (i === index && usable(video) && inView && !document.hidden) {
+        if (!video.getAttribute('src')) video.src = video.dataset.src; video.muted = true;
+        video.play()?.catch?.(error => {
+          // Pausing on hide or slide changes aborts play normally. A real rejection keeps the cover and timed rotation.
+          if (error?.name !== 'AbortError') failed(video, i);
+        });
+      }
       else video.pause();
     });
     // The line fills only while a turn is being timed: not while held, hidden, or while a video decides when to move on.
@@ -115,15 +127,16 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     // While the banner glides to a slide, the slides it passes are not picked along the way.
     const show = next => { mark((next + count) % count); target = index; track.scrollTo({ left: index * track.clientWidth, behavior: calm ? 'auto' : 'smooth' }); };
     const schedule = () => {
+      if (signal.aborted) return;
       clearTimeout(timer); timer = null; play();
       if (!calm && !held && !document.hidden && !usable(videoAt(index))) timer = setTimeout(() => { show(index + 1); schedule(); }, TURN);
       timing(timer !== null);
     };
     slides.forEach((slide, i) => {
       const video = videoAt(i); if (!video) return;
-      video.addEventListener('playing', () => video.classList.add('is-playing'));
-      video.addEventListener('ended', () => { if (i !== index) return; if (held || !inView) { video.currentTime = 0; play(); } else { show(index + 1); schedule(); } });
-      video.addEventListener('error', () => { video.dataset.failed = '1'; video.classList.remove('is-playing'); if (i === index) schedule(); });
+      video.addEventListener('playing', () => video.classList.add('is-playing'), { signal });
+      video.addEventListener('ended', () => { if (i !== index) return; if (held || !inView) { video.currentTime = 0; play(); } else { show(index + 1); schedule(); } }, { signal });
+      video.addEventListener('error', () => failed(video, i), { signal });
     });
     const seen = globalThis.IntersectionObserver ? new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; play(); }, { threshold: .25 }) : null;
     seen?.observe(section);
@@ -131,7 +144,6 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     let frame = 0;
     const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { const at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (target !== null) { if (at === target) target = null; return; } if (at !== index) { mark(Math.min(count - 1, at)); schedule(); } }); };
     const onDot = event => { const dot = event.target.closest('[data-hero-dot]'); if (dot) { show(Number(dot.dataset.heroDot)); schedule(); } };
-    const listeners = new AbortController(), { signal } = listeners;
     track.addEventListener('scroll', onScroll, { passive: true, signal });
     track.addEventListener('pointerdown', () => { target = null; }, { passive: true, signal });
     section.addEventListener('click', onDot, { signal });
