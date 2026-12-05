@@ -164,7 +164,7 @@ test('a work lights up in its own colour: a ring and a halo, no fixed accent, an
   // The ring takes --light, which feed-dots.js sets from the work's own cover; until then, and for a grey cover, it is bone.
   assert.match(block,/\.feed-dots \.feed-grid \.work-tile:hover \.cover,\.feed-dots \.feed-grid \.work-tile:focus-within \.cover\{transform:none;outline-color:#0000;box-shadow:0 0 0 1\.5px rgb\(var\(--light,var\(--dot\)\)\),0 0 30px -6px rgb\(var\(--light,var\(--dot\)\) \/ var\(--glow\)\)\}/);
   assert.match(dots,/tile\.style\.setProperty\('--light',color\.join\(' '\)\)/);assert.match(dots,/accentFromPixels\(data,\{lightness:tint\.level\}\)\)\|\|tint\.dot/);
-  const hover=block.slice(block.indexOf('/* With the pointer (or the keyboard) on a work'),block.indexOf('/* 游戏: a poster.'));
+  const hover=block.slice(block.indexOf('/* With the pointer (or the keyboard) on a work'),block.indexOf('@media(max-width:1000px){',block.indexOf('/* With the pointer (or the keyboard) on a work')));
   assert.doesNotMatch(hover,/#[0-9a-f]{6}\b(?<!#000000)/i,'No colour is fixed for the ring or the halo');
   assert.match(hover,/\.work-halo\{position:absolute;z-index:0;opacity:0;transition:opacity \.3s ease,transform \.4s var\(--glide\)\}/);
   assert.match(hover,/\.feed-dots \.work-tile:hover \.work-halo,\.feed-dots \.work-tile:focus-within \.work-halo\{opacity:1\}/);

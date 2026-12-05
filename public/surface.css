@@ -897,25 +897,6 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-shelves .work-tile:hover .cover::after,.feed-shelves .work-tile:focus-within .cover::after{box-shadow:inset 0 0 0 1px #0000}
   .feed-dots .work-tile:hover .cover img{transform:scale(1.035)}
 }
-/* 游戏: a poster. The name, the author and the counts sit on the picture, over a veil that rises from its foot. */
-.feed-shelf--game .work-tile{position:relative;border-radius:18px}
-.feed-shelf--game .work-entry{border-radius:18px}
-.feed-shelf--game .work-tile .cover{border-radius:18px}
-.feed-shelf--game .tile-info{position:absolute;left:0;right:0;bottom:0;padding:40px 14px 12px;border-radius:0 0 18px 18px;background:linear-gradient(180deg,#08080a00 0%,#08080a94 42%,#08080ae6 100%);color:#fff;pointer-events:none}
-.feed-shelf--game .tile-avatar{display:none}
-/* The button that shows with the pointer sits above the veil, not half under it. */
-.feed-shelf--game .feed-grid .cover-action{top:38%}
-.feed-shelf--game .tile-info a,.feed-shelf--game .tile-info button{pointer-events:auto}
-.feed-shelf--game .tile-title,.feed-shelf--game .tile-title a{color:#fff}
-.feed-shelf--game .creator-link,.feed-shelf--game .creator-name{color:#ffffffc2}
-/* As specific as the rule that colours these controls in every other grid, so they stay light on the veil. */
-.feed-shelves .feed-shelf--game .tile-head .work-actions button,.feed-shelves .feed-shelf--game .tile-head .work-actions span{color:#ffffffd6}
-.feed-shelves .feed-shelf--game .tile-head .work-actions button.liked{color:#ff9d8a}
-@media(hover:hover) and (pointer:fine){
-  /* The words ride up with the poster. */
-  .feed-shelf--game .tile-info{transition:transform .4s var(--glide)}
-  .feed-shelf--game .work-tile:hover .tile-info,.feed-shelf--game .work-tile:focus-within .tile-info{transform:translateY(-4px)}
-}
 @media(max-width:1000px){
   .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 72px)/3.35)}
   .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/2.3)}
@@ -926,7 +907,6 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-shelf-head h2{font-size:20px}
   .feed-shelves .feed-grid.feed-shelf-row{grid-auto-columns:58%;gap:12px;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
   .feed-shelves .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:80%}
-  .feed-shelf--game .tile-info{padding:34px 11px 10px}
 }
 @media(max-width:420px){.feed-shelves .feed-grid.feed-shelf-row{margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}}
 
