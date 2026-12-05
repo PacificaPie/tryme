@@ -127,13 +127,15 @@ test('the banner shows the cover whole at its right, under a dark veil that carr
   const hero=site.slice(site.indexOf('function workHero('),site.indexOf('function workImage('));
   assert.match(hero,/<img class="feed-hero-cover" src="\$\{esc\(src\)\}" alt="" \$\{index\?'loading="lazy"':'fetchpriority="high"'\}>/,'The first slide is what the page opens on; the rest load when they are needed');
   assert.match(hero,/function workHero\(work,index=0\)\{/);
-  assert.match(hero,/<div class="feed-hero-foot"><a class="feed-hero-play" href="\$\{esc\(href\)\}">\$\{t\("查看作品"\)\} <span aria-hidden="true">↗<\/span><\/a>\$\{feedStats\(work\)\}<\/div>/);
+  assert.match(hero,/<div class="feed-hero-foot"><a class="feed-hero-play" href="\$\{esc\(href\)\}">\$\{t\(playWording\(work\.category\)\.start\)\} <span aria-hidden="true">→<\/span><\/a>\$\{feedStats\(work\)\}<\/div>/);
   assert.match(block,/\.feed-hero-art::before\{background:linear-gradient\(90deg,#08080ad9 0%,/,'A near-black veil under the words');
   assert.match(block,/#08080a00 54%\)\}/,'gone before the middle of the banner, so the picture keeps its colours');
   // The veils sit above the picture, the video and the dots, and under the words and the small covers.
   assert.match(block,/\.feed-hero-art::before,\.feed-hero-art::after\{content:"";position:absolute;inset:0;z-index:1;pointer-events:none\}/);
   assert.match(block,/\.feed-hero-copy\{position:absolute;z-index:2;/);assert.match(block,/\.feed-hero-thumbs\{position:absolute;z-index:3;/);
-  assert.match(block,/\.feed-hero-play\{[^}]*background:#fff;color:#0d0d0f;/,'The button stays white, as in the first design');
+  assert.match(block,/\.feed-hero-play\{--press:#ffffff40;[^}]*border-radius:10px;background:#f2f0ea;color:#121211;[^}]*box-shadow:4px 4px 0 0 var\(--press\);/,'A light key on a flat, unblurred shadow');
+  assert.match(block,/\.feed-hero-play:hover\{text-decoration:none;transform:translate\(2px,2px\);box-shadow:2px 2px 0 0 var\(--press\)\}/,'It sinks into its shadow under the pointer');
+  assert.match(block,/\.feed-hero-play:active\{transform:translate\(4px,4px\);box-shadow:0 0 0 0 var\(--press\)\}/);
   // On a phone the banner stands upright and the picture fills it; the dots are for wide screens.
   const phone=block.slice(block.indexOf('@media(max-width:720px){\n  .feed-hero{margin:0 0 36px}'));
   assert.match(phone,/^[^]*?\.feed-hero-cover,\.feed-hero-video\{left:0;width:100%;object-fit:cover\}\n  \.feed-hero-curtain,\.feed-hero-ground\{display:none\}/);
@@ -150,7 +152,7 @@ test('the banner shows the cover whole at its right, under a dark veil that carr
   for(const line of white.split('\n').filter(line=>/^\s*[:.@]/.test(line)&&!/^\s*@media/.test(line)))assert.match(line,/^\s*:root:not\(\[data-theme="dark"\]\) /,line.slice(0,80));
   assert.match(white,/:root:not\(\[data-theme="dark"\]\) \.feed-dots\{--dot:14 15 18;--dot-sense:-1;--light-level:\.42;--glow:\.3;--cover-edge:#0000001a\}/);
   assert.match(white,/@media\(min-width:721px\)\{\n  :root:not\(\[data-theme="dark"\]\) \.feed-dots\{--dot-ground:236 233 226;--hero-ink:#ece9e2\}\n  :root:not\(\[data-theme="dark"\]\) \.feed-hero-slide\{color:#0e0f12\}/,'On a phone the banner stays the dark upright one');
-  assert.match(white,/\.feed-hero-play\{background:#0e0f12;color:#ece9e2\}/);
+  assert.match(white,/\.feed-hero-play\{background:#0e0f12;color:#ece9e2;--press:#0e0f1247\}/);
   assert.match(block,/\.feed-shelves \.work-tile \.cover::after\{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var\(--cover-edge\);pointer-events:none\}/);
   const {t,setLocale}=await import('../public/i18n.js');
   setLocale('en');try{assert.equal(t('上一组'),'Previous');assert.equal(t('下一组'),'Next');}finally{setLocale('zh-CN');}
