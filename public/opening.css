@@ -3,6 +3,9 @@
 #site-opening iframe{width:100%;height:100%;border:0;display:block;pointer-events:none}
 .opening-boot{position:absolute;inset:0;display:grid;place-items:center;font:600 24px/1 system-ui,sans-serif;letter-spacing:-.05em;z-index:2;background:#0b0b0d;color:#ece9e2;opacity:1;transition:opacity .32s ease}
 .opening-boot-ready{opacity:0}
+.opening-boot p{position:absolute;top:calc(50% + 22px);width:100%;margin:0;text-align:center;font:400 13px/1.5 system-ui,sans-serif;letter-spacing:0;color:#b9b7b3}
+.opening-skip{position:absolute;z-index:3;top:max(20px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));min-height:44px;padding:0 16px;border:1px solid #ece9e257;border-radius:999px;background:#0b0b0d;color:#ece9e2;font:400 13px/1.5 system-ui,sans-serif;cursor:pointer}
+.opening-skip:focus-visible{outline:2px solid #e26346;outline-offset:4px}
 body.opening-active{overflow:hidden}
 .opening-active #site-shell{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
 .opening-entering #site-shell{z-index:1001;box-shadow:0 -24px 90px #0003;will-change:transform;transform:translateY(100dvh)}

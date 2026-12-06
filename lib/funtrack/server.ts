@@ -27,7 +27,7 @@ import { createWorkEditService } from './work-edit-service.mjs';
 import { createDuplicateService } from './duplicate-service.mjs';
 import { createArchiveService, requireActiveWork, archiveConstraint, mineWorkState } from './archive-service.mjs';
 import { createDiscoveryService,discoveryJSON,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
-import { createRecommendationService,recommendationRank,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
+import { createRecommendationService,hotSelection,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
 import { metadataId } from './work-metadata.mjs';
 import { createPublicSharingService } from './public-sharing.mjs';
 import { publicFeedReadRoute } from './public-feed-routes.mjs';
@@ -116,7 +116,7 @@ async function worksByIds(ids:string[],user:User) {
 async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Promise<any> {
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
-  if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
+  if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor','page'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
   const state=mine?mineWorkState(params.get('state')):'active';
   const query=discoverQuery(params),cursor=decodeDiscoverCursor(params.get('cursor'),query),scope=!user?'public-feed':mine?'mine:'+user.id+':'+state:query.following?'following:'+user.id:'public',asOf=cursor?.asOf||traversal?.asOf||iso();
   if(cursor&&(cursor.scope||'public')!==scope)fail(400,'INVALID_CURSOR','分页游标与当前列表不符，请重新加载');
@@ -138,14 +138,14 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   if(query.q){conditions.push("instr(lower(w.name||char(10)||w.description||char(10)||w.author_name),lower(?))>0");values.push(query.q);}
   if(!mine&&query.sort==='recommended')conditions.push(OPERATIONS_RECOMMENDABLE);
   const where=conditions.join(' AND ');
-  const recommended=query.sort==='recommended'?recommendationRank(asOf,snapshot):null;
-  const rank=recommended?.sql||(query.sort==='likes'?`(SELECT COUNT(*) FROM ft_work_likes l WHERE l.work_id=w.id AND l.created_at<=?)`:query.sort==='comments'?`(SELECT COUNT(*) FROM ft_comments c WHERE c.work_id=w.id AND c.created_at<=?)`:'0');
+  const recommended=query.sort==='recommended'?hotSelection(WORK_QUERY,where,asOf,snapshot):null;
+  const rank=query.sort==='likes'?`(SELECT COUNT(*) FROM ft_work_likes l WHERE l.work_id=w.id AND l.created_at<=?)`:query.sort==='comments'?`(SELECT COUNT(*) FROM ft_comments c WHERE c.work_id=w.id AND c.created_at<=?)`:'0';
   const rankValues=recommended?.values||(query.sort==='newest'?[]:[asOf]);
-  const selection='WITH ranked AS ('+WORK_QUERY.replace('SELECT ','SELECT '+rank+' AS feed_rank,')+' WHERE '+where+') SELECT * FROM ranked';
+  const selection=recommended?.sql||'WITH ranked AS ('+WORK_QUERY.replace('SELECT ','SELECT '+rank+' AS feed_rank,')+' WHERE '+where+') SELECT * FROM ranked';
   const after=cursor?' WHERE (feed_rank<? OR (feed_rank=? AND (created_at<? OR (created_at=? AND id<?))))':'';
   const afterValues=cursor?[cursor.last.rank,cursor.last.rank,cursor.last.createdAt,cursor.last.createdAt,cursor.last.id]:[];
   const results=await db().batch<Row>([
-    sql(selection+after+' ORDER BY feed_rank DESC,created_at DESC,id DESC LIMIT ?',...rankValues,...values,...afterValues,query.limit+1),
+    sql(selection+after+' ORDER BY feed_rank DESC,created_at DESC,id DESC LIMIT ? OFFSET ?',...rankValues,...values,...afterValues,query.limit+1,query.page?(query.page-1)*query.limit:0),
     sql('SELECT COUNT(*) n FROM ft_works w'+DISCOVERY_JOIN+' WHERE '+where,...values),
   ]);
   const page=results[0].results.slice(0,query.limit),last=page[page.length-1];
@@ -160,7 +160,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
   // provenance, moderation state or viewer-specific data cross this boundary.
   const publicWorks=()=>works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
-  const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
+  const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(query.page?{page:query.page}:{}),...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
   return traversal?{...result,positions:page.map(position)}:json(result);
 }
 async function publicFeedAPI(request:Request) {
@@ -348,7 +348,7 @@ const COMMENT_COLUMNS=`c.*,w.name AS work_name,w.author_id AS creator_id,v.versi
   (SELECT COUNT(*) FROM ft_comments r WHERE r.parent_id=c.id) AS reply_count`;
 const COMMENT_JOINS=` JOIN ft_works w ON w.id=c.work_id LEFT JOIN ft_work_versions v ON v.id=c.version_id AND v.work_id=c.work_id`;
 const COMMENT_QUERY=`SELECT ${COMMENT_COLUMNS} FROM ft_comments c${COMMENT_JOINS}`;
-function commentJSON(c:Row) {return {id:c.id,workId:c.work_id,workName:c.work_name,versionId:c.version_id??null,version:c.comment_version??null,authorId:c.author_id,authorName:c.live_author_name||c.author_name,authorAvatarUrl:c.author_avatar_url||'',isCreator:c.author_id===c.creator_id,body:c.body,parentId:c.parent_id,createdAt:c.created_at,likesCount:Number(c.likes_count||0),likedByMe:Boolean(c.liked_by_me),replyCount:Number(c.reply_count||0)};}
+function commentJSON(c:Row) {return {id:c.id,workId:c.work_id,workName:c.work_name,versionId:c.version_id??null,version:c.comment_version??null,authorId:c.author_id,authorName:c.live_author_name||c.author_name,authorAvatarUrl:c.author_avatar_url||'',isCreator:c.author_id===c.creator_id,body:c.body,parentId:c.parent_id,replyToId:c.reply_to_id??null,replyToAuthorId:c.reply_to_author_id??null,createdAt:c.created_at,likesCount:Number(c.likes_count||0),likedByMe:Boolean(c.liked_by_me),replyCount:Number(c.reply_count||0)};}
 async function getComment(id:unknown,user:User) {
   if(typeof id!=='string'||id.length>128)throw new ApiError(404,'COMMENT_NOT_FOUND','评论不存在');
   const comment=await first(COMMENT_QUERY+' WHERE c.id=?',user.id,id);
@@ -409,7 +409,9 @@ async function addComment(request:Request,user:User,workId:string) {
   // before receipt lookup so switching accounts cannot adopt an old draft/key.
   if(expectedAuthorId!==undefined&&(typeof expectedAuthorId!=='string'||!expectedAuthorId.trim()||expectedAuthorId.length>256||expectedAuthorId!==user.id))throw new ApiError(409,'AUTH_SESSION_CHANGED','登录账号已变化，请回到原账号后重试。');
   const w=await getWork(workId),input=commentInput(body),key=eventId(request.headers.get('idempotency-key'));
-  const content={workId,body:input.body,parentId:input.parentId};
+  // Omit a null target from the hash to preserve all pre-target receipts.
+  // A concrete target is content: the same key cannot silently notify someone else.
+  const content={workId,body:input.body,parentId:input.parentId,...input.replyToId?{replyToId:input.replyToId}:{}};
   const requestHash=await hash(JSON.stringify({...content,versionId:input.versionId}));
   // An old client can safely retry a pre-migration receipt only without adding
   // a version. Never attach today's version to a historical unknown comment.
@@ -422,14 +424,27 @@ async function addComment(request:Request,user:User,workId:string) {
   const prior=await first(COMMENT_QUERY+' WHERE c.author_id=? AND c.idempotency_key=?',user.id,user.id,key);if(prior)return response(prior,true);
   if(input.versionId!==null&&!await first('SELECT id FROM ft_work_versions WHERE id=? AND work_id=?',input.versionId,workId))throw new ApiError(422,'INVALID_COMMENT_VERSION','评论版本不属于当前作品，请刷新作品后重试');
   if(input.parentId){const parent=await first('SELECT id,work_id,parent_id FROM ft_comments WHERE id=?',input.parentId);validateCommentParent(parent,workId);}
+  let replyToAuthorId=null;
+  if(input.replyToId){
+    const target=await first('SELECT id,work_id,parent_id,author_id FROM ft_comments WHERE id=?',input.replyToId);
+    if(!target)throw new ApiError(404,'COMMENT_NOT_FOUND','被回复的评论不存在，请刷新后重试');
+    if(!input.parentId||target.work_id!==workId||(target.id!==input.parentId&&target.parent_id!==input.parentId))throw new ApiError(422,'INVALID_COMMENT_REPLY_TARGET','被回复的评论不属于当前评论串');
+    // Target authors are resolved from the stored comment, never from the client.
+    replyToAuthorId=target.author_id;
+  }
   const id=uuid(),createdAt=iso(),recent=new Date(Date.parse(createdAt)-60000).toISOString();
-  await db().batch([
-    sql(`INSERT INTO ft_comments (id,work_id,version_id,author_id,author_name,body,parent_id,created_at,idempotency_key,request_hash)
-      SELECT ?,?,?,?,?,?,?,?,?,?
+  try{await db().batch([
+    sql(`INSERT INTO ft_comments (id,work_id,version_id,author_id,author_name,body,parent_id,reply_to_id,reply_to_author_id,created_at,idempotency_key,request_hash)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?
       WHERE (SELECT COUNT(*) FROM ft_comments WHERE author_id=? AND created_at>=?)<30
-      ON CONFLICT(author_id,idempotency_key) DO NOTHING`,id,w.id,input.versionId,user.id,(await userProfile(user)).name,input.body,input.parentId,createdAt,key,requestHash,user.id,recent),
+      ON CONFLICT(author_id,idempotency_key) DO NOTHING`,id,w.id,input.versionId,user.id,(await userProfile(user)).name,input.body,input.parentId,input.replyToId,replyToAuthorId,createdAt,key,requestHash,user.id,recent),
     ...input.parentId?[]:[recommendations.creditStatement(user.id,w.id,'comment',id)],
-  ]);
+  ]);}catch(error){
+    // The trigger rechecks inside the write transaction in case the target was
+    // deleted or moved after validation. Nothing, including notifications, commits.
+    if(String((error as Error)?.message).includes('INVALID_COMMENT_REPLY_TARGET'))throw new ApiError(409,'COMMENT_TARGET_UNAVAILABLE','被回复的评论已变化或不可用，请刷新后重试');
+    throw error;
+  }
   const comment=await first(COMMENT_QUERY+' WHERE c.author_id=? AND c.idempotency_key=?',user.id,user.id,key);if(!comment)throw new ApiError(429,'RATE_LIMITED','提交太频繁，请稍后重试');
   return response(comment,comment.id!==id);
 }

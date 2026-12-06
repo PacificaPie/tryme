@@ -16,6 +16,7 @@ import { shootInFrame, shootOnServer } from './work-shot.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
+import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
@@ -24,7 +25,6 @@ import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-cate
 import { safePreviewURL } from './video-preview.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
-import { mountCategoryHint } from './category-hint.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
 import { createSaveSync } from './game-saves.js';
@@ -140,12 +140,10 @@ function identity(){
         <a href="#/author/${encodeURIComponent(me.id)}">${t('个人主页')}</a>
         <a href="#/following">${t('关注列表')}</a>
         <a href="#/favorites">${t('我的收藏')}</a>
-        <button type="button" data-edit-profile>${t('编辑个人资料')}</button>
       </div>
       <div class="account-group" role="group" aria-labelledby="account-creation-label">
         <p class="account-group-label" id="account-creation-label">${t('创作')}</p>
         <a href="#/studio/works">${t('创作中心')}</a>
-        <a href="#/cards">${t('我的名片')}</a>
         ${me.canOperate?'<a href="/operations.html">运营后台</a>':''}
         ${!onboardingState?.creatorReady?`<a href="#/welcome">${t('创作入门')}</a>`:''}
       </div>
@@ -242,9 +240,10 @@ async function suggestTitle(){
 }
 // The one-line description, written from the work's own content (publish-desc.js). A whole GitHub project is built
 // elsewhere and is not here to read, so it gets none.
-// The file stays chosen while the creator looks at another source, so the source the request began on is checked too:
-// a sentence about that file never lands on a link or a GitHub project.
-function suggestDesc(file){const source=publishDraft.source;void publishDesc?.suggest({file,current:()=>publishFile===file&&publishDraft.source===source});}
+function suggestDesc(file){
+  const source=publishDraft.source,githubURL=publishDraft.githubURL;
+  void publishDesc?.suggest({file,current:()=>publishFile===file&&publishDraft.source===source&&publishSource().file===file&&(source!=='github'||publishDraft.githubURL===githubURL)});
+}
 function suggestDescFromLink(){
   const url=chosenLink();if(!url)return;
   void publishDesc?.suggest({url,current:()=>chosenLink()===url});
@@ -284,7 +283,7 @@ async function renderRoute(options={}){
   notificationPage?.dispose();notificationPage=null;notificationCenter.onRoute();
   cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
-  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
+  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
@@ -337,9 +336,9 @@ async function renderDiscover(r,number){
     $('.onboarding-invitation')?.remove();
     $('#work-search')?.focus();
   });
-  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view')},onQuery:query=>{
+  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view'),page:r.params.get('page')},onQuery:query=>{
     if(number!==routeNumber)return;
-    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q)params.set('view','all');
+    const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q){params.set('view','all');if(query.page)params.set('page',query.page);}
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
@@ -533,7 +532,7 @@ function renderPublish(number){
     <form id="publish-form" class="form">
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required${d.autoDesc&&d.desc===d.autoDesc?` class="${SUGGESTED_CLASS}"`:''}>${esc(d.desc)}</textarea><p id="publish-desc-status" class="publish-desc-status" role="status" aria-live="polite"></p></div>
-      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small><div id="publish-category-hint" class="category-hint" role="status" aria-live="polite" hidden></div></div>
+      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
       <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("游戏文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除游戏文件")}" hidden>${t("移除")}</button></div></div>
@@ -551,20 +550,15 @@ function renderPublish(number){
   publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
-  const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
-  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click()});
+  const selectGameFile=async(file,pack=null)=>{publishDesc?.invalidate();githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
+  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
-  // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
-  // GitHub is in the browser and is checked like a local one; a project built in the cloud is not here to read.
-  // Confirmed pairs are kept with the draft.
-  const categoryHint=mountCategoryHint($('#publish-category-hint'),{getFile:()=>publishDraft.source==='url'||(publishDraft.source==='github'&&!publishDraft.githubImport)?null:publishFile,getCategory:()=>publishDraft.category||'',
-    setCategory:value=>{const select=$('#publish-category');if(!select)return;select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}));},
-    kept:publishDraft.categoryKept||(publishDraft.categoryKept={}),onKeep:()=>savePublish()});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
   form.addEventListener('input',event=>{
     if(!['name','desc','url','source','githubURL','category'].includes(event.target.name))return;
+    if(['source','url','githubURL'].includes(event.target.name))publishDesc?.invalidate();
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
     if(event.target.name==='url'&&publishDraft.coverSourceURL){coverFile=null;delete publishDraft.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');}
     if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
@@ -578,7 +572,7 @@ function renderPublish(number){
   $('#publish-url').addEventListener('change',()=>void suggestTitle());
   $('#publish-url').addEventListener('change',suggestDescFromLink);
   $('#game-file-remove').addEventListener('click',async()=>{
-    if(publishPending||githubPending)return;githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
+    if(publishPending||githubPending)return;publishDesc?.invalidate();githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
   // The cover slot's 「换一张」 clears the cover.
   const removeCover=async()=>{
@@ -649,7 +643,7 @@ function renderPublish(number){
   refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
@@ -657,7 +651,7 @@ async function importGithub(){
   if(githubPending||publishPending||publishDraft.source!=='github'||activeBuild())return;
   const url=publishDraft.githubURL?.trim();if(!url)return;
   if(repositoryImportBlocked(publishAvailability?.state,url)){refreshPublishState();return;}
-  suggestName(nameFromGithub(url));
+  publishDesc?.invalidate();suggestName(nameFromGithub(url));
   const owner=draftOwner,job=++githubJob,isFile=githubFileLink(url);githubPending=true;publishError='';buildPollError='';
   if(!isFile){
     if(publishDraft.githubRequest?.url!==url||['ready','failed','cancelled'].includes(matchingBuild()?.status))publishDraft.githubRequest={url,key:uid()};

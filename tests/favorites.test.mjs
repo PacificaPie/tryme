@@ -20,7 +20,8 @@ const anonymous=async(path,init={})=>{const response=await handleAPI(new Request
 test('migration 0024 is additive: existing works, interactions, cards and notifications are untouched',async t=>{
   const f=fixture(t,{through:23,operationsPrerequisite:true}),{work}=await f.publish({cover:true}),legacy=f.seed({owner:OTHER});
   assert.equal((await f.api('/api/works/'+work.id+'/like',{method:'POST',owner:OTHER,body:{liked:true}})).status,200);
-  assert.equal((await f.api('/api/works/'+work.id+'/comments',{method:'POST',owner:OTHER,body:{body:'Before favourites'}})).status,201);
+  // Historical schema: use the pre-reply-target writer's columns.
+  f.database.prepare('INSERT INTO ft_comments(id,work_id,author_id,author_name,body,created_at,idempotency_key,request_hash) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),work.id,OTHER,OTHER,'Before favourites',at(START),randomUUID(),'legacy-hash');
   assert.equal((await f.api('/api/creators/'+OWNER+'/follow',{method:'POST',owner:OTHER,body:{following:true}})).status,200);
   assert.equal((await f.api('/api/cards',{method:'POST',body:{name:'Creator',bio:'',template:'editorial',workIds:[work.id]}})).status,201);
   const objects=type=>f.database.prepare("SELECT name FROM sqlite_master WHERE type=? AND name NOT LIKE 'sqlite_%' ORDER BY name").all(type).map(row=>row.name);

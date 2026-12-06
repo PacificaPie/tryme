@@ -188,6 +188,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 /* 加载更多 matches the sort button: a quiet filled pill. */
 .discovery-page .feed-pagination>.button{height:40px;min-width:132px;border:0;border-radius:999px;background:var(--soft);color:var(--text);font-weight:600}
 .discovery-page .feed-pagination>.button:not(:disabled):hover{border:0;background:var(--surface-hover)}
+/* 看全部 pages by number alone: quiet numbers, the page you are on an ink circle like a picked chip.
+   Every button is at least 44px tall, so a number is 44px wide too and the circle stays round. */
+.discovery-page .feed-pages{display:flex;align-items:center;justify-content:center;gap:4px}
+.discovery-page .feed-pages[hidden]{display:none}
+.discovery-page .feed-pages button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 8px;border:0;border-radius:999px;background:none;color:var(--text-secondary);font:inherit;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;transition:background var(--motion-fast),color var(--motion-fast)}
+.discovery-page .feed-pages button:hover{background:var(--soft);color:var(--text)}
+.discovery-page .feed-pages button[aria-current=page]{background:var(--text);color:var(--surface);font-weight:600;cursor:default}
+.discovery-page .feed-page-gap{min-width:20px;color:var(--text-secondary);text-align:center}
+.discovery-page #discovery-results:focus{outline:none}
 
 /* 看全部 uses the site's own levels: a small ← 发现, then the categories as text tabs with an ink
    underline, like the notification filters. */
