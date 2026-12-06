@@ -10,6 +10,8 @@ import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCar
 import { createNotificationCenter } from './notifications.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
+import { mountCoverSlot, captureMode, coverShowsWork } from './cover-slot.js';
+import { openCaptureWindow } from './capture-window.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
@@ -445,6 +447,9 @@ async function renderData(r,number){
 function openDraftDB(){return new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('unavailable'));return;}const req=indexedDB.open('funtrack-real-drafts',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function fileStore(action,key,value,unscoped=false){key=(unscoped?'':fileScope)+key;let db;try{db=await openDraftDB();return await new Promise((resolve,reject)=>{const tx=db.transaction('files',action==='get'?'readonly':'readwrite'),store=tx.objectStore('files');const req=action==='get'?store.get(key):action==='delete'?store.delete(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error||req.error);tx.onerror=()=>reject(tx.error||req.error);});}catch{return null;}finally{db?.close();}}
 function refreshCoverPreview(){if(coverPreview)URL.revokeObjectURL(coverPreview);coverPreview=coverFile?URL.createObjectURL(coverFile):'';}
+// Called where the work itself changes, not on render: the restored file is a new object after every reload.
+// The caller saves the draft and refreshes the page.
+function dropWorkCover(){if(!coverFile||!coverShowsWork(publishDraft.coverOrigin))return;coverFile=null;delete publishDraft.coverOrigin;refreshCoverPreview();const img=$('#cover-preview');if(img){img.removeAttribute('src');img.hidden=true;}const input=$('#cover-file');if(input)input.value='';void fileStore('delete','cover');}
 const buildSteps=['queued','fetching','installing','building','packaging'];
 const buildLabels={queued:"等待构建",fetching:"导入源码",installing:"安装依赖",building:"构建项目",packaging:"整理运行包",ready:"构建完成",failed:"构建失败",cancelled:"已取消"};
 function matchingBuild(){const build=publishDraft.githubBuild;return build?.id&&build.inputURL===publishDraft.githubURL?.trim()?build:null;}
@@ -534,7 +539,7 @@ function renderPublish(number){
   publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
-  const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
+  const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));},onRemove:()=>$('#game-file-remove').click()});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
   // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
@@ -550,6 +555,7 @@ function renderPublish(number){
     if(!['name','desc','url','source','githubURL','category'].includes(event.target.name))return;
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
     if(event.target.name==='url'&&publishDraft.coverSourceURL){coverFile=null;delete publishDraft.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');}
+    if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
     publishDraft[event.target.name]=event.target.value;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();if(event.target.name==='source'){pollGithubBuild();if(event.target.value==='github')publishAvailability?.refresh();}
   });
   $('#game-file').addEventListener('change',async event=>{
@@ -559,22 +565,25 @@ function renderPublish(number){
   });
   $('#publish-url').addEventListener('change',()=>void suggestTitle());
   $('#game-file-remove').addEventListener('click',async()=>{
-    if(publishPending||githubPending)return;githubJob++;publishFile=null;publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
+    if(publishPending||githubPending)return;githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
-  $('#cover-file-remove').addEventListener('click',async()=>{
-    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');$('#cover-file')?.focus();
-  });
+  // One path for the remove button on the cover step and for the cover slot's reset.
+  const removeCover=async()=>{
+    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');
+  };
+  $('#cover-file-remove').addEventListener('click',async()=>{if(publishPending)return;await removeCover();$('#cover-file')?.focus();});
   $('#github-read').addEventListener('click',importGithub);$('#build-cancel').addEventListener('click',cancelGithubBuild);pollGithubBuild();
   $('#publish-import-availability').addEventListener('click',event=>{
     if(event.target.closest('[data-import-check]'))publishAvailability?.refresh();
     if(event.target.closest('[data-import-local]')&&!publishPending&&!githubPending){const input=$('input[name="source"][value="html"]',form);input.checked=true;input.dispatchEvent(new Event('input',{bubbles:true}));$('#game-file').focus();}
   });
   // One path for a cover the creator picked and for one they accepted from the AI helper.
-  const useCoverFile=async(file,input=null)=>{
+  // `origin` names where the picture came from for the slot's label: upload, capture or server.
+  const useCoverFile=async(file,input=null,origin='upload')=>{
     const error=coverFileError(file);if(error){publishError=error;if(input)input.value='';refreshPublishState();return;}
-    coverFile=file;delete publishDraft.coverSourceURL;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
+    coverFile=file;delete publishDraft.coverSourceURL;publishDraft.coverOrigin=origin;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
   };
-  $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(file)return useCoverFile(file,event.target);});
+  $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;const done=useCoverFile(file,event.target);focusCoverSlot();return done;});
   // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
   const publishAi=mountPublishAi(form,{api,isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file);},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===2&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:''};},
@@ -582,10 +591,32 @@ function renderPublish(number){
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
     getCoverSource:async()=>coverFile});
-  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile)}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
+  // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
+  const slotRoot=$('.publish-cover-slot-body',form);
+  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending});
+  // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set.
+  const focusCoverSlot=(fallback='upload')=>($('[data-cover-reset]',slotRoot)||$('[data-cover-'+fallback+']',slotRoot)||$('[data-cover-upload]',slotRoot))?.focus({preventScroll:true});
+  const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
+  let captureWindow=null;
+  const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
+  const coverSlot=mountCoverSlot(slotRoot,{getState:coverSlotState,
+    onUpload:()=>$('#cover-file').click(),
+    onDropFile:file=>{void useCoverFile(file);focusCoverSlot();},
+    onReset:()=>{void removeCover();focusCoverSlot();},
+    onCapture:()=>{
+      const source=publishSource(),mode=captureMode(source);if(!mode||publishPending||githubPending)return;
+      // A shot is only used for the work the window was opened for, and never while publishing.
+      const opened=sourceKey(),work=publishFile;
+      captureWindow=openCaptureWindow({mode,file:source.file,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
+        returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
+        onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
+    }});
+  let coverSlotShown=JSON.stringify(coverSlotState());
+  const refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();publishAi.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();}};
+  publishWizard={refresh(){folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
@@ -597,14 +628,14 @@ async function importGithub(){
   const owner=draftOwner,job=++githubJob,isFile=githubFileLink(url);githubPending=true;publishError='';buildPollError='';
   if(!isFile){
     if(publishDraft.githubRequest?.url!==url||['ready','failed','cancelled'].includes(matchingBuild()?.status))publishDraft.githubRequest={url,key:uid()};
-    publishDraft.githubImport=null;publishDraft.githubBuild=null;savePublish();
+    publishDraft.githubImport=null;publishDraft.githubBuild=null;dropWorkCover();savePublish();
   }
   const requestKey=publishDraft.githubRequest?.key;refreshPublishState();
   try{
     if(isFile){
       const data=await api('/api/imports/github',{method:'POST',body:{url}});
       if(owner!==draftOwner||job!==githubJob||publishDraft.source!=='github'||publishDraft.githubURL?.trim()!==url)return;
-      publishFile=new File([data.html],data.filename,{type:'text/html'});publishDraft.githubBuild=null;publishDraft.githubImport={url,sourceUrl:data.sourceUrl,repository:data.repository,commitSha:data.commitSha,path:data.path};publishDraft.key=uid();savePublish();await fileStore('put','game',publishFile);
+      publishFile=new File([data.html],data.filename,{type:'text/html'});dropWorkCover();publishDraft.githubBuild=null;publishDraft.githubImport={url,sourceUrl:data.sourceUrl,repository:data.repository,commitSha:data.commitSha,path:data.path};publishDraft.key=uid();savePublish();await fileStore('put','game',publishFile);
     }else{
       const {build}=await api('/api/builds',{method:'POST',headers:{'Idempotency-Key':requestKey},body:{url}});
       if(owner!==draftOwner||publishDraft.githubRequest?.key!==requestKey||publishDraft.githubURL?.trim()!==url)return;
