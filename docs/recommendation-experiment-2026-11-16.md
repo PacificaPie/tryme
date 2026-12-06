@@ -1,5 +1,7 @@
 # Funtrack 推荐实验 v1
 
+> 2026-12-06 起，默认「推荐」排序改为「浏览量前 5、点赞 6–10、其余按发布时间」（`hot-v1`），本文的推荐分不再参与排序。互评贡献照旧记录。见 [Feed 默认排序](feed-hot-order-2026-12-06.md)。
+
 本轮落实用户确认的“试玩别人作品后点赞或反馈，给自己的作品少量加权”。已部署至 [独立测试站](https://funtrack-staging.zhayizha-pacificapie.workers.dev/site)，Worker 版本 `0a323078-abc1-4f94-84ca-f5de1a9f8fef`。仍使用临时域名与 Clerk 测试登录；未改动原 Sites、production 库或独立云构建器。
 
 这是全站共享的推荐排序，不是根据个人兴趣定制的信息流。默认 Feed 使用推荐，保留最新发布、最多点赞、最多讨论；公开作者页和旧 API 的默认仍是最新。
