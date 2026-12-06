@@ -11,7 +11,8 @@ import {NEW_CARD_STYLE} from '../public/card-templates.js';
 import {sourceForm,publishSourceKey} from '../public/publish-draft.js';
 import {folderFieldMarkup,folderSummary} from '../public/folder-upload.js';
 import {publishPromptsMarkup,publishPrompt} from '../public/publish-prompts.js';
-import {publishPolishMarkup,publishAiCoverMarkup} from '../public/publish-ai.js';
+import {publishAiCoverMarkup} from '../public/publish-ai.js';
+import {SUGGESTED_CLASS} from '../public/publish-desc.js';
 import {publishResumeMarkup} from '../public/creator-workspace.js';
 import {PICKABLE_CATEGORIES} from '../public/work-categories.js';
 import {HTML_UPLOAD_HINT,htmlFileError,uploadSizeHint} from '../public/import-status.js';
@@ -32,7 +33,7 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
   setLocale(locale);
   try{
     let html='';
-    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishPolishMarkup,publishAiCoverMarkup,publishDraft:draft,coverFile:null,coverPreview:'',
+    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishAiCoverMarkup,SUGGESTED_CLASS,publishDraft:draft,coverFile:null,coverPreview:'',
       refreshCoverPreview(){},fileStore:async()=>{},savePublish(){},applyHTML:markup=>{html=markup;return false;}});
     vm.runInContext(production('head','renderPublish'),context);context.renderPublish(1);
     return html;
