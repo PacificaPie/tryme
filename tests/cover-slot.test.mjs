@@ -176,6 +176,8 @@ test('the publish page shoots the current work once and forgets it when the work
   assert.match(shoot,/captureMode\(source\)/);assert.match(shoot,/shootInFrame\(source\.file\)/);assert.match(shoot,/shootOnServer\(\{api,draft:\(\)=>publishUploadDraft\?\.state,fetchImage\}\)/);
   assert.match(shoot,/workShot\.file===publishFile&&workShot\.key===key/,'A kept shot is reused only for the same file and source');
   assert.match(shoot,/if\(publishFile!==file\|\|sourceKey\(\)!==key\)return null;/,'A shot of a work that changed meanwhile is never used');
+  // A server shot counts against the work's daily captures: one that failed is not asked for again for the same work.
+  assert.match(shoot,/\(workShot\.blob\|\|mode==='server'\)\)return workShot\.blob;/);assert.match(shoot,/if\(blob\|\|mode==='server'\)workShot=\{file,key,blob\};/);
   assert.match(site,/getCoverSource:shootWork/);assert.doesNotMatch(site,/getCoverSource:async\(\)=>coverFile/);
   assert.match(site,/getLink:\(\)=>publishDraft\.source==='url'\?String\(publishDraft\.url\|\|''\)\.trim\(\):''/);
 });

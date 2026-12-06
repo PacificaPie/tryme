@@ -607,10 +607,11 @@ function renderPublish(number){
   let workShot={file:null,key:'',blob:null};
   const shootWork=async()=>{
     const source=publishSource(),key=sourceKey(),mode=captureMode(source),file=publishFile;
-    if(workShot.blob&&workShot.file===publishFile&&workShot.key===key)return workShot.blob;
+    // A server shot counts against the work's daily captures, so one that failed is not asked for again for this work.
+    if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
     const blob=mode==='frame'?await shootInFrame(source.file):mode==='server'?await shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):null;
     if(publishFile!==file||sourceKey()!==key)return null;
-    if(blob)workShot={file,key,blob};
+    if(blob||mode==='server')workShot={file,key,blob};
     return blob;
   };
   const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
