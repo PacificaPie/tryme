@@ -30,7 +30,7 @@ test('with no key the three entries are reported off, so the browser never shows
 test('with a key the browser’s requests are accepted as sent and answered in the shape it reads',async t=>{
   const f=fixture(t,{bindings:{OPENAI_API_KEY:KEY}}),calls=provider(t);
   const before=(await f.api('/api/ai/capabilities')).capabilities;
-  assert.deepEqual(before,{polish:{enabled:true,remaining:10},cover:{enabled:true,remaining:3},portrait:{enabled:true,remaining:3}});
+  assert.deepEqual(before,{describe:{enabled:false,remaining:0},polish:{enabled:true,remaining:10},cover:{enabled:true,remaining:3},portrait:{enabled:true,remaining:3}});
   // Polish: exactly the body public/publish-ai.js builds.
   const pageText=pageTextFromHTML('<h1>小小宇宙</h1><script>x()</script><p>点 5 下星星过关</p>');
   const polished=await f.api('/api/ai/polish',{method:'POST',body:{name:'小小宇宙',category:'game',draft:'点星星',pageText}});
