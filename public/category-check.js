@@ -2,11 +2,15 @@
 // filed under websites (or the other way round). Fixed rules over the file's text: no model, no network,
 // and never a verdict. The creator's choice always stands; this only decides whether to ask.
 //
-// suggestCategory(html) → {suggestion:'website'|'game'|'other'|null, scores, reasons}
+// suggestCategory(html) → {suggestion:'website'|'game'|null, scores, reasons}
 // categoryMismatch(html, chosen) → null, or {suggestion, reasons} when the evidence clearly points elsewhere.
 // mismatchFrom(result, chosen) does the same from an earlier suggestCategory result.
 //
 // Reasons are Chinese message keys for t().
+//
+// Only categories a creator can still choose are suggested or compared (work-categories.js). The retired one is
+// still scored and reported in `scores`, but never suggested, and a choice of it is never questioned.
+import { isPickableCategory } from './work-categories.js';
 
 // A bundle is mostly embedded images, audio and models; its markup and code are small. Those are removed first,
 // so the code is still read when megabytes of assets come before it. What remains is capped to keep the scan quick.
@@ -93,7 +97,7 @@ export function suggestCategory(input) {
   // A site with a small decorative animation is still a site.
   if (text.length >= 1500 && landmarks >= 2 && !keyboard && !engine) scores.game = Math.max(0, scores.game - 1);
 
-  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]), [best, top] = ranked[0], margin = top - ranked[1][1];
+  const ranked = Object.entries(scores).filter(([id]) => isPickableCategory(id)).sort((a, b) => b[1] - a[1]), [best, top] = ranked[0], margin = top - ranked[1][1];
   // Below this there is too little to go on; too close a call is not worth interrupting anyone for.
   const suggestion = top >= 3 && margin >= 1.5 ? best : null;
   return { suggestion, scores, reasons: suggestion ? reasons[suggestion].slice(0, 3) : [] };
@@ -101,7 +105,7 @@ export function suggestCategory(input) {
 
 // From a result of suggestCategory, so a file is scanned once however often the chosen category changes.
 export function mismatchFrom(result, chosen) {
-  if (!result || !['website', 'game', 'other'].includes(chosen)) return null;
+  if (!result || !isPickableCategory(chosen)) return null;
   if (!result.suggestion || result.suggestion === chosen) return null;
   // Only speak up when the chosen category has little going for it as well.
   if (result.scores[chosen] >= result.scores[result.suggestion] - 1.5) return null;

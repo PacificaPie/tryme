@@ -1,7 +1,8 @@
 import {t,registerMessages} from './i18n.js';
+import {isPickableCategory} from './work-categories.js';
 registerMessages({
  '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','选择封面':'Choose cover','预览结果':'Preview result',
- '选择作品的来源':'Choose where your work comes from','上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。':'Upload a single HTML file or a folder, import a GitHub project, or enter a live website URL.',
+ '选择作品的来源':'Choose where your work comes from',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '准备好第一眼的样子':'Choose the first impression','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。':'Upload a cover or make one with AI. You can also publish now and add a cover later.',
  '有自己的封面？可以先选好，没有就由我们画一张。':'Have your own cover? Choose it now, or we will draw one for you.',
@@ -19,8 +20,10 @@ registerMessages({
 export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url']);
 // A stored draft with a source this page does not know becomes a file upload
 // from the first step. Its text is kept; media prepared for it is not reused.
+// A category that is no longer offered is cleared, so the creator picks one of the current ones.
 export function normalizePublishDraft(draft){
  const rest={...draft};
+ if(rest.category&&!isPickableCategory(rest.category))rest.category='';
  if(PUBLISH_SOURCES.includes(rest.source))return rest;
  const {media,upload,...kept}=rest;
  return {...kept,source:'html',step:0};
@@ -34,7 +37,7 @@ export function publishStepIssue(step,{source,file,ready,url,name,desc,category}
   else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
   else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
  }
- if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!['website','game','other'].includes(category))return {field:'publish-category',message:'请选择作品类型。'};}
+ if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};}
  return null;
 }
 const labels=['选择作品','填写介绍','选择封面','预览结果'];
@@ -50,8 +53,8 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
  move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
  move(2,[form.querySelector('#publish-upload-status'),field('cover-file')]);
- const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。','让大家一眼知道这是什么、有什么值得体验。','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。'];
- panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2><p>${t(subtitles[i])}</p>`;p.prepend(intro);});
+ const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。'];
+ panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
  const existing=document.createElement('div');existing.className='publish-existing-cover';existing.innerHTML=`<p>${t('有自己的封面？可以先选好，没有就由我们画一张。')}</p><button type="button" class="button quiet small" data-existing-cover>${t('选择已有封面')}</button>`;panels[1].append(existing);
  const selectExisting=()=>form.querySelector('#cover-file')?.click();existing.querySelector('button').addEventListener('click',selectExisting);
  const status=document.createElement('div');status.className='publish-background-status';status.setAttribute('role','status');panels[1].append(status);

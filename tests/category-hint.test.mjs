@@ -37,7 +37,7 @@ test('keeping the choice silences the note for that file and category only, and 
   const f=fixture();await f.hint.refresh();f.press({keep:true});
   assert.equal(f.root.innerHTML,'');assert.deepEqual(f.state.keeps,[{[fileKey(f.state.selected)]:'website'}]);
   await f.hint.refresh();assert.equal(f.root.innerHTML,'','The same pair stays quiet');
-  f.state.chosen='other';await f.hint.refresh();assert.match(f.root.innerHTML,/看起来更像/,'A different wrong category is a new question');
+  f.state.chosen='other';await f.hint.refresh();assert.equal(f.root.innerHTML,'','The retired category is never questioned');
   f.state.chosen='website';f.state.selected=file(game,'another.html',2);await f.hint.refresh();assert.match(f.root.innerHTML,/看起来更像/,'So is a different file');
   // A draft restored after a reload brings its confirmations with it.
   const restored=fixture({kept:{[fileKey(file(game))]:'website'}});await restored.hint.refresh();assert.equal(restored.root.innerHTML,'');assert.equal(restored.state.reads,0,'A confirmed pair is not even read');

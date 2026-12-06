@@ -29,8 +29,10 @@ const samples={
   bare:page('<button>点我</button>'),
 };
 
-test('typical works are recognised: games, websites and interactive pieces',()=>{
-  const expected={snake:'game',platformer:'game',quiz:'game',portfolio:'website',landing:'website',particles:'other',shaderToy:'other',synth:'other'};
+test('typical works are recognised as games or websites; interactive pieces are scored but never suggested',()=>{
+  // 可交互趣味作品 is retired (PM 组会 2026-12-05): toy-like pages still score as `other`, and get no suggestion.
+  for(const name of ['particles','shaderToy','synth']){const result=suggestCategory(samples[name]);assert.equal(result.suggestion,null,name);assert(result.scores.other>=3&&result.scores.other>result.scores.game,name+': '+JSON.stringify(result.scores));}
+  const expected={snake:'game',platformer:'game',quiz:'game',portfolio:'website',landing:'website'};
   for(const [name,category] of Object.entries(expected)){
     const result=suggestCategory(samples[name]);
     assert.equal(result.suggestion,category,`${name}: ${JSON.stringify(result.scores)}`);
@@ -56,8 +58,9 @@ test('a decorative animation does not turn a site into a game, and code full of 
 test('the publish page is told only when the chosen category clearly disagrees with the file',()=>{
   assert.deepEqual(categoryMismatch(samples.snake,'game'),null);assert.deepEqual(categoryMismatch(samples.portfolio,'website'),null);assert.deepEqual(categoryMismatch(samples.particles,'other'),null);
   const gameAsSite=categoryMismatch(samples.snake,'website');assert.equal(gameAsSite.suggestion,'game');assert(gameAsSite.reasons.includes('有键盘操作'));
-  assert.equal(categoryMismatch(samples.portfolio,'game').suggestion,'website');assert.equal(categoryMismatch(samples.platformer,'other').suggestion,'game');
-  assert.equal(categoryMismatch(samples.shaderToy,'game').suggestion,'other');
+  assert.equal(categoryMismatch(samples.portfolio,'game').suggestion,'website');
+  // The retired category is never suggested, and an old choice of it is never questioned.
+  assert.equal(categoryMismatch(samples.platformer,'other'),null);assert.equal(categoryMismatch(samples.shaderToy,'game'),null);assert.equal(categoryMismatch(samples.shaderToy,'website'),null);
   // Nothing to say about unclear files or unknown categories; the creator's choice stands.
   for(const chosen of ['website','game','other'])assert.equal(categoryMismatch(samples.calculator,chosen),null);
   for(const chosen of [undefined,'','html','all'])assert.equal(categoryMismatch(samples.snake,chosen),null);
