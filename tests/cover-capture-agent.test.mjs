@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {CAPTURE_SIZE,isBlankPixels,CAPTURE_AGENT_SOURCE} from '../public/cover-capture-agent.js';
 
 const W=32,H=20;
@@ -25,4 +26,15 @@ test('the agent source is a self-contained script without network calls',()=>{
 });
 test('the agent source can sit inside an inline script',()=>{
   assert.doesNotMatch(CAPTURE_AGENT_SOURCE,/<\/script|<!--/i);
+});
+test('names the work declares later cannot cut the agent off from the page',()=>{
+  const posted=[],frames=[],listeners=[],page={postMessage:(m,o)=>posted.push([m,o])};
+  const ctx=vm.createContext({parent:page,document:{},setTimeout,clearTimeout,
+    requestAnimationFrame:cb=>frames.push(cb),addEventListener:(t,f)=>t==='message'&&listeners.push(f)});
+  ctx.window=ctx;
+  vm.runInContext(CAPTURE_AGENT_SOURCE,ctx);
+  vm.runInContext('let parent=null;setTimeout=null;getComputedStyle=null;Image=null;XMLSerializer=null;Object.assign=null;',ctx);
+  listeners.forEach(f=>f({source:page,data:{type:'tryme-capture',id:'a'}}));
+  frames.splice(0).forEach(cb=>cb(0));
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)),[[{type:'tryme-capture-result',id:'a',ok:false,reason:'error'},'*']]);
 });
