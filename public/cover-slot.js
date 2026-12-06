@@ -24,8 +24,9 @@ const BASIS_LABEL={screenshot:'AI 画的 · 参考作品截图',description:'AI 
 const ORIGIN_LABEL={upload:'上传的图片',capture:'从作品里截的',server:'开屏截图',ai:'AI 画的'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-// A shot from the work shows that work, so it goes when the work changes; an uploaded picture is the creator's own and stays.
-export const coverShowsWork=origin=>origin==='capture'||origin==='server';
+// A shot from the work shows that work, and an AI cover is drawn from it and carries its name, so both go when the work
+// changes; an uploaded picture is the creator's own and stays.
+export const coverShowsWork=origin=>origin==='capture'||origin==='server'||origin==='ai';
 
 export function captureMode({source,file,buildId}={}){
   if(source==='url'||buildId)return 'server';

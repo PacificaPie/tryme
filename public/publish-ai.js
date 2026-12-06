@@ -73,7 +73,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
   const manualKey=crypto.randomUUID();
   const context=()=>getCoverContext?.()||{key:manualKey,draftId:manualKey,active:true,choice:'manual'};
   const currentName=()=>form.elements.name.value.trim().slice(0,80);
-  let last=null,background=null,backgroundName=null,titled=null,titledURL='',composing=0,nameTimer=null;
+  let last=null,background=null,backgroundName=null,titled=null,titledFor=null,titledURL='',composing=0,nameTimer=null;
   const cover=createCoverSuggestionController({
     getContext:context,saved:savedCovers,persist:persistCovers,restore:restoreCover,
     async generate(snapshot){
@@ -118,9 +118,10 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
   });
   // The picture shown is the background with the current name on it. A failed composition shows the background as it is.
   const titleOf=(file,name)=>Promise.resolve().then(()=>compose(file,name,{fit:fitCover})).catch(()=>fitCover(file));
-  function show(file){
+  // titledFor: the background and name the shown picture was made from (a newer one may still be on its way).
+  function show(file,made=null){
     if(titledURL){URL.revokeObjectURL(titledURL);urls.delete(titledURL);}
-    titled=file;titledURL=file?URL.createObjectURL(file):'';
+    titled=file;titledFor=made;titledURL=file?URL.createObjectURL(file):'';
     if(titledURL){urls.add(titledURL);q('[data-ai-image]').src=titledURL;}
   }
   function retitle(){
@@ -128,7 +129,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
     if(file===background&&name===backgroundName)return;
     background=file;backgroundName=name;const token=++composing;
     if(!file){show(null);return;}
-    titleOf(file,name).then(made=>{if(token!==composing||!alive())return;show(made);render();},()=>{if(token!==composing||!alive())return;show(null);render();});
+    titleOf(file,name).then(made=>{if(token!==composing||!alive())return;show(made,{file,name});render();},()=>{if(token!==composing||!alive())return;show(null);render();});
   }
   function render(){
     if(!alive()||!last)return;
@@ -153,7 +154,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
   // The accepted cover carries the name as it is now; the one already shown is reused when it is current.
   const useSuggestion=async()=>{
     if(context().pending)return;
-    const name=currentName(),ready=titled&&background===cover.state.file&&backgroundName===name?titled:null;
+    const name=currentName(),ready=titled&&titledFor?.file===cover.state.file&&titledFor.name===name?titled:null;
     const file=cover.accept();if(!file)return;
     let made;try{made=ready||await titleOf(file,name);}catch{return;}
     if(alive())applyCover(made);

@@ -189,3 +189,17 @@ test('the slot shows the titled picture and follows a later name change',async t
   helper.dispose();
 });
 
+test('accepting while the new title is still being laid on uses the new title',async()=>{
+  const f=page({answers:PNG_ANSWER});const holds=[];
+  // The first composition is instant; later ones wait until released.
+  const compose=async(background,name)=>{f.composed.push({background,name});if(f.composed.length>1)await new Promise(resolve=>holds.push(resolve));return new File([name],'ai-cover.jpg',{type:'image/jpeg'});};
+  const helper=mountPublishAi(f.form,{api:f.api,compose,getCoverContext:()=>manual,getCoverSource:async()=>shot(),applyCover:file=>f.applied.push(file),onCover(){}});await settle();
+  await helper.cover.draw();await settle();
+  f.form.elements.name.value='新名';f.form.elements.name.listeners.input();
+  await new Promise(resolve=>setTimeout(resolve,250));
+  assert.equal(f.composed.at(-1).name,'新名','The new title is being laid on');
+  const done=helper.cover.use();await settle();holds.forEach(release=>release());await done;await settle();
+  assert.equal(f.applied.length,1);assert.equal(await f.applied[0].text(),'新名');
+  helper.dispose();
+});
+

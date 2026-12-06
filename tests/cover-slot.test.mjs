@@ -69,12 +69,12 @@ test('the publish page wires the slot to the cover file, the capture window and 
   for(const id of ['cover-preview','cover-file-name','cover-file-remove'])assert.doesNotMatch(site,new RegExp('#'+id));
 });
 
-test('a cover shot from the work belongs to that work; an uploaded one is the creator\'s own',()=>{
+test('a cover shot or drawn from the work belongs to that work; an uploaded one is the creator\'s own',()=>{
   assert.equal(coverShowsWork('capture'),true);
   assert.equal(coverShowsWork('server'),true);
   assert.equal(coverShowsWork('upload'),false);
-  // An accepted AI drawing is kept like an upload: the creator chose it.
-  assert.equal(coverShowsWork('ai'),false);
+  // An AI cover is drawn from the work and carries its name, so it belongs to that work too.
+  assert.equal(coverShowsWork('ai'),true);
   // A saved cover without an origin is an upload.
   assert.equal(coverShowsWork(undefined),false);
 });
