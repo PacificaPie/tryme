@@ -12,6 +12,7 @@ import { mountPublishWizard, publishProgress, normalizePublishDraft } from './pu
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
 import { mountCoverSlot, captureMode, coverShowsWork } from './cover-slot.js';
 import { openCaptureWindow } from './capture-window.js';
+import { shootInFrame, shootOnServer } from './work-shot.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
@@ -594,12 +595,25 @@ function renderPublish(number){
   // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
   // On this page a cover is drawn only when asked, and the drawing is shown in the cover slot.
   let aiCover=null,refreshCoverSlot=()=>{};
-  const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
+  const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
+  const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
+  // The AI cover's screenshot of the work: taken out of sight when a draw uses it, kept for this work only, never shown.
+  let workShot={file:null,key:'',blob:null};
+  const shootWork=async()=>{
+    const source=publishSource(),key=sourceKey(),mode=captureMode(source),file=publishFile;
+    // A server shot counts against the work's daily captures, so one that failed is not asked for again for this work.
+    if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
+    const blob=mode==='frame'?await shootInFrame(source.file):mode==='server'?await shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):null;
+    if(publishFile!==file||sourceKey()!==key)return null;
+    if(blob||mode==='server')workShot={file,key,blob};
+    return blob;
+  };
+  const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
-    getCoverSource:async()=>coverFile});
+    getCoverSource:shootWork});
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
@@ -609,9 +623,7 @@ function renderPublish(number){
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
   // A drawing takes about half a minute; focus only returns to the slot if the creator has not moved on.
   const focusIfStill=fallback=>{const active=document.activeElement;if(!active||active===document.body||slotRoot.contains(active))focusCoverSlot(fallback);};
-  const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
   let captureWindow=null;
-  const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
   const coverSlot=mountCoverSlot(slotRoot,{getState:coverSlotState,
     onUpload:()=>$('#cover-file').click(),
     onDropFile:file=>{void useCoverFile(file);focusCoverSlot();},
