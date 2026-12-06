@@ -18,15 +18,27 @@ const unescape=value=>value.replace(/&(amp|lt|gt|quot|#39);/g,(_,name)=>({amp:'&
 test('each source has a Chinese and an English prompt that states the real upload limit',()=>{
   assert.deepEqual([...PROMPT_SOURCES],['html','folder','github']);
   assert.equal(HTML_MAX_BYTES,SERVER_HTML_MAX_BYTES);
-  const limit=String(HTML_MAX_BYTES/MiB)+' MiB';assert.equal(limit,'16 MiB');
+  // Sizes are stated in MB only, rounded down: 16,777,216 bytes is stated as 16 MB.
+  const limit=Math.floor(HTML_MAX_BYTES/1000000)+' MB';assert.equal(limit,'16 MB');
   for(const name of PROMPT_SOURCES){
     const zh=publishPrompt(name,'zh-CN'),en=publishPrompt(name,'en');
     assert.match(zh,chinese,name);assert.doesNotMatch(en,chinese,name);
-    for(const text of [zh,en]){assert(text.includes(limit),name);assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{/,name);assert(text.length>600&&text.length<6000,name);}
+    for(const text of [zh,en]){assert(text.includes(limit),name);assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{/,name);assert(text.length>600&&text.length<9000,name);assert.doesNotMatch(text,/MiB/,name);}
     // A prompt is sent with a project, so it must name the platform and end by asking for a report.
     assert.match(zh,/TryMe/);assert.match(zh,/做完后请告诉我/);assert.match(en,/TryMe/);assert.match(en,/When you finish, tell me/);
-    // Nothing the platform does not have is promised. Saves kept with the account do exist (see the next test).
-    assert.doesNotMatch(zh,/排行榜|联机|多人/);assert.doesNotMatch(en,/leaderboard|multiplayer/i);
+    // The AI checks and asks before changing anything, and checks its output before handing it over.
+    assert.match(zh,/第一步问完我再动手/);assert.match(en,/ask me what step 1 asks before you change anything/);
+    assert.match(zh,/交付前自检/);assert.match(en,/Check before you deliver/);
+    // Network and multiplayer are not promised: they are named as what this source cannot do, with the way out.
+    assert.match(zh,/多人游戏.*不能联网.*先停下来告诉我.*「已有网站」发布.*不要为了能上传就删掉/s);
+    assert.match(en,/multiplayer.*no network access.*stop and tell me.*"Live website" source.*Do not remove these features/s);
+    // A save is asked about, not added unasked.
+    assert.match(zh,/没有：问我要不要加存档。我说要再加，我说不要就不加。/);assert.match(en,/ask me whether to add saving\. Add it only if I say yes/);
+    // The work is kept as it is.
+    assert.match(zh,/不要为了变小而降帧、降分辨率/);assert.match(en,/Do not lower the frame rate or resolution/);
+    // Every pre-delivery check is there.
+    for(const item of [/打开试玩：/,/控制台没有报错/,/搜索产物：.*eval、new Function、import\(、new Worker、WebAssembly、indexedDB、document\.cookie/,/量大小：.*不超过 /,/对比原作品：帧率、分辨率/,/390×844 竖屏再试一次/,/交付前自检每一项的结果/])assert.match(zh,item,name);
+    for(const item of [/Play it: /,/console shows no errors/,/Search the output: .*eval, new Function, import\(, new Worker, WebAssembly, indexedDB or document\.cookie/,/Measure it: .*must not exceed /,/Compare with the original: the same frame rate/,/390×844 portrait screen and try again/,/The result of each pre-delivery check/])assert.match(en,item,name);
   }
   // The interface language picks the prompt; an unknown source or language falls back safely.
   setLocale('en');try{assert.equal(publishPrompt('folder'),publishPrompt('folder','en'));}finally{setLocale('zh-CN');}
@@ -59,7 +71,7 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
   ];
   const zh=publishPrompt('html','zh-CN');
   for(const [statement,holds] of claims){assert.match(zh,statement);assert.equal(holds(),true,String(statement));}
-  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,12))assert.match(publishPrompt(name,'zh-CN'),statement,name);
+  for(const name of ['folder','github'])for(const [statement] of claims.slice(0,-1))assert.match(publishPrompt(name,'zh-CN'),statement,name);
   for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');assert.match(en,new RegExp('Save with localStorage: TryMe keeps it with the player.s account'));assert(en.includes('under '+SAVE_MAX_BYTES/1024+' KB'),name);assert.doesNotMatch(en,/Nothing can be stored/);}
   assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
   const rules=source('lib/funtrack/rules.mjs');assert.match(rules,/complete:function/);assert.match(zh,/window\.funtrack\?\.complete/);
@@ -78,8 +90,8 @@ test('the GitHub prompt states the limits and project rules the repository build
   const types=new Function('return '+bundle.match(/const types=(\{[^}]+\})/)[1])();
   assert.deepEqual(PROMPT_FACTS.assetTypes,Object.keys(types).map(key=>key.slice(1)));
   for(const type of PROMPT_FACTS.assetTypes)assert(ASSET_TYPES[type],type);
-  for(const fact of ['64 MiB','256 MiB','32 MiB','5000 项','16 MiB','版本 5–7','v2 或 v3','最多 4 分钟','最多 3 分钟','最多 8 分钟','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(zh.includes(fact),fact);
-  for(const fact of ['64 MiB','256 MiB','32 MiB','5000 files','16 MiB','version 5–7','v2 or v3','up to 4 minutes','up to 3 minutes','up to 8 minutes','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(en.includes(fact),fact);
+  for(const fact of ['64 MB','256 MB','32 MB','5000 项','16 MB','版本 5–7','v2 或 v3','最多 4 分钟','最多 3 分钟','最多 8 分钟','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(zh.includes(fact),fact);
+  for(const fact of ['64 MB','256 MB','32 MB','5000 files','16 MB','version 5–7','v2 or v3','up to 4 minutes','up to 3 minutes','up to 8 minutes','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(en.includes(fact),fact);
   // The rules the builder checks, each named in the prompt.
   for(const [rule,statement] of [[/pkg\.workspaces/,/不支持 workspaces/],[/pkg\.scripts\?\.build/,/有 build 脚本/],[/registry\.npmjs\.org/,/npm 官方源/],[/\(license\|licence\)\(\\\.\(txt\|md\)\)\?/,/LICENSE、LICENSE\.txt 或 LICENSE\.md/],[/get\('dist\/index\.html'\)\|\|get\('index\.html'\)/,/两个都有时用 dist\/index\.html/],[/--ignore-scripts/,/不会运行安装脚本/],[/part==='\.env'/,/读不到 \.env 文件/]]){assert.match(builder,rule);assert.match(zh,statement);}
   assert.match(bundle,/srcset.*throw|throw Error\('当前不支持未内联的响应式资源集合/);assert.match(bundle,/base.*throw|不支持的 base 标签/);assert.match(zh,/不要用 srcset 和 <base>/);
@@ -149,12 +161,12 @@ test('live capabilities change HTML/folder prompts but never GitHub build or dir
  try{
   setUploadCapabilities({enabled:true,maxBytes:100000000});
   for(const name of ['html','folder'])for(const locale of ['zh-CN','en']){
-   const text=publishPrompt(name,locale);assert.match(text,/100 MB \(100,000,000 bytes, ≈ 95.37 MiB\)/);assert.match(text,/MB = 1,000,000/);assert.match(text,/MiB = 1,048,576/);
+   const text=publishPrompt(name,locale);assert.match(text,/不能超过 100 MB。1 MB 按 1,000,000 字节算。|must not exceed 100 MB\. 1 MB is 1,000,000 bytes\./);assert.doesNotMatch(text,/MiB|95\.37/);
    assert.doesNotMatch(text,/8 MiB|11 MiB|undefined/);
   }
-  assert.match(publishPrompt('github','en'),/16 MiB \(16,777,216 bytes\)/);assert.doesNotMatch(publishPrompt('github','en'),/100 MB/);
+  assert.match(publishPrompt('github','en'),/no larger than 16 MB\. 1 MB is 1,000,000 bytes\./);assert.doesNotMatch(publishPrompt('github','en'),/100 MB/);
   const b=fakeBlock(publishPromptsMarkup('html')),written=[],mounted=mountPublishPrompts(b.root,{form:b.form,clipboard:()=>({writeText:async s=>written.push(s)}),timers:{setTimeout:()=>0,clearTimeout(){}}});
-  setUploadCapabilities({enabled:false,maxBytes:100000000});mounted.refresh();assert.match(b.nodes.area.value,/16 MiB/);assert.doesNotMatch(b.nodes.area.value,/100 MB/);
+  setUploadCapabilities({enabled:false,maxBytes:100000000});mounted.refresh();assert.match(b.nodes.area.value,/不能超过 16 MB/);assert.doesNotMatch(b.nodes.area.value,/100 MB/);
   setUploadCapabilities({enabled:true,maxBytes:100000000});return b.press().then(()=>{assert.match(written[0],/100 MB/);mounted.dispose();});
  }finally{setUploadCapabilities(null);}
 });
