@@ -99,6 +99,24 @@ test('static pages and independently authenticated build-worker routes pass thro
   assert.equal(calls.client.length, 0);
 });
 
+test('only POST /api/agent/upload skips Clerk; it keeps the code and loses forged identities', async () => {
+  const { handler, calls } = fixture({ state: signedOut() }), code = 'tma_' + 'A'.repeat(43);
+  const req = request('/api/agent/upload', { method: 'POST', body: 'multipart-placeholder', headers: {
+    Authorization: 'Bearer ' + code, 'oai-authenticated-user-id': 'owner', 'oai-authenticated-user-email': 'owner@example.com', 'x-clerk-auth-user-id': 'user_owner',
+  } });
+  assert.equal((await handler(req, env)).status, 200);
+  const passed = calls.app.at(-1).request;
+  assert.equal(passed.headers.get('oai-authenticated-user-id'), null);assert.equal(passed.headers.get('oai-authenticated-user-email'), null);
+  assert.equal(passed.headers.get('x-clerk-auth-user-id'), null);
+  assert.equal(passed.headers.get('authorization'), 'Bearer ' + code);
+  assert.equal(await passed.text(), 'multipart-placeholder');
+  assert.equal(calls.client.length, 0);
+  for (const [method, path] of [['GET', '/api/agent/upload'], ['POST', '/api/agent/handoffs'], ['GET', '/api/me']]) {
+    await errorCode(await handler(request(path, { method, headers: { Authorization: 'Bearer ' + code } }), env), 401, 'AUTH_REQUIRED');
+  }
+  assert.equal(calls.app.length, 1);
+});
+
 test('public card allowlist bypasses Clerk only for scoped read routes and still strips forged identities',async()=>{
   const {handler,calls}=fixture({state:signedOut()}),id='00000000-0000-4000-8000-000000000001';
   for(const path of ['/c/'+id,'/api/public/cards/'+id,'/api/public/cards/'+id+'/works/work-1234/cover'])for(const method of ['GET','HEAD']){

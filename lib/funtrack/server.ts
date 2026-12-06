@@ -508,6 +508,8 @@ export async function handleAPI(request:Request) {
     // Sites keeps its platform-owned sign-in; no secret is exposed here.
     if(request.method==='GET'&&new URL(request.url).pathname==='/api/auth/config')return json({provider:'sites',configured:true,signInPath:'/signin-with-chatgpt',signOutPath:'/signout-with-chatgpt'});
     const workerResponse=await handleBuildWorker(request);if(workerResponse)return workerResponse;
+    // The one-time code is its own credential, like the build worker's secret: no login or same-site check.
+    const agentUploadResponse=await agentHandoffs.upload(request);if(agentUploadResponse)return agentUploadResponse;
     const publicResponse=await publicSharing.api(request);if(publicResponse)return publicResponse;
     const feedResponse=await publicFeedAPI(request);if(feedResponse)return feedResponse;
     const avatarResponse=await creators.publicAvatar(request);if(avatarResponse)return avatarResponse;
