@@ -62,7 +62,7 @@ test('the sandbox rules in the prompts are the ones the game policy enforces',()
   for(const name of ['folder','github'])for(const [statement] of claims.slice(0,12))assert.match(publishPrompt(name,'zh-CN'),statement,name);
   for(const name of PROMPT_SOURCES){const en=publishPrompt(name,'en');assert.match(en,new RegExp('Save with localStorage: TryMe keeps it with the player.s account'));assert(en.includes('under '+SAVE_MAX_BYTES/1024+' KB'),name);assert.doesNotMatch(en,/Nothing can be stored/);}
   assert.deepEqual(directives.sandbox,['allow-scripts','allow-pointer-lock']);
-  const rules=source('lib/funtrack/rules.mjs');assert.match(rules,/complete:function/);assert.match(zh,/window\.funtrack\?\.complete/);
+  const rules=source('public/game-document.js');assert.match(rules,/complete:function/);assert.match(zh,/window\.funtrack\?\.complete/);
   for(const name of PROMPT_SOURCES)for(const locale of ['zh-CN','en'])assert.doesNotMatch(publishPrompt(name,locale),/自动截|录制|screenshot about|automatic preview recording|undefined/);
 
 });
