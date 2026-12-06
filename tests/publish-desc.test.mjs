@@ -96,6 +96,17 @@ test('the publish page asks after a file, a folder, a GitHub file and a live lin
   assert.match(site,/suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/);
   assert.match(site,/await fileStore\('put','game',publishFile\);suggestDesc\(publishFile\);\n    \}else\{\n      const \{build\}/,'Only the single-file GitHub import');
   assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',suggestDescFromLink\);/);
-  assert.match(site,/function suggestDesc\(file\)\{void publishDesc\?\.suggest\(\{file,current:\(\)=>publishFile===file\}\);\}/);
+  // A sentence about a file is dropped once the creator switches to another source, even though the file stays chosen.
+  assert.match(site,/function suggestDesc\(file\)\{const source=publishDraft\.source;void publishDesc\?\.suggest\(\{file,current:\(\)=>publishFile===file&&publishDraft\.source===source\}\);\}/);
   assert.match(site,/<textarea id="publish-desc" name="desc" maxlength="500" required\$\{d\.autoDesc&&d\.desc===d\.autoDesc\?` class="\$\{SUGGESTED_CLASS\}"`:''\}>\$\{esc\(d\.desc\)\}<\/textarea><p id="publish-desc-status"/,'A restored draft comes back grey');
+});
+
+test('a sentence about a file is dropped when the creator switches source while it is being written',async()=>{
+  // The page keeps the file chosen when the source changes, so "still this file" alone is not enough: the source is checked too.
+  let release;const f=setup({answer:()=>new Promise(resolve=>{release=resolve;})});
+  const page={source:'html'},file=htmlFile(),chosen=file;
+  const started=page.source;
+  const pending=f.helper.suggest({file,current:()=>chosen===file&&page.source===started});
+  await new Promise(resolve=>setTimeout(resolve,5));page.source='github';release({desc:'旧文件的介绍'});await pending;
+  assert.equal(f.desc.value,'');assert.equal(f.d.autoDesc,'');
 });

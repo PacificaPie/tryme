@@ -239,7 +239,9 @@ async function suggestTitle(){
 }
 // The one-line description, written from the work's own content (publish-desc.js). A whole GitHub project is built
 // elsewhere and is not here to read, so it gets none.
-function suggestDesc(file){void publishDesc?.suggest({file,current:()=>publishFile===file});}
+// The file stays chosen while the creator looks at another source, so the source the request began on is checked too:
+// a sentence about that file never lands on a link or a GitHub project.
+function suggestDesc(file){const source=publishDraft.source;void publishDesc?.suggest({file,current:()=>publishFile===file&&publishDraft.source===source});}
 function suggestDescFromLink(){
   const url=chosenLink();if(!url)return;
   void publishDesc?.suggest({url,current:()=>chosenLink()===url});
