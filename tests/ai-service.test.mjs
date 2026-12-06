@@ -14,6 +14,7 @@ import {AI_DEFAULTS,AI_TEXT_TIMEOUT_MS,AI_IMAGE_TIMEOUT_MS,AI_TEXT_RESPONSE_MAX_
 // The service against the real migrations and SQL, with an injected fetch: nothing here reaches a network.
 // Both keys are made up for this file.
 const OPENAI_KEY='test-openai-key-7f3a91c2',ARK_KEY='test-ark-key-5d08b6e4';
+const DEEPSEEK_KEY='test-deepseek-key-67d20';
 const BOTH={OPENAI_API_KEY:OPENAI_KEY,ARK_API_KEY:ARK_KEY};
 const OPENAI=AI_DEFAULTS.openai.baseURL,ARK=AI_DEFAULTS.ark.baseURL;
 const START=Date.parse('2026-12-03T09:00:00.000Z');
@@ -39,10 +40,10 @@ function harness(t,vars=BOTH,{through=Infinity}={}){
   // Checked on every outbound call: a key travels only in the Authorization header, only to its own provider.
   // The service turns anything thrown here into AI_UPSTREAM, so a violation is kept and raised again by `call`.
   const fetchImpl=async(input,init)=>{
-    const url=String(input),openai=url.startsWith(OPENAI+'/'),key=openai?OPENAI_KEY:ARK_KEY,other=openai?ARK_KEY:OPENAI_KEY;
+    const url=String(input),openai=url.startsWith(OPENAI+'/'),deepseek=url.startsWith(AI_DEFAULTS.deepseek.baseURL+'/'),key=deepseek?DEEPSEEK_KEY:openai?OPENAI_KEY:ARK_KEY,other=openai?ARK_KEY:OPENAI_KEY;
     calls.push({url,init});
     try{
-      assert(openai||url.startsWith(ARK+'/'),'Unexpected address '+url);
+      assert(openai||deepseek||url.startsWith(ARK+'/'),'Unexpected address '+url);
       assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert(init.signal instanceof AbortSignal);
       assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+key);
       const sent=typeof init.body==='string'?init.body:JSON.stringify([...init.body.entries()].map(([name,value])=>[name,typeof value==='string'?value:value.type]));
@@ -726,4 +727,27 @@ test('text-only covers preserve the provider allowlist, region routing, kill swi
   vars.FUNTRACK_AI_DISABLED='cover';failed(await h.cover({},coverForm(null,fields)),503,'AI_UNAVAILABLE');
   vars.FUNTRACK_AI_DISABLED='';vars.FUNTRACK_AI_SITE_IMAGE_DAILY='0';failed(await h.cover({},coverForm(null,fields)),429,'AI_LIMIT');
   assert.equal(h.calls.length,0);
+});
+
+test('explicit DeepSeek activation routes text in all regions and leaves image routing unchanged',async t=>{
+  const h=harness(t,{...BOTH,DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'openai,deepseek'});
+  for(const country of ['US','CN','HK','MO']){
+    const result=await h.polish(undefined,{country,owner:country});assert.equal(result.status,200);
+    const call=h.calls.at(-1),sent=JSON.parse(call.init.body);
+    assert.equal(call.url,AI_DEFAULTS.deepseek.baseURL+'/chat/completions');
+    assert.equal(sent.model,'deepseek-flash');assert.deepEqual(sent.thinking,{type:'disabled'});assert.equal(sent.max_tokens,1024);
+    const caps=await h.capabilities({country,owner:country});assert(caps.polish.enabled);assert.equal(caps.cover.enabled,country==='US');assert.equal(caps.portrait.enabled,country==='US');
+  }
+  assert.equal((await h.cover({country:'US'})).status,200);assert.equal(h.calls.at(-1).url,OPENAI+'/images/edits');
+  assert(h.ledger().filter(r=>r.kind==='polish').every(r=>r.provider==='deepseek'&&r.status==='done'));
+});
+
+test('DeepSeek alone has no image capability; no key or no explicit activation stays off',async t=>{
+  for(const vars of [{DEEPSEEK_API_KEY:DEEPSEEK_KEY},{FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'},{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepsek'},{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek',FUNTRACK_AI_DISABLED:'all'}]){
+    const h=harness(t,vars);assert.deepEqual(await h.capabilities(),{polish:NONE,cover:NONE,portrait:NONE});assert.equal(h.calls.length,0);
+  }
+  const h=harness(t,{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'});
+  assert((await h.capabilities()).polish.enabled);assert.equal((await h.cover()).status,503);assert.equal(h.calls.length,0);
+  h.state.respond=()=>refusal('bad_key',401);assert.equal((await h.polish()).status,502);assert.equal(h.calls.length,1);assert.equal(h.ledger()[0].status,'failed');
+  assert(!JSON.stringify(aiProviders({DEEPSEEK_API_KEY:DEEPSEEK_KEY})).includes(DEEPSEEK_KEY));
 });

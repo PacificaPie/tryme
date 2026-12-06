@@ -204,6 +204,13 @@
       "when": 1796280000029,
       "tag": "0029_work_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796446800030,
+      "tag": "0030_operations_covers",
+      "breakpoints": true
     }
   ]
 }

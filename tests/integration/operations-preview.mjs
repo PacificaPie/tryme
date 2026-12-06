@@ -19,7 +19,7 @@ export async function startOperationsPreview(port=8907){
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,origin);res.setHeader('Cache-Control','no-store');
-      if(url.pathname.startsWith('/api/')){
+      if((url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/'))){
         const ref=new URL(req.headers.referer||origin),actor=ref.searchParams.get('actor')==='author'?OTHER:ref.searchParams.get('actor')==='guest'?null:REVIEWER;
         const headers=new Headers(req.headers);for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-'))headers.delete(key);
         if(actor){headers.set('oai-authenticated-user-id',actor);headers.set('oai-authenticated-user-email',actor+'@example.test');headers.set('oai-authenticated-user-full-name',actor);}
