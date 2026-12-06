@@ -42,7 +42,7 @@ test('list search is literal, bounded and keyset paginated; filters expose autho
   const second=await f.api('/api/operations/works?limit=2&before='+first.next,{owner:REVIEWER});assert(!second.works.some(w=>first.works.some(x=>x.id===w.id)));
   const search=await f.api('/api/operations/works?q='+encodeURIComponent('% _'),{owner:REVIEWER});assert.deepEqual(search.works.map(w=>w.id),[special.id]);assert.equal(search.works[0].authorId,OWNER);
   await change(f,special.id,'hide');assert.equal((await f.api('/api/operations/works?state=hidden',{owner:REVIEWER})).works.length,1);
-  for(const query of ['limit=0','limit=49','state=bogus','before=-1','q='+('x'.repeat(101)),'actor=x'])assert.equal((await f.api('/api/operations/works?'+query,{owner:REVIEWER})).status,422);
+  for(const query of ['limit=0','limit=101','state=bogus','before=-1','q='+('x'.repeat(101)),'actor=x'])assert.equal((await f.api('/api/operations/works?'+query,{owner:REVIEWER})).status,422);
 });
 
 test('admin hide affects guest and signed-in discovery and card feed but preserves links, artifacts, snapshots and author choices',async t=>{
@@ -146,4 +146,20 @@ test('0029 migration preserves existing data and starts with zero controls or au
   const rows=()=>tables.map(table=>f.database.prepare('SELECT * FROM '+table).all());const before=rows();
   f.database.exec(readFileSync('drizzle/0029_work_operations.sql','utf8'));
   assert.deepEqual(rows(),before);assert.equal(audit(f).length,0);assert.equal(f.count('ft_work_operations'),0);
+});
+
+test('large work inventories use bounded cursor pages, combined filters and stable order after new inserts',async t=>{
+  const f=setup(t),ids=[];
+  for(let i=0;i<305;i++){
+    const w=f.seed({source:i%2?'html':'url',url:i%2?null:'https://example.test/'+i});ids.push(w.id);
+    f.database.prepare("INSERT OR REPLACE INTO ft_work_discovery(work_id,category,visibility,revision,updated_at) VALUES(?,?,'listed',1,?)").run(w.id,i%3?'game':'website',new Date().toISOString());
+  }
+  const first=await f.api('/api/operations/works?limit=100',{owner:REVIEWER});assert.equal(first.works.length,100);const seen=first.works.map(w=>w.id);f.seed();
+  let next=first.next;
+  while(next){const page=await f.api('/api/operations/works?limit=100&before='+next,{owner:REVIEWER});assert(page.works.length<=100);seen.push(...page.works.map(w=>w.id));next=page.next;}
+  assert.deepEqual(seen,[...ids].reverse());
+  const filtered=await f.api('/api/operations/works?category=website&source=url&state=visible&sort=oldest&limit=100',{owner:REVIEWER});
+  assert.deepEqual(filtered.works.map(w=>w.id),ids.filter((_,i)=>i%6===0));
+  const asc1=await f.api('/api/operations/works?sort=oldest&limit=25',{owner:REVIEWER}),asc2=await f.api('/api/operations/works?sort=oldest&limit=25&before='+asc1.next,{owner:REVIEWER});assert.deepEqual([...asc1.works,...asc2.works].map(w=>w.id),ids.slice(0,50));
+  for(const query of ['category=invalid','source=github','sort=likes'])assert.equal((await f.api('/api/operations/works?'+query,{owner:REVIEWER})).status,422);
 });

@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {COVER_MAX_BYTES,PAGE_TEXT_MAX,fitCoverFile,pageTextFromHTML,publishPolishMarkup,publishAiCoverMarkup,mountPublishAi} from '../public/publish-ai.js';
+import {COVER_MAX_BYTES,PAGE_TEXT_MAX,fitCoverFile,pageTextFromHTML,publishAiCoverMarkup,mountPublishAi} from '../public/publish-ai.js';
 import {setLocale} from '../public/i18n.js';
 
-// A stand-in for the two helper blocks: just enough of an element to click, hide and read.
+// A stand-in for the helper block: just enough of an element to click, hide and read.
 function node(extra={}){return {hidden:false,disabled:false,textContent:'',src:'',listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},click(){return this.listeners.click?.();},...extra};}
 function block(){
   const parts={'.publish-ai-status':node(),'.publish-ai-result':node({hidden:true}),'[data-ai-run]':node(),'[data-ai-again]':node(),'[data-ai-use]':node(),'[data-ai-drop]':node(),'[data-ai-text]':node(),'[data-ai-questions]':node({hidden:true}),'[data-ai-image]':node()};
   parts['.publish-ai-result'].querySelector=selector=>parts[selector];
   return {hidden:true,parts,querySelector:selector=>parts[selector],querySelectorAll:()=>['[data-ai-run]','[data-ai-again]','[data-ai-use]','[data-ai-drop]'].map(key=>parts[key])};
 }
-function page({capabilities={polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:5}},answers={}}={}){
-  const polish=block(),cover=block(),events=[],calls=[],applied=[];
+function page({capabilities={cover:{enabled:true,remaining:5}},answers={}}={}){
+  const cover=block(),events=[],calls=[],applied=[];
   const desc=node({value:'草稿',dispatchEvent(event){events.push(event.type);},focus(){}});
-  const form={isConnected:true,elements:{name:{value:' 小小宇宙 '},desc,category:{value:'game'}},querySelector:selector=>({'#publish-polish':polish,'#publish-ai-cover':cover}[selector])};
+  const form={isConnected:true,elements:{name:{value:' 小小宇宙 '},desc,category:{value:'game'}},querySelector:selector=>({'#publish-ai-cover':cover}[selector])};
   const api=async(path,options={})=>{calls.push({path,options});if(path==='/api/ai/capabilities'){if(capabilities instanceof Error)throw capabilities;return {capabilities};}const answer=answers[path];if(answer instanceof Error)throw answer;return typeof answer==='function'?answer(options):answer;};
-  return {polish,cover,form,desc,events,calls,applied,api};
+  return {cover,form,desc,events,calls,applied,api};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,5));
 
@@ -28,54 +28,16 @@ test('page text keeps what a visitor reads and drops code, markup and hidden par
   for(const empty of ['',null,undefined,'<script>only()</script>'])assert.equal(pageTextFromHTML(empty),'');
 });
 
-test('both helpers start hidden, sit inside the field they serve and have no Chinese in English',()=>{
-  for(const markup of [publishPolishMarkup(),publishAiCoverMarkup()]){assert.match(markup,/^<div id="publish-(polish|ai-cover)" class="publish-ai" hidden>/);assert.match(markup,/<div class="publish-ai-result" hidden>/);assert.equal(markup.split('data-ai-use').length-1,1);}
-  setLocale('en');try{for(const markup of [publishPolishMarkup(),publishAiCoverMarkup()])assert.doesNotMatch(markup,/[㐀-鿿]/);}finally{setLocale('zh-CN');}
+test('the cover helper starts hidden inside its field, has no Chinese in English, and the polish button is gone',()=>{
+  const markup=publishAiCoverMarkup();
+  assert.match(markup,/^<div id="publish-ai-cover" class="publish-ai" hidden>/);assert.match(markup,/<div class="publish-ai-result" hidden>/);assert.equal(markup.split('data-ai-use').length-1,1);
+  setLocale('en');try{assert.doesNotMatch(publishAiCoverMarkup(),/[㐀-鿿]/);}finally{setLocale('zh-CN');}
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  assert.match(site,/<textarea id="publish-desc"[^>]*>\$\{esc\(d\.desc\)\}<\/textarea>\$\{publishPolishMarkup\(\)\}<\/div>/,'The wizard moves a whole field between steps');
+  assert.doesNotMatch(site,/publishPolishMarkup|publish-polish|\/api\/ai\/polish/,'The description is written from the work now, not polished on request');
   // The cover helper rides along with the upload hint into the cover slot, where the page draws it.
   assert.match(site,/<div id="publish-cover-extras">[^\n]*<small id="cover-upload-hint"[^>]*>[^<]*<\/small>\$\{publishAiCoverMarkup\(\)\}<\/div>/);
   // An accepted cover goes through the same checks and saving as a picked file.
   assert.match(site,/applyCover:file=>\{if\(!publishPending\)void useCoverFile\(file,null,'ai'\);\}/);
-});
-
-test('polish hides when unavailable; cover retains actionable fallback guidance',async()=>{
-  for(const [capabilities,expected] of [
-    [{polish:{enabled:true,remaining:5},cover:{enabled:true,remaining:1}},[false,false]],
-    [{polish:{enabled:true,remaining:0},cover:{enabled:false,remaining:3}},[true,false]],
-    [{polish:{enabled:'yes',remaining:5}},[true,false]],
-    [Object.assign(new Error('NOT_FOUND'),{status:404}),[true,false]],
-  ]){
-    const f=page({capabilities});mountPublishAi(f.form,{api:f.api});await settle();
-    assert.deepEqual([f.polish.hidden,f.cover.hidden],expected,JSON.stringify(capabilities));
-  }
-  const gone=page();gone.form.isConnected=false;mountPublishAi(gone.form,{api:gone.api});await settle();assert.equal(gone.polish.hidden,true,'A form that left the page is not touched');
-});
-
-test('polish sends the name, type, draft and page words, and writes nothing until the suggestion is accepted',async()=>{
-  const f=page({answers:{'/api/ai/polish':{desc:'一个点星星过关的小游戏。\n点五下过一关，一共三关。',questions:['用什么键操作？','',42,'第三个不显示']}}});
-  const file={slice:(from,to)=>({text:async()=>{assert.deepEqual([from,to],[0,600000]);return '<h1>小小宇宙</h1><script>x()</script><p>点 5 下星星过关</p>';}})};
-  mountPublishAi(f.form,{api:f.api,getFile:()=>file});await settle();
-  await f.polish.parts['[data-ai-run]'].click();
-  const sent=f.calls.find(call=>call.path==='/api/ai/polish');
-  assert.equal(sent.options.method,'POST');assert.deepEqual(sent.options.body,{name:'小小宇宙',category:'game',draft:'草稿',pageText:'小小宇宙 点 5 下星星过关'});
-  assert.equal(f.polish.parts['.publish-ai-result'].hidden,false);assert.equal(f.polish.parts['[data-ai-text]'].textContent,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');
-  assert.equal(f.polish.parts['[data-ai-questions]'].textContent,'还缺这些信息：用什么键操作？ 42');
-  assert.equal(f.desc.value,'草稿');assert.deepEqual(f.events,[]);
-  f.polish.parts['[data-ai-use]'].click();
-  assert.equal(f.desc.value,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');assert.deepEqual(f.events,['input'],'Written the way typing would, so the form saves and checks it');
-  assert.equal(f.polish.parts['.publish-ai-result'].hidden,true);
-  // Discarding leaves the draft alone.
-  await f.polish.parts['[data-ai-run]'].click();f.polish.parts['[data-ai-drop]'].click();assert.equal(f.desc.value,'一个点星星过关的小游戏。\n点五下过一关，一共三关。');assert.deepEqual(f.events,['input']);
-});
-
-test('a failed or used-up request says so in the helper and leaves the form alone',async()=>{
-  for(const [error,message] of [[Object.assign(new Error('今天的润色次数用完了'),{code:'AI_LIMIT',status:429}),'今天的次数用完了，明天再来。'],[Object.assign(new Error('生成服务暂时不可用'),{code:'AI_UPSTREAM',status:502}),'生成服务暂时不可用'],[new TypeError('fetch failed'),'这次没有成功，可以再试一次。']]){
-    const f=page({answers:{'/api/ai/polish':error}});mountPublishAi(f.form,{api:f.api});await settle();
-    await f.polish.parts['[data-ai-run]'].click();
-    assert.equal(f.polish.parts['.publish-ai-status'].textContent,message);assert.equal(f.polish.parts['.publish-ai-result'].hidden,true);assert.equal(f.desc.value,'草稿');
-    assert.equal(f.polish.parts['[data-ai-run]'].disabled,false,'The button is released for another try');
-  }
 });
 
 test('a cover is redrawn from the work’s own picture and only becomes the cover when accepted',async t=>{
@@ -114,9 +76,8 @@ test('a drawn cover larger than a cover may be is re-encoded, then shrunk, until
   await assert.rejects(fitCoverFile(big,{decode:async()=>({width:9000,height:9000}),createCanvas}),/AI_BAD_OUTPUT/);
 });
 
-test('work editing can mount only the AI cover helper without description polish',async()=>{
+test('work editing mounts the AI cover helper on its own',async()=>{
  const f=page({answers:{'/api/ai/cover':{image:{mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}}});
- const find=f.form.querySelector;f.form.querySelector=selector=>selector==='#publish-polish'?null:find(selector);
  const helper=mountPublishAi(f.form,{api:f.api,getCoverSource:async()=>new Blob(['source'],{type:'image/png'}),applyCover:file=>f.applied.push(file)});
  await settle();assert.equal(f.cover.hidden,false);await f.cover.parts['[data-ai-run]'].click();assert.equal(f.applied.length,0);f.cover.parts['[data-ai-use]'].click();assert.equal(f.applied.length,1);helper.dispose();
 });

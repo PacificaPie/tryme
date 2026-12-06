@@ -50,12 +50,17 @@
 .category-hint-actions .button{min-height:36px;font-size:13px}
 @media(pointer:coarse){.category-hint-actions .button{min-height:44px}}
 
-/* Optional AI helpers inside the description and cover fields. Hidden unless the site has them switched on. */
+/* The one-line description the site wrote from the work (publish-desc.js): grey until the creator is in the field.
+   It is real text, so it is sent as it is if they publish without touching it. */
+#publish-desc.is-suggested{color:var(--text-tertiary,#8a8b84)}
+.publish-desc-status{min-height:0;margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--text-secondary,#777)}
+.publish-desc-status:empty{display:none}
+
+/* The optional AI cover helper inside the cover field. Hidden unless the site has it switched on. */
 .publish-ai{display:grid;gap:8px;margin-top:10px;justify-items:start}
 .publish-ai[hidden],.publish-ai-result[hidden]{display:none}
 .publish-ai-result{display:grid;gap:10px;width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--soft)}
 .publish-ai-result p{margin:0;font-size:14px;line-height:1.6;color:var(--text);white-space:pre-wrap}
-.publish-ai-result p[data-ai-questions]{font-size:12px;color:var(--text-secondary)}
 .publish-ai-result img{display:block;width:100%;max-width:420px;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:var(--surface)}
 .publish-ai-actions{display:flex;flex-wrap:wrap;gap:8px}
 .publish-ai-status{min-height:16px;margin:0;font-size:12px;color:var(--text-secondary)}
