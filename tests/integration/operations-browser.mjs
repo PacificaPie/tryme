@@ -12,7 +12,7 @@ try{
     const page=await browser.newPage({viewport,isMobile:viewport.width<500,hasTouch:viewport.width<500});
     page.on('pageerror',error=>report.errors.push(error.message));
     await page.goto(preview.origin+'/operations.html');await page.locator('.work').first().waitFor();
-    assert.equal(await page.locator('.work').count(),24);
+    assert.equal(await page.locator('.work').count(),25);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:output+`/list-${viewport.width}.png`,fullPage:false});
     await page.getByRole('button',{name:'下一页',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#list-count').textContent.includes('第 2 页'));
