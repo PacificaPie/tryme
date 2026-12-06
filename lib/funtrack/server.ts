@@ -27,7 +27,7 @@ import { createWorkEditService } from './work-edit-service.mjs';
 import { createDuplicateService } from './duplicate-service.mjs';
 import { createArchiveService, requireActiveWork, archiveConstraint, mineWorkState } from './archive-service.mjs';
 import { createDiscoveryService,discoveryJSON,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
-import { createRecommendationService,recommendationRank,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
+import { createRecommendationService,hotSelection,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
 import { metadataId } from './work-metadata.mjs';
 import { createPublicSharingService } from './public-sharing.mjs';
 import { publicFeedReadRoute } from './public-feed-routes.mjs';
@@ -138,10 +138,10 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   if(query.q){conditions.push("instr(lower(w.name||char(10)||w.description||char(10)||w.author_name),lower(?))>0");values.push(query.q);}
   if(!mine&&query.sort==='recommended')conditions.push(OPERATIONS_RECOMMENDABLE);
   const where=conditions.join(' AND ');
-  const recommended=query.sort==='recommended'?recommendationRank(asOf,snapshot):null;
-  const rank=recommended?.sql||(query.sort==='likes'?`(SELECT COUNT(*) FROM ft_work_likes l WHERE l.work_id=w.id AND l.created_at<=?)`:query.sort==='comments'?`(SELECT COUNT(*) FROM ft_comments c WHERE c.work_id=w.id AND c.created_at<=?)`:'0');
+  const recommended=query.sort==='recommended'?hotSelection(WORK_QUERY,where,asOf,snapshot):null;
+  const rank=query.sort==='likes'?`(SELECT COUNT(*) FROM ft_work_likes l WHERE l.work_id=w.id AND l.created_at<=?)`:query.sort==='comments'?`(SELECT COUNT(*) FROM ft_comments c WHERE c.work_id=w.id AND c.created_at<=?)`:'0';
   const rankValues=recommended?.values||(query.sort==='newest'?[]:[asOf]);
-  const selection='WITH ranked AS ('+WORK_QUERY.replace('SELECT ','SELECT '+rank+' AS feed_rank,')+' WHERE '+where+') SELECT * FROM ranked';
+  const selection=recommended?.sql||'WITH ranked AS ('+WORK_QUERY.replace('SELECT ','SELECT '+rank+' AS feed_rank,')+' WHERE '+where+') SELECT * FROM ranked';
   const after=cursor?' WHERE (feed_rank<? OR (feed_rank=? AND (created_at<? OR (created_at=? AND id<?))))':'';
   const afterValues=cursor?[cursor.last.rank,cursor.last.rank,cursor.last.createdAt,cursor.last.createdAt,cursor.last.id]:[];
   const results=await db().batch<Row>([
