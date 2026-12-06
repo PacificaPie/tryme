@@ -3,9 +3,10 @@
 // It is ordinary text: it is sent if the creator publishes as it is, and turns into their own text once they edit it.
 // The rules are the name's (publish-name.js): the field follows each new choice while it is empty or still holds our
 // last sentence; once the creator has written their own, nothing is asked and nothing is replaced.
-// Nothing is shown when it fails: the creator writes the sentence, as before.
+// Nothing is shown when it fails, or when the work says too little beyond its own name (materialIsThin, e.g. a site
+// that shows only "载入中" until its script runs): the creator writes the sentence, as before.
 import { t, registerMessages } from './i18n.js';
-import { workMaterial, materialIsEmpty } from './work-material.js';
+import { workMaterial, materialIsThin } from './work-material.js';
 
 registerMessages({ '正在根据作品内容写一句介绍…': 'Writing a one-line description from your work…' });
 
@@ -72,7 +73,7 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
       const body = { name: String(draft.name || '').trim().slice(0, 80), category: draft.category || '', lang: lang() === 'en' ? 'en' : 'zh' };
       if (source.file) {
         const material = workMaterial(await source.file.slice(0, DESC_READ_BYTES).text());
-        if (materialIsEmpty(material)) throw Error('AI_CONTEXT_REQUIRED');
+        if (materialIsThin(material)) throw Error('AI_CONTEXT_REQUIRED');
         body.material = material;
       } else body.url = source.url;
       if (stale() || !ours() || signal.aborted) return;

@@ -55,6 +55,13 @@ test('grey goes while the creator is in the field or once they edit; their text 
   assert.equal(slow.desc.value,'抢先写好');assert.equal(slow.d.autoDesc,'');
 });
 
+test('a page that only shows its title and a loading line is not sent, and leaves the field empty',async()=>{
+  const f=setup({value:'上一个作品的介绍',draft:{autoDesc:'上一个作品的介绍'}});
+  await f.helper.suggest({file:htmlFile('<title>乱入 GATECRASH</title><div id="fscr">载入中…</div><script type="module" src="./main.js"></script>'),current:()=>true});
+  assert.equal(f.calls.some(call=>call.path==='/api/ai/describe'),false);
+  assert.equal(f.desc.value,'');assert.equal(f.d.autoDesc,'');assert.equal(f.status.textContent,'');
+});
+
 test('a live link is sent as an address for the server to read',async()=>{
   const f=setup();
   await f.helper.suggest({url:'https://stars.example.test/',current:()=>true});
