@@ -1,4 +1,5 @@
 import {t,registerMessages} from './i18n.js';
+import {isPickableCategory} from './work-categories.js';
 registerMessages({
  '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','选择封面':'Choose cover','预览结果':'Preview result',
  '选择作品的来源':'Choose where your work comes from','上传单个 HTML 文件或一个文件夹，导入 GitHub 项目，或填写已经上线的网址。':'Upload a single HTML file or a folder, import a GitHub project, or enter a live website URL.',
@@ -19,8 +20,10 @@ registerMessages({
 export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url']);
 // A stored draft with a source this page does not know becomes a file upload
 // from the first step. Its text is kept; media prepared for it is not reused.
+// A category that is no longer offered is cleared, so the creator picks one of the current ones.
 export function normalizePublishDraft(draft){
  const rest={...draft};
+ if(rest.category&&!isPickableCategory(rest.category))rest.category='';
  if(PUBLISH_SOURCES.includes(rest.source))return rest;
  const {media,upload,...kept}=rest;
  return {...kept,source:'html',step:0};
@@ -34,7 +37,7 @@ export function publishStepIssue(step,{source,file,ready,url,name,desc,category}
   else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
   else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
  }
- if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!['website','game','other'].includes(category))return {field:'publish-category',message:'请选择作品类型。'};}
+ if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};}
  return null;
 }
 const labels=['选择作品','填写介绍','选择封面','预览结果'];
