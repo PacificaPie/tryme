@@ -20,7 +20,6 @@ import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-cate
 import { safePreviewURL } from './video-preview.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
-import { mountCategoryHint } from './category-hint.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
 import { createSaveSync } from './game-saves.js';
@@ -516,7 +515,7 @@ function renderPublish(number){
     <form id="publish-form" class="form">
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required>${esc(d.desc)}</textarea>${publishPolishMarkup()}</div>
-      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small><div id="publish-category-hint" class="category-hint" role="status" aria-live="polite" hidden></div></div>
+      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
       <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("游戏文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除游戏文件")}" hidden>${t("移除")}</button></div></div>
@@ -537,12 +536,6 @@ function renderPublish(number){
   const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));},onRemove:()=>$('#game-file-remove').click()});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
-  // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
-  // GitHub is in the browser and is checked like a local one; a project built in the cloud is not here to read.
-  // Confirmed pairs are kept with the draft.
-  const categoryHint=mountCategoryHint($('#publish-category-hint'),{getFile:()=>publishDraft.source==='url'||(publishDraft.source==='github'&&!publishDraft.githubImport)?null:publishFile,getCategory:()=>publishDraft.category||'',
-    setCategory:value=>{const select=$('#publish-category');if(!select)return;select.value=value;select.dispatchEvent(new Event('input',{bubbles:true}));},
-    kept:publishDraft.categoryKept||(publishDraft.categoryKept={}),onKeep:()=>savePublish()});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
@@ -585,7 +578,7 @@ function renderPublish(number){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending,cover:Boolean(coverFile)}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();publishAi.refresh();void categoryHint.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();categoryHint.dispose();publishAi.dispose();}};
+  publishWizard={refresh(){folder.refresh();wizard.refresh();publishAi.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();}};
   publishAi.refresh();
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }

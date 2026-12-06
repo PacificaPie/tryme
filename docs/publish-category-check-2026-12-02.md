@@ -1,5 +1,7 @@
 # 发布时的分类预检（2026-12-02）
 
+> **已于 2026-12-05 删除。** PM 组会决定作品类型只留网站灵感和游戏，两类一般不会选错，发布页不再提示分类。`public/category-check.js`、`public/category-hint.js` 和它们的测试都已删掉；本文只作记录。
+
 分支：`feat/publish-category-check`。**叠在 `feat/publish-folder-and-prompts` 之上**（要接进它改过的发布页），请先合那一条。只有前端，没有迁移，没有改接口。
 
 ## 为什么做
