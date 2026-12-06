@@ -172,6 +172,8 @@ export const comments = sqliteTable('ft_comments', {
   workId: text('work_id').notNull().references(()=>works.id), authorId: text('author_id').notNull(), authorName: text('author_name').notNull(),
   // Page context only: a version association does not prove a completed play.
   versionId: text('version_id').references(()=>versions.id),
+  // Reply target IDs intentionally survive deletion, like notification source IDs.
+  replyToId: text('reply_to_id'), replyToAuthorId: text('reply_to_author_id'),
   body: text('body').notNull(), parentId: text('parent_id').references(():AnySQLiteColumn=>comments.id), createdAt: text('created_at').notNull(),
   idempotencyKey: text('idempotency_key').notNull(), requestHash: text('request_hash').notNull(),
 }, t=>[uniqueIndex('ft_comments_author_key').on(t.authorId,t.idempotencyKey),index('ft_comments_work_seq').on(t.workId,t.seq),
