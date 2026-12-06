@@ -2,14 +2,17 @@
 // `agent` and `isBlankPixels` are sent as source text, so they use only their parameters and globals.
 // The agent runs before the work, which may reassign or shadow any global name (`var parent=…`), so it pins what it needs first.
 export const CAPTURE_SIZE={width:1200,height:750};
+// A shot is judged on this many samples: fine enough that the strokes of plain text still count.
+export const BLANK_SAMPLE={width:128,height:80};
 // Nearly one colour everywhere: a page that has not drawn yet, or a WebGL buffer read after it was cleared.
+// Blank when at least 99.5% of samples are within 6 levels of the first. Measured: text pages differ in 0.7–1%, so they are kept.
 export function isBlankPixels(data){
   const n=data.length>>2;if(!n)return true;
   let same=0;
   for(let i=0;i<data.length;i+=4){let k=0;while(k<4&&data[i+k]-data[k]<=6&&data[k]-data[i+k]<=6)k++;if(k===4)same++;}
-  return same>=n*0.98;
+  return same>=n*0.995;
 }
-function agent(isBlank,size){
+function agent(isBlank,size,blank){
   'use strict';
   function pin(f){return typeof f==='function'?f.bind(window):f;}
   var P=window.parent,later=pin(window.setTimeout),stop=pin(window.clearTimeout),style=pin(window.getComputedStyle),Pic=window.Image,XS=window.XMLSerializer,assign=Object.assign,enc=window.encodeURIComponent,map=Array.prototype.map,Q=window.Map;
@@ -31,7 +34,7 @@ function agent(isBlank,size){
     var d=e.data;if(P===window||e.source!==P||!d||d.type!=='tryme-capture'||typeof d.id!=='string')return;
     pending.push(d.id);schedule();if(timer===null)timer=later(shoot,300);
   });
-  function blankOf(c){var s=document.createElement('canvas');s.width=32;s.height=20;var x=s.getContext('2d');x.drawImage(c,0,0,32,20);return isBlank(x.getImageData(0,0,32,20).data);}
+  function blankOf(c){var s=document.createElement('canvas'),w=blank.width,h=blank.height;s.width=w;s.height=h;var x=s.getContext('2d');x.drawImage(c,0,0,w,h);return isBlank(x.getImageData(0,0,w,h).data);}
   function paint(el){var c=el?style(el).backgroundColor:'';return c&&!/^transparent$|^rgba\(.*,\s*0(\.0*)?\)$/.test(c)?c:'';}
   function sheet(){var c=document.createElement('canvas');c.width=W;c.height=H;return c;}
   function shoot(){
@@ -79,4 +82,4 @@ function agent(isBlank,size){
     }catch(e){answer({ok:false,reason:'error'});}
   }
 }
-export const CAPTURE_AGENT_SOURCE='('+agent.toString()+')('+isBlankPixels.toString()+','+JSON.stringify(CAPTURE_SIZE)+')';
+export const CAPTURE_AGENT_SOURCE='('+agent.toString()+')('+isBlankPixels.toString()+','+JSON.stringify(CAPTURE_SIZE)+','+JSON.stringify(BLANK_SAMPLE)+')';
