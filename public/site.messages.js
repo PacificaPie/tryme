@@ -1,7 +1,7 @@
 import { registerMessages } from './i18n.js';
 registerMessages({
   "← 返回发现":"← Back to Discover","← 返回{category}":"← Back to {category}",
-  "移除":"Remove", "移除游戏文件":"Remove game file", "移除封面":"Remove cover",
+  "移除":"Remove", "移除文件":"Remove file", "移除封面":"Remove cover",
   "全屏":"Full screen",
   "退出全屏":"Exit full screen",
   "退出大屏":"Exit expanded view",
@@ -91,7 +91,7 @@ registerMessages({
   "已部署的网站（含 GitHub Pages），将在新窗口打开。": "A live website, including GitHub Pages. Opens in a new tab.",
   "请输入完整的 http:// 或 https:// 链接。": "Enter a complete http:// or https:// URL.",
   "这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。": "This is a repository URL. Use GitHub import or enter its live GitHub Pages URL.",
-  "游戏文件": "Game file",
+  "文件": "File",
   "https://github.com/作者/仓库": "https://github.com/owner/repository",
   "公开 Vite 静态项目（根目录 npm 锁文件），或独立 HTML 文件链接。": "A public static Vite project with an npm lockfile at its root, or a standalone HTML file.",
   "预览试玩 ↗": "Preview game ↗",
@@ -99,7 +99,7 @@ registerMessages({
   "PNG、JPG 或 WebP，最大 2 MB。": "PNG, JPG or WebP, up to 2 MB.",
   "示例文件": "Examples",
   "浏览 9 个可玩示例 ↗": "Browse 9 playable examples ↗",
-  "请先选择 HTML 游戏文件。": "Choose an HTML game file first.",
+  "请先选择 HTML 文件。": "Choose an HTML file first.",
   "请先完成当前 GitHub 项目的导入。": "Finish importing this GitHub project first.",
   "作品已发布。": "Work published.",
   "作品已发布": "Work published",
