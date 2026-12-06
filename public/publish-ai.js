@@ -1,14 +1,13 @@
-// Description polish and creator-approved cover suggestions. Covers start once
-// on the cover step, using a screenshot when available or the work's description.
-// Neither helper changes the chosen description/cover until the creator accepts.
+// Creator-approved cover suggestions. Covers start once on the cover step, using a screenshot when available or the
+// work's description, and never change the chosen cover until the creator accepts.
+// (The description is filled from the work itself by publish-desc.js; the old "polish this" button is gone.)
 import { t, registerMessages } from './i18n.js';
 import { createCoverSuggestionController } from './publish-cover-ai.js';
 import {COVER_MAX_BYTES} from './cover-rules.js';
 export {COVER_MAX_BYTES};
 
 registerMessages({
-  '帮我润色':'Polish this for me', '用这段':'Use this', '再来一次':'Try again', '不用了':'Discard',
-  '正在写，稍等几秒…':'Writing, a few seconds…', '还缺这些信息：':'Still missing:',
+  '不用了':'Discard',
   'AI 做一张封面':'Draw a cover with AI', '用这张':'Use this one', '再来一张':'Draw another',
   '正在画，大约半分钟…':'Drawing, about half a minute…', 'AI 画的封面':'Cover drawn by AI',
   '没有选好的封面时，我们会先为你画一张。喜欢再采用，也可以上传自己的图片或跳过。':'We will draw a cover if you have not chosen one. Use it if you like it, upload your own, or skip.',
@@ -20,8 +19,6 @@ registerMessages({
   '今天的封面名额用完了。你可以上传图片或先跳过。':'No cover generations remain today. Upload an image or skip.',
   '封面没有生成成功。可以重试、上传图片或先跳过。':'The cover did not finish. Try again, upload an image, or skip.',
   '这次生成已发起，可重新生成或选择其他封面':'This generation was already requested. Draw another or choose another cover',
-  '今天的次数用完了，明天再来。':'No more for today. Come back tomorrow.',
-  '这次没有成功，可以再试一次。':'That did not work. You can try again.',
 });
 
 export const PAGE_TEXT_MAX=6000;
@@ -48,55 +45,16 @@ export async function fitCoverFile(file,{limit=COVER_MAX_BYTES,decode=source=>cr
   throw Error('AI_BAD_OUTPUT');
 }
 
-export function publishPolishMarkup(){
-  return `<div id="publish-polish" class="publish-ai" hidden><button type="button" class="button small" data-ai-run>${t('帮我润色')}</button><div class="publish-ai-result" hidden><p data-ai-text></p><p data-ai-questions hidden></p><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这段')}</button><button type="button" class="button small" data-ai-again>${t('再来一次')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
-}
 export function publishAiCoverMarkup(){
   return `<div id="publish-ai-cover" class="publish-ai" hidden><p>${t('没有选好的封面时，我们会先为你画一张。喜欢再采用，也可以上传自己的图片或跳过。')}</p><button type="button" class="button small" data-ai-run>${t('AI 做一张封面')}</button><div class="publish-ai-result" hidden><img data-ai-image alt="${t('AI 画的封面')}"><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这张')}</button><button type="button" class="button small" data-ai-again>${t('再来一张')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
-}
-
-const failure=error=>error?.code==='AI_LIMIT'?t('今天的次数用完了，明天再来。'):error?.code&&error.message?t(error.message):t('这次没有成功，可以再试一次。');
-
-// One helper block: a run button, a suggestion with use / again / discard, a status line.
-function helper(root,{run,show,use,clear=()=>{}}){
-  const q=selector=>root.querySelector(selector),status=q('.publish-ai-status'),result=q('.publish-ai-result'),buttons=[...root.querySelectorAll('button')];
-  let busy=false,value=null;
-  const lock=state=>{busy=state;buttons.forEach(button=>{button.disabled=state;});};
-  async function start(){
-    if(busy)return;lock(true);
-    try{const next=await run(message=>{status.textContent=message;});if(next==null)return;clear(value);value=next;show(value,result);result.hidden=false;q('[data-ai-run]').hidden=true;status.textContent='';}
-    catch(error){status.textContent=failure(error);}
-    finally{lock(false);}
-  }
-  const reset=()=>{clear(value);value=null;result.hidden=true;q('[data-ai-run]').hidden=false;status.textContent='';};
-  q('[data-ai-run]').addEventListener('click',start);q('[data-ai-again]').addEventListener('click',start);
-  q('[data-ai-use]').addEventListener('click',()=>{if(busy||value==null)return;const chosen=value;value=null;use(chosen);result.hidden=true;q('[data-ai-run]').hidden=false;status.textContent='';});
-  q('[data-ai-drop]').addEventListener('click',()=>{if(!busy)reset();});
-  return {reset};
 }
 
 // api: the page's signed-in request helper. getFile: the chosen HTML file, if any.
 // getCoverSource: the picture a cover is redrawn from (a Blob) or null. applyCover: takes the accepted File.
 export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null}){
-  const polishRoot=form.querySelector('#publish-polish'),coverRoot=form.querySelector('#publish-ai-cover');
+  const coverRoot=form.querySelector('#publish-ai-cover');
   if(!coverRoot)return {refresh(){},dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
-  const polish=polishRoot&&helper(polishRoot,{
-    async run(say){
-      say(t('正在写，稍等几秒…'));
-      const file=getFile();let pageText='';
-      if(file&&typeof file.slice==='function'){try{pageText=pageTextFromHTML(await file.slice(0,600000).text());}catch{pageText='';}}
-      const body={name:form.elements.name.value.trim().slice(0,80),category:form.elements.category?.value||'',draft:form.elements.desc.value.trim().slice(0,500),pageText};
-      const answer=await api('/api/ai/polish',{method:'POST',body,signal:AbortSignal.timeout(40000)});
-      return alive()?{desc:String(answer.desc||''),questions:Array.isArray(answer.questions)?answer.questions.map(String).filter(Boolean).slice(0,2):[]}:null;
-    },
-    show(value,result){
-      result.querySelector('[data-ai-text]').textContent=value.desc;
-      const questions=result.querySelector('[data-ai-questions]');questions.hidden=!value.questions.length;questions.textContent=value.questions.length?t('还缺这些信息：')+value.questions.join(' '):'';
-    },
-    // Written the way typing would write it, so the form's own saving and checks run.
-    use(value){const field=form.elements.desc;field.value=value.desc.slice(0,500);field.dispatchEvent(new Event('input',{bubbles:true}));field.focus({preventScroll:true});},
-  });
   const q=selector=>coverRoot.querySelector(selector),result=q('.publish-ai-result'),status=q('.publish-ai-status');
   const manualKey=crypto.randomUUID();let shownFile=null,shownURL='';
   const context=()=>getCoverContext?.()||{key:manualKey,draftId:manualKey,active:true,choice:'manual'};
@@ -147,8 +105,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
   q('[data-ai-drop]').addEventListener('click',()=>cover.discard());
   // Capabilities gate paid calls; unavailable covers keep the manual/skip guidance visible.
   Promise.resolve().then(()=>api('/api/ai/capabilities')).then(result=>{
-    if(!alive())return;const available=name=>result?.capabilities?.[name]?.enabled===true&&result.capabilities[name].remaining>0;
-    if(polishRoot)polishRoot.hidden=!available('polish');cover.setAvailability(result?.capabilities?.cover||{enabled:false,remaining:0});
+    if(!alive())return;cover.setAvailability(result?.capabilities?.cover||{enabled:false,remaining:0});
   }).catch(()=>{if(alive())cover.setAvailability({enabled:false,remaining:0});});
-  return {refresh:()=>cover.sync(),dispose(){disposed=true;polish?.reset();cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
+  return {refresh:()=>cover.sync(),dispose(){disposed=true;cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
 }
