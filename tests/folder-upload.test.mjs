@@ -218,3 +218,43 @@ test('the outcome carries a few lines around risky code and the start of the REA
   const none=await packEntries(pickedEntries(picked('game',site)));assert.equal(none.context,undefined);
   const hidden=await packEntries([...pickedEntries(picked('game',site)),{path:'game/README.md',file:unreadableFile('README.md')}]);assert(hidden.file);assert.equal(hidden.context,undefined);
 });
+
+test('when a folder fails or will not run, the AI check explains it under the findings',async()=>{
+  const state={file:null,pack:null,busy:false},asked=[],field=fakeField();
+  const settle=[];
+  const check=(facts,signal)=>{asked.push({facts,signal});return new Promise(resolve=>settle.push(resolve));};
+  const mounted=mountFolderUpload(field.root,{getState:()=>state,onPacked:async(file,pack)=>{state.file=file;state.pack=pack;},onRemove:()=>{state.file=null;state.pack=null;mounted.refresh();},check});
+  // A clean folder: nothing to ask.
+  field.choose(picked('site',site));await tick(120);assert.equal(asked.length,0);assert.doesNotMatch(field.output.innerHTML,/AI 分析/);
+  // The page loads a script the browser cannot read.
+  const broken=picked('site',site).map(file=>file.webkitRelativePath==='site/js/a.js'?{name:'a.js',webkitRelativePath:'site/js/a.js',size:5,arrayBuffer:async()=>{throw new DOMException('gone','NotReadableError');}}:file);
+  field.choose(broken);await tick(120);
+  assert.equal(asked.length,1);assert.equal(asked[0].facts.outcome,'failed');assert.equal(asked[0].facts.issues[0].code,'READ_FAILED');
+  assert.deepEqual(asked[0].facts.read,{errorName:'NotReadableError',message:'gone'},'Also when the in-page retry did the reading');
+  assert.match(field.output.innerHTML,/本次文件夹处理未完成/);assert.match(field.output.innerHTML,/<div class="folder-panel folder-ai" role="status">.*AI 正在看是什么问题…/s);
+  settle[0]({summary:'浏览器读不到 js/a.js <script>',steps:['确认文件已下载到本机','重新选择文件夹'],liveSite:false});await tick(5);
+  const html=field.output.innerHTML;
+  assert.match(html,/<p class="folder-ai-title">AI 分析<span class="folder-ai-note">仅供参考<\/span><\/p><p>浏览器读不到 js\/a\.js &lt;script&gt;<\/p><ol><li>确认文件已下载到本机<\/li><li>重新选择文件夹<\/li><\/ol>/);
+  assert.doesNotMatch(html,/「已有网站」/);assert(html.indexOf('本次文件夹处理未完成')<html.indexOf('AI 分析'),'Under the findings');
+  // A folder that packs but needs WebAssembly: the summary shows, the check follows it.
+  field.choose(picked('wasm',{'index.html':'<!doctype html><html><body><script>WebAssembly.instantiate(b)</script></body></html>'}));await tick(120);
+  assert(state.file?.name==='wasm.html');mounted.refresh();
+  assert.equal(asked.length,2);assert.equal(asked[1].facts.outcome,'warned');assert.match(field.output.innerHTML,/已打包为 wasm\.html.*AI 正在看是什么问题…/s);
+  // Choosing again while the AI is still thinking: the old question is dropped and its late answer ignored.
+  field.choose(picked('site',site));await tick(120);mounted.refresh();
+  assert.equal(asked[1].signal.aborted,true);settle[1]({summary:'过期的回答',steps:[],liveSite:true});await tick(5);
+  assert.doesNotMatch(field.output.innerHTML,/过期的回答|AI 分析/);
+  // No answer (switched off, out of turns, an error): the loading line goes and nothing else appears.
+  field.choose(picked('wasm',{'index.html':'<!doctype html><html><body><script>new Worker(u)</script></body></html>'}));await tick(120);mounted.refresh();
+  settle[2](null);await tick(5);assert.doesNotMatch(field.output.innerHTML,/AI 分析|AI 正在看/);
+  // A work that needs the network gets the live-site route spelled out.
+  field.choose(picked('net',{'index.html':'<!doctype html><html><body><script>fetch(api)</script></body></html>'}));await tick(120);mounted.refresh();
+  settle[3]({summary:'作品要连服务器',steps:[],liveSite:true});await tick(5);
+  assert.match(field.output.innerHTML,/这类作品要联网才能玩：请部署到自己的网站，再选「已有网站」发布。/);
+  // A language switch remounts the field: the answer stays and is not asked for again.
+  mounted.dispose();const again=fakeField(),remounted=mountFolderUpload(again.root,{getState:()=>state,onPacked:async()=>{},onRemove:()=>{state.file=null;state.pack=null;remounted.refresh();},check});
+  assert.match(again.output.innerHTML,/已打包为 net\.html.*AI 分析.*作品要连服务器/s);assert.equal(asked.length,4);
+  // Removing the file removes the explanation with it.
+  again.click('[data-folder-remove]');assert.doesNotMatch(again.output.innerHTML,/AI 分析/);
+  remounted.dispose();
+});
