@@ -28,3 +28,8 @@ test('real multipart routes accept 4 MiB covers on drafts, initial publish, vers
  draftForm.set('id',crypto.randomUUID());draftForm.set('cover',image(COVER_MAX_BYTES+1));assert.equal((await f.api('/api/publish-drafts',{method:'POST',body:draftForm})).error.code,'COVER_TOO_LARGE');
  const tooBig=await f.publish({bytes:html('overflow'),extra:{cover:image(COVER_MAX_BYTES+1)}});assert.equal(tooBig.error.code,'COVER_TOO_LARGE');
 });
+test('the cover hint names the limit in MiB without a byte count, in both languages',async()=>{
+ const {COVER_UPLOAD_HINT}=await import('../public/cover-rules.js');const {t,setLocale}=await import('../public/i18n.js');
+ assert.equal(COVER_UPLOAD_HINT,'PNG、JPG 或 WebP，最大 4 MiB。');
+ setLocale('en');try{assert.equal(t(COVER_UPLOAD_HINT),'PNG, JPG or WebP, up to 4 MiB.');}finally{setLocale('zh-CN');}
+});
