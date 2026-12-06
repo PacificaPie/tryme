@@ -67,3 +67,11 @@ node tests/integration/operations-preview.mjs 8907
 - 停止管理员访问：移除 `FUNTRACK_ADMIN_IDS`，已有运营控制继续生效。普通作者不能据此覆盖运营隐藏。
 - 代码回滚：优先回滚 UI/写入入口、保留服务端读取控制的代码。完整回滚到本 PR 之前的版本会忽略运营隐藏和推荐控制，可能重新展示作品；需要维护者明确评估这一结果。旧代码兼容保留新增表，分类更改仍在原分类列中。
 - 保留数据库迁移和审计；没有自动 destructive down migration，不删表、不删作品、不清除日志。
+
+## 首页封面更换（2026-12-05）
+
+先应用 `0030_operations_covers.sql` 再部署。管理员在作品详情中选择「更换首页封面」，上传 4 MiB 以内的 PNG、JPEG 或 WebP，预览并填写原因后提交。更新的是当前作品封面，因此首页卡片、该作品所在的顶部轮播及当前作品页共同生效；没有新增独立 Banner，也不更改轮播选品和排序。作者后续仍可换封面，历史版本和已生成名片保持原图。
+
+`POST /api/operations/works/:id/cover` 接受 multipart：`cover`、`reason`、JSON 字符串 `expected`（work / discovery / operations）。继续要求管理员、CSRF、账号核对和幂等 key。归档作品拒绝更新。R2 使用新的不可变对象名并计入上传额度；SQL 单次 INSERT 检查三个版本，触发器原子创建 metadata、推进当前指针和写入不可修改的 `ft_operation_cover_actions`。与旧审计表共享幂等 key 边界；详情将两类记录按作品运营 revision 合并分页，`before` 使用返回的 `next` 游标。
+
+部署不会自动授予管理员权限，仍须显式配置已核实的 `FUNTRACK_ADMIN_IDS`。回滚应用可保留 0030 表和触发器；旧 UI 不显示封面审计，但封面和历史快照仍可正常读取。
