@@ -121,7 +121,7 @@ test('submitting publishes the packed file of a folder, or the address of a link
   assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);
   assert.deepEqual([sent.get('name'),sent.get('desc'),sent.get('category'),sent.get('draftId')],['我的网站','介绍','website','draft-1']);
   assert.deepEqual({...link.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'next-key'});
-  const cases=[[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 游戏文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
+  const cases=[[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
     [{source:'url',url:''},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'example.com'},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'https://user:secret@example.com/'},'请输入完整的 http:// 或 https:// 链接。'],
     [{source:'url',url:'https://github.com/owner/repo'},'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。']];
   for(const [draft,message] of cases){
@@ -174,4 +174,13 @@ test('a packed folder comes back after a reload as the same file with its saved 
   // In a new tab only the stored file exists: it is a plain local HTML file, as it truly is.
   const tab=activation({},packed);await tab.context.activateDrafts({id:'owner-1'});
   assert.equal(tab.context.publishDraft.source,'html');assert.equal(tab.context.publishFile,packed);assert.equal(folderSummary(tab.context.publishFile,tab.context.publishDraft.folderPack),null);
+});
+
+test('the single-file field is called a file, not a game file, since websites upload one too',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.match(site,/<label for="game-file">\$\{t\("文件"\)\}<\/label>/);
+  assert.match(site,/aria-label="\$\{t\("移除文件"\)\}"/);
+  const form=site.slice(site.indexOf('id="html-field"'),site.indexOf('id="html-field"')+2000);
+  assert.doesNotMatch(form,/游戏文件/);
 });
