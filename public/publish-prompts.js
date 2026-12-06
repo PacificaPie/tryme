@@ -12,6 +12,8 @@ import { SAVE_MAX_BYTES } from './game-save-rules.js';
 const MiB = 1024 * 1024;
 export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
 // Mirrors of the builder's limits, which live outside public/ and cannot be imported here.
+// They are in MiB; the prompts state each as the same number of MB, a little under the real limit,
+// so creators see one unit everywhere.
 export const PROMPT_FACTS = Object.freeze({
   htmlMiB: HTML_MAX_BYTES / MiB,
   archiveMiB: 64, unpackedMiB: 256, fileMiB: 32, entries: 5000,
@@ -41,23 +43,45 @@ const INTRO = {
 const sandbox = {
   'zh-CN': facts => `- 运行时禁止网络请求：未在打包时转换的 fetch、XMLHttpRequest、WebSocket 都会失败。同目录文件也需要先内嵌；直接上传 HTML 或 GitHub 导入时，请把数据写进脚本。
 - 不能在运行时再加载代码：动态 import()、动态插入 <script src>、Web Worker、Service Worker 都不行。
-- 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${facts.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写仍然要用 try/catch 包住。sessionStorage 可以用，但不会保存；IndexedDB 和 cookie 一访问就报错，不要用。
+- 只能用 localStorage 存数据。sessionStorage 可以用，但不会保存；IndexedDB 和 cookie 一访问就报错，不要用。
 - alert、confirm、prompt 不会弹出，请用页面里的提示代替。
 - <form> 提交没有反应（不触发 submit 事件），请用按钮的 click 事件和输入框的 keydown 事件。
 - eval、new Function、WebAssembly 会被拦截。
 - 不能打开新窗口、不能跳转到其他页面、不能用 iframe，也调用不了浏览器的全屏接口（TryMe 自带全屏按钮）。
 - 页面地址由 TryMe 决定，不要用依赖网址路径或 # 的前端路由；用页面内的状态来切换界面。
-- 没有后端：不依赖服务器、登录、数据库或任何接口，也不要把密钥写进文件。若现有玩法依赖无法替代的后端，请先说明并建议通过「已有网站」发布，不要擅自删除玩法。`,
+- 不要把密钥、令牌或密码写进文件。`,
   en: facts => `- Runtime network requests are blocked: fetch calls not converted during packing, XMLHttpRequest and WebSocket fail. Files beside the page must also be embedded. For direct HTML upload or GitHub import, put data in the script.
 - No code can be loaded at run time: dynamic import(), injected <script src>, Web Workers and Service Workers do not work.
-- Save with localStorage: TryMe keeps it with the player's account, so progress is still there next time and on another device. The whole save must stay under ${facts.saveKB} KB, so store only what is needed (level, score, settings) and save at moments such as finishing a level, not every frame. Still wrap reads and writes in try/catch. sessionStorage works but is not kept. IndexedDB and cookies throw an error as soon as they are accessed; do not use them.
+- localStorage is the only storage. sessionStorage works but is not kept. IndexedDB and cookies throw an error as soon as they are accessed; do not use them.
 - alert, confirm and prompt do not open. Show messages inside the page instead.
 - Submitting a <form> does nothing and no submit event fires. Use button click handlers and keydown on inputs.
 - eval, new Function and WebAssembly are blocked.
 - No new windows, no navigation to another page, no iframes, and the browser fullscreen API is unavailable (TryMe has its own fullscreen button).
 - TryMe decides the page address. Do not use a client-side router that depends on the URL path or the # fragment; switch screens with in-page state.
-- No backend: do not depend on a server, sign-in, database or any API, and never put secret keys in the files. If existing gameplay needs an irreplaceable backend, explain it and suggest publishing as a live website URL; do not remove the gameplay.`,
+- Never put secret keys, tokens or passwords in the files.`,
 };
+
+// Asked before any change: what the creator decides is not the AI's to guess.
+const check = {
+  'zh-CN': f => `一、先检查，问完我再动手
+- 联网和多人：检查作品是否要连服务器才能玩，比如联网对战、多人游戏、登录、在线排行榜、调用接口或 AI、从网上加载数据。用单个 HTML 文件、文件夹或 GitHub 上传的作品在 TryMe 里不能联网，这些功能都会失效。如果有，先停下来告诉我是哪些功能、去掉后还能不能玩。这类作品要先部署到自己的网站，再在 TryMe 选「已有网站」发布。不要为了能上传就删掉这些功能，也不要用假数据冒充。
+- 存档：检查作品有没有存档（保存进度、分数或设置）。
+  - 有：确认它用 localStorage 存。用了 IndexedDB 或 cookie 的，改成 localStorage。改完这一项就算通过。
+  - 没有：问我要不要加存档。我说要再加，我说不要就不加。
+  - 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${f.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写要用 try/catch 包住。`,
+  en: f => `1. Check first, and ask me before you change anything
+- Network and multiplayer: check whether the work needs a server to play, for example online matches, multiplayer, sign-in, online leaderboards, calls to an API or an AI, or data loaded from the web. Works uploaded as one HTML file, a folder or from GitHub have no network access on TryMe, so all of these stop working. If the work has any, stop and tell me which features they are and whether it is still playable without them. Such a work has to be deployed on its own site first and published on TryMe with the "Live website" source. Do not remove these features just to make the upload work, and do not fake them with made-up data.
+- Saves: check whether the work saves anything (progress, scores or settings).
+  - If it does: make sure it saves with localStorage. If it uses IndexedDB or cookies, switch to localStorage. Once that holds, this check passes.
+  - If it does not: ask me whether to add saving. Add it only if I say yes; if I say no, leave it out.
+  - Save with localStorage: TryMe keeps it with the player's account, so progress is still there next time and on another device. The whole save must stay under ${f.saveKB} KB, so store only what is needed (level, score, settings) and save at moments such as finishing a level, not every frame. Wrap reads and writes in try/catch.`,
+};
+
+const quality = {
+  'zh-CN': '- 保持作品原样：帧率、分辨率、画质、音质、素材、关卡和玩法都和原来一样。不要为了变小而降帧、降分辨率、压缩画质或音质、删关卡或功能。只有实测超过上限时，才先无损清理用不到的素材、重复文件和无用的构建内容；还是超，就停下来告诉我超了多少、有哪些可选的取舍，等我决定。',
+  en: '- Keep the work as it is: the same frame rate, resolution, visual quality, audio quality, assets, levels and gameplay. Do not lower the frame rate or resolution, compress images or audio, or delete levels or features to make it smaller. Only if the measured output exceeds the limit, first remove unused assets, duplicate files and unused build output without loss. If it is still too large, stop and tell me by how much and which tradeoffs are possible, and wait for my decision.',
+};
+
 const experience = {
   'zh-CN': f => `- 电脑和手机都要能用：在 1280×800 的电脑窗口和 390×844 的手机竖屏里都能完整显示、正常操作，支持触摸。
 - 打开后的第一屏就要有内容，并且有明确的开始方式。封面由我手动上传或用 AI 制作。
@@ -67,48 +91,86 @@ const experience = {
 - Optional: when a round ends, call window.funtrack?.complete({ score: number, label: "one-line result" }) once. TryMe records the result and shows the score. The object does not exist when the file is opened locally, hence the ?. .`,
 };
 
-const quality_zh='- 优先完整保留现有画质、音频、素材和玩法。不要为追求更小体积一律压缩素材、降低分辨率或音质、删关卡或功能。只有实测超限时，先清理未使用资源、重复文件和无用构建内容，并采用无损整理；若仍超限，报告超出多少及可选择的取舍，等我确认再修改。';
-const quality_en='- Preserve the existing visual quality, audio, assets and gameplay. Do not routinely compress assets, lower resolution or audio quality, or delete levels or features just to make the file smaller. Only if the measured output exceeds the limit, first remove unused assets, duplicates and unused build content with lossless cleanup. If it is still too large, report the excess and optional tradeoffs, and wait for my decision before changing them.';
+// Checks the AI runs on what it hands over. Each is something it can actually do.
+const selfCheck = {
+  'zh-CN': f => `每一项都要实际做，不能只凭代码推断：
+- 打开试玩：${f.open}第一屏有内容，能按正常玩法玩完一局，浏览器控制台没有报错。
+- 搜索产物：没有以 http:// 或 https:// 开头、会被加载的外部地址（SVG 的 xmlns 这类命名空间不算），也没有 eval、new Function、import(、new Worker、WebAssembly、indexedDB、document.cookie。
+- 量大小：${f.measure}不超过 ${f.limit}。
+- 对比原作品：帧率、分辨率、画质、音效、关卡和玩法都和原来一样。
+- 手机：把浏览器窗口调成 390×844 竖屏再试一次，能完整显示，能用触摸操作。`,
+  en: f => `Actually do each one; do not infer the result from the code:
+- Play it: ${f.open} The first screen shows content, a full round can be played the normal way, and the browser console shows no errors.
+- Search the output: no external address starting with http:// or https:// that would be loaded (namespaces such as an SVG xmlns do not count), and no eval, new Function, import(, new Worker, WebAssembly, indexedDB or document.cookie.
+- Measure it: ${f.measure} It must not exceed ${f.limit}.
+- Compare with the original: the same frame rate, resolution, visual quality, sound, levels and gameplay.
+- Phone: resize the browser window to a 390×844 portrait screen and try again; everything is visible and works by touch.`,
+};
+
+const report = {
+  'zh-CN': extra => `做完后请告诉我：
+- 第一步的检查结果：有没有联网或多人功能，存档是怎么处理的。
+- 交付前自检每一项的结果；没通过的写明原因。
+- 最终大小，${extra}。
+- 是否完整保留了画质、音频和玩法，以及还需要我决定的取舍。`,
+  en: extra => `When you finish, tell me:
+- The result of step 1: whether the work has network or multiplayer features, and what you did about saves.
+- The result of each pre-delivery check; for any that failed, say why.
+- The final size, and ${extra}.
+- Whether visual quality, audio and gameplay are fully preserved, and any tradeoffs awaiting my decision.`,
+};
 
 const prompts = {
   html: {
-    'zh-CN': f => `请把这个项目整理成一个可以直接上传到 TryMe 的 HTML 文件（index.html）。TryMe 会把作品放进一个不能联网的沙箱里运行，请严格按下面的要求来。
+    'zh-CN': f => `请把这个项目整理成一个可以直接上传到 TryMe 的 HTML 文件（index.html）。TryMe 会把作品放进一个不能联网的沙箱里运行。请按下面的顺序做：第一步问完我再动手，交付前逐项自检。
 
-一、只交付一个文件
+${check['zh-CN'](f)}
+
+二、只交付一个文件
 - 所有 CSS 写进 <style>，所有 JavaScript 写进页面里的 <script>，图片、字体、音频、视频都转成 data: 地址（base64）内嵌。
 - 不要引用任何其他文件、外部网址、CDN 或在线字体。
 - 文件用 UTF-8 编码，以 <!doctype html> 开头。
-- 最终 UTF-8 HTML 大小不能超过 ${f.limit}。${f.units}
-${quality_zh}
+- 最终 HTML 文件不能超过 ${f.limit}。${f.units}
+${quality['zh-CN']}
 
-二、沙箱里的限制
-${sandbox['zh-CN'](PROMPT_FACTS)}
+三、沙箱里的限制
+${sandbox['zh-CN'](f)}
 
-三、体验
+四、体验
 ${experience['zh-CN'](f)}
 
-做完后请告诉我：最终文件有多大、内嵌了哪些资源、是否完整保留画质、音频和玩法，以及尚待我确认的取舍。`,
-    en: f => `Turn this project into one HTML file (index.html) that can be uploaded to TryMe as it is. TryMe runs each work in a sandbox with no network access, so follow these requirements exactly.
+五、交付前自检
+${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML 文件。',measure:'看文件的实际字节数，'})}
 
-1. Deliver a single file
+${report['zh-CN']('内嵌了哪些资源')}`,
+    en: f => `Turn this project into one HTML file (index.html) that can be uploaded to TryMe as it is. TryMe runs each work in a sandbox with no network access. Work in this order: ask me what step 1 asks before you change anything, and run every check before you deliver.
+
+${check.en(f)}
+
+2. Deliver a single file
 - Put all CSS in <style>, all JavaScript in <script> elements inside the page, and embed images, fonts, audio and video as data: URLs (base64).
 - Do not refer to any other file, external URL, CDN or web font.
 - Encode the file as UTF-8 and begin it with <!doctype html>.
-- The final UTF-8 HTML must not exceed ${f.limit}. ${f.units}
-${quality_en}
+- The final HTML file must not exceed ${f.limit}. ${f.units}
+${quality.en}
 
-2. Limits of the sandbox
-${sandbox.en(PROMPT_FACTS)}
+3. Limits of the sandbox
+${sandbox.en(f)}
 
-3. Experience
+4. Experience
 ${experience.en(f)}
 
-When you finish, tell me the final file size, which assets you embedded, and whether visual quality, audio and gameplay are fully preserved, and any tradeoffs awaiting my decision.`,
+5. Check before you deliver
+${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'Read the file\'s actual size in bytes.'})}
+
+${report.en('which assets you embedded')}`,
   },
   folder: {
-    'zh-CN': f => `请把这个项目整理成一个可以上传到 TryMe 的静态文件夹。我会在 TryMe 的发布页选择这个文件夹，浏览器会自动把里面的文件合并成一个 HTML，再放进不能联网的沙箱里运行。请严格按下面的要求来。
+    'zh-CN': f => `请把这个项目整理成一个可以上传到 TryMe 的静态文件夹。我会在 TryMe 的发布页选择这个文件夹，浏览器会自动把里面的文件合并成一个 HTML，再放进不能联网的沙箱里运行。请按下面的顺序做：第一步问完我再动手，交付前逐项自检。
 
-一、文件夹的样子
+${check['zh-CN'](f)}
+
+二、文件夹的样子
 - 选择实际构建完成的入口页面。自动优先根目录 index.html / index.htm，其次是唯一的 dist、build、out、public 或 docs 目录下的 index 页面；也支持唯一的其他 HTML（例如 dist/artifact.html）。有多个候选时在发布页选择正确入口。整件作品是一个页面，不要链接到别的 HTML 页面。
 - 只放可以直接运行的静态文件：HTML、CSS、JavaScript、图片、字体、音频、视频。如果项目用了 TypeScript、JSX、Vue、Sass 等需要构建的东西，请先构建，只交付构建结果（比如 dist 文件夹里的内容），不要交付源码和 node_modules。
 - 所有引用都用相对路径（比如 css/style.css、img/hero.png），而且要写成完整的固定路径。不要用代码拼接路径："img/" + name + ".png" 这样加载的文件不会被合并进去。脚本里的路径从所选 HTML 入口所在的位置算起。
@@ -116,19 +178,24 @@ When you finish, tell me the final file size, which assets you embedded, and whe
 - JavaScript 用普通的 <script src> 引入。如果用了构建工具，请把脚本打成一个文件并关闭代码分割；脚本之间不要用 import 互相加载。
 - 文件夹上传支持无额外选项的 fetch("levels.json")：固定路径的 JSON、TXT、CSV、TSV 会转换成内嵌 Response，支持 json()、text()、arrayBuffer()，不发网络请求。不要自定义 fetch；动态路径、Request 对象、额外选项和其他格式请手动预加载。Response.url 为空；不要依赖网络响应元数据。此转换只用于文件夹上传。
 - 所有文本文件用 UTF-8 编码。
-- 最终合并后的 UTF-8 HTML 不能超过 ${f.limit}。${f.units} base64 内嵌的二进制素材会增大约三分之一；请实测打包后的总字节数，不要把文件夹大小当作最终大小。
-${quality_zh}
+- 合并后的 HTML 不能超过 ${f.limit}。${f.units}图片、音频等素材内嵌后会变大约三分之一，所以要实测打包后的总字节数，不要把文件夹大小当作最终大小。
+${quality['zh-CN']}
 
-二、沙箱里的限制
-${sandbox['zh-CN'](PROMPT_FACTS)}
+三、沙箱里的限制
+${sandbox['zh-CN'](f)}
 
-三、体验
+四、体验
 ${experience['zh-CN'](f)}
 
-做完后请告诉我：文件夹里有哪些文件、总大小是多少、是否完整保留画质、音频和玩法，以及尚待我确认的取舍。`,
-    en: f => `Turn this project into a static folder that can be uploaded to TryMe. I will choose the folder on the TryMe publish page; the browser then merges its files into one HTML file, which runs in a sandbox with no network access. Follow these requirements exactly.
+五、交付前自检
+${selfCheck['zh-CN']({...f,open:'在文件夹里启动一个本地静态服务器（比如 npx serve），用浏览器打开入口页面（直接双击打开时，浏览器会拦下读取本地文件的 fetch）。',measure:'文本文件的字节数加上图片、音频等素材字节数的 4/3，'})}
 
-1. Shape of the folder
+${report['zh-CN']('文件夹里有哪些文件')}`,
+    en: f => `Turn this project into a static folder that can be uploaded to TryMe. I will choose the folder on the TryMe publish page; the browser then merges its files into one HTML file, which runs in a sandbox with no network access. Work in this order: ask me what step 1 asks before you change anything, and run every check before you deliver.
+
+${check.en(f)}
+
+2. Shape of the folder
 - Choose the actual built entry page. Automatic selection prefers root index.html / index.htm, then the only index page under dist, build, out, public or docs; a single other HTML page (such as dist/artifact.html) also works. Choose the correct entry on the publish page when there are multiple candidates. The work is one page; do not link to other HTML pages.
 - Include only static files that run as they are: HTML, CSS, JavaScript, images, fonts, audio and video. If the project uses TypeScript, JSX, Vue, Sass or anything else that needs a build, build it first and deliver only the output (for example the contents of dist), without source files or node_modules.
 - Use relative paths everywhere (css/style.css, img/hero.png) and write each one out in full. Do not build paths in code: a file loaded as "img/" + name + ".png" is not merged in. Paths in scripts are relative to the selected HTML entry.
@@ -136,27 +203,32 @@ ${experience['zh-CN'](f)}
 - Load JavaScript with plain <script src>. If you use a build tool, produce a single script file with code splitting off; scripts must not import each other.
 - Folder upload converts fetch("levels.json") with no extra options into an embedded Response for fixed-path JSON, TXT, CSV and TSV. json(), text() and arrayBuffer() work without networking. Do not define a custom fetch; preload dynamic paths, Request objects, extra options and other formats yourself. Response.url is empty; do not depend on network response metadata. This conversion applies only to folder upload.
 - Encode every text file as UTF-8.
-- The final merged UTF-8 HTML must not exceed ${f.limit}. ${f.units} Binary assets embedded as base64 grow by about one third; measure the packed byte count rather than treating the folder size as the output size.
-${quality_en}
+- The merged HTML must not exceed ${f.limit}. ${f.units} Images, audio and other assets grow by about one third when embedded, so measure the packed byte count rather than treating the folder size as the output size.
+${quality.en}
 
-2. Limits of the sandbox
-${sandbox.en(PROMPT_FACTS)}
+3. Limits of the sandbox
+${sandbox.en(f)}
 
-3. Experience
+4. Experience
 ${experience.en(f)}
 
-When you finish, tell me which files are in the folder, their total size, and whether visual quality, audio and gameplay are fully preserved, and any tradeoffs awaiting my decision.`,
+5. Check before you deliver
+${selfCheck.en({...f,open:'Start a local static server in the folder (for example npx serve) and open the entry page in a browser (opened by double-click, the browser blocks fetch of local files).',measure:'Add the bytes of the text files to 4/3 of the bytes of images, audio and other assets.'})}
+
+${report.en('which files are in the folder')}`,
   },
   github: {
-    'zh-CN': f => `请帮我把这个项目整理成可以被 TryMe 从 GitHub 导入的仓库。TryMe 会读取公开仓库默认分支的最新提交，生成一个 HTML 文件，再放进不能联网的沙箱里运行。请按下面的要求检查并修改。
+    'zh-CN': f => `请帮我把这个项目整理成可以被 TryMe 从 GitHub 导入的仓库。TryMe 会读取公开仓库默认分支的最新提交，生成一个 HTML 文件，再放进不能联网的沙箱里运行。请按下面的顺序做：第一步问完我再动手，交付前逐项自检。
 
-一、仓库
+${check['zh-CN'](f)}
+
+二、仓库
 - 必须是公开仓库。导入时填写仓库主页地址：https://github.com/用户名/仓库名 。
-- 仓库压缩包不超过 ${f.archiveMiB} MiB，解压后不超过 ${f.unpackedMiB} MiB，单个文件不超过 ${f.fileMiB} MiB，文件和文件夹加起来不超过 ${f.entries} 项。不要提交 node_modules 和用不到的大文件。
-- GitHub 导入（包括独立 HTML 链接）的最终 HTML 不能超过 ${f.limit}。${f.units}
-${quality_zh}
+- 仓库压缩包不超过 ${f.archiveMiB} MB，解压后不超过 ${f.unpackedMiB} MB，单个文件不超过 ${f.fileMiB} MB，文件和文件夹加起来不超过 ${f.entries} 项。不要提交 node_modules 和用不到的大文件。
+- GitHub 导入（包括独立 HTML 链接）生成的 HTML 不能超过 ${f.limit}。${f.units}
+${quality['zh-CN']}
 
-二、两种形式，选一种
+三、两种形式，选一种
 A. 已经打包好的 HTML（TryMe 不执行任何构建）
 - 把一个自包含的完整 HTML 文档放在 dist/index.html，或仓库根目录的 index.html（两个都有时用 dist/index.html）。
 - 这个文件要把 CSS、JavaScript、图片、字体、音频全部内嵌，不能引用其他文件或外部网址，使用 UTF-8 编码。
@@ -174,22 +246,27 @@ B. Vite 静态项目（由 TryMe 构建）
 
 如果项目本来就是 Vite 项目，请按 B 检查；否则按 A，把作品打包成一个自包含的 HTML。
 
-三、沙箱里的限制（两种形式都一样）
-${sandbox['zh-CN'](PROMPT_FACTS)}
+四、沙箱里的限制（两种形式都一样）
+${sandbox['zh-CN'](f)}
 
-四、体验
+五、体验
 ${experience['zh-CN'](f)}
 
-做完后请告诉我：用的是 A 还是 B、改了哪些文件、我还需要自己做什么（比如把仓库设为公开）。`,
-    en: f => `Help me make this project a repository that TryMe can import from GitHub. TryMe reads the latest commit on the default branch of a public repository, produces one HTML file from it, and runs that file in a sandbox with no network access. Check and change the project to meet these requirements.
+六、交付前自检
+${selfCheck['zh-CN']({...f,open:'A 直接用浏览器打开那个 HTML 文件；B 用 npm ci 和 npm run build 构建，再用 npx vite preview 打开 dist 里的页面。',measure:'看最终 HTML 的实际字节数（B 是构建出的 dist/index.html 加上它引用的素材，素材按 4/3 算），'})}
 
-1. Repository
+${report['zh-CN']('用的是 A 还是 B、改了哪些文件、我还需要自己做什么（比如把仓库设为公开）')}`,
+    en: f => `Help me make this project a repository that TryMe can import from GitHub. TryMe reads the latest commit on the default branch of a public repository, produces one HTML file from it, and runs that file in a sandbox with no network access. Work in this order: ask me what step 1 asks before you change anything, and run every check before you deliver.
+
+${check.en(f)}
+
+2. Repository
 - It must be public. The address to import is the repository home page: https://github.com/owner/repository .
-- The repository archive must not exceed ${f.archiveMiB} MiB, ${f.unpackedMiB} MiB unpacked, ${f.fileMiB} MiB per file, or ${f.entries} files and folders in total. Do not commit node_modules or large files that are not used.
+- The repository archive must not exceed ${f.archiveMiB} MB, ${f.unpackedMiB} MB unpacked, ${f.fileMiB} MB per file, or ${f.entries} files and folders in total. Do not commit node_modules or large files that are not used.
 - GitHub imports (including direct HTML file links) must produce HTML no larger than ${f.limit}. ${f.units}
-${quality_en}
+${quality.en}
 
-2. Two forms; choose one
+3. Two forms; choose one
 A. HTML that is already bundled (TryMe runs no build)
 - Put one complete, self-contained HTML document at dist/index.html, or at index.html at the top level (dist/index.html is used when both exist).
 - It must embed all CSS, JavaScript, images, fonts and audio, refer to no other file or external URL, and be UTF-8 encoded.
@@ -207,22 +284,27 @@ B. A static Vite project (TryMe builds it)
 
 If the project already uses Vite, check form B. Otherwise use form A and bundle the work into one self-contained HTML file.
 
-3. Limits of the sandbox (both forms)
-${sandbox.en(PROMPT_FACTS)}
+4. Limits of the sandbox (both forms)
+${sandbox.en(f)}
 
-4. Experience
+5. Experience
 ${experience.en(f)}
 
-When you finish, tell me whether you used form A or B, which files you changed, and what I still need to do myself (for example making the repository public).`,
+6. Check before you deliver
+${selfCheck.en({...f,open:'For A, open that HTML file directly in a browser. For B, build with npm ci and npm run build, then open the page in dist with npx vite preview.',measure:'Read the actual size of the final HTML (for B, the built dist/index.html plus the assets it refers to, counting assets at 4/3).'})}
+
+${report.en('whether you used form A or B, which files you changed, and what I still need to do myself (for example making the repository public)')}`,
   },
 };
 
-// The prompt for one source in the given interface language.
+// The prompt for one source in the given interface language. Sizes are given
+// in MB only (1 MB = 1,000,000 bytes), rounded down, so a work that stays under
+// the stated number always fits.
 export function publishPrompt(source, locale = getLocale()) {
   const set = prompts[PROMPT_SOURCES.includes(source) ? source : 'html'];
   const bytes=source==='github'?HTML_MAX_BYTES:uploadMaxBytes();
-  const limit=bytes===HTML_MAX_BYTES?'16 MiB (16,777,216 bytes)':`${bytes/1000000} MB (${bytes.toLocaleString('en-US')} bytes, ≈ ${(bytes/MiB).toFixed(2)} MiB)`;
-  const units=locale==='en'?'MB = 1,000,000 bytes; MiB = 1,048,576 bytes.':'MB = 1,000,000 字节；MiB = 1,048,576 字节。';
+  const limit=`${Math.floor(bytes/1000000)} MB`;
+  const units=locale==='en'?'1 MB is 1,000,000 bytes.':'1 MB 按 1,000,000 字节算。';
   return (set[locale] || set['zh-CN'])({...PROMPT_FACTS,limit,units});
 }
 
