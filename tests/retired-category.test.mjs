@@ -34,3 +34,9 @@ test('the server still accepts the retired category, so older works and clients 
   const moved=await f.api('/api/works/'+legacy.work.id+'/discovery',{method:'PATCH',body:{action:'categorize',category:'game',expectedRevision:legacy.work.discovery.revision}});
   assert.equal(moved.status,200);assert.equal(moved.work.category,'game');
 });
+
+test('the publish page no longer guesses the category from the file',()=>{
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.doesNotMatch(site,/category-hint|mountCategoryHint|categoryKept/,'No hint under the category field, and nothing new kept with the draft');
+  assert.match(site,/<small>\$\{t\('按作品内容选择，与上传方式无关。之后可在展示设置中修改。'\)\}<\/small><\/div>/,'The short guidance under the field stays');
+});

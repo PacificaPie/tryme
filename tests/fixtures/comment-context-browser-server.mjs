@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { fixture, OWNER, OTHER, handleAPI, gameResponse } from '../helpers/router-fixture.mjs';
+import { fixture, OWNER, OTHER, REVIEWER, handleAPI, gameResponse } from '../helpers/router-fixture.mjs';
 
 const cleanups=[],f=fixture({after:callback=>cleanups.push(callback)}),port=Number(process.env.FUNTRACK_COMMENT_FIXTURE_PORT||4875);
 const base=`http://127.0.0.1:${port}`,publicRoot=path.resolve(fileURLToPath(new URL('../../public/',import.meta.url)));
@@ -16,7 +16,7 @@ const old=checked(await f.api('/api/cards',{method:'POST',body:{name:'Fixture cr
 const post=async(body,versionId,parentId=null,owner=OTHER)=>checked(await f.api(`/api/works/${published.id}/comments`,{method:'POST',body:{body,parentId,...(versionId===undefined?{}:{versionId})},owner,key:randomUUID()}),201).comment;
 const oldRoot=await post('旧版根评论：这条在普通列表第二页。',published.versionId);
 const replies=[];
-for(let i=0;i<6;i++)replies.push(await post(`旧版回复 ${i+1}${i===5?'：定位目标，超过默认三条回复。':''}`,published.versionId,oldRoot.id));
+for(let i=0;i<6;i++)replies.push(await post(`旧版回复 ${i+1}${i===5?'：定位目标，超过默认三条回复。':''}`,published.versionId,oldRoot.id,i===5?REVIEWER:OTHER));
 const unknown=await post('历史评论：没有可靠版本记录，保持未知。',undefined);
 checked(await f.version(published.id),201);
 const current=checked(await f.get(published.id)).work;
@@ -47,20 +47,22 @@ const server=http.createServer(async(req,res)=>{
       send(res,`<script>localStorage.setItem('funtrack.locale',${JSON.stringify(url.searchParams.get('lang')==='en'?'en':'zh-CN')});localStorage.setItem('funtrack.theme',${JSON.stringify(url.searchParams.get('theme')==='dark'?'dark':'light')});location.replace(${JSON.stringify('/site.html'+route)});</script>`);return;
     }
     if(url.pathname==='/fixture-state'){
-      send(res,JSON.stringify({currentVersionId:current.versionId,oldVersionId:published.versionId,workId:current.id,cardId:old.id,rootId:oldRoot.id,deepReplyId:deepReply.id,comments:f.database.prepare('SELECT id,body,parent_id,version_id FROM ft_comments ORDER BY seq DESC').all()},null,2),'application/json');return;
+      send(res,JSON.stringify({currentVersionId:current.versionId,oldVersionId:published.versionId,workId:current.id,cardId:old.id,rootId:oldRoot.id,deepReplyId:deepReply.id,comments:f.database.prepare('SELECT id,body,parent_id,version_id,author_id,reply_to_id,reply_to_author_id FROM ft_comments ORDER BY seq DESC').all(),notifications:f.database.prepare('SELECT * FROM ft_notifications ORDER BY seq').all()},null,2),'application/json');return;
     }
     if(url.pathname==='/api/auth/config'){send(res,JSON.stringify({provider:'sites',configured:true}),'application/json');return;}
     if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/game/')){
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
       const requestHeaders=new Headers(req.headers);
-      requestHeaders.set('oai-authenticated-user-id',OWNER);requestHeaders.set('oai-authenticated-user-email',OWNER+'@example.test');requestHeaders.set('oai-authenticated-user-full-name','Fixture creator');
+      const account=/fixture-account=(owner|root|target)/.exec(req.headers.cookie||'')?.[1]||'owner';
+      const actor={owner:OWNER,root:OTHER,target:REVIEWER}[account];
+      requestHeaders.set('oai-authenticated-user-id',actor);requestHeaders.set('oai-authenticated-user-email',actor+'@example.test');requestHeaders.set('oai-authenticated-user-full-name',actor);
       const request=new Request(url,{method:req.method,headers:requestHeaders,...!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(chunks)}:{}});
       const response=url.pathname.startsWith('/game/')?await gameResponse(request,url.pathname.split('/')[2]):await handleAPI(request);
       res.writeHead(response.status,{...headers,...Object.fromEntries(response.headers)});res.end(Buffer.from(await response.arrayBuffer()));return;
     }
     const file=path.resolve(publicRoot,'.'+decodeURIComponent(url.pathname));
     if(!file.startsWith(publicRoot+path.sep)){send(res,'Not found','text/plain',404);return;}
-    const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
+    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
     send(res,await readFile(file),types[path.extname(file)]||'application/octet-stream');
   }catch(error){send(res,JSON.stringify({error:{message:error.message}}),'application/json',500);}
 });

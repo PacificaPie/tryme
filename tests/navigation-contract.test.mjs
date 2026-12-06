@@ -117,15 +117,17 @@ test('the avatar menu exposes personal profile and following separately from car
   setLocale('zh-CN');const f=siteFixture();f.context.identity();const html=f.identity.innerHTML;
   assert.match(html,/<a href="#\/author\/my%2Fid">个人主页<\/a>/);
   assert.match(html,/<a href="#\/following">关注列表<\/a>/);
-  assert.match(html,/<a href="#\/following">关注列表<\/a>\s*<a href="#\/favorites">我的收藏<\/a>\s*<button type="button" data-edit-profile>/,'Favourites sit with the personal entries, not under creation');
-  assert.match(html,/data-edit-profile/);assert.match(html,/href="#\/studio\/works"/);
+  assert.match(html,/<a href="#\/following">关注列表<\/a>\s*<a href="#\/favorites">我的收藏<\/a>\s*<\/div>/,'Favourites sit with the personal entries, not under creation');
+  // Fewer entries (PM meeting 4): profile editing lives on the profile page, cards under the creator centre and the + menu.
+  assert.doesNotMatch(html,/data-edit-profile|编辑个人资料/);assert.doesNotMatch(html,/href="#\/cards"|我的名片/);
+  assert.match(html,/href="#\/studio\/works"/);
   assert.match(html,/\/avatars\/moon\.svg/);assert.match(html,/Profile &lt;name&gt;/);
   assert.doesNotMatch(html,/#\/cards\?following|#\/creators/);
   assert.match(html,/aria-label="账号菜单：Profile &lt;name&gt;"/);
   assert.match(html,/>创作入门<\/a>/);assert.doesNotMatch(html,/>开始创作<\/a>/);
   f.context.onboardingState={creatorReady:true};f.context.identity();
   assert.doesNotMatch(f.identity.innerHTML,/#\/welcome/);
-  assert.match(f.identity.innerHTML,/#\/studio\/works/);assert.match(f.identity.innerHTML,/#\/cards/);
+  assert.match(f.identity.innerHTML,/#\/studio\/works/);assert.doesNotMatch(f.identity.innerHTML,/#\/cards/);
   f.context.onboardingState={creatorReady:false,needsCreatorProfile:true};f.context.identity();
   assert.match(f.identity.innerHTML,/#\/welcome/,'New creators retain the optional introduction');
   f.context.me=null;f.context.identity();assert.doesNotMatch(f.identity.innerHTML,/account-menu|#\/following|#\/favorites|#\/author\//);

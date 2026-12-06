@@ -33,6 +33,11 @@
 .folder-panel.is-error{background:var(--danger-bg);border-color:transparent}.folder-panel.is-error .folder-panel-title,.folder-panel.is-error>ul{color:var(--danger)}
 .folder-warnings{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--warning-bg);color:var(--warning)}.folder-warnings>p{margin:0;font-weight:600}
 .folder-panel-actions{margin-top:12px}.folder-choice{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+/* The AI's explanation: a plain panel under the findings, never louder than them. */
+.folder-ai{background:var(--surface);color:var(--text)}.folder-ai p{margin:6px 0 0}.folder-ai>p:first-child{margin-top:0}
+.folder-ai-title{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:600}.folder-ai-note{font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.folder-ai ol{margin:8px 0 0;padding-left:20px;color:var(--text-secondary)}.folder-ai li{margin:4px 0}
+.folder-ai-wait{color:var(--text-secondary)}.folder-ai-live{padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--text)}
 .folder-choice select{flex:1;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:8px}
 .publish-prompts{margin:4px 0 24px;padding:16px;border:1px solid var(--border);border-radius:12px}.publish-prompts[hidden]{display:none}
 .publish-prompts-head{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
@@ -42,13 +47,6 @@
 .publish-prompts-text{margin-top:10px;font-size:13px;color:var(--text-secondary)}.publish-prompts-text summary{padding:6px 0;cursor:pointer}
 .publish-prompts-text textarea{display:block;box-sizing:border-box;width:100%;min-height:220px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
 @media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button{min-height:44px}.folder-choice select{flex-basis:100%;min-height:44px}}
-/* The note under the category field when the selected file looks like another category. */
-.category-hint{margin-top:10px;padding:12px 14px;border:1px solid var(--border,#d7dce3);border-radius:10px;background:var(--soft,#f6f7f8)}
-.category-hint[hidden]{display:none}
-.category-hint-text{margin:0;font-size:13px;line-height:1.6;color:var(--text,#23272d)}
-.category-hint-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.category-hint-actions .button{min-height:36px;font-size:13px}
-@media(pointer:coarse){.category-hint-actions .button{min-height:44px}}
 
 /* The one-line description the site wrote from the work (publish-desc.js): grey until the creator is in the field.
    It is real text, so it is sent as it is if they publish without touching it. */

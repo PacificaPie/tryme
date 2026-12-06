@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pageTitleFrom,createPageTitle,PAGE_TITLE} from '../lib/funtrack/page-title.mjs';
+import {pageTitleFrom,createPageTitle,readPageHead,PAGE_TITLE} from '../lib/funtrack/page-title.mjs';
 
 // A stand-in for the public Internet: DNS answers per host, and one response per address.
 function internet(pages,{dns={}}={}){
@@ -72,6 +72,26 @@ test('only the head of a large page is read',async()=>{
   const body='<title>Big</title>'+'x'.repeat(PAGE_TITLE.headBytes*4);
   const net=internet({'https://big.example.org/':{body}});
   assert.equal(await createPageTitle({fetcher:net.fetcher})('https://big.example.org/'),'Big');
+});
+
+test('description page reader rechecks redirected DNS, omits credentials, caps bytes and redirects',async()=>{
+  const net=internet({
+    'https://game.example.org/':{status:302,headers:{location:'https://mixed.example.org/'}},
+    'https://loop.example.org/':{status:302,headers:{location:'/'}},
+    'https://large.example.org/':{body:'x'.repeat(PAGE_TITLE.headBytes*2)},
+  },{dns:{'mixed.example.org':['93.184.216.34','127.0.0.1']}});
+  const fetched=[];
+  const fetcher=(url,init)=>{fetched.push({url,init});return net.fetcher(url,init);};
+  assert.equal(await readPageHead('https://game.example.org/',{fetcher}),'');
+  assert(!net.pagesAsked().includes('https://mixed.example.org/'));
+  assert.equal(await readPageHead('https://name:password@game.example.org/',{fetcher}),'');
+  assert.equal(await readPageHead('https://loop.example.org/',{fetcher}),'');
+  assert.equal(net.pagesAsked().filter(url=>url.includes('loop')).length,PAGE_TITLE.redirects+1);
+  assert.equal((await readPageHead('https://large.example.org/',{fetcher})).length,PAGE_TITLE.headBytes);
+  for(const {url,init} of fetched.filter(call=>!call.url.includes('cloudflare-dns.com'))){
+    assert.equal(init.redirect,'manual');assert.equal(init.credentials,'omit');assert(init.signal instanceof AbortSignal);
+    assert.equal(new Headers(init.headers).get('authorization'),null);assert.equal(new Headers(init.headers).get('cookie'),null);
+  }
 });
 
 test('the API route is signed-in only and answers with the title',()=>{

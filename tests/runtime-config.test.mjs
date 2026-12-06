@@ -10,7 +10,7 @@ const prompt='请以简洁、自然的中文解释作品的用途，只根据作
 
 test('configuration inherits deployment defaults and exposes no credentials; only administrators can read or publish',async t=>{
   const f=setup(t,{FUNTRACK_AI_POLISH_DAILY:'7',OPENAI_API_KEY:'test-sensitive-secret',FUNTRACK_AI_DISABLED:'cover'});
-  const data=await f.api('/api/operations/config',{owner:REVIEWER});assert.equal(data.status,200);assert.equal(data.configs.length,15);
+  const data=await f.api('/api/operations/config',{owner:REVIEWER});assert.equal(data.status,200);assert.equal(data.configs.length,18);
   assert(!JSON.stringify(data).includes('test-sensitive-secret'));assert(!data.configs.some(c=>/ADMIN|API_KEY/.test(c.key)));
   assert.equal(data.configs.find(c=>c.key==='limit.polish').effective,7);
   assert.equal(data.configs.find(c=>c.key==='enabled.cover').effective,false);
@@ -70,7 +70,7 @@ test('deployment kill switch wins and unexpected storage errors or invalid store
 test('0031 migration preserves existing works and controls, begins with no overrides',async t=>{
   const f=fixture(t,{through:30}),work=f.seed(),before=f.readWork(work.id);f.migrate();
   assert.deepEqual(f.readWork(work.id),before);assert.equal(f.count('ft_runtime_config'),0);assert.equal(f.count('ft_runtime_config_revisions'),0);
-  assert.equal((await readRuntimeAI(()=>f.db)).length,15);
+  assert.equal((await readRuntimeAI(()=>f.db)).length,18);
 });
 
 test('a deployment can switch off only the one-line description',async()=>{
@@ -78,4 +78,18 @@ test('a deployment can switch off only the one-line description',async()=>{
   const value=key=>configs.find(c=>c.key===key).effective;
   assert.equal(value('enabled.describe'),false);assert.equal(value('limit.describe'),5);
   for(const kind of ['polish','cover','portrait'])assert.equal(value('enabled.'+kind),true,kind);
+});
+
+test('describe configuration reuses deployment defaults, immutable history and administrator guards',async t=>{
+  const f=setup(t,{FUNTRACK_AI_DESCRIBE_DAILY:'4',FUNTRACK_AI_DISABLED:'describe'});
+  assert.equal((await inspect(f,'limit.describe')).config.effective,4);
+  const enabled=await publish(f,'enabled.describe',true);assert.equal(enabled.config.effective,false);assert.equal(enabled.config.blockedByDeployment,true);
+  assert.equal((await inspect(f,'enabled.polish')).config.effective,true,'A describe-only kill switch leaves other helpers alone');
+  for(const [key,value] of [['prompt.describe',prompt],['enabled.describe',false],['limit.describe',3]]){
+    assert.equal((await publish(f,key,value,0,{owner:OWNER})).status,403);
+  }
+  assert.equal((await publish(f,'limit.describe',101)).status,422);
+  assert.equal((await publish(f,'prompt.describe','too short')).status,422);
+  const saved=await publish(f,'prompt.describe',prompt);assert.equal(saved.config.revision,1);
+  assert.equal((await inspect(f,'prompt.describe')).history[0].actorId,REVIEWER);
 });

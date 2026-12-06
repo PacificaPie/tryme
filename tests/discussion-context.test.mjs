@@ -117,7 +117,7 @@ test('a reply is written under the comment it answers; the composer at the top s
   await write(view,'Reply from v2');
   view.input.value='';await view.form.emit('submit');assert.equal(posted.length,0,'the top composer does not send the reply');
   await view.reply.emit('submit');
-  assert.deepEqual(posted,[{body:'Reply from v2',parentId:root.id,versionId:'version-v2',expectedAuthorId:u.id}]);
+  assert.deepEqual(posted,[{body:'Reply from v2',parentId:root.id,replyToId:root.id,versionId:'version-v2',expectedAuthorId:u.id}]);
   assert.equal(view.reply.hidden,true);assert.equal(view.after.innerHTML,'');
   assert.match(view.html(),/Root text[\s\S]*Earlier reply[\s\S]*Reply from v2/);assert.equal(count(view.html(),'Reply from v2'),1);
   assert.equal(document.activeElement.dataset.focusKey,'reply-'+root.id,'focus returns to the answered comment');
@@ -134,11 +134,11 @@ test('answering a reply posts into the same thread and names who is answered',as
   assert.equal(view.replyInput.placeholder,'回复 @Steven Lin');assert.equal(view.reply.classes.has('to-reply'),true);assert.equal(view.replyInput.maxLength,1000-'@Steven Lin '.length);
   assert.match(view.before.innerHTML,/Their reply/);assert.doesNotMatch(view.before.innerHTML,/Later reply/);assert.match(view.after.innerHTML,/Later reply/);
   await write(view,'  Thanks  ');await view.reply.emit('submit');
-  assert.deepEqual(posted,{body:'@Steven Lin Thanks',parentId:root.id,versionId:w.versionId,expectedAuthorId:u.id});
+  assert.deepEqual(posted,{body:'@Steven Lin Thanks',parentId:root.id,replyToId:reply.id,versionId:w.versionId,expectedAuthorId:u.id});
   assert.match(view.html(),/Their reply[\s\S]*Later reply[\s\S]*@Steven Lin Thanks/);assert.equal(view.reply.hidden,true);
   // Adding to one's own reply needs no name.
   await answer(view,later.id);assert.equal(view.replyInput.maxLength,1000);await write(view,'One more thing');await view.reply.emit('submit');
-  assert.deepEqual(posted,{body:'One more thing',parentId:root.id,versionId:w.versionId,expectedAuthorId:u.id});
+  assert.deepEqual(posted,{body:'One more thing',parentId:root.id,replyToId:later.id,versionId:w.versionId,expectedAuthorId:u.id});
 });
 
 test('one reply box: it moves with its text, Escape and 取消 set it aside, and its own comment gets the text back',async t=>{
@@ -163,7 +163,7 @@ test('one reply box: it moves with its text, Escape and 取消 set it aside, and
 test('a reply being written survives a reload under its comment, and an old reply-mode draft becomes one',async t=>{
   const saved=environment(t),u=user(),w=work(),root=comment(w,u,{body:'Root text'}),api=async()=>({comments:[root],commentsCount:1,nextCursor:null});
   const view=mounted({work:w,user:u,api});await tick();await answer(view,root.id);await write(view,'Unsent reply');
-  const stored=JSON.parse(saved.get(discussionDraftKey(u,w)));assert.deepEqual({...stored.reply,key:''},{targetId:root.id,text:'Unsent reply',key:'',open:true});
+  const stored=JSON.parse(saved.get(discussionDraftKey(u,w)));assert.deepEqual({...stored.reply,key:''},{targetId:root.id,text:'Unsent reply',key:'',routesTarget:true,open:true});
   // The earlier composer kept a reply as {text,parentId,parentName,key}: it reopens as that comment's reply.
   const w2={...w,id:randomUUID()},old=comment(w2,u,{body:'Old root'});
   saved.set(discussionDraftKey(u,w2),JSON.stringify({text:'Typed before the change',parentId:old.id,parentName:'Reader',key:'legacy-reply-key'}));
@@ -396,4 +396,26 @@ test('route disposal cancels the list request and releases its deadline',async t
   const view=mounted({work:w,user:u,timers,api:(path,options)=>{signal=options.signal;return new Promise(resolve=>{release=resolve;});}});
   const before=view.html();view.panel.dispose();await tick();assert(signal.aborted);assert(cleared);
   release({comments:[comment(w,u,{body:'Late after exit'})],commentsCount:1,nextCursor:null});await tick();assert.equal(view.html(),before);
+});
+
+test('a pre-upgrade pending reply retries the legacy receipt, while an edit opts into real target routing',async t=>{
+  const saved=environment(t),u=user(),other=user('B'),w=work(),root=comment(w,u),target=comment(w,other,{parentId:root.id});const posted=[];
+  saved.set(discussionDraftKey(u,w),JSON.stringify({text:'',reply:{targetId:target.id,text:'Legacy pending',key:'legacy-pending-key',open:true}}));
+  const api=async(path,options)=>{if(!options?.method)return {comments:[{...root,replies:[target]}],commentsCount:2,nextCursor:null};posted.push(options);return {comment:comment(w,u,{...options.body}),commentsCount:3};};
+  const view=mounted({work:w,user:u,api});await settle();await view.reply.emit('submit');
+  assert.equal(posted[0].headers['Idempotency-Key'],'legacy-pending-key');assert.equal(posted[0].body.replyToId,undefined);assert.equal(view.reply.hidden,true);
+  await answer(view,target.id);await write(view,'New target-aware reply');await view.reply.emit('submit');
+  assert.equal(posted[1].body.replyToId,target.id);assert.notEqual(posted[1].headers['Idempotency-Key'],'legacy-pending-key');
+});
+
+test('wrong target acknowledgement or a deleted target retains the reply draft instead of showing success',async t=>{
+  environment(t);const u=user(),other=user('B'),w=work(),root=comment(w,u),target=comment(w,other,{parentId:root.id});let attempt=0;
+  const api=async(path,options)=>{
+    if(!options?.method)return {comments:[{...root,replies:[target]}],commentsCount:2,nextCursor:null};
+    if(++attempt===1)return {comment:comment(w,u,{...options.body,replyToId:root.id}),commentsCount:3};
+    throw Error('被回复的评论已变化或不可用，请刷新后重试');
+  };
+  const view=mounted({work:w,user:u,api});await settle();await answer(view,target.id);await write(view,'Keep this');await view.reply.emit('submit');
+  assert.equal(view.reply.hidden,false);assert.equal(view.replyInput.value,'Keep this');assert.match(view.replyStatus.textContent,/保存结果/);
+  await view.reply.emit('submit');assert.equal(view.replyInput.value,'Keep this');assert.match(view.replyStatus.textContent,/不可用/);
 });

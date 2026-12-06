@@ -1,0 +1,80 @@
+{
+  "scope": "Actual opening in loopback shell; fixture auth; desktop/mobile Chrome emulation, not real-device acceptance",
+  "browser": "158.0.8127.108",
+  "checks": [
+    {
+      "scenario": "full-film",
+      "mobile": false,
+      "wall": 24.0674,
+      "duration": 24.03333333333333,
+      "preset": "original",
+      "flipAndExplore": true,
+      "externalRequests": 0,
+      "errors": []
+    },
+    {
+      "scenario": "full-film",
+      "mobile": true,
+      "wall": 24.0672,
+      "duration": 24.03333333333333,
+      "preset": "original",
+      "flipAndExplore": true,
+      "externalRequests": 0,
+      "errors": []
+    },
+    {
+      "scenario": "skip-before-auth",
+      "action": "button",
+      "iframeRequests": 0
+    },
+    {
+      "scenario": "skip-before-auth",
+      "action": "Escape",
+      "iframeRequests": 0
+    },
+    {
+      "scenario": "cancel-during-load",
+      "action": "button",
+      "noLateRevival": true
+    },
+    {
+      "scenario": "cancel-during-load",
+      "action": "keyboard",
+      "noLateRevival": true
+    },
+    {
+      "scenario": "cancel-during-load",
+      "action": "reduce",
+      "noLateRevival": true
+    },
+    {
+      "scenario": "cancel-during-load",
+      "action": "route",
+      "noLateRevival": true
+    },
+    {
+      "scenario": "reduced",
+      "siteUsable": true
+    },
+    {
+      "scenario": "signedin",
+      "siteUsable": true
+    },
+    {
+      "scenario": "deep-link",
+      "siteUsable": true
+    },
+    {
+      "scenario": "webgl-failure",
+      "siteUsable": true
+    },
+    {
+      "scenario": "missing-assets",
+      "siteUsable": true
+    },
+    {
+      "scenario": "watchdog",
+      "siteUsable": true
+    }
+  ]
+}

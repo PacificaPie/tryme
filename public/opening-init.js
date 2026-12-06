@@ -10,15 +10,30 @@
       && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch { /* Storage denied: show the site normally. */ }
   const boot = window.OpeningBoot = {
-    active, expired: false, startedAt: performance.now(),
+    active, expired: false, skipped: false, startedAt: performance.now(),
     release() {
       clearTimeout(timer);
+      document.removeEventListener('click', skipClick);
+      document.removeEventListener('keydown', skipKey);
       boot.active = false;
       root.classList.remove('opening-pending');
       const shell = document.getElementById('site-shell');
       if (shell) { shell.inert = false; shell.removeAttribute('aria-hidden'); }
     }
   };
+  function skip() {
+    if (!boot.active) return;
+    boot.skipped = true;
+    for (const storage of ['localStorage','sessionStorage']) try { window[storage].setItem('tryme.opening.seen.v1','1'); } catch {}
+    boot.release();
+    document.getElementById('main')?.focus({preventScroll:true});
+  }
+  function skipClick(event) { if (event.target.closest?.('[data-opening-skip]')) { event.preventDefault(); skip(); } }
+  function skipKey(event) { if (event.key === 'Escape') { event.preventDefault(); skip(); } }
   const timer = active ? setTimeout(() => { boot.expired = true; boot.release(); }, 12000) : null;
-  if (active) root.classList.add('opening-pending');
+  if (active) {
+    root.classList.add('opening-pending');
+    document.addEventListener('click', skipClick);
+    document.addEventListener('keydown', skipKey);
+  }
 })();
