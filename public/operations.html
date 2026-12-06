@@ -1,16 +1,32 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>作品运营 · TryMe</title><link rel="stylesheet" href="/operations.css"></head>
-<body>
-  <header><a href="/site.html#/feed" class="brand">TryMe<span> / 运营</span></a><a href="/site.html#/studio/works">返回创作中心 ↗</a></header>
-  <main>
-    <div class="intro"><div><p class="eyebrow">WORKS / OPERATIONS</p><h1>作品运营</h1><p>管理首页封面、公开发现、作品分类与推荐优先级。</p></div><span class="badge">操作均保留审计记录</span></div>
-    <p id="current-actor" class="help"></p>
-    <p id="status" role="status" aria-live="polite">正在验证管理权限…</p>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><script src="/theme-init.js"></script><title>运营后台 · TryMe</title><link rel="icon" href="/assets/tryme-icon.svg?v=a1" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/brand.css"><link rel="stylesheet" href="/operations.css"></head>
+<body class="operations-page">
+<a class="skip" href="#admin-main">跳至内容</a>
+<header class="site-header"><a href="/site.html#/feed" class="brand"><img class="tryme-brand-mark" src="/assets/tryme-logo.svg" width="29" height="29" alt="">TryMe</a><span class="header-context">运营后台</span><a class="return-site" href="/site.html#/feed">返回主站 <span aria-hidden="true">↗</span></a></header>
+<div class="admin-shell">
+  <aside class="admin-sidebar"><p class="nav-label">工作空间</p><nav aria-label="后台导航"><button class="nav-item active" type="button" data-section="works" aria-current="page"><span aria-hidden="true">▦</span>作品管理</button><button class="nav-item" type="button" data-section="config"><span aria-hidden="true">⌘</span>AI 动态配置</button></nav><div class="sidebar-account"><span class="account-indicator" aria-hidden="true">●</span><div><strong id="current-actor">正在验证账号…</strong><small>管理员工作空间</small></div></div></aside>
+  <main id="admin-main" tabindex="-1">
+    <div id="status" class="status-line" role="status" aria-live="polite">正在验证管理权限…</div>
     <div id="console" hidden>
-      <aside class="scope"><strong>这里的下架，只退出公开发现。</strong> 作品页、历史游戏、媒体和已分享名片仍可访问；引用下架作品的名片也退出 Feed。恢复不改变作者的隐藏或归档选择。此入口不提供违规封禁或删除。</aside>
-      <form id="filters" class="filters"><label>搜索作品或作者<input name="q" type="search" maxlength="100" placeholder="作品名、作品 ID、作者名或 ID"></label><label>状态<select name="state"><option value="all">全部状态</option><option value="visible">公开展示中</option><option value="hidden">运营已下架</option><option value="author-hidden">作者已隐藏</option><option value="archived">作者已归档</option><option value="excluded">排除推荐</option><option value="boosted">推荐加权</option></select></label><button>查询</button></form>
-      <div class="workspace"><section aria-label="作品列表"><div class="section-heading"><h2>作品列表</h2><span id="list-count"></span></div><div id="works"></div><div class="pagination"><button id="previous" type="button" disabled>上一页</button><button id="next" type="button" disabled>下一页</button></div></section><section id="detail" aria-label="作品详情"><div class="placeholder"><span>↖</span><h2>选择一件作品</h2><p>先核对作者、分类与展示状态，再执行操作。</p></div></section></div>
+      <section id="works-section" aria-labelledby="works-title">
+        <div class="page-heading"><div><p class="eyebrow">CONTENT / 内容运营</p><h1 id="works-title">作品管理<span class="heading-dot">.</span></h1><p class="lead">找到作品，再调整它的展示。</p></div><button type="button" class="button" id="reload-works">刷新列表 <span aria-hidden="true">↻</span></button></div>
+        <div class="state-tabs" role="group" aria-label="快捷筛选"><button type="button" data-state="all" aria-pressed="true">全部作品</button><button type="button" data-state="visible" aria-pressed="false">公开展示</button><button type="button" data-state="hidden" aria-pressed="false">运营下架</button><button type="button" data-state="archived" aria-pressed="false">已归档</button></div>
+        <form id="filters" class="ops-filters" role="search"><label class="search-field"><span class="sr-only">搜索作品或作者</span><span class="search-icon" aria-hidden="true">⌕</span><input name="q" type="search" maxlength="100" placeholder="搜索作品名称、作者或 ID" autocomplete="off"></label><button class="button primary" type="submit">查询</button><button class="button quiet" type="button" id="reset-filters">重置</button>
+          <div class="filter-selects"><label>分类<select name="category" aria-label="筛选分类"><option value="all">全部分类</option></select></label><label>来源<select name="source" aria-label="筛选来源"><option value="all">全部来源</option><option value="html">托管作品</option><option value="url">外部链接</option></select></label><label>展示状态<select name="state" aria-label="筛选状态"><option value="all">全部状态</option><option value="visible">公开展示中</option><option value="hidden">运营已下架</option><option value="author-hidden">作者已隐藏</option><option value="archived">作者已归档</option><option value="excluded">排除推荐</option><option value="boosted">推荐加权</option></select></label><label>排序<select name="sort" aria-label="作品排序"><option value="newest">最新发布</option><option value="oldest">最早发布</option></select></label><label class="page-size">每页<select name="limit" aria-label="每页作品数量"><option value="25">25 件</option><option value="50">50 件</option><option value="100">100 件</option></select></label></div>
+        </form>
+        <div class="results-caption"><span id="list-count">正在加载…</span><span class="muted">点击作品查看详情与操作记录</span></div>
+        <div class="works-table-wrap"><table class="works-table"><thead><tr><th scope="col">作品</th><th scope="col" class="author-column">作者</th><th scope="col" class="category-column">分类 / 来源</th><th scope="col">状态</th><th scope="col" class="recommend-column">推荐</th><th scope="col" class="date-column">发布时间</th><th scope="col"><span class="sr-only">管理作品</span></th></tr></thead><tbody id="works"></tbody></table><div id="empty-results" class="ops-empty" hidden><span aria-hidden="true">⌕</span><h2>没有找到符合条件的作品</h2><p>试试其他关键词，或重置筛选条件。</p></div></div>
+        <div class="pagination"><p id="page-description" class="help">每次只加载当前页作品。</p><div><button class="button" id="previous" type="button" disabled>上一页</button><button class="button" id="next" type="button" disabled>下一页</button></div></div>
+        <details class="scope-note"><summary>运营操作会影响哪些展示？</summary><p>运营下架会使作品退出公开发现，现有作品链接与历史版本仍可访问。更换封面更新当前作品卡片及对应顶部轮播；历史版本和已生成名片保留原图。每次修改都会记录操作者和原因。</p></details>
+      </section>
+      <section id="config-section" aria-labelledby="config-title" hidden>
+        <div class="page-heading"><div><p class="eyebrow">AI / 运行配置</p><h1 id="config-title">AI 动态配置<span class="heading-dot">.</span></h1><p class="lead">调整提示词与使用额度，发布后对新请求生效。</p></div><span class="subtle-badge">版本记录 · 可恢复</span></div>
+        <div id="config-root"></div>
+      </section>
     </div>
-  </main><script type="module" src="/operations.js"></script>
+  </main>
+</div>
+<dialog id="work-drawer" class="work-drawer" aria-labelledby="detail-heading"><div class="drawer-top"><span>作品详情</span><button type="button" class="icon-button" id="close-detail" aria-label="关闭作品详情">×</button></div><section id="detail" aria-label="作品详情"></section></dialog>
+<script type="module" src="/theme.js"></script><script type="module" src="/operations.js"></script>
 </body></html>
