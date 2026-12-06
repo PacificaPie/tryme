@@ -158,3 +158,24 @@ test('the slot keeps keyboard focus visible and the capture shutter on screen',a
   // About 215px of header, status and footer sit around a 16:10 stage inside a 96vh panel.
   assert.match(css,/\.capture-stage\{[^}]*max-width:min\(880px,max\(320px,calc\(\(96vh - 220px\) \* 1\.6\)\)\)/);
 });
+
+test('the suggestion says how it was drawn',()=>{
+  const ai={offer:true,canDraw:true,busy:false,interactive:true,file:'blob:ai',status:''};
+  const label=basis=>/<div class="cover-slot-bar"><span>([^<]*)<\/span>/.exec(coverSlotHTML({ai:{...ai,basis}}))[1];
+  assert.equal(label('screenshot'),'AI 画的 · 参考作品截图');assert.equal(label('description'),'AI 画的 · 根据作品文字');assert.equal(label(''),'AI 画的');
+  const was=getLocale();setLocale('en');
+  try{assert.equal(label('screenshot'),'Drawn by AI · from a screenshot');assert.equal(label('description'),"Drawn by AI · from your work&#39;s text");}
+  finally{setLocale(was);}
+});
+
+test('the publish page shoots the current work once and forgets it when the work changes',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const shoot=/const shootWork=async\(\)=>\{[^\n]*\n(?:[^\n]*\n){0,8}?\s*\};/.exec(site)?.[0]||'';
+  assert(shoot,'The publish page has one place that takes the work shot');
+  assert.match(shoot,/captureMode\(source\)/);assert.match(shoot,/shootInFrame\(source\.file\)/);assert.match(shoot,/shootOnServer\(\{api,draft:\(\)=>publishUploadDraft\?\.state,fetchImage\}\)/);
+  assert.match(shoot,/workShot\.file===publishFile&&workShot\.key===key/,'A kept shot is reused only for the same file and source');
+  assert.match(shoot,/if\(publishFile!==file\|\|sourceKey\(\)!==key\)return null;/,'A shot of a work that changed meanwhile is never used');
+  assert.match(site,/getCoverSource:shootWork/);assert.doesNotMatch(site,/getCoverSource:async\(\)=>coverFile/);
+  assert.match(site,/getLink:\(\)=>publishDraft\.source==='url'\?String\(publishDraft\.url\|\|''\)\.trim\(\):''/);
+});
