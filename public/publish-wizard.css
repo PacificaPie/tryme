@@ -8,7 +8,7 @@
 .publish-wizard .form-footer{border-top:1px solid var(--border);padding-top:20px;display:flex;gap:12px;align-items:center}.publish-wizard .form-footer>[hidden]{display:none}.publish-wizard .form-footer>a{margin-left:auto;font-size:13px}
 .auto-preview-panel[data-state="queued"] [role="status"]:before,.auto-preview-panel[data-state="running"] [role="status"]:before,.external-cover[data-state="running"] [role="status"]:before,.external-cover[data-state="waiting"] [role="status"]:before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:currentColor;animation:publish-pulse 1.4s ease-in-out infinite}
 @keyframes publish-pulse{50%{opacity:.3;transform:scale(.7)}}
-.published-result .publish-progress{margin-bottom:28px}.published-result .auto-preview-panel p{font-size:14px}.published-result-note{font-size:14px;color:var(--muted);line-height:1.7;margin:0 0 24px}
+.published-result .publish-progress{margin-bottom:28px}.published-result .auto-preview-panel p{font-size:14px}
 .published-card-prompt{margin:0 0 24px;padding:24px;border:1px solid var(--border);border-radius:16px;background:var(--soft)}
 .published-card-prompt h2{margin:0;font-size:22px;line-height:1.4;letter-spacing:-.02em;text-wrap:balance}
 .published-card-prompt p{margin:10px 0 20px;font-size:14px;line-height:1.7;color:var(--text-secondary)}

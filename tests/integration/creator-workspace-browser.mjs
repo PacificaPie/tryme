@@ -48,12 +48,13 @@ try{
   await page.getByRole('button',{name:'下一步',exact:true}).click();
   await page.locator('[data-media-action="cover:skip"]').click();await page.locator('[data-media-action="video:skip"]').click();
   await page.getByRole('button',{name:'确认并发布',exact:true}).click();await ready('.published-result');await shot('desktop-published');
-  assert.equal(await page.getByRole('link',{name:'返回作品管理',exact:true}).count(),1);
+  // The result page has no action row; the works list still highlights the new work when asked.
+  assert.equal(await page.getByRole('link',{name:'返回作品管理',exact:true}).count(),0);
   const workId=new URL(page.url()).hash.split('/published/')[1];assert(workId);
-  await page.getByRole('link',{name:'返回作品管理',exact:true}).click();await ready('.work-row.archive-highlight');
+  await page.goto(new URL('#/studio/works?work='+encodeURIComponent(workId),page.url()).href);await ready('.work-row.archive-highlight');
   assert.equal(await page.locator('.work-row.archive-highlight').getAttribute('data-work-row-id'),workId);
   assert.equal(await page.locator('.workspace-resume').count(),0);
-  checks.push('HTML file and metadata draft survive save/return/reload; publish succeeds; direct return highlights new work');
+  checks.push('HTML file and metadata draft survive save/return/reload; publish succeeds; works list highlights new work');
   await page.locator('.work-row.archive-highlight summary').click();
   await page.locator(`.work-row.archive-highlight a[href="#/cards/me?addWork=${workId}"]`).click();await ready('.card-start-options');
   await page.locator('[data-add-source="card"]').click();await ready('.select-work');

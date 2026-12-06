@@ -6,10 +6,9 @@ registerMessages({
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '封面':'Cover',
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish',
- '作品已发布。可以查看展示效果，或继续编辑作品信息。':'Your work is published. View it or continue editing its details.',
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
  '外链封面已保存，可以查看作品的展示效果。':'Your website cover is saved. Review how your work appears.',
- '完成，去看 Feed':'Done, view Feed','请先选择作品文件。':'Choose your work file first.','请先完成仓库导入。':'Finish importing the repository first.',
+ '请先选择作品文件。':'Choose your work file first.','请先完成仓库导入。':'Finish importing the repository first.',
  '请先选择作品文件夹。':'Choose your work folder first.','请填写完整的作品网址。':'Enter a complete work URL.','请填写作品名称。':'Enter a work name.','请填写一句介绍。':'Add a short description.','请选择作品类型。':'Choose a work type.',
 });
 // A work comes from a file, a folder packed into one file, a GitHub project, or

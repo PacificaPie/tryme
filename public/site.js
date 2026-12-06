@@ -694,7 +694,7 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布。可以查看展示效果，或继续编辑作品信息。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}${head(t("作品已发布"),work.name)}${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div></div>`,number))return;
   mountPublishedCardChoice($('#published-card-choice'),{prompt:publishedCardPrompt,owner,work,current:()=>number===routeNumber&&owner===draftOwner&&me?.id===owner,go});
 
 }
