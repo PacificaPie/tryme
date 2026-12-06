@@ -188,6 +188,29 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 /* 加载更多 matches the sort button: a quiet filled pill. */
 .discovery-page .feed-pagination>.button{height:40px;min-width:132px;border:0;border-radius:999px;background:var(--soft);color:var(--text);font-weight:600}
 .discovery-page .feed-pagination>.button:not(:disabled):hover{border:0;background:var(--surface-hover)}
+/* 看全部 pages by number: quiet numbers, the page you are on in ink like a picked chip, and the two steps
+   in the same soft pill as 加载更多. On a phone the steps keep their arrows and say their words only to screen readers. */
+.discovery-page .feed-pages{display:flex;align-items:center;justify-content:center;gap:4px}
+.discovery-page .feed-pages[hidden]{display:none}
+.discovery-page .feed-pages button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:40px;height:40px;padding:0 6px;border:0;border-radius:999px;background:none;color:var(--text-secondary);font:inherit;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;transition:background var(--motion-fast),color var(--motion-fast)}
+.discovery-page .feed-pages button:not(:disabled):hover{background:var(--soft);color:var(--text)}
+.discovery-page .feed-pages button[aria-current=page]{background:var(--text);color:var(--surface);font-weight:600;cursor:default}
+.discovery-page .feed-pages .feed-page-step{padding:0 16px 0 12px;background:var(--soft);color:var(--text);font-weight:600}
+.discovery-page .feed-pages .feed-page-step:first-child{margin-right:8px}
+.discovery-page .feed-pages .feed-page-step:last-child{margin-left:8px;padding:0 12px 0 16px}
+.discovery-page .feed-pages .feed-page-step:not(:disabled):hover{background:var(--surface-hover)}
+.discovery-page .feed-pages .feed-page-step:disabled{opacity:.4;cursor:default}
+.discovery-page .feed-pages svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.discovery-page .feed-page-gap{min-width:20px;color:var(--text-secondary);text-align:center}
+.discovery-page #discovery-results:focus{outline:none}
+@media(max-width:520px){
+  .discovery-page .feed-pages{gap:2px}
+  .discovery-page .feed-pages button{min-width:34px;height:36px;padding:0 4px}
+  .discovery-page .feed-pages .feed-page-step,.discovery-page .feed-pages .feed-page-step:last-child{width:36px;padding:0}
+  .discovery-page .feed-pages .feed-page-step:first-child{margin-right:4px}
+  .discovery-page .feed-pages .feed-page-step:last-child{margin-left:4px}
+  .discovery-page .feed-pages .feed-page-step span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 
 /* 看全部 uses the site's own levels: a small ← 发现, then the categories as text tabs with an ink
    underline, like the notification filters. */

@@ -392,7 +392,7 @@ h2{font-size:18px;letter-spacing:-.3px}
 
 .feed-pagination{display:flex;justify-content:center;margin-top:36px}
 
-.feed-pagination:has(button[hidden]){display:none}
+.feed-pagination:has(>button[hidden]):not(:has(>.feed-pages:not([hidden]))){display:none}
 
 .feed-pagination .button{min-width:150px}
 
@@ -654,7 +654,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 #work-category-form{max-width:420px;padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line)}
 #site-shell{min-height:100svh;display:flex;flex-direction:column}
 #site-shell>#main{flex:1;width:100%}
-.discovery-page .feed-pagination:has(>button[hidden]){display:none}
+.discovery-page .feed-pagination:has(>button[hidden]):not(:has(>.feed-pages:not([hidden]))){display:none}
 
 /* Feed content type stays separate from work category. Cards are portfolios,
    never play surfaces, and never carry work impression/preview attributes. */
