@@ -186,3 +186,35 @@ test('aborted folder packing does not read input files',()=>{
   const controller=new AbortController();controller.abort();
   return assert.rejects(packEntries([], {signal:controller.signal}),{name:'AbortError'});
 });
+
+// A folder from a real project carries notes, scripts and keys the page never loads (PM 4: a folder with
+// README.md and a doubao.env could not be uploaded because the browser could not read those two files).
+const unreadableFile=(name,errorName='NotReadableError')=>({name,size:12,arrayBuffer:async()=>{throw new DOMException('The file could not be read',errorName);}});
+test('a file the work does not use is skipped when it cannot be read; one it uses stops packing',async()=>{
+  const entries=[...pickedEntries(picked('game',site)),{path:'game/README.md',file:unreadableFile('README.md')},{path:'game/keys/doubao.env',file:unreadableFile('doubao.env')}];
+  const packed=await packEntries(entries);
+  assert(packed.file,'packed despite the unreadable notes and keys');assert.equal(packed.diagnostic,undefined);
+  assert.deepEqual(packed.result.warnings.filter(item=>item.code==='UNREADABLE_SKIPPED'),[{code:'UNREADABLE_SKIPPED',count:2,detail:'README.md, keys/doubao.env'}]);
+  assert.deepEqual(packed.summary.warnings.find(item=>item.code==='UNREADABLE_SKIPPED'),{code:'UNREADABLE_SKIPPED',count:2,detail:'README.md, keys/doubao.env'});
+  // The same failure on the script or the picture the page loads is reported against that file.
+  for(const [path,file] of [['js/a.js','a.js'],['img/a.png','a.png']]){
+    const broken=pickedEntries(picked('game',site)).map(item=>item.path==='game/'+path?{path:item.path,file:unreadableFile(file)}:item);
+    const outcome=await packEntries(broken);
+    assert.equal(outcome.file,undefined,path);
+    assert.deepEqual(outcome.result.errors.filter(item=>item.code==='READ_FAILED'),[{code:'READ_FAILED',file:path}],path);
+    assert.equal(outcome.diagnostic.code,'READ_FAILED');assert.equal(outcome.diagnostic.file,path);assert.equal(outcome.diagnostic.errorName,'NotReadableError');assert.equal(outcome.diagnostic.stage,'read');
+  }
+});
+
+test('the outcome carries a few lines around risky code and the start of the README, for the AI check',async()=>{
+  const page='<!doctype html><html><body><script>const decoder={ready:WebAssembly.instantiate(bytes,{})};new Worker(url);</script></body></html>';
+  const outcome=await packEntries(pickedEntries(picked('game',{'index.html':page,'README.md':'# 热狗大战\n\n双击 index.html 即玩。'+'说明'.repeat(2000)})));
+  assert(outcome.file);
+  const codes=outcome.result.excerpts.map(item=>item.code);assert.deepEqual(codes,['WASM','WORKER']);
+  for(const item of outcome.result.excerpts){assert.equal(item.file,'index.html <script 1>');assert(item.text.length<=320);}
+  assert.match(outcome.result.excerpts[0].text,/WebAssembly\.instantiate\(bytes/);assert.match(outcome.result.excerpts[1].text,/new Worker\(url\)/);
+  assert(outcome.context.readme.startsWith('# 热狗大战\n\n双击 index.html 即玩。'));assert.equal(outcome.context.readme.length,1500);
+  // No README, or one that cannot be read: no context, and nothing fails because of it.
+  const none=await packEntries(pickedEntries(picked('game',site)));assert.equal(none.context,undefined);
+  const hidden=await packEntries([...pickedEntries(picked('game',site)),{path:'game/README.md',file:unreadableFile('README.md')}]);assert(hidden.file);assert.equal(hidden.context,undefined);
+});
