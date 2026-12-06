@@ -13,7 +13,7 @@ registerMessages({
   '作品类型': 'Work type', '网站': 'Websites', '趣味互动': 'Interactive', '{sort} · 关注': '{sort} · Following', '试玩': 'Play', '浏览 {count} 次': '{count} views', '{count} 个赞': '{count} likes', '全部': 'All', '网页游戏': 'Web games', '外链作品': 'External',
   '作品排序': 'Sort works', '作品排序：{sort}': 'Sort works: {sort}', '推荐': 'Recommended', '最新发布': 'Newest', '最多点赞': 'Most liked', '最多讨论': 'Most discussed',
   '加载更多': 'Load more', '正在加载…': 'Loading…', '重试加载': 'Retry loading',
-  '页码': 'Pages', '上一页': 'Previous', '下一页': 'Next', '第 {page} 页': 'Page {page}',
+  '页码': 'Pages', '第 {page} 页': 'Page {page}',
   '暂时没能加载作品': 'Could not load works', '重试': 'Retry', '没有找到作品': 'No works found',
   '还没有作品': 'No works yet', '还没有公开作品': 'No public works yet',
   '正在加载作品…': 'Loading works…', '清除筛选': 'Clear filters', '发布作品': 'Publish work',

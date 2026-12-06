@@ -133,9 +133,9 @@ export async function mountDiscovery(root, options) {
     const pages=Math.min(Math.ceil(total/PAGE_SIZE),MAX_PAGE);pager.hidden=!paged()||pages<=1;
     if(!pager.hidden){const html=pagerMarkup(currentPage(),pages);if(html!==pagerHTML){pager.innerHTML=html;pagerHTML=html;}}
   }
+  // Numbers only: the pages beside the current one are always shown, so they are the steps back and forward.
   function pagerMarkup(current,count){
-    const step=(page,label,off,next)=>{const icon=`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${next?'m8 5 5 5-5 5':'m12 5-5 5 5 5'}"/></svg>`,text=`<span>${t(label)}</span>`;return `<button type="button" class="feed-page-step" data-page="${page}"${off?' disabled':''}>${next?text+icon:icon+text}</button>`;};
-    return step(current-1,'上一页',current<=1,false)+pageNumbers(current,count).map(page=>page==='…'?'<span class="feed-page-gap" aria-hidden="true">…</span>':`<button type="button" data-page="${page}"${page===current?' aria-current="page"':''} aria-label="${esc(t('第 {page} 页',{page}))}">${page}</button>`).join('')+step(current+1,'下一页',current>=count,true);
+    return pageNumbers(current,count).map(page=>page==='…'?'<span class="feed-page-gap" aria-hidden="true">…</span>':`<button type="button" data-page="${page}"${page===current?' aria-current="page"':''} aria-label="${esc(t('第 {page} 页',{page}))}">${page}</button>`).join('');
   }
   async function load(append=false){
     if(append&&(pending||!cursor))return;
