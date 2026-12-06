@@ -14,6 +14,7 @@ import { PUBLICATION_MAX_BYTES } from './limits.mjs';
 import { createCoverDraftService } from './cover-draft-service.mjs';
 import { captureExternalCover } from './external-cover-capture.mjs';
 import { createEmbedCheck } from './external-embed.mjs';
+import { createPageTitle } from './page-title.mjs';
 import { createCoverReviewService } from './cover-review-service.mjs';
 import { createAutoCoverService } from './auto-cover-service.mjs';
 import { captureHostedHTML } from './auto-cover-capture.mjs';
@@ -76,6 +77,9 @@ function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.aut
 async function getWork(id:unknown):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
 // Whether an external-link work may be shown inside its page: the other site decides (external-embed.mjs).
 const embedCheck=createEmbedCheck();
+// A work published from a link starts with its page's title as the name (page-title.mjs). Signed-in only.
+const pageTitle=createPageTitle();
+async function importTitle(request:Request,user:User|null) {if(!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');const {url}=await bodyJSON(request);return json({title:typeof url==='string'&&url.length<=2048?await pageTitle(url):''});}
 async function workEmbed(request:Request,id:unknown) {const w=await getWork(id);const allowed=w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed;return json({embed:{allowed}});}
 async function ownWork(id:unknown,user:User) {const w=await getWork(id);if(w.author_id!==user.id)throw new ApiError(403,'NOT_OWNER','只能访问自己的作品数据');return w;}
 async function userProfile(user:User) {return creators.me(user);}
@@ -533,6 +537,7 @@ export async function handleAPI(request:Request) {
     }
     if(request.method==='POST') {
       if(parts[0]==='feed'&&parts.length===2&&parts[1]==='impressions')return await recommendations.impressions(request,user);
+      if(parts[0]==='imports'&&parts.length===2&&parts[1]==='title')return await importTitle(request,user);
       if(parts[0]==='imports'&&parts.length===2&&parts[1]==='github')return json(await resolveGithubHTML((await bodyJSON(request)).url));
       if(parts[0]==='works'&&parts.length===1)return await publish(request,user);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='like')return await workLike(request,user,parts[1]);

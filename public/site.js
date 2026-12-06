@@ -13,6 +13,7 @@ import { mountPublishDraft, sourceForm } from './publish-draft.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
+import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
 import { publishPolishMarkup, publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
@@ -219,6 +220,18 @@ function syncCardPreview(user){
   preview={...updated,fingerprint,saveKey:uid()};write(storage.preview,preview);
 }
 function savePublish(){write(storage.publish,publishDraft);}
+// Fill the work's name from what was just chosen, unless the creator has written their own (publish-name.js).
+function suggestName(value){
+  const input=$('#publish-name');if(!input)return;
+  const next=nextName(publishDraft.name,publishDraft.autoName,value);if(next===null)return;
+  input.value=next;input.dispatchEvent(new Event('input',{bubbles:true}));publishDraft.autoName=next;savePublish();
+}
+// A link is named by its page's title, which only the server can read. An answer for an address no longer in the field is dropped.
+async function suggestTitle(){
+  const url=publishDraft.url?.trim();if(publishDraft.source!=='url'||!url)return;
+  try{if(new URL(url).protocol!=='https:')return;}catch{return;}
+  try{const {title}=await api('/api/imports/title',{method:'POST',body:{url}});if(publishDraft.source==='url'&&publishDraft.url?.trim()===url)suggestName(title);}catch{}
+}
 function saveFeedback(){write(storage.feedback,feedbackDrafts);}
 function contentKey(){return JSON.stringify({ids:cardDraft.ids,template:cardDraft.template,signature:cardDraft.signature,backStyle:cardDraft.backStyle});}
 function invalidatePreview(){cardError='';cardKey=uid();saveCardDraft();}
@@ -522,7 +535,7 @@ function renderPublish(number){
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{githubJob++;githubPending=false;publishFile=file;publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
-  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:selectGameFile,onRemove:()=>$('#game-file-remove').click()});
+  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));},onRemove:()=>$('#game-file-remove').click()});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
   // When the chosen category clearly disagrees with the selected file, ask; never block. A file imported from
   // GitHub is in the browser and is checked like a local one; a project built in the cloud is not here to read.
@@ -542,8 +555,9 @@ function renderPublish(number){
   $('#game-file').addEventListener('change',async event=>{
     const file=event.target.files[0];if(!file)return;
     const error=htmlFileError(file);if(error){publishError=error;event.target.value='';refreshPublishState();return;}
-    await selectGameFile(file);
+    await selectGameFile(file);suggestName(nameFromFile(file.name));
   });
+  $('#publish-url').addEventListener('change',()=>void suggestTitle());
   $('#game-file-remove').addEventListener('click',async()=>{
     if(publishPending||githubPending)return;githubJob++;publishFile=null;publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
@@ -579,6 +593,7 @@ async function importGithub(){
   if(githubPending||publishPending||publishDraft.source!=='github'||activeBuild())return;
   const url=publishDraft.githubURL?.trim();if(!url)return;
   if(repositoryImportBlocked(publishAvailability?.state,url)){refreshPublishState();return;}
+  suggestName(nameFromGithub(url));
   const owner=draftOwner,job=++githubJob,isFile=githubFileLink(url);githubPending=true;publishError='';buildPollError='';
   if(!isFile){
     if(publishDraft.githubRequest?.url!==url||['ready','failed','cancelled'].includes(matchingBuild()?.status))publishDraft.githubRequest={url,key:uid()};
