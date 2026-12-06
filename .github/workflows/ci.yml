@@ -44,6 +44,10 @@ jobs:
         run: node --test cloud-builder/tests/runner.test.mjs
       - name: Build the standalone local target
         run: npm run build:standalone
+      - name: Check the isolated game runtime locally
+        run: |
+          node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js deploy --dry-run --config wrangler.game-runtime.example.jsonc --outdir .preview/game-runtime/worker
+          node tests/integration/game-runtime-workerd.mjs
 
   deploy-production:
     name: Deploy trymecard.com
