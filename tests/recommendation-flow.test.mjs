@@ -21,7 +21,52 @@ const expose=(f,items,owner=OTHER)=>f.api('/api/feed/impressions',{method:'POST'
 function rankingPair(f,owner=OWNER,{age=60*DAY,label=owner}={}){
   const a=f.seed({owner,at:at(START-age),bytes:html(label+'-a')}),b=f.seed({owner,at:at(START-age-1),bytes:html(label+'-b')});return [a,b];
 }
-async function topScore(f,owner=OWNER){const result=await feed(f,'&author='+encodeURIComponent(owner)+'&limit=1');assert(result.nextCursor);return JSON.parse(Buffer.from(result.nextCursor,'base64url').toString()).last.rank;}
+
+// Views and likes as the ranking reads them: outside viewers' work_view events and like rows.
+function views(f,w,count,{owner='viewer',when=at(START-1000),actor=i=>owner+'-'+i}={}){
+  const add=f.database.prepare('INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,event_type,received_at) VALUES(?,?,?,?,?,?,?)');
+  for(let i=0;i<count;i++)add.run(randomUUID(),randomUUID(),actor(i),w.id,w.versionId,'work_view',when);
+}
+function likes(f,w,count,{when=at(START-1000)}={}){
+  const add=f.database.prepare('INSERT INTO ft_work_likes(work_id,actor_id,created_at) VALUES(?,?,?)');
+  for(let i=0;i<count;i++)add.run(w.id,'fan-'+i,when);
+}
+
+test('recommended: the five most viewed first, then the five most liked of the rest, then the newest',async t=>{
+  const f=setup(t),w=[];
+  // w[0] is the newest work, w[13] the oldest.
+  for(let i=0;i<14;i++)w.push(f.seed({owner:'maker-'+i,at:at(START-(i+1)*DAY),bytes:html('hot-'+i)}));
+  views(f,w[13],50);views(f,w[12],40);views(f,w[11],30);views(f,w[10],20);
+  views(f,w[9],10);views(f,w[8],10,{owner:'other-viewer'});// a tie: the newer one, w[8], goes first
+  views(f,w[7],9);
+  likes(f,w[13],99);// already among the most viewed: it is not counted twice
+  likes(f,w[6],8);likes(f,w[5],7);likes(f,w[4],6);likes(f,w[3],5);likes(f,w[7],4);likes(f,w[2],3);
+  // The author opening their own work, and views or likes after this list was read, do not count.
+  views(f,w[1],100,{actor:()=>'maker-1'});
+  const expected=[w[13],w[12],w[11],w[10],w[8], w[6],w[5],w[4],w[3],w[7], w[0],w[1],w[2],w[9]].map(x=>x.id);
+  const all=await feed(f,'&limit=48');assert.deepEqual(all.works.map(x=>x.id),expected);
+  assert.equal(all.rankingVersion,'hot-v1');
+  // Paging walks the same order, and a view or like after the first page does not reshuffle it.
+  const first=await feed(f,'&limit=4'),seen=first.works.map(x=>x.id);
+  t.mock.timers.setTime(START+1000);views(f,w[0],500,{when:at(START+500)});likes(f,w[0],500,{when:at(START+500)});
+  let cursor=first.nextCursor,pages=0;
+  while(cursor){const page=await feed(f,'&limit=4&cursor='+encodeURIComponent(cursor));seen.push(...page.works.map(x=>x.id));cursor=page.nextCursor;assert(++pages<5);}
+  assert.deepEqual(seen,expected);
+  assert.equal((await feed(f,'&limit=1')).works[0].id,w[0].id,'A fresh list sees the new views');
+});
+
+test('recommended ranks within the chosen category, so each Feed row has its own five most viewed',async t=>{
+  const f=setup(t),games=[],sites=[];
+  for(let i=0;i<7;i++){games.push(f.seed({owner:'game-maker-'+i,at:at(START-(i+1)*DAY),bytes:html('game-'+i)}));sites.push(f.seed({owner:'site-maker-'+i,at:at(START-(i+1)*DAY-3600000),bytes:html('site-'+i)}));}
+  const set=f.database.prepare('UPDATE ft_work_discovery SET category=? WHERE work_id=?');
+  for(const g of games)set.run('game',g.id);for(const s of sites)set.run('website',s.id);
+  sites.forEach((s,i)=>views(f,s,100-i));// every site has more views than any game
+  views(f,games[6],3);likes(f,games[5],2);
+  const row=await feed(f,'&category=game&limit=8');
+  // games[6] has the only views; the other four of the first five tie at zero views and go newest first.
+  // Of the two left, games[5] has the likes.
+  assert.deepEqual(row.works.map(x=>x.id),[games[6],games[0],games[1],games[2],games[3],games[5],games[4]].map(x=>x.id));
+});
 
 test('recommendation migration is additive and does not change works, versions, cards, events or visibility',async t=>{
   const f=setup(t,{through:8}),[a]=rankingPair(f),other=f.seed({owner:OTHER,at:at(START-DAY)});
@@ -45,26 +90,14 @@ test('recommended and latest are separate, hidden works stay excluded and all ex
   assert.equal((await f.api('/api/works?mine=1')).works.length,2);
 });
 
-test('new works receive exploration priority without having contributed, own impressions do not consume it',async t=>{
-  const f=setup(t),[a,b]=rankingPair(f,OWNER,{age:0});
-  assert.equal(credits(f).length,0);assert.equal(await topScore(f),600);
-  assert.equal((await expose(f,[{workId:a.id},{workId:b.id}],OWNER)).status,200);
-  assert.equal(await topScore(f),600);
-  for(let i=0;i<20;i++)assert.equal((await expose(f,[{workId:a.id},{workId:b.id}],'viewer-'+i)).status,200);
-  assert.equal(await topScore(f),400,'After twenty distinct outside viewers the cold-start bonus has been used');
-  t.mock.timers.setTime(START+8*DAY);assert((await topScore(f))<400,'Freshness declines, and the seven-day exploration window ends');
-});
-
-test('actual accepted play followed by a like boosts the contributor’s own works, with no pre-play retroactive reward',async t=>{
+test('actual accepted play followed by a like earns a contribution credit, with no pre-play retroactive reward',async t=>{
   const f=setup(t);rankingPair(f);const target=f.seed({owner:OTHER,at:at(START-DAY)});
-  assert.equal(await topScore(f),0);
   assert.equal((await like(f,target)).status,200);assert.equal(credits(f).length,0);
   t.mock.timers.setTime(START+1000);await play(f,target);
   assert.equal((await like(f,target)).status,200);assert.equal(credits(f).length,0,'Retrying a pre-play like must not move its interaction timestamp');
   assert.equal((await like(f,target,OWNER,false)).status,200);
   t.mock.timers.setTime(START+2000);assert.equal((await like(f,target)).status,200);
-  assert.equal(credits(f).length,1);assert.equal(credits(f)[0].actor_id,OWNER);assert.equal(credits(f)[0].target_work_id,target.id);assert.equal(await topScore(f),10);
-  const viewer=await feed(f,'&author='+OWNER,OTHER);assert.equal(viewer.works.length,2,'Reward applies to public placement of contributor works, independent of who views the Feed');
+  assert.equal(credits(f).length,1);assert.equal(credits(f)[0].actor_id,OWNER);assert.equal(credits(f)[0].target_work_id,target.id);
 });
 
 test('like, root comment and private problem feedback share one lifetime reward per target across versions',async t=>{
@@ -95,17 +128,15 @@ test('self actions, mere views/outbound clicks, hidden targets and stale play ca
   await play(f,stale);t.mock.timers.setTime(START+DAY+1);await like(f,stale);assert.equal(credits(f).length,0);
 });
 
-test('concurrent rewards enforce three per actor/day and one per target author/day; seven-day total is capped and decays',async t=>{
+test('concurrent rewards enforce three per actor/day and one per target author/day',async t=>{
   const f=setup(t);rankingPair(f);const works=[];
   for(let i=0;i<5;i++){const w=f.seed({owner:'maker-'+i,bytes:html('cap-'+i)});works.push(w);await play(f,w);}
-  const results=await Promise.all(works.map(w=>like(f,w)));assert(results.every(r=>r.status===200));assert.equal(credits(f).length,3);assert.equal(await topScore(f),30);
+  const results=await Promise.all(works.map(w=>like(f,w)));assert(results.every(r=>r.status===200));assert.equal(credits(f).length,3);
   t.mock.timers.setTime(START+DAY);const shared=[];
   for(let i=0;i<2;i++){const w=f.seed({owner:'same-maker',bytes:html('shared-'+i)});shared.push(w);await play(f,w);}
   await Promise.all(shared.map(w=>feedback(f,w)));assert.equal(credits(f).filter(c=>c.target_author_id==='same-maker').length,1);
   for(let i=0;i<2;i++){const w=f.seed({owner:'next-maker-'+i,bytes:html('next-'+i)});await play(f,w);await comment(f,w);}
-  assert.equal(credits(f).length,6);assert.equal(await topScore(f),40);
-  t.mock.timers.setTime(START+6*DAY);const aged=await topScore(f);assert(aged>0&&aged<40,`Expected decayed credit below the cap, got ${aged}`);
-  t.mock.timers.setTime(START+8*DAY);assert.equal(await topScore(f),0);
+  assert.equal(credits(f).length,6);
 });
 
 test('recommendation pagination freezes evaluation time and excludes new signals and works until a new traversal',async t=>{
@@ -145,20 +176,13 @@ test('impression writes require authentication and same-origin CSRF; payload can
   const okay=await f.api('/api/feed/impressions',{method:'POST',owner:OTHER,body});assert.equal(okay.status,200);assert.equal(impressions(f)[0].actor_id,OTHER);
 });
 
-test('recommendation quality counts distinct outside players, caps at 200 and expires after thirty days',async t=>{
-  const f=setup(t),pair=rankingPair(f);for(const w of pair){await play(f,w,OWNER);await like(f,w,OWNER);}assert.equal(await topScore(f),0,'The creator playing their own game cannot improve its rank');
-  for(const w of pair){await play(f,w,OTHER);await play(f,w,OTHER);await play(f,w,OTHER);}assert.equal(await topScore(f),10,'Repeated sessions from one player count once');
-  for(let i=0;i<24;i++)for(const w of pair)await play(f,w,'quality-player-'+i);
-  assert.equal(await topScore(f),200);t.mock.timers.setTime(START+31*DAY);assert.equal(await topScore(f),0);
-});
-
 test('late credit creation cannot backdate into an in-progress recommendation traversal; ancient likes cannot earn rewards',async t=>{
   const f=setup(t);rankingPair(f);const old=f.seed({owner:'old-interaction-maker'}),recent=f.seed({owner:'recent-interaction-maker'});
   t.mock.timers.setTime(START-2*DAY);await play(f,old);f.database.prepare('INSERT INTO ft_work_likes(work_id,actor_id,created_at) VALUES(?,?,?)').run(old.id,OWNER,at(START-2*DAY));
   t.mock.timers.setTime(START-1000);await play(f,recent);f.database.prepare('INSERT INTO ft_work_likes(work_id,actor_id,created_at) VALUES(?,?,?)').run(recent.id,OWNER,at(START-500));
   t.mock.timers.setTime(START);const first=await feed(f,'&author='+OWNER+'&limit=1');assert(first.nextCursor);assert.equal(credits(f).length,0);
   t.mock.timers.setTime(START+1000);await like(f,old);assert.equal(credits(f).length,0);await like(f,recent);assert.equal(credits(f).length,1);assert.equal(credits(f)[0].created_at,at(START+1000));
-  const next=await feed(f,'&author='+OWNER+'&limit=1&cursor='+encodeURIComponent(first.nextCursor));assert.equal(next.works.length,1);assert.notEqual(next.works[0].id,first.works[0].id);assert.equal(next.nextCursor,null);assert.equal(await topScore(f),10);
+  const next=await feed(f,'&author='+OWNER+'&limit=1&cursor='+encodeURIComponent(first.nextCursor));assert.equal(next.works.length,1);assert.notEqual(next.works[0].id,first.works[0].id);assert.equal(next.nextCursor,null);
 });
 
 test('exposure ingestion enforces its per-minute cap inside concurrent transactions and permits retry after the window',async t=>{
@@ -171,7 +195,7 @@ test('exposure ingestion enforces its per-minute cap inside concurrent transacti
   assert.equal(impressions(f).length,242);
 });
 
-test('recommended cursors exclude rows committed late even when all four ranking sources carry older timestamps',async t=>{
+test('recommended cursors exclude works and views committed late even when they carry older timestamps',async t=>{
   const f=setup(t),works=[];
   for(let i=0;i<15;i++)works.push(f.seed({owner:'snapshot-maker-'+i,at:at(START-(i+1)*3600000),bytes:html('snapshot-'+i)}));
   const expected=(await feed(f,'&limit=48')).works.map(w=>w.id),first=await feed(f,'&limit=4');assert(first.nextCursor);
@@ -181,6 +205,7 @@ test('recommended cursors exclude rows committed late even when all four ranking
     f.database.prepare('INSERT INTO ft_play_sessions(id,actor_id,work_id,version_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?)').run(sessionId,actor,target.id,target.versionId,'test-hash',late,at(START+3600000));
     f.database.prepare('INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,session_id,event_type,seq,received_at) VALUES(?,?,?,?,?,?,?,?,?)').run(randomUUID(),randomUUID(),actor,target.id,target.versionId,sessionId,'play_start',1,late);
     f.database.prepare('INSERT INTO ft_feed_impressions(id,client_event_id,actor_id,work_id,sort,exposure_day,received_at) VALUES(?,?,?,?,?,?,?)').run(randomUUID(),randomUUID(),'late-viewer-'+i,works[0].id,'recommended',late.slice(0,10),late);
+    f.database.prepare('INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,event_type,received_at) VALUES(?,?,?,?,?,?,?)').run(randomUUID(),randomUUID(),'late-viewer-'+i,target.id,target.versionId,'work_view',late);
   }
   f.database.prepare('INSERT INTO ft_contribution_credits(actor_id,target_work_id,target_author_id,source_kind,source_id,earned_day,created_at) VALUES(?,?,?,?,?,?,?)').run('snapshot-maker-5',works[14].id,'snapshot-maker-14','like',works[14].id,late.slice(0,10),late);
   const seen=first.works.map(w=>w.id);let cursor=first.nextCursor,pages=0;

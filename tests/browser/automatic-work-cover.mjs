@@ -35,7 +35,7 @@ try{
     const use=page.locator('#publish-ai-cover [data-ai-use]');
     await visit();
     if(scenario==='existing'){
-      const chooser=page.waitForEvent('filechooser');await page.locator('[data-existing-cover]').click();await (await chooser).setFiles('public/examples/orbit.png');
+      const chooser=page.waitForEvent('filechooser');await page.locator('[data-cover-upload]').click();await (await chooser).setFiles('public/examples/orbit.png');
     }
     await advance();
     if(['existing','limit','disabled'].includes(scenario)){

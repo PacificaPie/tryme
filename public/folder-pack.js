@@ -188,7 +188,7 @@ function pickCandidate(candidates) {
 
 function packEntry(files, entry, maxBytes) {
   let expanded = 0;
-  const errors = [], warnings = [], inlined = new Map(), referenced = new Set([entry]), dataURLs = new Map(), seen = new Set();
+  const errors = [], warnings = [], inlined = new Map(), referenced = new Set([entry]), dataURLs = new Map(), seen = new Set(), excerpts = [];
   const root = directory(entry), prefix = root ? root + '/' : '';
   const lookup = new Map([...files.keys()].map(path => [key(path), path]));
   const issue = (list, code, values = {}) => {
@@ -201,6 +201,7 @@ function packEntry(files, entry, maxBytes) {
   const text = (path, from) => {
     const value = files.get(path);
     if (typeof value === 'string') return value;
+    if (value?.unreadable) { error('READ_FAILED', { file: display(path) }); return null; }
     if (value?.tooLarge) { error('FILE_TOO_LARGE', { file: display(path), size: value.size, ...(Number.isFinite(maxBytes)?{limit:maxBytes}:{}) }); return null; }
     try { return new TextDecoder('utf-8', { fatal: true }).decode(value); }
     catch { error('NOT_UTF8', { file: display(path), detail: from ? display(from) : '' }); return null; }
@@ -228,7 +229,8 @@ function packEntry(files, entry, maxBytes) {
     if (dataURLs.has(path)) return dataURLs.get(path);
     const value = files.get(path), type = ASSET_TYPES[extension(path)];
     let url = '';
-    if (value?.tooLarge) error('FILE_TOO_LARGE', { file: display(path), size: value.size, ...(Number.isFinite(maxBytes)?{limit:maxBytes}:{}) });
+    if (value?.unreadable) error('READ_FAILED', { file: display(path) });
+    else if (value?.tooLarge) error('FILE_TOO_LARGE', { file: display(path), size: value.size, ...(Number.isFinite(maxBytes)?{limit:maxBytes}:{}) });
     else if (type) url = 'data:' + type + ';base64,' + base64(typeof value === 'string' ? new TextEncoder().encode(value) : value);
     dataURLs.set(path, url); return url;
   }
@@ -303,6 +305,7 @@ function packEntry(files, entry, maxBytes) {
       const target = resolve(call.literal, entry, base);
       if (target.kind !== 'local' || !target.path || !FETCH_TYPES[extension(target.path)] || PROJECT_FILE.test(target.path)) continue;
       const value = files.get(target.path);
+      if (value?.unreadable) { error('READ_FAILED', { file: display(target.path) }); continue; }
       if (value?.tooLarge) { error('FILE_TOO_LARGE', {file: display(target.path), size: value.size, limit: maxBytes}); continue; }
       // Decode only as bytes: Response.json/text perform their normal decoding.
       // A synthetic response performs no fetch, uses no credentials, and grants
@@ -321,7 +324,17 @@ function packEntry(files, entry, maxBytes) {
     // `url(a.png)` is CSS only inside text. In code the same characters are a call.
     const cssURL = new Set(scan.ok ? scan.marks.filter(item => item.context === 'string' || item.context === 'template').map(item => item.index) : []);
     const apis = kind => [...new Set(scan.uses.filter(use => use.kind === kind).map(use => use.api))].join(', ');
+    // A few characters around the first use of each sandbox-blocked feature, so an explanation can name what
+    // the code was doing there (a model decoder, a physics engine…). Only code already in the work is quoted.
+    const quote = (code, index) => {
+      if (excerpts.length >= 4 || excerpts.some(item => item.code === code) || !Number.isInteger(index)) return;
+      excerpts.push({ code, file, text: source.slice(Math.max(0, index - 120), index + 200).replace(/\s+/g, ' ').slice(0, 320) });
+    };
     for (const use of scan.uses) {
+      const blocked = use.kind === 'wasm' ? 'WASM' : use.kind === 'worker' ? 'WORKER' : use.kind === 'serviceWorker' ? 'SERVICE_WORKER' : use.kind === 'eval' ? 'EVAL'
+        : use.kind === 'import' && use.literal === null ? 'DYNAMIC_IMPORT' : use.kind === 'network' && use.literal === null ? 'NETWORK_CODE'
+        : use.kind === 'storage' && !['localStorage', 'sessionStorage'].includes(use.api) ? 'STORAGE' : '';
+      if (blocked) quote(blocked, use.index);
       const local = use.literal !== null && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(use.literal);
       const path = use.literal === null ? '' : siteFile(use.literal);
       if (path) { claimed.add(path); referenced.add(path); }
@@ -532,7 +545,10 @@ function packEntry(files, entry, maxBytes) {
   if (reducedSrcset) warn('SRCSET_REDUCED', { file: display(entryFile) });
 
   const siteFiles = [...files.keys()].filter(path => path.startsWith(prefix) && !referenced.has(path));
-  const otherPages = siteFiles.filter(isPage).map(display).sort(), unused = siteFiles.filter(path => !isPage(path) && !PROJECT_FILE.test(path) && (ASSET_TYPES[extension(path)] || DATA_FILE.test(path) || /\.(?:m?js|css)$/i.test(path))).map(display).sort();
+  // A file the browser could not read does not matter unless the work loads it (then READ_FAILED was raised).
+  const skipped = [...files.keys()].filter(path => files.get(path)?.unreadable && !referenced.has(path)).map(display).sort();
+  if (skipped.length) warn('UNREADABLE_SKIPPED', { detail: skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? ' …' : ''), count: skipped.length });
+  const otherPages = siteFiles.filter(isPage).map(display).sort(), unused = siteFiles.filter(path => !files.get(path)?.unreadable && !isPage(path) && !PROJECT_FILE.test(path) && (ASSET_TYPES[extension(path)] || DATA_FILE.test(path) || /\.(?:m?js|css)$/i.test(path))).map(display).sort();
   if (otherPages.length) warn('OTHER_PAGES', { detail: otherPages.slice(0, 5).join(', ') + (otherPages.length > 5 ? ' …' : ''), count: otherPages.length });
   if (unused.length) warn('UNUSED_FILES', { detail: unused.slice(0, 5).join(', ') + (unused.length > 5 ? ' …' : ''), count: unused.length });
 
@@ -552,12 +568,13 @@ function packEntry(files, entry, maxBytes) {
   // Largest share of the packed file first: embedded files grow by a third as base64.
   const share = item => (item.as === 'data' ? Math.ceil(item.bytes / 3) * 4 : item.bytes) * item.count;
   const list = [...inlined.values()].sort((a, b) => share(b) - share(a));
-  if (errors.length) return { ok: false, html: '', entry, bytes: 0, inlined: list, warnings, errors, unused };
-  return { ok: true, html: output, entry, bytes: byteLength(output), inlined: list, warnings, errors, unused };
+  if (errors.length) return { ok: false, html: '', entry, bytes: 0, inlined: list, warnings, errors, unused, excerpts };
+  return { ok: true, html: output, entry, bytes: byteLength(output), inlined: list, warnings, errors, unused, excerpts };
 }
 
 // files: a Map or plain object of relative path -> Uint8Array or string. A
-// value of {tooLarge: true, size} stands for a file the caller did not read.
+// value of {tooLarge: true, size} stands for a file the caller did not read, and
+// {unreadable: true} for one the browser could not read: an error only if the work loads it.
 // Returns {ok, html, entry, bytes, inlined, warnings, errors, unused, choices?}.
 // Issues are {code, file?, detail?, ...}; folder-pack.messages.js words them.
 export function packFolder(input, { entry = '', maxBytes = Infinity } = {}) {

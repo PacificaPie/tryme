@@ -1,6 +1,10 @@
 # AI 运行配置
 
-后台 `/operations#config` 可由管理员调整 4 项 Prompt（简介、截图封面、文字封面、照片形象）、3 项功能开关，以及 3 项每人每日额度、2 项全站每日额度。默认值沿用既有服务端提示词和部署环境配置；此次迁移不写入覆盖值。
+后台 `/operations#config` 可由管理员调整 6 项 Prompt（一句话介绍、上传检查、简介润色、截图封面、文字封面、照片形象）、5 项功能开关，以及 5 项每人每日额度、2 项全站每日额度。默认值沿用既有服务端提示词和部署环境配置；此次迁移不写入覆盖值。
+
+文件夹上传的 AI 检查新增 `prompt.check`、`enabled.check`、`limit.check`（环境默认 `FUNTRACK_AI_CHECK_DAILY`，未设置时 20，后台最多 100）。和自动介绍一样只用 DeepSeek，与 `describe`、`polish` 共用 `limit.siteText`；部署 `FUNTRACK_AI_DISABLED=check` 仅关闭上传检查。见 [文件夹上传的 AI 检查](upload-ai-check-2026-12-06.md)。
+
+上传整合新增 `prompt.describe`、`enabled.describe`、`limit.describe`（环境默认 `FUNTRACK_AI_DESCRIBE_DAILY`，未设置时 20）。复用当前配置和不可变版本历史，不需要新迁移。`describe` 与 `polish` 共用 `limit.siteText`；部署 `FUNTRACK_AI_DISABLED=describe` 仅关闭自动介绍。自动介绍在所有地区只使用明确启用且有密钥的 DeepSeek，不回退到其他提供方。后台开关不能绕过提供方名单或部署停用项。
 
 ## 数据与生效
 

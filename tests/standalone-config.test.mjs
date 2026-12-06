@@ -116,7 +116,7 @@ test('staging never permits config secrets or a Sites entry/binding', () => {
 });
 
 test('provider API keys are refused as plaintext vars; the AI settings that are not secrets are accepted', () => {
-  for (const name of ['OPENAI_API_KEY', 'ARK_API_KEY', 'openai_api_key', 'VENDOR_API_KEY_2']) {
+  for (const name of ['OPENAI_API_KEY', 'ARK_API_KEY', 'DEEPSEEK_API_KEY', 'openai_api_key', 'VENDOR_API_KEY_2']) {
     const stage = staging(); stage.vars[name] = 'synthetic-plaintext-value';
     const stageErrors = validateStandaloneStaging(stage, testSecret);
     assert.deepEqual(stageErrors, ['Secret material must use encrypted Worker secrets, never config.vars.'], name);
@@ -129,9 +129,10 @@ test('provider API keys are refused as plaintext vars; the AI settings that are 
   const settings = {
     FUNTRACK_AI_OPENAI_BASE_URL: 'https://api.openai.com/v1', FUNTRACK_AI_OPENAI_IMAGE_MODEL: 'gpt-image-2.6-sunburst', FUNTRACK_AI_OPENAI_TEXT_MODEL: 'gpt-6-luna',
     FUNTRACK_AI_ARK_BASE_URL: 'https://ark.cn-beijing.volces.com/api/v3', FUNTRACK_AI_ARK_IMAGE_MODEL: 'doubao-seedream-5.5', FUNTRACK_AI_ARK_TEXT_MODEL: 'deepseek-v4.1-flash',
+    FUNTRACK_AI_DEEPSEEK_BASE_URL: 'https://api.deepseek.com', FUNTRACK_AI_DEEPSEEK_TEXT_MODEL: 'deepseek-flash', FUNTRACK_AI_DESCRIBE_DAILY: '20', FUNTRACK_AI_CHECK_DAILY: '20',
     FUNTRACK_AI_DISABLED: 'portrait', FUNTRACK_AI_POLISH_DAILY: '10', FUNTRACK_AI_COVER_DAILY: '3', FUNTRACK_AI_PORTRAIT_DAILY: '3',
     FUNTRACK_AI_SITE_IMAGE_DAILY: '300', FUNTRACK_AI_SITE_TEXT_DAILY: '3000',
-    FUNTRACK_AI_ENABLED_PROVIDERS: 'openai',
+    FUNTRACK_AI_ENABLED_PROVIDERS: 'openai,deepseek',
   };
   const stage = staging(); Object.assign(stage.vars, settings);
   assert.deepEqual(validateStandaloneStaging(stage, testSecret), []);
@@ -142,6 +143,9 @@ test('provider API keys are refused as plaintext vars; the AI settings that are 
     const config = readStandaloneConfig(`${standaloneRoot}/${file}`);
     assert.ok(![...(config.secrets?.required || []), ...Object.keys(config.vars || {})].some(name => /API_KEY/i.test(name)), file);
   }
+  // Production allows OpenAI (pictures, and text until DeepSeek has its key) and DeepSeek (text). A provider listed
+  // without its key is simply not used, so the list can ship before the key is set.
+  assert.equal(readStandaloneConfig(`${standaloneRoot}/wrangler.standalone.production.jsonc`).vars.FUNTRACK_AI_ENABLED_PROVIDERS, 'openai,deepseek');
 });
 
 test('production rules remain strict and do not accept the staging mode', () => {

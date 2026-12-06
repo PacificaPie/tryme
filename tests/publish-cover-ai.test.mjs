@@ -60,3 +60,42 @@ test('no availability or exhausted quota makes zero automatic calls',async()=>{
     const f=fixture({context:{active:true},available});await tick();await f.controller.retry();assert.equal(f.calls.length,0);assert.equal(f.controller.state.busy,false);f.controller.dispose();
   }
 });
+test('a manual-only draft never draws by itself but still draws on an explicit click',async()=>{
+  const f=fixture({context:{active:true,manualOnly:true}});f.controller.sync();await tick();
+  assert.equal(f.calls.length,0);assert.equal(f.controller.state.record,null);
+  f.context.active=false;f.controller.sync();f.context.active=true;f.controller.sync();await tick();assert.equal(f.calls.length,0);
+  await f.controller.retry();assert.equal(f.calls.length,1);assert.notEqual(f.calls[0].requestId,'auto:draft-one');assert.equal(f.controller.state.file,picture);
+  f.controller.dispose();
+});
+test('a candidate drawn before a draft became manual-only stays; an automatic draft draws once',async()=>{
+  const f=fixture({context:{active:true}});await tick();assert.equal(f.calls.length,1);
+  f.context.manualOnly=true;f.controller.sync();await tick();assert.equal(f.controller.state.file,picture);assert.equal(f.calls.length,1);
+  f.controller.dispose();
+  const g=fixture({context:{active:false,manualOnly:true}});g.context.active=true;g.controller.sync();await tick();assert.equal(g.calls.length,0);
+  g.context.manualOnly=false;g.controller.sync();await tick();assert.equal(g.calls.length,1);assert.equal(g.calls[0].requestId,'auto:draft-one');
+  g.controller.dispose();
+});
+
+test('generate is told how the last ready candidate was drawn',async()=>{
+  const bases=['screenshot','description'];let fail=false;
+  const f=fixture({context:{active:true,manualOnly:true,reference:''},generate:value=>{if(fail)throw Object.assign(new Error('upstream'),{code:'AI_UPSTREAM'});return {file:picture,basis:bases.shift()||'screenshot'};}});
+  await f.controller.retry();assert.equal(f.calls[0].previousBasis,'');
+  await f.controller.retry();assert.equal(f.calls[1].previousBasis,'screenshot');
+  fail=true;await f.controller.retry();assert.equal(f.calls[2].previousBasis,'description');
+  await f.controller.retry();assert.equal(f.calls[3].previousBasis,'description','A failed draw does not change the turn');
+  f.controller.discard();fail=false;
+  await f.controller.retry();assert.equal(f.calls[4].previousBasis,'description','Nor does discarding the picture');
+  f.controller.dispose();
+  // After a reload the turn comes from the saved record.
+  const saved={'html:one':{status:'ready',id:'old',basis:'description',reference:''}};
+  const again=fixture({context:{active:true,manualOnly:true,reference:''},saved,controller:{restore:async()=>picture}});await tick();
+  assert.equal(again.controller.state.file,picture);
+  await again.controller.retry();assert.equal(again.calls[0].previousBasis,'description');
+  // A saved picture that could not be restored still counts as drawn that way.
+  const lost=fixture({context:{active:true,manualOnly:true,reference:''},saved,controller:{restore:async()=>null}});await tick();
+  await lost.controller.retry();assert.equal(lost.calls[0].previousBasis,'description');lost.controller.dispose();
+  // An attempt that failed with nothing drawn before it leaves the turn where it was.
+  const none=fixture({context:{active:true,manualOnly:true,reference:''},generate:()=>{throw Object.assign(new Error('x'),{code:'AI_CONTEXT_REQUIRED'});}});
+  await none.controller.retry();await none.controller.retry();assert.equal(none.calls[1].previousBasis,'');
+  again.controller.dispose();none.controller.dispose();
+});

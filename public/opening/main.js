@@ -395,7 +395,9 @@ function boot(imgs,portrait){
   setPause();requestAnimationFrame(function(now){last=now;frame(now);});
 }
 
-/* 字体、展廊的五张作品图、名片上的九张作品图、人像都到了再开机，最多等三秒 */
+/* 字体、展廊的五张作品图、名片上的九张作品图、人像都到了再开机。
+   三秒预算从 iframe 开始预加载算起，不在脚本下载完后再额外等三秒。旧诊断入口没有预加载时仍从这里计时。 */
+var resourcesStartedAt=window.OpeningResourcesStartedAt??performance.now();
 var GLYPHS='阿成老白柚子陈墨十三岛南风树鹿鸣一苇青柠大橘木汤圆夏至北可七月福麦冬禾川水山饭团秋豆半沙龙式挂法二六九件挤两面墙只占尽头的排成整齐网格字开对作品号厅常设每都能直接玩 0123456789';
 var CARDTXT=LC.backGlyphs()+LC.CFG.OWNER.name+LC.CFG.OWNER.line+LC.CFG.WORKS.map(function(w){return w.zh+w.note;}).join('')+'件作品收成一张名片栋小楼立起来每都能推门进去玩就是你的刚才逛过在这卡里座城翻自己到背面回正亮着灯';
 var fams=['900 64px "Big Shoulders Display"','italic 400 64px "Instrument Serif"','500 12px "JetBrains Mono"','400 12px "JetBrains Mono"','900 40px "Noto Serif SC"','600 40px "Noto Serif SC"','300 40px "Noto Sans SC"','400 40px "Noto Sans SC"','400 20px "Jost"'];
@@ -409,5 +411,5 @@ function got(){if(--left===0)one();}
 LC.WORKIMGS={};
 LC.CFG.WORKS.forEach(function(w){var im=new Image();im.onload=function(){LC.WORKIMGS[w.id]=im;got();};im.onerror=got;im.src='works/'+w.id+'.jpg';});
 if(document.fonts&&document.fonts.load)Promise.all(fams.map(function(f){return document.fonts.load(f,'ORBIT HALL N° A CHENG CREATOR CARD “” '+GLYPHS+CARDTXT);})).then(one,one);else one();
-setTimeout(go,3000);
+setTimeout(go,Math.max(0,3000-(performance.now()-resourcesStartedAt)));
 })();

@@ -117,20 +117,19 @@ test('concurrent admins and stale author/version edits cannot silently overwrite
   assert.equal((await change(f,w.id,'hide',{expected:current})).status,409);assert.equal(audit(f).length,1);
 });
 
-test('recommendation boost is bounded, reversible, snapshot stable and identical for guests and signed-in users; exclusion is recommended-only',async t=>{
+test('recommendation weighting no longer moves works in the Feed; exclusion is recommended-only',async t=>{
+  // The default order is views, then likes, then newest (PM meeting 4); the weighting is still stored and audited.
   const f=setup(t),older=f.seed({at:'2020-01-01T00:00:00.000Z'}),newer=f.seed({at:'2020-01-02T00:00:00.000Z'}),middle=f.seed({at:'2020-01-01T12:00:00.000Z'});
-  const first=await f.api('/api/discover?sort=recommended&limit=1');assert.equal(first.works[0].id,newer.id);
-  await change(f,older.id,'recommend',{boost:200,excluded:false});
-  for(const anon of [false,true])assert.equal((await feed(f,'recommended',anon)).works[0].id,older.id);
-  assert.equal((await feed(f,'newest')).works[0].id,newer.id);
-  const second=await f.api('/api/discover?sort=recommended&limit=1&cursor='+first.nextCursor);assert.equal(second.works[0].id,middle.id);
-  const third=await f.api('/api/discover?sort=recommended&limit=1&cursor='+second.nextCursor);assert.equal(third.works[0].id,older.id,'In-flight traversal keeps its original score');
+  const order=[newer.id,middle.id,older.id];
+  assert.deepEqual((await feed(f)).works.map(w=>w.id),order);
+  assert.equal((await change(f,older.id,'recommend',{boost:200,excluded:false})).status,200);
+  for(const anon of [false,true])assert.deepEqual((await feed(f,'recommended',anon)).works.map(w=>w.id),order);
+  assert.equal((await inspect(f,older.id)).work.operations.boost,200);
   await change(f,older.id,'recommend',{boost:0,excluded:true});
   for(const anon of [false,true])assert(!(await feed(f,'recommended',anon)).works.some(w=>w.id===older.id));
   assert((await feed(f,'newest')).works.some(w=>w.id===older.id));
-  await change(f,older.id,'recommend',{boost:0,excluded:false});assert.deepEqual((await feed(f)).works.map(w=>w.id),[newer.id,middle.id,older.id]);
+  await change(f,older.id,'recommend',{boost:0,excluded:false});assert.deepEqual((await feed(f)).works.map(w=>w.id),order);
 });
-
 test('audit history is paginated and a replay cannot undo a newer decision',async t=>{
   const f=setup(t),w=f.seed(),key=randomUUID(),expected=(await inspect(f,w.id)).work.revisions;
   const options={owner:REVIEWER,method:'POST',key,body:{action:'hide',reason:'Initial decision',expected}};

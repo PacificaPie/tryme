@@ -2,17 +2,18 @@
 // identities/data. No cloud bindings, credentials, notification mocks or writes.
 import http from 'node:http';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {fixture,OWNER,OTHER,REVIEWER,handleAPI,gameResponse} from '../helpers/router-fixture.mjs';
 
-const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{through:18});
+const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{through:18,operationsPrerequisite:true});
 const publicRoot=fileURLToPath(new URL('../../public/',import.meta.url));
 let user=OWNER,base,fail=false;
 const checked=(value,status=200)=>{if(value.status!==status)throw Error(JSON.stringify(value));return value;};
 for(const [id,name,avatarPreset] of [[OWNER,'Pacifica','moon'],[OTHER,'阿禾','sprout'],[REVIEWER,'林夏','sun'],['inbox-third','小满','wave']])checked(await f.api('/api/me/profile',{method:'POST',owner:id,body:{name,avatarPreset}}));
 const work=checked(await f.publish({name:'隔窗有雨 · 本地演示'}),201).work;
-checked(await f.api('/api/works/'+work.id+'/comments',{method:'POST',owner:OTHER,body:{body:'迁移前的历史评论，不能变成未读提醒。'}}),201);
+f.database.prepare('INSERT INTO ft_comments(id,work_id,author_id,author_name,body,created_at,idempotency_key,request_hash) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),work.id,OTHER,OTHER,'迁移前的历史评论，不能变成未读提醒。',new Date().toISOString(),randomUUID(),'legacy-hash');
 f.migrate();
 for(const owner of [OTHER,REVIEWER,'inbox-third'])checked(await f.api('/api/works/'+work.id+'/like',{method:'POST',owner,body:{liked:true}}));
 const root=checked(await f.api('/api/works/'+work.id+'/comments',{method:'POST',owner:OTHER,body:{body:'最后一扇窗的解法很巧，想知道你是怎么设计的。',versionId:work.versionId}}),201).comment;
@@ -49,7 +50,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const file=path.resolve(publicRoot,'.'+decodeURIComponent(url.pathname));
     if(!file.startsWith(publicRoot)){send(res,'Not found','text/plain',404);return;}
-    const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
+    const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
     let content=await readFile(file);
     if(url.pathname==='/site.html')content=content.toString().replace('<title>TryMe</title>','<title>TryMe · 本地演示数据</title>');
     send(res,content,types[path.extname(file)]||'application/octet-stream');

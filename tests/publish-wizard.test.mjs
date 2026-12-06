@@ -47,3 +47,32 @@ test('a stored draft keeps its link; only a source this page does not know is re
  // The notice written for the short time the link source was withdrawn is gone with it.
  assert.equal('retiredSourceNote' in wizard,false);
 });
+test('the details step holds the cover slot, not the old existing-cover button or status box',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../public/publish-wizard.js',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/data-existing-cover|publish-background-status/);
+ assert.match(source,/<section class="publish-cover-slot" data-cover-slot>/);
+ for(const text of ['封面已选好。','先填写介绍，随后选择封面。','选择已有封面'])assert.doesNotMatch(source,new RegExp(text));
+ setLocale('en');
+ try{for(const text of ['封面','选择作品','填写介绍','预览结果'])assert.doesNotMatch(t(text),chinese);}
+ finally{setLocale('zh-CN');}
+});
+test('publishing has three steps and the details step is the last form step',()=>{
+ assert.equal(wizard.PUBLISH_LAST_FORM_STEP,1);
+ const bar=wizard.publishProgress(1);
+ assert.deepEqual([...bar.matchAll(/<span>([^<]+)<\/span>/g)].map(m=>m[1]),['选择作品','填写介绍','预览结果']);
+ assert.doesNotMatch(bar,/选择封面/);
+ assert.match(bar,/class="current" aria-current="step"><b>2<\/b><span>填写介绍/);
+ // The published page marks the first two done and the result current.
+ assert.equal((wizard.publishProgress(2).match(/class="complete"/g)||[]).length,2);
+});
+test('the wizard brings a draft saved on the retired cover step back to the details step',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../public/publish-wizard.js',import.meta.url),'utf8');
+ assert.match(source,/let step=Math\.max\(0,Math\.min\(last,Number\(initialStep\)\|\|0\)\)/);
+ assert.match(source,/Array\.from\(\{length:last\+1\}/);
+ // Upload status and the cover helper move into the details step, which shows the publish button.
+ assert.match(source,/move\(1,\[form\.querySelector\('#publish-upload-status'\)\]\)/);
+ assert.match(source,/next\.hidden=step===last;submit\.hidden=step!==last;/);
+ assert.doesNotMatch(source,/move\(2,/);
+});

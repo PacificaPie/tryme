@@ -6,6 +6,10 @@
 <style>
 html.opening-pending::before{content:'TryMe';position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0b0b0d;color:#ece9e2;font:600 24px/1 system-ui,sans-serif;letter-spacing:-.05em}
 html.opening-pending #site-shell{visibility:hidden}
+#opening-guard{display:none}html.opening-pending #opening-guard{display:block;position:fixed;inset:0;z-index:1001;color:#ece9e2;font:400 13px/1.5 system-ui,sans-serif;pointer-events:none}
+#opening-guard p{position:absolute;top:calc(50% + 22px);width:100%;margin:0;text-align:center;color:#b9b7b3}
+#opening-guard button{position:absolute;top:max(20px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));min-height:44px;padding:0 16px;border:1px solid #ece9e257;border-radius:999px;background:#0b0b0d;color:inherit;font:inherit;cursor:pointer;pointer-events:auto}
+#opening-guard button:focus-visible{outline:2px solid #e26346;outline-offset:4px}
 </style>
 <script src="/opening-init.js"></script>
 <title>TryMe</title><link rel="icon" href="/assets/tryme-icon.svg?v=a1" type="image/svg+xml"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/surface.css"><link rel="stylesheet" href="/analytics.css"><link rel="stylesheet" href="/interaction.css"><link rel="stylesheet" href="/empty-state.css"><link rel="stylesheet" href="/cards-flow.css"><link rel="stylesheet" href="/experience.css"><link rel="stylesheet" href="/archive.css"><link rel="stylesheet" href="/auto-cover.css"><link rel="stylesheet" href="/creator-home.css"><link rel="stylesheet" href="/card-workspace.css"><link rel="stylesheet" href="/card-template-experience.css"><link rel="stylesheet" href="/profile-editor.css"><link rel="stylesheet" href="/creator-social.css"><link rel="stylesheet" href="/theme.css">
@@ -19,6 +23,7 @@ html.opening-pending #site-shell{visibility:hidden}
 <link rel="stylesheet" href="/onboarding.css"><link rel="stylesheet" href="/opening.css">
 </head>
 <body>
+<div id="opening-guard"><p role="status">正在准备开场…</p><button type="button" data-opening-skip>跳过开场</button></div>
 <div id="site-shell">
 <a class="skip" href="#main">跳至内容</a>
 <header class="site-header"><a class="brand" href="#/" aria-label="TryMe 首页"><img class="tryme-brand-mark" src="/assets/tryme-logo.svg" width="29" height="29" alt="" aria-hidden="true">TryMe</a><form class="header-search" role="search" action="#/feed"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="work-search" type="search" name="q" maxlength="100" placeholder="搜索作品或创作者" aria-label="搜索作品或创作者" autocomplete="off"></form><div class="header-actions"><div id="creation-menu"></div><div id="identity"></div><div id="notification-entry" hidden></div></div></header>

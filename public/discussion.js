@@ -11,8 +11,10 @@ function draftFor(key){
   let value;try{value=JSON.parse(sessionStorage.getItem(key));}catch{}
   const text=typeof value?.text==='string'?value.text.slice(0,1000):'',saved=value?.reply,answered=typeof value?.parentId==='string'&&value.parentId;
   // A draft stored as {text,parentId,…} is a reply that was written in the top composer: it becomes that comment's reply and keeps its request key.
-  const reply=typeof saved?.targetId==='string'&&typeof saved.text==='string'?{targetId:saved.targetId,text:saved.text.slice(0,1000),key:requestKey(saved.key),open:saved.open===true}
-    :answered&&text?{targetId:answered,text,key:requestKey(value.key),open:true}:null;
+  // An unedited pre-upgrade draft may be retrying a committed legacy request.
+  // Keep its old wire shape/key until the reader edits it or selects a new target.
+  const reply=typeof saved?.targetId==='string'&&typeof saved.text==='string'?{targetId:saved.targetId,text:saved.text.slice(0,1000),key:requestKey(saved.key),routesTarget:saved.routesTarget===true,open:saved.open===true}
+    :answered&&text?{targetId:answered,text,key:requestKey(value.key),routesTarget:false,open:true}:null;
   const draft={text:answered?'':text,key:answered?crypto.randomUUID():requestKey(value?.key),reply};
   drafts.set(key,draft);return draft;
 }
@@ -25,7 +27,7 @@ const when=value=>{const d=new Date(typeof value==='number'&&value<1e12?value*10
 const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.9a5.3 5.3 0 0 0-7.5 0L12 6l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.5-8.6a5.3 5.3 0 0 0 0-7.5Z"/></svg>';
 const scrollBehavior=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 const repliesFor=root=>[...(root.replies||[]),...(root.localReplies||[])];
-// A reply to someone else's reply is stored in the same thread (the server keeps one level), so it names who it answers.
+// Replies stay in one flat thread. The name is presentation; replyToId routes notifications.
 const mention=({root,comment},authorId)=>comment.id===root.id||comment.authorId===authorId?'':'@'+comment.authorName+' ';
 // How far a notification's comment is looked for: this many further requests of 50, for threads and again for replies.
 const SEEK_PAGES=6,SEEK_SIZE=50;
@@ -225,9 +227,9 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
   }
   const arrive=()=>{focus.ready=true;reveal();return locate();};
   // The stored comment has to be exactly what was sent; anything else is not shown as saved.
-  async function post(body,parentId,requestId){
-    const result=await api('/api/works/'+encodeURIComponent(work.id)+'/comments',{method:'POST',headers:{'Idempotency-Key':requestId},body:{body,parentId,versionId,expectedAuthorId}}),c=result.comment;
-    if(!c||typeof c.id!=='string'||c.workId!==work.id||c.authorId!==expectedAuthorId||c.parentId!==parentId||c.body!==body||c.versionId!==versionId||!Number.isInteger(result.commentsCount)||result.commentsCount<0)throw new Error('暂时没有收到评论保存结果，请重试。');
+  async function post(body,parentId,requestId,replyToId=null){
+    const result=await api('/api/works/'+encodeURIComponent(work.id)+'/comments',{method:'POST',headers:{'Idempotency-Key':requestId},body:{body,parentId,...replyToId?{replyToId}:{},versionId,expectedAuthorId}}),c=result.comment;
+    if(!c||typeof c.id!=='string'||c.workId!==work.id||c.authorId!==expectedAuthorId||c.parentId!==parentId||(c.replyToId??null)!==replyToId||c.body!==body||c.versionId!==versionId||!Number.isInteger(result.commentsCount)||result.commentsCount<0)throw new Error('暂时没有收到评论保存结果，请重试。');
     syncSocial(c,performance.now());state.total=Math.max(state.total,result.commentsCount);return c;
   }
   form.addEventListener('input',()=>{if(!alive()||state.pending)return;draft.text=input.value;draft.key=crypto.randomUUID();persist(key,draft);state.status='';composer();status.textContent='';});
@@ -245,7 +247,7 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
     }catch(error){state.status=error.message;}
     finally{state.pending=false;refresh();}
   });
-  replyForm.addEventListener('input',()=>{const reply=draft.reply;if(!alive()||state.pending||!reply)return;reply.text=replyInput.value;reply.key=crypto.randomUUID();persist(key,draft);state.replyStatus='';replyBox();showReply();});
+  replyForm.addEventListener('input',()=>{const reply=draft.reply;if(!alive()||state.pending||!reply)return;reply.text=replyInput.value;reply.key=crypto.randomUUID();reply.routesTarget=true;persist(key,draft);state.replyStatus='';replyBox();showReply();});
   // Escape that only dismisses an input method's candidates does not close the box (Safari reports that key as 229).
   replyForm.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();closeReply();}});
   replyForm.addEventListener('submit',async event=>{
@@ -253,7 +255,7 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
     if(!alive()||state.pending||!at||!reply.text.trim())return;
     const body=mention(at,expectedAuthorId)+reply.text.trim(),submittedKey=reply.key;state.pending=true;replying=true;state.replyStatus='';persist(key,draft);refresh();
     try{
-      const c=await post(body,at.root.id,submittedKey);
+      const c=await post(body,at.root.id,submittedKey,reply.routesTarget?at.comment.id:null);
       if(!repliesFor(at.root).some(other=>other.id===c.id)){(at.root.localReplies ||= []).push(c);at.root.replyCount=(at.root.replyCount||0)+1;}
       if(draft.reply?.key===submittedKey){draft.reply=null;persist(key,draft);}
       state.status='评论已发布';
@@ -279,7 +281,7 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
       if(state.pending)return;const at=find(reply.dataset.reply),current=draft.reply;if(!at)return;
       // An open box moves to the new comment with its text; text set aside is picked up again only under its own comment.
       if(current?.targetId===at.comment.id)current.open=true;
-      else draft.reply={targetId:at.comment.id,text:current?.open?current.text:'',key:crypto.randomUUID(),open:true};
+      else draft.reply={targetId:at.comment.id,text:current?.open?current.text:'',key:crypto.randomUUID(),routesTarget:true,open:true};
       state.replyStatus='';persist(key,draft);refresh();replyInput.focus({preventScroll:true});showReply();return;
     }
     if(expand){const root=state.roots.find(c=>c.id===expand.dataset.moreReplies);if(root)await moreReplies(root);return;}

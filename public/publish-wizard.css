@@ -6,7 +6,6 @@
 .publish-progress .complete{color:var(--text-secondary)}.publish-progress .complete b{background:var(--soft)}
 .publish-stage{min-height:340px}.publish-panel[hidden]{display:none}.publish-step-intro{margin-bottom:26px}.publish-step-intro h2{font-size:22px;margin:0 0 8px;letter-spacing:-.025em;outline:none}.publish-step-intro p{color:var(--muted);font-size:14px;line-height:1.7;margin:0}
 .publish-wizard .form-footer{border-top:1px solid var(--border);padding-top:20px;display:flex;gap:12px;align-items:center}.publish-wizard .form-footer>[hidden]{display:none}.publish-wizard .form-footer>a{margin-left:auto;font-size:13px}
-.publish-background-status{padding:14px 16px;border-radius:12px;background:var(--soft);color:var(--text-secondary);font-size:14px;line-height:1.7;margin-top:24px}
 .auto-preview-panel[data-state="queued"] [role="status"]:before,.auto-preview-panel[data-state="running"] [role="status"]:before,.external-cover[data-state="running"] [role="status"]:before,.external-cover[data-state="waiting"] [role="status"]:before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:currentColor;animation:publish-pulse 1.4s ease-in-out infinite}
 @keyframes publish-pulse{50%{opacity:.3;transform:scale(.7)}}
 .published-result .publish-progress{margin-bottom:28px}.published-result .auto-preview-panel p{font-size:14px}
@@ -17,7 +16,7 @@
 .published-card-later{margin:0 0 24px}.published-card-prompt[hidden],.published-card-later[hidden]{display:none}
 @media(max-width:540px){.published-card-prompt{padding:20px}.published-card-prompt h2{font-size:20px}.published-card-actions .button{flex:1;white-space:normal}}
 @media(max-width:540px){.publish-progress{gap:8px;margin-bottom:24px}.publish-progress>span{flex-direction:column;gap:7px;font-size:12px;min-width:0;white-space:normal;text-align:center}.publish-progress>span>span{max-width:100%}.publish-progress>span:not(:last-child):after{position:absolute;left:calc(50% + 20px);right:calc(-50% + 12px);top:14px;margin:0}.publish-step-intro h2{font-size:21px}.publish-wizard .form-footer{flex-wrap:wrap}.publish-wizard .form-footer>a{width:100%;margin:0;text-align:center}.publish-stage{min-height:310px}}
-@media(prefers-reduced-motion:reduce){.publish-progress b{transition:none}.auto-preview-panel [role="status"]:before,.publish-background-status:before,.external-cover [role="status"]:before{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.publish-progress b{transition:none}.auto-preview-panel [role="status"]:before,.external-cover [role="status"]:before{animation:none!important}}
 
 .publish-wizard{scroll-margin-top:92px}.publish-wizard .cover-picker:not(:has(img:not([hidden]))){min-height:0;padding:12px}.publish-wizard .external-cover-image{max-height:320px;width:auto;max-width:100%;margin-inline:auto;aspect-ratio:auto;object-fit:contain}
 
@@ -34,6 +33,11 @@
 .folder-panel.is-error{background:var(--danger-bg);border-color:transparent}.folder-panel.is-error .folder-panel-title,.folder-panel.is-error>ul{color:var(--danger)}
 .folder-warnings{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--warning-bg);color:var(--warning)}.folder-warnings>p{margin:0;font-weight:600}
 .folder-panel-actions{margin-top:12px}.folder-choice{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+/* The AI's explanation: a plain panel under the findings, never louder than them. */
+.folder-ai{background:var(--surface);color:var(--text)}.folder-ai p{margin:6px 0 0}.folder-ai>p:first-child{margin-top:0}
+.folder-ai-title{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:600}.folder-ai-note{font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.folder-ai ol{margin:8px 0 0;padding-left:20px;color:var(--text-secondary)}.folder-ai li{margin:4px 0}
+.folder-ai-wait{color:var(--text-secondary)}.folder-ai-live{padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--text)}
 .folder-choice select{flex:1;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:8px}
 .publish-prompts{margin:4px 0 24px;padding:16px;border:1px solid var(--border);border-radius:12px}.publish-prompts[hidden]{display:none}
 .publish-prompts-head{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
@@ -43,20 +47,104 @@
 .publish-prompts-text{margin-top:10px;font-size:13px;color:var(--text-secondary)}.publish-prompts-text summary{padding:6px 0;cursor:pointer}
 .publish-prompts-text textarea{display:block;box-sizing:border-box;width:100%;min-height:220px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
 @media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button{min-height:44px}.folder-choice select{flex-basis:100%;min-height:44px}}
-/* The note under the category field when the selected file looks like another category. */
-.category-hint{margin-top:10px;padding:12px 14px;border:1px solid var(--border,#d7dce3);border-radius:10px;background:var(--soft,#f6f7f8)}
-.category-hint[hidden]{display:none}
-.category-hint-text{margin:0;font-size:13px;line-height:1.6;color:var(--text,#23272d)}
-.category-hint-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.category-hint-actions .button{min-height:36px;font-size:13px}
-@media(pointer:coarse){.category-hint-actions .button{min-height:44px}}
 
-/* Optional AI helpers inside the description and cover fields. Hidden unless the site has them switched on. */
+/* The one-line description the site wrote from the work (publish-desc.js): grey until the creator is in the field.
+   It is real text, so it is sent as it is if they publish without touching it. */
+#publish-desc.is-suggested{color:var(--text-tertiary,#8a8b84)}
+.publish-desc-status{min-height:0;margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--text-secondary,#777)}
+.publish-desc-status:empty{display:none}
+
+/* The optional AI cover helper inside the cover field. Hidden unless the site has it switched on. */
 .publish-ai{display:grid;gap:8px;margin-top:10px;justify-items:start}
 .publish-ai[hidden],.publish-ai-result[hidden]{display:none}
 .publish-ai-result{display:grid;gap:10px;width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--soft)}
 .publish-ai-result p{margin:0;font-size:14px;line-height:1.6;color:var(--text);white-space:pre-wrap}
-.publish-ai-result p[data-ai-questions]{font-size:12px;color:var(--text-secondary)}
 .publish-ai-result img{display:block;width:100%;max-width:420px;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:var(--surface)}
 .publish-ai-actions{display:flex;flex-wrap:wrap;gap:8px}
 .publish-ai-status{min-height:16px;margin:0;font-size:12px;color:var(--text-secondary)}
+/* Capture window: a viewfinder over the creator's own work. The stage stays dark in both themes, like the empty cover slot. */
+.capture-window{border:0;padding:0;margin:auto;background:transparent;color:var(--text);max-width:none;max-height:none;overflow:visible}
+.capture-window::backdrop{background:rgba(8,8,8,.72);backdrop-filter:blur(3px)}
+.capture-window-panel{width:min(1040px,94vw);max-height:96vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column}
+.capture-window-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.capture-window-head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:0;color:var(--text)}
+.capture-window-close{width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--soft);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none}
+.capture-stage-wrap{padding:22px 22px 0;display:flex;justify-content:center}
+/* Bounded by height too: about 215px of header, status and footer sit around the stage, so the shutter stays on screen on a 1366×768 laptop. */
+.capture-stage{position:relative;width:100%;max-width:min(880px,max(320px,calc((96vh - 220px) * 1.6)));aspect-ratio:16/10;border-radius:6px;overflow:hidden;background:#0d0d0c}
+.capture-view{position:absolute;inset:0}
+.capture-frame{position:absolute;left:0;top:0;width:1200px;height:750px;border:0;background:#fff;transform-origin:0 0}
+.capture-result{display:block;width:100%;height:100%;object-fit:contain}
+.capture-corners{position:absolute;inset:10px;pointer-events:none}
+.capture-corners i{position:absolute;width:16px;height:16px;border:0 solid rgba(245,244,239,.85)}
+.capture-corners i:nth-child(1){left:0;top:0;border-left-width:1.5px;border-top-width:1.5px}
+.capture-corners i:nth-child(2){right:0;top:0;border-right-width:1.5px;border-top-width:1.5px}
+.capture-corners i:nth-child(3){left:0;bottom:0;border-left-width:1.5px;border-bottom-width:1.5px}
+.capture-corners i:nth-child(4){right:0;bottom:0;border-right-width:1.5px;border-bottom-width:1.5px}
+.capture-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.capture-flash.go{animation:capture-flash .32s ease-out}
+@keyframes capture-flash{0%{opacity:.75}100%{opacity:0}}
+.capture-status{min-height:20px;margin:10px 22px 0;font-size:13px;line-height:1.5;color:var(--text-secondary);text-align:center}
+.capture-window-foot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:14px 22px 20px}
+.capture-strip{display:flex;gap:8px;min-height:52px;align-items:center;min-width:0}
+.capture-thumb{position:relative;width:83px;min-height:0;aspect-ratio:16/10;padding:0;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:#0d0d0c;cursor:pointer;flex:0 1 83px}
+.capture-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.capture-thumb[aria-pressed="true"]{outline:2px solid var(--text);outline-offset:2px}
+.capture-shutter{width:62px;height:62px;min-height:0;padding:0;border:2px solid var(--text);border-radius:50%;background:transparent;display:grid;place-items:center;cursor:pointer}
+.capture-shutter i{width:48px;height:48px;border-radius:50%;background:var(--text);transition:transform .12s}
+.capture-shutter:active:not(:disabled) i{transform:scale(.88)}
+.capture-shutter:disabled{opacity:.35;cursor:default}
+.capture-actions{justify-self:end;display:flex;gap:10px;align-items:center}
+.capture-window[data-mode="server"] .capture-actions{grid-column:3}
+@media(max-width:639px){
+  .capture-window{width:100vw;height:100vh;height:100dvh;margin:0}
+  .capture-window-panel{width:100%;height:100%;max-height:none;border:0;border-radius:0}
+  .capture-stage-wrap{padding:12px 12px 0}
+  .capture-window-foot{margin-top:auto;grid-template-areas:"strip strip strip" "cancel shutter use";gap:12px;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
+  .capture-strip{grid-area:strip;justify-content:center}
+  .capture-shutter{grid-area:shutter}
+  .capture-actions{display:contents}
+  .capture-actions [data-capture="cancel"]{grid-area:cancel;justify-self:start}
+  .capture-actions [data-capture="use"]{grid-area:use;justify-self:end}
+  .capture-actions [data-capture="retake"]{grid-area:shutter}
+  .capture-window-close{width:44px;height:44px}
+}
+@media(prefers-reduced-motion:reduce){.capture-flash.go{animation:none}.capture-shutter i{transition:none}}
+
+/* Cover slot: the empty slot is a dark surface with four corner marks, no work imagery. */
+.publish-cover-slot{margin-top:28px}.publish-cover-slot h3{margin:0 0 12px;font-size:15px;font-weight:600;line-height:1.5;color:var(--text)}.publish-cover-slot h3 span{margin-left:6px;font-size:13px;font-weight:400;color:var(--muted)}
+.cover-slot{--slot-ink:var(--text);position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--line);color:var(--text)}
+.cover-slot.drag{box-shadow:0 0 0 2px var(--text-secondary)}
+.cover-slot-corners{position:absolute;inset:22px;pointer-events:none}
+.cover-slot-corners i{position:absolute;width:16px;height:16px;border:0 solid color-mix(in srgb,var(--text) 85%,transparent)}
+.cover-slot-corners i:nth-child(1){left:0;top:0;border-left-width:1.5px;border-top-width:1.5px}
+.cover-slot-corners i:nth-child(2){right:0;top:0;border-right-width:1.5px;border-top-width:1.5px}
+.cover-slot-corners i:nth-child(3){left:0;bottom:0;border-left-width:1.5px;border-bottom-width:1.5px}
+.cover-slot-corners i:nth-child(4){right:0;bottom:0;border-right-width:1.5px;border-bottom-width:1.5px}
+.cover-slot-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 24px;text-align:center}
+.cover-slot-center p{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.5}
+.cover-slot-pair{display:flex;max-width:100%;border:1px solid var(--line);border-radius:999px;background:var(--surface);backdrop-filter:blur(8px);overflow:hidden}
+:root[data-theme="dark"] .cover-slot-pair{background:rgba(18,18,17,.55);border-color:rgba(245,244,239,.22)}
+.cover-slot-pair button{min-height:44px;padding:9px 18px;border:0;border-radius:0;background:none;color:var(--text);font-size:14px;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer}
+.cover-slot-pair button+button{border-left:1px solid var(--line)}
+/* The pill clips outside its buttons, so the focus ring is drawn inside. Specific enough to win over the workspace's 4px offset. */
+.cover-slot .cover-slot-pair button:focus-visible{outline-offset:-3px}
+.cover-slot-pair button:hover:not(:disabled){background:var(--soft)}
+.cover-slot-pair button:disabled,.cover-slot-link:disabled{cursor:default;opacity:.45}
+.cover-slot.filled img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+/* On top of the picture: an AI cover's title sits in its lower-left, and nothing may cover it. */
+.cover-slot-bar{position:absolute;left:0;right:0;top:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:linear-gradient(rgba(0,0,0,.65),transparent)}
+.cover-slot-bar span{font-size:13px;color:#e9e7e0}
+.cover-slot-link{min-height:44px;padding:0 4px;border:0;background:none;color:#e9e7e0;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* Each phrase stays whole; when the bar is too narrow the actions take their own line on the right. */
+.cover-slot.suggestion .cover-slot-bar{flex-wrap:wrap;row-gap:0}.cover-slot.suggestion .cover-slot-bar>span:first-child,.cover-slot-link{white-space:nowrap}
+.cover-slot-actions{display:flex;gap:14px;margin-left:auto}
+.cover-slot-status{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--text-secondary)}
+.publish-cover-slot .cover-upload-hint{display:block;margin-top:8px;font-size:12px;color:var(--text-tertiary)}
+/* While the AI draws, a soft light passes over the empty slot. */
+.cover-slot.drawing::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--text) 7%,transparent) 50%,transparent 70%);background-size:250% 100%;animation:cover-slot-drawing 1.8s ease-in-out infinite}
+@keyframes cover-slot-drawing{from{background-position:120% 0}to{background-position:-120% 0}}
+@media(prefers-reduced-motion:reduce){.cover-slot.drawing::after{animation:none}}
+@media(max-width:480px){.cover-slot-pair{flex-direction:column;border-radius:20px}.cover-slot-pair button+button{border-left:0;border-top:1px solid var(--line)}
+/* Stacked buttons are taller than a 16:10 frame this narrow, so the empty slot grows and its line stays clear of the corners. */
+.cover-slot:not(.filled){aspect-ratio:auto;min-height:200px}.cover-slot:not(.filled) .cover-slot-center{position:relative;inset:auto;min-height:200px;padding:50px 28px}}
