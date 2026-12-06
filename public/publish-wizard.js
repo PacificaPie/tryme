@@ -5,10 +5,8 @@ registerMessages({
  '选择作品的来源':'Choose where your work comes from',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '准备好第一眼的样子':'Choose the first impression','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。':'Upload a cover or make one with AI. You can also publish now and add a cover later.',
- '有自己的封面？可以先选好，没有就由我们画一张。':'Have your own cover? Choose it now, or we will draw one for you.',
- '选择已有封面':'Choose an existing cover',
+ '封面':'Cover','· 可以先选，没有就由我们画一张':"· Choose one now, or we'll draw one",
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish',
- '封面已选好。':'Your cover is selected.','先填写介绍，随后选择封面。':'Add the details, then choose your cover.',
  '作品已发布。可以查看展示效果，或继续编辑作品信息。':'Your work is published. View it or continue editing its details.',
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
  '外链封面已保存，可以查看作品的展示效果。':'Your website cover is saved. Review how your work appears.',
@@ -55,9 +53,8 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  move(2,[form.querySelector('#publish-upload-status'),field('cover-file')]);
  const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
- const existing=document.createElement('div');existing.className='publish-existing-cover';existing.innerHTML=`<p>${t('有自己的封面？可以先选好，没有就由我们画一张。')}</p><button type="button" class="button quiet small" data-existing-cover>${t('选择已有封面')}</button>`;panels[1].append(existing);
- const selectExisting=()=>form.querySelector('#cover-file')?.click();existing.querySelector('button').addEventListener('click',selectExisting);
- const status=document.createElement('div');status.className='publish-background-status';status.setAttribute('role','status');panels[1].append(status);
+ // The cover slot itself is mounted by the page into the body of this section.
+ panels[1].insertAdjacentHTML('beforeend',`<section class="publish-cover-slot" data-cover-slot><h3>${t('封面')}<span>${t('· 可以先选，没有就由我们画一张')}</span></h3><div class="publish-cover-slot-body"></div></section>`);
  const footer=form.querySelector('.form-footer'),submit=form.querySelector('[type="submit"]');
  const back=document.createElement('button');back.type='button';back.className='button quiet';back.textContent=t('上一步');
  const next=document.createElement('button');next.type='button';next.className='button primary';next.textContent=t('下一步');footer.prepend(back);submit.before(next);
@@ -70,10 +67,10 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(2,step+1));}
  const previous=()=>{if(!getState().pending){onError('');show(Math.max(0,step-1));}};
  const enter=event=>{if(step<2){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(const index of [0,1])if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
- function refresh(){if(disposed)return;const state=getState();existing.querySelector('button').disabled=back.disabled=next.disabled=Boolean(state.pending);submit.textContent=t(state.pending?'正在发布…':'确认并发布');status.textContent=t(state.cover?'封面已选好。':'先填写介绍，随后选择封面。');}
+ function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);submit.textContent=t(state.pending?'正在发布…':'确认并发布');}
  back.addEventListener('click',previous);next.addEventListener('click',advance);form.addEventListener('submit',enter,true);
  // A saved later step is only restored if its earlier requirements still hold.
  for(let i=0;i<step;i++)if(publishStepIssue(i,getState())){step=i;break;}
  show(step,false);
- return {refresh,dispose(){disposed=true;existing.querySelector('button').removeEventListener('click',selectExisting);back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
+ return {refresh,dispose(){disposed=true;back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
 }
