@@ -1,6 +1,9 @@
 // One automatic attempt per private work draft. A terminal or interrupted attempt
 // is never retried by navigation; only an explicit click creates another paid attempt.
 // A manual-only context (the publish page, where a cover is drawn only on request) never starts by itself.
+// How the last picture for this draft was drawn ('screenshot' or 'description'), so the next one can use the other way.
+// Kept across failed and discarded attempts; older saved records only have `basis`.
+const drawnBasis=record=>record?.lastBasis??(['ready','accepted','discarded'].includes(record?.status)?record.basis||'':'');
 export function createCoverSuggestionController({getContext,generate,restore=async()=>null,persist=()=>{},onChange=()=>{},saved={},uuid=()=>crypto.randomUUID(),timers=globalThis,waitMs=15000}){
   const records={...saved};
   let key='',record=null,file=null,busy=false,disposed=false,revision=0,waitTimer,waited=false,available=null;
@@ -13,13 +16,13 @@ export function createCoverSuggestionController({getContext,generate,restore=asy
     if(!explicit&&(context.choice||context.manualOnly||record))return;
     const r=++revision,k=key;
     busy=true;
-    const previous=file,previousRecord=record;
-    record={status:'running',id:explicit?uuid():'auto:'+context.draftId,reference:context.reference||'',basis:context.reference?'screenshot':'description'};
+    const previous=file,previousRecord=record,previousBasis=drawnBasis(previousRecord);
+    record={status:'running',id:explicit?uuid():'auto:'+context.draftId,reference:context.reference||'',basis:context.reference?'screenshot':'description',lastBasis:previousBasis};
     save(); // Write the attempt marker BEFORE obtaining source bytes or dispatching a request.
     try{
-      const result=await generate({...context,requestId:record.id,isCurrent:()=>current(r,k)});
+      const result=await generate({...context,requestId:record.id,previousBasis,isCurrent:()=>current(r,k)});
       if(!current(r,k))return;
-      file=result.file;record={...record,status:'ready',basis:result.basis};
+      file=result.file;record={...record,status:'ready',basis:result.basis,lastBasis:result.basis};
       await persist({...records,[k]:{...record}},{id:record.id,file});
       if(!current(r,k))return;
       records[k]={...record};available={...available,remaining:Math.max(0,available.remaining-1)};
@@ -44,8 +47,8 @@ export function createCoverSuggestionController({getContext,generate,restore=asy
         const r=revision,k=key,id=record.id;busy=true;
         void restore(id).then(value=>{
           if(!current(r,k))return;
-          file=value;if(!file)record={...record,status:'interrupted'};
-        }).catch(()=>{if(current(r,k))record={...record,status:'interrupted'};}).finally(()=>{if(current(r,k)){busy=false;save();}});
+          file=value;if(!file)record={...record,status:'interrupted',lastBasis:drawnBasis(record)};
+        }).catch(()=>{if(current(r,k))record={...record,status:'interrupted',lastBasis:drawnBasis(record)};}).finally(()=>{if(current(r,k)){busy=false;save();}});
       }
     }
     // A replacement screenshot makes an unaccepted screenshot-based suggestion stale.
