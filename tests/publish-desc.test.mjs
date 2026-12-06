@@ -90,12 +90,37 @@ test('an answer for a choice that is no longer current is dropped',async()=>{
   chosen=false;release({desc:'第二个'});await second;assert.equal(f.desc.value,'','The work was removed meanwhile');assert.equal(f.status.textContent,'');
 });
 
+test('changing the source clears the old suggestion immediately and invalidates an in-flight answer',async()=>{
+  let release;
+  const f=setup({value:'旧作品',draft:{autoDesc:'旧作品'},answer:()=>new Promise(resolve=>{release=resolve;})});
+  const pending=f.helper.suggest({file:htmlFile(),current:()=>true});
+  assert.equal(f.desc.value,'','The previous sentence cannot be published while the next request runs');
+  await new Promise(resolve=>setTimeout(resolve,5));
+  f.helper.invalidate();
+  assert.equal(f.status.textContent,'');
+  release({desc:'已切走的作品'});await pending;
+  assert.equal(f.desc.value,'');assert.equal(f.d.autoDesc,'');
+  f.desc.value='我的介绍';f.desc.fire('input');f.helper.invalidate();
+  assert.equal(f.desc.value,'我的介绍');
+});
+
+test('typing before capabilities return avoids the paid request, even if the creator deletes their text',async()=>{
+  const desc=field(),status={textContent:''},draft={autoDesc:''};let release;const calls=[];
+  const helper=mountDescSuggestion(desc,status,{getDraft:()=>draft,remember:value=>{draft.autoDesc=value;},api:async(path)=>{
+    calls.push(path);if(path.endsWith('capabilities'))return new Promise(resolve=>{release=resolve;});return {desc:'模型的介绍'};
+  }});
+  const pending=helper.suggest({file:htmlFile(),current:()=>true});
+  desc.value='我开始写';desc.fire('input');desc.value='';desc.fire('input');
+  release({capabilities:{describe:{enabled:true,remaining:5}}});await pending;
+  assert.deepEqual(calls,['/api/ai/capabilities']);assert.equal(desc.value,'');assert.equal(status.textContent,'');
+});
+
 test('the publish page asks after a file, a folder, a GitHub file and a live link, and not for a whole GitHub project',()=>{
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);suggestDesc\(file\);/);
   assert.match(site,/suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/);
   assert.match(site,/await fileStore\('put','game',publishFile\);suggestDesc\(publishFile\);\n    \}else\{\n      const \{build\}/,'Only the single-file GitHub import');
   assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',suggestDescFromLink\);/);
-  assert.match(site,/function suggestDesc\(file\)\{void publishDesc\?\.suggest\(\{file,current:\(\)=>publishFile===file\}\);\}/);
+  assert.match(site,/publishFile===file&&publishDraft.source===source&&publishSource\(\).file===file/);
   assert.match(site,/<textarea id="publish-desc" name="desc" maxlength="500" required\$\{d\.autoDesc&&d\.desc===d\.autoDesc\?` class="\$\{SUGGESTED_CLASS\}"`:''\}>\$\{esc\(d\.desc\)\}<\/textarea><p id="publish-desc-status"/,'A restored draft comes back grey');
 });

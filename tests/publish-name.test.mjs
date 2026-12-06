@@ -41,7 +41,7 @@ test('the publish page fills the name from a file, a folder, a GitHub link and a
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);/,'A chosen HTML file');
   assert.match(site,/onPacked:async\(file,summary\)=>\{await selectGameFile\(file,summary\);suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/,'A packed folder');
-  assert.match(site,/repositoryImportBlocked\(publishAvailability\?\.state,url\)\)\{refreshPublishState\(\);return;\}\n  suggestName\(nameFromGithub\(url\)\);/,'Reading a GitHub link');
+  assert.match(site,/repositoryImportBlocked\(publishAvailability\?\.state,url\)\)\{refreshPublishState\(\);return;\}\n  publishDesc\?\.invalidate\(\);suggestName\(nameFromGithub\(url\)\);/,'Reading a GitHub link');
   assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',\(\)=>void suggestTitle\(\)\);/,'Leaving the link field');
   assert.match(site,/api\('\/api\/imports\/title',\{method:'POST',body:\{url\}\}\);if\(publishDraft\.source==='url'&&publishDraft\.url\?\.trim\(\)===url\)suggestName\(title\);/,'A stale answer is dropped');
   assert.match(site,/const next=nextName\(publishDraft\.name,publishDraft\.autoName,value\);if\(next===null\)return;\n  input\.value=next;input\.dispatchEvent\(new Event\('input',\{bubbles:true\}\)\);publishDraft\.autoName=next;savePublish\(\);/,'The field is set the way typing sets it, and our name is remembered');
