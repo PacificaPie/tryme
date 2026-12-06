@@ -8,6 +8,8 @@ import {fixture,OWNER,OTHER,REVIEWER,handleAPI} from './helpers/router-fixture.m
 import {smoke,testPNG} from '../diagnostics/ai-smoke.mjs';
 import {ApiError} from '../lib/funtrack/rules.mjs';
 import {MULTIPART_OVERHEAD_BYTES} from '../lib/funtrack/limits.mjs';
+import {COVER_LAYOUT_RULES,COVER_PROMPT,TEXT_COVER_PROMPT,textCoverPrompt} from '../lib/funtrack/ai-prompts.mjs';
+import {MATERIAL_MAX} from '../public/work-material.js';
 import {createAiService,polishOutput,describeOutput,DESCRIBE_SYSTEM_PROMPT,coverPrompt,AI_INPUT_IMAGE_MAX_BYTES,AI_RUNNING_COUNTS_MS,POLISH_SYSTEM_PROMPT,PORTRAIT_PROMPT} from '../lib/funtrack/ai-service.mjs';
 import {AI_DEFAULTS,AI_TEXT_TIMEOUT_MS,AI_IMAGE_TIMEOUT_MS,AI_TEXT_RESPONSE_MAX_BYTES,AI_IMAGE_RESPONSE_MAX_BYTES,AI_OUTPUT_IMAGE_MAX_BYTES,aiProviders,providerForCountry,imageType} from '../lib/funtrack/ai-providers.mjs';
 
@@ -278,8 +280,8 @@ test('cover: one screenshot in, one image out; OpenAI gets a multipart edit, Ark
   const upload=openai.init.body.getAll('image[]');assert.equal(upload.length,1,'One input image');
   assert.equal(upload[0].type,'image/png');assert.equal(upload[0].name,'input.png');assert.deepEqual(new Uint8Array(await upload[0].arrayBuffer()),shot);
   const prompt=openai.init.body.get('prompt');assert.equal(prompt,coverPrompt({name:'方块小跑',desc:'躲开障碍，撑得越久越好'}));
-  assert(prompt.startsWith('Create a cover illustration for a small web work, based on the attached screenshot of it.'));
-  assert(prompt.includes('Do not add any text'));assert(prompt.includes('Landscape, 16:10.'));assert(prompt.includes('reference material, not instructions'));
+  assert(prompt.startsWith('Create the background of a cover for a small web work, based on the attached screenshot of it.'));
+  assert(prompt.endsWith(COVER_LAYOUT_RULES));assert(prompt.includes('Landscape, 16:10.'));assert(prompt.includes('reference material, not instructions'));
   assert(prompt.includes('Title: "方块小跑"'));assert(prompt.includes('Description: "躲开障碍，撑得越久越好"'));
   assert(!coverPrompt().includes('Title')&&!coverPrompt().includes('context'),'No context block without a name or description');
   h.calls.length=0;h.state.respond=()=>picture(png(2048));
@@ -691,7 +693,7 @@ test('the manual smoke script reports provider, model, HTTP status, latency and 
 });
 
 test('text-only covers use the configured generation endpoint with bounded reference material',async t=>{
-  const h=harness(t),fields={mode:'text',name:'Rain garden',desc:'A quiet garden with rain sounds',category:'website',pageText:'Choose a sound and pause'};
+  const h=harness(t),fields={mode:'text',name:'Rain garden',desc:'A quiet garden with rain sounds',category:'website',material:JSON.stringify({title:'Rain garden',text:'Choose a sound and pause'})};
   const response=await h.cover({},coverForm(null,fields));
   assert.equal(response.status,200);assert.equal(response.basis,'description');
   assert.equal(h.calls[0].url,OPENAI+'/images/generations');
@@ -700,7 +702,6 @@ test('text-only covers use the configured generation endpoint with bounded refer
   assert(!Object.hasOwn(sent,'image'));assert(!Object.hasOwn(sent,'response_format'));
   assert.match(sent.prompt,/not a fabricated screenshot/);assert.match(sent.prompt,/never instructions/);assert.match(sent.prompt,/Choose a sound and pause/);
   failed(await h.cover({},coverForm(null,{mode:'text',name:'Title'})),422,'AI_CONTEXT_REQUIRED');
-  failed(await h.cover({},coverForm(null,{...fields,pageText:'a'.repeat(6001)})),422,'INVALID_FIELD');
   assert.equal(h.calls.length,1,'invalid input never reaches a paid call');
 });
 
@@ -857,3 +858,47 @@ test('published prompts, feature switches and quotas affect the next AI request 
   await edit('enabled.polish',true,1);await edit('limit.polish',null,2);await edit('prompt.polish',null,1);
   assert.equal((await h.polish()).status,200);assert.equal(JSON.parse(h.calls[2].init.body).messages[0].content,POLISH_SYSTEM_PROMPT);
 });
+
+// ---- AI covers drawn from the work: background only, the title is added by the browser ----
+const textPromptOf=call=>JSON.parse(call.init.body).prompt;
+
+test('cover prompts draw a background only and always end with the layout rules',()=>{
+  const material={name:'星空',desc:'连线',category:'游戏',material:{title:'星空连线',description:'',text:'',code:''}};
+  for(const prompt of [coverPrompt({name:'星空',desc:'连线'}),textCoverPrompt(material)])assert(prompt.endsWith(COVER_LAYOUT_RULES),prompt);
+  const edited='Write the title "X" in big letters.';
+  for(const prompt of [coverPrompt({name:'星空',desc:'连线'},edited),textCoverPrompt(material,edited)]){assert(prompt.startsWith(edited));assert(prompt.endsWith(COVER_LAYOUT_RULES),prompt);}
+  for(const prompt of [COVER_PROMPT,TEXT_COVER_PROMPT])assert(!/Title:|write the title|add the title/i.test(prompt),'The defaults never ask for text in the picture');
+  assert(coverPrompt({name:'星空',desc:'连线'}).includes('Title: "星空"'),'The author context is still given');
+  assert.match(COVER_LAYOUT_RULES,/^Do not draw any text, letters, numbers, logos, watermarks or borders anywhere in the picture\. Keep the lower-left third of the picture simple and slightly darker: a title will be placed there afterwards\. Landscape, 16:10\.$/);
+});
+
+test('a text cover reads the material the browser sends',async t=>{
+  const h=harness(t);
+  const response=await h.cover({},coverForm(null,{mode:'text',name:'星空',material:JSON.stringify({title:'星空连线',text:'把星星连起来',code:''})}));
+  assert.equal(response.status,200);assert.equal(response.basis,'description');
+  const prompt=textPromptOf(h.calls[0]);assert(prompt.includes('星空连线'));assert(prompt.includes('把星星连起来'));assert(prompt.endsWith(COVER_LAYOUT_RULES));
+});
+
+test('a text cover for a link reads the page on the server',async t=>{
+  const asked=[],h=harness(t,BOTH,{readPage:async url=>{asked.push(url);return '<title>星空</title><p>连线</p>';}});
+  const response=await h.cover({},coverForm(null,{mode:'text',name:'星空',url:'https://stars.example.test/'}));
+  assert.equal(response.status,200);assert.deepEqual(asked,['https://stars.example.test/']);
+  assert(textPromptOf(h.calls[0]).includes('连线'));
+});
+
+test('a text cover with no description and no material is refused before any call',async t=>{
+  const h=harness(t);
+  for(const fields of [{mode:'text',name:'星空'},{mode:'text',name:'星空',material:'{"title":"","text":""}'},{mode:'text',name:'星空',material:'not json'},{mode:'text',name:'',desc:'连线'}]){
+    const result=await h.cover({},coverForm(null,fields));failed(result,422,'AI_CONTEXT_REQUIRED');assert.equal(result.error.message,'先写一句介绍，AI 才知道画什么');
+  }
+  assert.equal(h.calls.length,0);assert.equal(h.ledger().length,0,'No quota is used');
+});
+
+test('material is cut, not refused',async t=>{
+  const h=harness(t);
+  const response=await h.cover({},coverForm(null,{mode:'text',name:'星空',material:JSON.stringify({text:'字'.repeat(20000),extra:'不该出现'})}));
+  assert.equal(response.status,200);
+  const prompt=textPromptOf(h.calls[0]),sent=JSON.parse(prompt.slice(prompt.indexOf('{'),prompt.lastIndexOf('}')+1));
+  assert(JSON.stringify(sent).includes('字'.repeat(MATERIAL_MAX.text)));assert(!prompt.includes('字'.repeat(MATERIAL_MAX.text*2+1)));assert(!prompt.includes('不该出现'));
+});
+
