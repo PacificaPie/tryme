@@ -43,13 +43,6 @@
 .publish-prompts-text{margin-top:10px;font-size:13px;color:var(--text-secondary)}.publish-prompts-text summary{padding:6px 0;cursor:pointer}
 .publish-prompts-text textarea{display:block;box-sizing:border-box;width:100%;min-height:220px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
 @media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button{min-height:44px}.folder-choice select{flex-basis:100%;min-height:44px}}
-/* The note under the category field when the selected file looks like another category. */
-.category-hint{margin-top:10px;padding:12px 14px;border:1px solid var(--border,#d7dce3);border-radius:10px;background:var(--soft,#f6f7f8)}
-.category-hint[hidden]{display:none}
-.category-hint-text{margin:0;font-size:13px;line-height:1.6;color:var(--text,#23272d)}
-.category-hint-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.category-hint-actions .button{min-height:36px;font-size:13px}
-@media(pointer:coarse){.category-hint-actions .button{min-height:44px}}
 
 /* Optional AI helpers inside the description and cover fields. Hidden unless the site has them switched on. */
 .publish-ai{display:grid;gap:8px;margin-top:10px;justify-items:start}
