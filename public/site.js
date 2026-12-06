@@ -136,12 +136,10 @@ function identity(){
         <a href="#/author/${encodeURIComponent(me.id)}">${t('个人主页')}</a>
         <a href="#/following">${t('关注列表')}</a>
         <a href="#/favorites">${t('我的收藏')}</a>
-        <button type="button" data-edit-profile>${t('编辑个人资料')}</button>
       </div>
       <div class="account-group" role="group" aria-labelledby="account-creation-label">
         <p class="account-group-label" id="account-creation-label">${t('创作')}</p>
         <a href="#/studio/works">${t('创作中心')}</a>
-        <a href="#/cards">${t('我的名片')}</a>
         ${me.canOperate?'<a href="/operations.html">运营后台</a>':''}
         ${!onboardingState?.creatorReady?`<a href="#/welcome">${t('创作入门')}</a>`:''}
       </div>

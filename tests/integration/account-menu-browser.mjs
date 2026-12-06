@@ -35,7 +35,7 @@ try{
  }
  await page.setViewportSize({width:1280,height:850});await page.goto(`${origin}/site.html?theme=light&case=keyboard#/feed`);
  await trigger.focus();await page.keyboard.press('Enter');assert.equal(await opened(),true);
- for(const target of ['a[href^="#/author/"]','a[href="#/following"]','button[data-edit-profile]','a[href="#/studio/works"]','a[href="#/cards"]','.account-session a']){
+ for(const target of ['a[href^="#/author/"]','a[href="#/following"]','a[href="#/favorites"]','a[href="#/studio/works"]','.account-session a']){
   await page.keyboard.press('Tab');assert.equal(await page.locator('.account-options '+target).evaluate(el=>el===document.activeElement),true,target);
  }
  await page.keyboard.press('Tab');assert.equal(await opened(),false);report.interaction.push('Native Enter/Tab order; focus-out closes');
@@ -43,9 +43,8 @@ try{
  await trigger.click();await page.locator('.feed-search input').click();assert.equal(await opened(),false);report.interaction.push('Outside click closes');
  await trigger.click();await page.locator('.appearance-menu>summary').click();assert.equal(await opened(),false);report.interaction.push('Opening appearance menu closes account');
  await trigger.click();assert.equal(await page.locator('.appearance-menu').evaluate(el=>el.open),false);
- await page.locator('.account-options [data-edit-profile]').click();assert.equal(await opened(),false);await page.locator('dialog[open]').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});assert.equal(await active(),'account-trigger');report.interaction.push('Profile cancel returns focus');
- await trigger.click();await page.locator('.account-options [data-edit-profile]').click();await page.locator('#profile-name').fill('Updated preview name');await page.locator('dialog button[type=submit]').click();await page.locator('dialog').waitFor({state:'detached'});assert.equal(await active(),'account-trigger');assert.match(await trigger.getAttribute('aria-label'),/Updated preview name/);report.interaction.push('Profile save returns focus to refreshed trigger');
- for(const path of ['/author/account-preview','/following','/studio/works','/cards']){
+ // Profile editing moved to the profile page and cards to the creator centre (PM meeting 4).
+ for(const path of ['/author/account-preview','/following','/favorites','/studio/works']){
   await page.goto(`${origin}/site.html?case=routes#/feed`);await trigger.click();await page.locator(`.account-options a[href="#${path}"]`).click();await page.waitForURL(`**#${path}`);assert.equal(await opened(),false);
  }
  report.interaction.push('Profile, Following, Studio and My card navigate and close');
