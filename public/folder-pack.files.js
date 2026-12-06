@@ -35,14 +35,24 @@ export async function packFolderFiles(entries, {entry = '', maxBytes, signal, on
   const usable = usableEntries(entries), {name, paths} = splitFolderRoot(usable.map(item => item.path));
   const limit = checkFolderLimits(usable, maxBytes);
   if (limit) return {name, result: {ok: false, errors: [limit], warnings: [], inlined: []}};
-  const contents = [];
+  const contents = [], unreadable = new Map();
   onStage('read');
   for (const [index, item] of usable.entries()) {
     cancelled();
+    // One unreadable file (a README still in cloud storage, a locked key file) must not stop the whole
+    // folder: the packer reports it only if the work actually loads it.
     try { contents.push(item.file.size <= maxBytes ? new Uint8Array(await readFile(item.file, signal)) : {tooLarge: true, size: item.file.size}); }
-    catch (error) { cancelled(); return {name, ...packFailure('READ_FAILED', error, 'read', {file: paths[index]})}; }
+    catch (error) { cancelled(); contents.push({unreadable: true}); unreadable.set(paths[index], error); }
   }
   cancelled();
+  const readme = paths.findIndex(path => /^readme(?:\.(?:md|markdown|txt))?$/i.test(path)), notes = contents[readme] instanceof Uint8Array ? new TextDecoder().decode(contents[readme].subarray(0, 8192)).slice(0, 1500) : '';
+  const context = notes.trim() ? {context: {readme: notes}} : {};
+  // The diagnostic of a read failure names the first file the work needed and could not read.
+  const readFailure = result => {
+    const issue = result.errors?.find(item => item.code === 'READ_FAILED'), folder = result.entry?.includes('/') ? result.entry.slice(0, result.entry.lastIndexOf('/') + 1) : '';
+    const error = issue && (unreadable.get(folder + issue.file) ?? unreadable.get(issue.file));
+    return error ? {diagnostic: packFailure('READ_FAILED', error, 'read', {file: issue.file}).diagnostic} : {};
+  };
   let stage = 'pack';
   try {
     onStage(stage);
@@ -55,12 +65,12 @@ export async function packFolderFiles(entries, {entry = '', maxBytes, signal, on
         return built(a) - built(b) || a.localeCompare(b);
       });
       if (!result.choices && candidates.length > 1) result.entryCandidates = candidates.slice(0, 50);
-      return {name, result};
+      return {name, result, ...readFailure(result), ...context};
     }
     stage = 'output'; onStage(stage);
     const file = new File([result.html], packedName(name || result.entry), {type: 'text/html'});
-    if (!file.size || file.size > maxBytes) return {name, result: {ok: false, errors: [{code: 'TOO_LARGE', size: file.size, limit: maxBytes, detail: result.inlined.slice(0, 3).map(item => item.path).join(', ')}], warnings: [], inlined: []}};
-    return {name, result, file, summary: {name: file.name, size: file.size, lastModified: file.lastModified, folder: name, entry: result.entry, files: result.inlined.length, warnings: result.warnings}};
+    if (!file.size || file.size > maxBytes) return {name, result: {ok: false, errors: [{code: 'TOO_LARGE', size: file.size, limit: maxBytes, detail: result.inlined.slice(0, 3).map(item => item.path).join(', ')}], warnings: [], inlined: []}, ...context};
+    return {name, result, file, summary: {name: file.name, size: file.size, lastModified: file.lastModified, folder: name, entry: result.entry, files: result.inlined.length, warnings: result.warnings}, ...context};
   } catch (error) {
     cancelled();
     return {name, ...packFailure('PACK_FAILED', error, stage)};

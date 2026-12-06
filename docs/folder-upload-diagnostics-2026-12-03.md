@@ -1,5 +1,7 @@
 # Folder upload failures and entry recovery
 
+> 2026-12-06: when a folder fails or will not run, the publish page now sends the findings, file names and sizes, a few flagged code excerpts and the start of the README to the AI check. Unreadable files the work does not use are skipped. See [upload-ai-check-2026-12-06.md](upload-ai-check-2026-12-06.md).
+
 The supplied screenshots show two different failure classes. The external Three.js script finding means the folder was read and its root `index.html` inspected. Google Fonts, a computed fetch, other HTML pages and unreferenced source files were separate findings. Those filenames suggest multiple possible entry pages, but do not prove the creator selected the wrong directory or that `dist/artifact.html` is a usable build. No original game or browser/version was available; the user confirmed they do not know these details.
 
 The other screenshot contains only `READ_FAILED`. In #66 (`39fb79d`), the page catch maps Worker constructor, module-load, clone and timeout errors to that code. The worker catch also maps pack/output exceptions to `READ_FAILED`. This loses the actual failure stage and cannot establish filesystem damage.

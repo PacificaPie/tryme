@@ -109,12 +109,12 @@ const show=(label,value)=>console.log(label.padEnd(32),typeof value==='string'?v
 try{
   // Keys are configured but migration 0027 has not run: D1's own "no such table" must read as "off", not as a crash.
   const early=await call('/api/ai/capabilities');show('capabilities before migration',early.data);
-  assert.deepEqual(early.data,{capabilities:{describe:{enabled:false,remaining:0},polish:{enabled:false,remaining:0},cover:{enabled:false,remaining:0},portrait:{enabled:false,remaining:0}}});
+  assert.deepEqual(early.data,{capabilities:{describe:{enabled:false,remaining:0},check:{enabled:false,remaining:0},polish:{enabled:false,remaining:0},cover:{enabled:false,remaining:0},portrait:{enabled:false,remaining:0}}});
   assert.equal((await call('/api/ai/polish',json({name:'Too early'}))).data.error?.code,'AI_UNAVAILABLE');
   assert.equal(upstream.seen.length,0);
   assert.equal((await call('/__migrate',{method:'POST',body:migration})).data,'migrated');
   const before=await call('/api/ai/capabilities');show('capabilities, US',before.data);
-  assert.deepEqual(before.data,{capabilities:{describe:{enabled:false,remaining:0},polish:{enabled:true,remaining:10},cover:{enabled:true,remaining:3},portrait:{enabled:true,remaining:3}}});
+  assert.deepEqual(before.data,{capabilities:{describe:{enabled:false,remaining:0},check:{enabled:false,remaining:0},polish:{enabled:true,remaining:10},cover:{enabled:true,remaining:3},portrait:{enabled:true,remaining:3}}});
 
   const polish=await call('/api/ai/polish',json({name:'Block Runner',category:'game',pageText:'Press the arrow keys'}));
   show('polish, US',polish);assert.deepEqual(polish.data,{desc:'runtime description',questions:['one?']});
@@ -158,7 +158,7 @@ try{
   }
   upstream.mode='ok';
   const after=await call('/api/ai/capabilities',{country:'CN'});show('capabilities, CN, afterwards',after.data);
-  assert.deepEqual(after.data.capabilities,{describe:{enabled:false,remaining:0},polish:{enabled:true,remaining:9},cover:{enabled:true,remaining:2},portrait:{enabled:true,remaining:0}});
+  assert.deepEqual(after.data.capabilities,{describe:{enabled:false,remaining:0},check:{enabled:false,remaining:0},polish:{enabled:true,remaining:9},cover:{enabled:true,remaining:2},portrait:{enabled:true,remaining:0}});
   const ledger=(await call('/__ledger')).data;
   show('ledger',ledger.map(row=>[row.owner_id,row.kind,row.status,row.provider,row.reason||'-'].join(' ')).join(' | '));
   assert.deepEqual(ledger.filter(row=>row.status==='failed').map(row=>row.reason),['AI_BLOCKED','AI_UPSTREAM',...withTimeout?['AI_TIMEOUT']:[]]);
