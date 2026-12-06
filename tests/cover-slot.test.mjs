@@ -17,7 +17,8 @@ test('capture mode offers a frame shot for small works and a server shot for url
 test('the empty slot has corners, upload, the line, and capture only when a mode exists',()=>{
   const html=coverSlotHTML({cover:null,origin:null,mode:'frame',pending:false});
   assert.match(html,/data-cover-upload/);assert.match(html,/data-cover-capture/);
-  assert.match(html,/没有封面也可以，下一步我们会画一张/);
+  assert.match(html,/没有封面也可以，发布后会自动截一张作品画面/);
+  assert.doesNotMatch(html,/data-cover-ai/,'No AI button until the helper offers one');
   assert.equal((html.match(/<i><\/i>/g)||[]).length,4);
   assert.doesNotMatch(html,/<img/);
   assert.doesNotMatch(coverSlotHTML({cover:null,origin:null,mode:null,pending:false}),/data-cover-capture/);
@@ -29,6 +30,8 @@ test('the filled slot shows the picture, its origin and the reset button',()=>{
   assert.match(html,/从作品里截的/);assert.match(html,/data-cover-reset/);
   assert.match(coverSlotHTML({cover:'blob:a',origin:'upload',pending:false}),/上传的图片/);
   assert.match(coverSlotHTML({cover:'blob:a',origin:'server',pending:false}),/开屏截图/);
+  // An accepted AI drawing keeps saying where it came from.
+  assert.match(coverSlotHTML({cover:'blob:a',origin:'ai',pending:false}),/AI 画的/);
 });
 
 test('every button is disabled while pending',()=>{
@@ -43,7 +46,7 @@ test('every button is disabled while pending',()=>{
 test('the English slot has no Chinese',()=>{
   const was=getLocale();setLocale('en');
   try{
-    for(const s of [{cover:null,origin:null,mode:'frame'},{cover:'blob:a',origin:'capture'},{cover:'blob:a',origin:'upload'},{cover:'blob:a',origin:'server'}])
+    for(const s of [{cover:null,origin:null,mode:'frame'},{cover:'blob:a',origin:'capture'},{cover:'blob:a',origin:'upload'},{cover:'blob:a',origin:'server'},{cover:'blob:a',origin:'ai'}])
       assert.doesNotMatch(coverSlotHTML({...s,pending:false}),/[㐀-鿿]/);
   }finally{setLocale(was);}
 });
@@ -61,15 +64,17 @@ test('the publish page wires the slot to the cover file, the capture window and 
   // The source is recorded when the window opens; a late choice for another source, or while publishing, is dropped.
   assert.match(site,/const opened=sourceKey\(\),work=publishFile;/);
   assert.match(site,/onUse:\(file,origin\)=>\{if\(publishPending\|\|sourceKey\(\)!==opened\|\|publishFile!==work/);
-  // The remove button and the slot's reset share one path.
-  assert.match(site,/\$\('#cover-file-remove'\)\.addEventListener\('click',async\(\)=>\{if\(publishPending\)return;await removeCover\(\);/);
+  // The slot is the only place to choose or clear a cover: the old preview and its remove button are gone.
   assert.match(site,/onReset:\(\)=>\{void removeCover\(\);/);
+  for(const id of ['cover-preview','cover-file-name','cover-file-remove'])assert.doesNotMatch(site,new RegExp('#'+id));
 });
 
 test('a cover shot from the work belongs to that work; an uploaded one is the creator\'s own',()=>{
   assert.equal(coverShowsWork('capture'),true);
   assert.equal(coverShowsWork('server'),true);
   assert.equal(coverShowsWork('upload'),false);
+  // An accepted AI drawing is kept like an upload: the creator chose it.
+  assert.equal(coverShowsWork('ai'),false);
   // A saved cover without an origin is an upload.
   assert.equal(coverShowsWork(undefined),false);
 });
@@ -93,12 +98,53 @@ test('the publish page drops a shot of the old work wherever the work itself cha
   assert.doesNotMatch(site.slice(site.indexOf('function renderPublish('),site.indexOf('if(!applyHTML(',site.indexOf('function renderPublish('))),/dropWorkCover/);
 });
 
-test('the slot title and its hint promise the drawn cover in the same words',()=>{
+test('the empty slot promises the automatic shot, not a drawing, in both languages',()=>{
   const was=getLocale();setLocale('en');
   try{
-    assert.match(t('· 可以先选，没有就由我们画一张'),/we'll draw one/);
-    assert.match(t('没有封面也可以，下一步我们会画一张'),/we'll draw one/);
+    assert.match(t('没有封面也可以，发布后会自动截一张作品画面'),/capture one from your work after publishing/);
+    for(const gone of ['没有封面也可以，下一步我们会画一张','· 可以先选，没有就由我们画一张'])assert.equal(t(gone),gone,'The retired promise has no translation left');
   }finally{setLocale(was);}
+});
+
+test('the AI button sits in the pair only when offered, and waits while drawing',()=>{
+  const base={cover:null,origin:null,mode:'frame',pending:false};
+  const ready=coverSlotHTML({...base,ai:{offer:true,canDraw:true,busy:false,file:null,status:'还可以画 5 次'}});
+  assert.match(ready,/<div class="cover-slot-pair">[\s\S]*data-cover-upload[\s\S]*data-cover-capture[\s\S]*<button type="button" data-cover-ai>/);
+  assert.match(ready,/AI 帮做/);assert.match(ready,/<p class="cover-slot-status" role="status">还可以画 5 次<\/p>/);
+  const busy=coverSlotHTML({...base,ai:{offer:true,canDraw:false,busy:true,file:null,status:'正在画…'}});
+  assert.match(busy,/class="cover-slot drawing"/);assert.match(busy,/<button[^>]*data-cover-ai[^>]*\sdisabled[^>]*aria-busy="true"|<button[^>]*data-cover-ai[^>]*aria-busy="true"[^>]*\sdisabled/);
+  assert.match(coverSlotHTML({...base,ai:{offer:true,canDraw:false,busy:false,file:null,status:''}}),/<button[^>]*data-cover-ai[^>]*\sdisabled/);
+  assert.doesNotMatch(coverSlotHTML({...base,ai:{offer:false,canDraw:false,busy:false,file:null,status:''}}),/data-cover-ai|cover-slot-status/);
+});
+
+test('a drawn suggestion fills the slot with use, again and discard; a chosen cover wins over it',()=>{
+  const ai={offer:true,canDraw:true,busy:false,interactive:true,file:'blob:ai"1',status:'画好了'};
+  const html=coverSlotHTML({cover:null,origin:null,mode:'frame',pending:false,ai});
+  assert.match(html,/class="cover-slot filled suggestion"/);assert.match(html,/<img[^>]+src="blob:ai&quot;1"/);
+  assert.match(html,/AI 画的/);for(const key of ['data-ai-use','data-ai-again','data-ai-drop'])assert.match(html,new RegExp(key));
+  assert.doesNotMatch(html,/data-cover-upload/);
+  for(const b of html.match(/<button\b[^>]*>/g))assert.doesNotMatch(b,/disabled/);
+  for(const b of coverSlotHTML({cover:null,origin:null,mode:'frame',pending:true,ai}).match(/<button\b[^>]*>/g))assert.match(b,/\sdisabled/);
+  // While another is being drawn, the one shown cannot be used or dropped.
+  for(const key of ['data-ai-use','data-ai-drop'])assert.match(coverSlotHTML({cover:null,origin:null,mode:'frame',pending:false,ai:{...ai,busy:true}}),new RegExp('<button[^>]*'+key+'[^>]*\\sdisabled'));
+  assert.match(coverSlotHTML({cover:null,origin:null,mode:'frame',pending:false,ai:{...ai,canDraw:false}}),/<button[^>]*data-ai-again[^>]*\sdisabled/);
+  const chosen=coverSlotHTML({cover:'blob:mine',origin:'upload',mode:'frame',pending:false,ai});
+  assert.match(chosen,/上传的图片/);assert.doesNotMatch(chosen,/data-ai-use|AI 画的/);
+  const was=getLocale();setLocale('en');
+  // The status line is the helper's own, already translated text; everything else comes from the slot.
+  try{for(const file of [ai.file,null])assert.doesNotMatch(coverSlotHTML({cover:null,origin:null,mode:'frame',pending:false,ai:{...ai,file,status:'Ready'}}),/[㐀-鿿]/);}
+  finally{setLocale(was);}
+});
+
+test('the slot routes the AI buttons to their callbacks',async()=>{
+  const {mountCoverSlot}=await import('../public/cover-slot.js');
+  const calls=[],listeners={};let pending=false;
+  const root={innerHTML:'',addEventListener(type,fn){listeners[type]=fn;},removeEventListener(){},contains:()=>true,querySelector:()=>null};
+  mountCoverSlot(root,{getState:()=>({cover:null,origin:null,mode:'frame',pending,ai:{offer:true,canDraw:true,busy:false,file:null,status:''}}),onUpload:()=>calls.push('upload'),onCapture:()=>calls.push('capture'),onReset:()=>calls.push('reset'),onAiDraw:()=>calls.push('draw'),onAiUse:()=>calls.push('use'),onAiDiscard:()=>calls.push('drop'),onDropFile:()=>{}});
+  const press=(attr,disabled=false)=>listeners.click({target:{closest:()=>({disabled,hasAttribute:a=>a===attr})}});
+  for(const attr of ['data-cover-ai','data-ai-again','data-ai-use','data-ai-drop'])press(attr);
+  press('data-cover-ai',true);pending=true;press('data-ai-use');
+  assert.deepEqual(calls,['draw','draw','use','drop']);
 });
 
 test('the slot keeps keyboard focus visible and the capture shutter on screen',async()=>{

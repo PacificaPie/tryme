@@ -1,11 +1,10 @@
 import {t,registerMessages} from './i18n.js';
 import {isPickableCategory} from './work-categories.js';
 registerMessages({
- '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','选择封面':'Choose cover','预览结果':'Preview result',
+ '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','预览结果':'Preview result',
  '选择作品的来源':'Choose where your work comes from',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
- '准备好第一眼的样子':'Choose the first impression','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。':'Upload a cover or make one with AI. You can also publish now and add a cover later.',
- '封面':'Cover','· 可以先选，没有就由我们画一张':"· Choose one now, or we'll draw one",
+ '封面':'Cover',
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish',
  '作品已发布。可以查看展示效果，或继续编辑作品信息。':'Your work is published. View it or continue editing its details.',
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
@@ -38,23 +37,30 @@ export function publishStepIssue(step,{source,file,ready,url,name,desc,category}
  if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};}
  return null;
 }
-const labels=['选择作品','填写介绍','选择封面','预览结果'];
+// The cover is chosen on the details step, which also publishes; the last label is the published result page.
+const labels=['选择作品','填写介绍','预览结果'];
+export const PUBLISH_LAST_FORM_STEP=1;
 export function publishProgress(current){return `<nav class="publish-progress" aria-label="${t('上传步骤')}">${labels.map((label,i)=>`<span class="${i===current?'current':i<current?'complete':''}" ${i===current?'aria-current="step"':''}><b>${i<current?'✓':i+1}</b><span>${t(label)}</span></span>`).join('')}</nav>`;}
 export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0}){
- let step=Math.max(0,Math.min(2,Number(initialStep)||0)),disposed=false;
+ const last=PUBLISH_LAST_FORM_STEP;
+ // A draft saved on the retired cover step comes back to the details step, where the cover now lives.
+ let step=Math.max(0,Math.min(last,Number(initialStep)||0)),disposed=false;
  form.noValidate=true;form.classList.add('publish-wizard');
  const progress=document.createElement('div');progress.innerHTML=publishProgress(step);form.prepend(progress);
  const stage=document.createElement('div');stage.className='publish-stage';progress.after(stage);
- const panels=Array.from({length:3},(_,i)=>{const p=document.createElement('section');p.className='publish-panel';p.dataset.step=i;p.setAttribute('aria-label',t(labels[i]));stage.append(p);return p;});
+ const panels=Array.from({length:last+1},(_,i)=>{const p=document.createElement('section');p.className='publish-panel';p.dataset.step=i;p.setAttribute('aria-label',t(labels[i]));stage.append(p);return p;});
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
  move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
  move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
- move(2,[form.querySelector('#publish-upload-status'),field('cover-file')]);
- const titles=['选择作品的来源','介绍你的作品','准备好第一眼的样子'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。'];
+ const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
- // The cover slot itself is mounted by the page into the body of this section.
- panels[1].insertAdjacentHTML('beforeend',`<section class="publish-cover-slot" data-cover-slot><h3>${t('封面')}<span>${t('· 可以先选，没有就由我们画一张')}</span></h3><div class="publish-cover-slot-body"></div></section>`);
+ // The cover slot itself is mounted by the page into the body of this section; the upload input,
+ // its limits and the hidden AI helper follow it. The work's upload status sits just above publishing.
+ panels[1].insertAdjacentHTML('beforeend',`<section class="publish-cover-slot" data-cover-slot><h3>${t('封面')}</h3><div class="publish-cover-slot-body"></div></section>`);
+ const slot=panels[1].querySelector('.publish-cover-slot'),extras=form.querySelector('#publish-cover-extras');
+ if(extras){slot.append(...extras.childNodes);extras.remove();}
+ move(1,[form.querySelector('#publish-upload-status')]);
  const footer=form.querySelector('.form-footer'),submit=form.querySelector('[type="submit"]');
  const back=document.createElement('button');back.type='button';back.className='button quiet';back.textContent=t('上一步');
  const next=document.createElement('button');next.type='button';next.className='button primary';next.textContent=t('下一步');footer.prepend(back);submit.before(next);
@@ -62,11 +68,11 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  function show(nextStep,focus=true){
   const direction=nextStep<step?-1:1;step=nextStep;progress.innerHTML=publishProgress(step);panels.forEach((p,i)=>p.hidden=i!==step);
   const panel=panels[step];if(focus&&!matchMedia('(prefers-reduced-motion: reduce)').matches)panel.animate([{opacity:0,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.7,.2,1)'});
-  back.hidden=step===0;next.hidden=step===2;submit.hidden=step!==2;onStep(step);refresh();if(focus){panel.querySelector('h2').focus({preventScroll:true});form.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+  back.hidden=step===0;next.hidden=step===last;submit.hidden=step!==last;onStep(step);refresh();if(focus){panel.querySelector('h2').focus({preventScroll:true});form.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
  }
- function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(2,step+1));}
+ function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(last,step+1));}
  const previous=()=>{if(!getState().pending){onError('');show(Math.max(0,step-1));}};
- const enter=event=>{if(step<2){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(const index of [0,1])if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
+ const enter=event=>{if(step<last){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(let index=0;index<=last;index++)if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
  function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);submit.textContent=t(state.pending?'正在发布…':'确认并发布');}
  back.addEventListener('click',previous);next.addEventListener('click',advance);form.addEventListener('submit',enter,true);
  // A saved later step is only restored if its earlier requirements still hold.
