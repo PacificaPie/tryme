@@ -60,3 +60,18 @@ test('no availability or exhausted quota makes zero automatic calls',async()=>{
     const f=fixture({context:{active:true},available});await tick();await f.controller.retry();assert.equal(f.calls.length,0);assert.equal(f.controller.state.busy,false);f.controller.dispose();
   }
 });
+test('a manual-only draft never draws by itself but still draws on an explicit click',async()=>{
+  const f=fixture({context:{active:true,manualOnly:true}});f.controller.sync();await tick();
+  assert.equal(f.calls.length,0);assert.equal(f.controller.state.record,null);
+  f.context.active=false;f.controller.sync();f.context.active=true;f.controller.sync();await tick();assert.equal(f.calls.length,0);
+  await f.controller.retry();assert.equal(f.calls.length,1);assert.notEqual(f.calls[0].requestId,'auto:draft-one');assert.equal(f.controller.state.file,picture);
+  f.controller.dispose();
+});
+test('a candidate drawn before a draft became manual-only stays; an automatic draft draws once',async()=>{
+  const f=fixture({context:{active:true}});await tick();assert.equal(f.calls.length,1);
+  f.context.manualOnly=true;f.controller.sync();await tick();assert.equal(f.controller.state.file,picture);assert.equal(f.calls.length,1);
+  f.controller.dispose();
+  const g=fixture({context:{active:false,manualOnly:true}});g.context.active=true;g.controller.sync();await tick();assert.equal(g.calls.length,0);
+  g.context.manualOnly=false;g.controller.sync();await tick();assert.equal(g.calls.length,1);assert.equal(g.calls[0].requestId,'auto:draft-one');
+  g.controller.dispose();
+});

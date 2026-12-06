@@ -135,4 +135,15 @@
 .cover-slot-bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:linear-gradient(transparent,rgba(0,0,0,.65))}
 .cover-slot-bar span{font-size:13px;color:#e9e7e0}
 .cover-slot-link{min-height:44px;padding:0 4px;border:0;background:none;color:#e9e7e0;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-@media(max-width:480px){.cover-slot-pair{flex-direction:column;border-radius:20px}.cover-slot-pair button+button{border-left:0;border-top:1px solid var(--line)}}
+/* Each phrase stays whole; when the bar is too narrow the actions take their own line on the right. */
+.cover-slot.suggestion .cover-slot-bar{flex-wrap:wrap;row-gap:0}.cover-slot.suggestion .cover-slot-bar>span:first-child,.cover-slot-link{white-space:nowrap}
+.cover-slot-actions{display:flex;gap:14px;margin-left:auto}
+.cover-slot-status{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--text-secondary)}
+.publish-cover-slot .cover-upload-hint{display:block;margin-top:8px;font-size:12px;color:var(--text-tertiary)}
+/* While the AI draws, a soft light passes over the empty slot. */
+.cover-slot.drawing::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--text) 7%,transparent) 50%,transparent 70%);background-size:250% 100%;animation:cover-slot-drawing 1.8s ease-in-out infinite}
+@keyframes cover-slot-drawing{from{background-position:120% 0}to{background-position:-120% 0}}
+@media(prefers-reduced-motion:reduce){.cover-slot.drawing::after{animation:none}}
+@media(max-width:480px){.cover-slot-pair{flex-direction:column;border-radius:20px}.cover-slot-pair button+button{border-left:0;border-top:1px solid var(--line)}
+/* Stacked buttons are taller than a 16:10 frame this narrow, so the empty slot grows and its line stays clear of the corners. */
+.cover-slot:not(.filled){aspect-ratio:auto;min-height:200px}.cover-slot:not(.filled) .cover-slot-center{position:relative;inset:auto;min-height:200px;padding:50px 28px}}

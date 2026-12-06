@@ -462,7 +462,7 @@ async function fileStore(action,key,value,unscoped=false){key=(unscoped?'':fileS
 function refreshCoverPreview(){if(coverPreview)URL.revokeObjectURL(coverPreview);coverPreview=coverFile?URL.createObjectURL(coverFile):'';}
 // Called where the work itself changes, not on render: the restored file is a new object after every reload.
 // The caller saves the draft and refreshes the page.
-function dropWorkCover(){if(!coverFile||!coverShowsWork(publishDraft.coverOrigin))return;coverFile=null;delete publishDraft.coverOrigin;refreshCoverPreview();const img=$('#cover-preview');if(img){img.removeAttribute('src');img.hidden=true;}const input=$('#cover-file');if(input)input.value='';void fileStore('delete','cover');}
+function dropWorkCover(){if(!coverFile||!coverShowsWork(publishDraft.coverOrigin))return;coverFile=null;delete publishDraft.coverOrigin;refreshCoverPreview();const input=$('#cover-file');if(input)input.value='';void fileStore('delete','cover');}
 const buildSteps=['queued','fetching','installing','building','packaging'];
 const buildLabels={queued:"等待构建",fetching:"导入源码",installing:"安装依赖",building:"构建项目",packaging:"整理运行包",ready:"构建完成",failed:"构建失败",cancelled:"已取消"};
 function matchingBuild(){const build=publishDraft.githubBuild;return build?.id&&build.inputURL===publishDraft.githubURL?.trim()?build:null;}
@@ -496,10 +496,7 @@ function refreshPublishState(){
   $('#game-file-name').textContent=publishFile?.name||'';
   const sizeNotice=$('#publish-size-notice');sizeNotice.textContent=htmlImportSizeNotice({source:d.source,file:publishFile,build,ready,pending:githubPending});sizeNotice.hidden=!sizeNotice.textContent;
   $('#game-file-remove').hidden=!publishFile;$('#game-file-remove').disabled=publishPending||githubPending;
-  $('#cover-file-name').textContent=coverFile?.name||'';
-  $('#cover-file-remove').hidden=!coverFile;$('#cover-file-remove').disabled=publishPending;
   $('#cover-upload-hint').textContent=t(COVER_UPLOAD_HINT);
-  const selectedCover=$('#cover-preview');if(coverPreview){if(selectedCover.getAttribute('src')!==coverPreview)selectedCover.src=coverPreview;selectedCover.hidden=false;}else{selectedCover.removeAttribute('src');selectedCover.hidden=true;}
   const draftRoot=$('#publish-upload-status');draftRoot.hidden=false;draftRoot.inert=publishPending;
   publishUploadDraft?.sync(publishSource());
   const submit=$('[type="submit"]',form);submit.disabled=!publishUploadDraft?.canPublish||publishPending||githubPending||(d.source==='github'&&!ready);submit.classList.toggle('primary',d.source!=='github'||ready);submit.textContent=publishPending?t("正在发布…"):t("发布作品");
@@ -544,7 +541,7 @@ function renderPublish(number){
       <section id="publish-upload-status" class="publish-upload-status" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
-      <div class="field"><label for="cover-file">${t("封面")}</label><div class="cover-picker">${coverPreview?`<img id="cover-preview" src="${esc(coverPreview)}" alt="${t("所选封面")}">`:`<img id="cover-preview" alt="${t("所选封面")}" hidden>`}<input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp"><button id="cover-file-remove" type="button" class="button quiet small" aria-label="${t("移除封面")}" hidden>${t("移除")}</button></div><span id="cover-file-name" class="file-selected"></span><small id="cover-upload-hint">${t(COVER_UPLOAD_HINT)}</small>${publishAiCoverMarkup()}</div>
+      <div id="publish-cover-extras"><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><small id="cover-upload-hint" class="cover-upload-hint">${t(COVER_UPLOAD_HINT)}</small>${publishAiCoverMarkup()}</div>
       <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><a class="button quiet" href="#/studio/works">${t("保存草稿并返回")}</a></div>
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
@@ -576,28 +573,29 @@ function renderPublish(number){
   $('#game-file-remove').addEventListener('click',async()=>{
     if(publishPending||githubPending)return;publishDesc?.invalidate();githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
-  // One path for the remove button on the cover step and for the cover slot's reset.
+  // The cover slot's 「换一张」 clears the cover.
   const removeCover=async()=>{
-    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();const img=$('#cover-preview');img.removeAttribute('src');img.hidden=true;savePublish();refreshPublishState();await fileStore('delete','cover');
+    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();savePublish();refreshPublishState();await fileStore('delete','cover');
   };
-  $('#cover-file-remove').addEventListener('click',async()=>{if(publishPending)return;await removeCover();$('#cover-file')?.focus();});
   $('#github-read').addEventListener('click',importGithub);$('#build-cancel').addEventListener('click',cancelGithubBuild);pollGithubBuild();
   $('#publish-import-availability').addEventListener('click',event=>{
     if(event.target.closest('[data-import-check]'))publishAvailability?.refresh();
     if(event.target.closest('[data-import-local]')&&!publishPending&&!githubPending){const input=$('input[name="source"][value="html"]',form);input.checked=true;input.dispatchEvent(new Event('input',{bubbles:true}));$('#game-file').focus();}
   });
   // One path for a cover the creator picked and for one they accepted from the AI helper.
-  // `origin` names where the picture came from for the slot's label: upload, capture or server.
+  // `origin` names where the picture came from for the slot's label: upload, capture, server or ai.
   const useCoverFile=async(file,input=null,origin='upload')=>{
     const error=coverFileError(file);if(error){publishError=error;if(input)input.value='';refreshPublishState();return;}
-    coverFile=file;delete publishDraft.coverSourceURL;publishDraft.coverOrigin=origin;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();const img=$('#cover-preview');img.src=coverPreview;img.hidden=false;await fileStore('put','cover',file);
+    coverFile=file;delete publishDraft.coverSourceURL;publishDraft.coverOrigin=origin;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();await fileStore('put','cover',file);
   };
   $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;const done=useCoverFile(file,event.target);focusCoverSlot();return done;});
   publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
     remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form});
   // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
-  const publishAi=mountPublishAi(form,{api,isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file);},
-    getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===2&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:''};},
+  // On this page a cover is drawn only when asked, and the drawing is shown in the cover slot.
+  let aiCover=null,refreshCoverSlot=()=>{};
+  const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>['html','folder'].includes(publishDraft.source)?publishFile:null,applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
+    getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
@@ -605,9 +603,12 @@ function renderPublish(number){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
-  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending});
-  // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set.
-  const focusCoverSlot=(fallback='upload')=>($('[data-cover-reset]',slotRoot)||$('[data-cover-'+fallback+']',slotRoot)||$('[data-cover-upload]',slotRoot))?.focus({preventScroll:true});
+  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending,ai:aiCover});
+  // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
+  // 「用这张」 while a drawing waits.
+  const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
+  // A drawing takes about half a minute; focus only returns to the slot if the creator has not moved on.
+  const focusIfStill=fallback=>{const active=document.activeElement;if(!active||active===document.body||slotRoot.contains(active))focusCoverSlot(fallback);};
   const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
   let captureWindow=null;
   const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
@@ -615,6 +616,9 @@ function renderPublish(number){
     onUpload:()=>$('#cover-file').click(),
     onDropFile:file=>{void useCoverFile(file);focusCoverSlot();},
     onReset:()=>{void removeCover();focusCoverSlot();},
+    onAiDraw:()=>{if(publishPending||githubPending)return;const drawing=publishAi.cover?.draw();focusCoverSlot('ai');void drawing?.finally(()=>focusIfStill('ai'));},
+    onAiUse:()=>{publishAi.cover?.use();focusCoverSlot();},
+    onAiDiscard:()=>{publishAi.cover?.discard();focusCoverSlot('ai');},
     onCapture:()=>{
       const source=publishSource(),mode=captureMode(source);if(!mode||publishPending||githubPending)return;
       // A shot is only used for the work the window was opened for, and never while publishing.
@@ -624,7 +628,7 @@ function renderPublish(number){
         onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
     }});
   let coverSlotShown=JSON.stringify(coverSlotState());
-  const refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
+  refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // The source step also holds the folder and prompt blocks, so one handle
   // refreshes and disposes them with the wizard.
   publishWizard={refresh(){folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
@@ -678,7 +682,7 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(3)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布。可以查看展示效果，或继续编辑作品信息。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}${head(t("作品已发布"),work.name)}<p class="published-result-note">${t('作品已发布。可以查看展示效果，或继续编辑作品信息。')}</p>${publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))}<div id="published-work-tile" class="work-grid" style="max-width:560px;grid-template-columns:1fr">${workTile(work)}</div><div class="form-footer"><a class="button quiet" href="#/studio/works?work=${encodeURIComponent(work.id)}">${t("返回作品管理")}</a><a class="button quiet" href="#/feed">${t("完成，去看 Feed")}</a><a class="button quiet" href="${esc(workHref(work,'/studio/works'))}">${t("试玩作品")}</a><details class="version-secondary"><summary>${t('更多')}</summary><a class="button quiet" href="#${discoveryPath(work.id)}">${t('展示设置')}</a></details></div></div>`,number))return;
   mountPublishedCardChoice($('#published-card-choice'),{prompt:publishedCardPrompt,owner,work,current:()=>number===routeNumber&&owner===draftOwner&&me?.id===owner,go});
 
 }

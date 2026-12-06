@@ -34,9 +34,10 @@ test('the cover helper starts hidden inside its field, has no Chinese in English
   setLocale('en');try{assert.doesNotMatch(publishAiCoverMarkup(),/[㐀-鿿]/);}finally{setLocale('zh-CN');}
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.doesNotMatch(site,/publishPolishMarkup|publish-polish|\/api\/ai\/polish/,'The description is written from the work now, not polished on request');
-  assert.match(site,/<small id="cover-upload-hint">[^<]*<\/small>\$\{publishAiCoverMarkup\(\)\}<\/div>/);
+  // The cover helper rides along with the upload hint into the cover slot, where the page draws it.
+  assert.match(site,/<div id="publish-cover-extras">[^\n]*<small id="cover-upload-hint"[^>]*>[^<]*<\/small>\$\{publishAiCoverMarkup\(\)\}<\/div>/);
   // An accepted cover goes through the same checks and saving as a picked file.
-  assert.match(site,/applyCover:file=>\{if\(!publishPending\)void useCoverFile\(file\);\}/);
+  assert.match(site,/applyCover:file=>\{if\(!publishPending\)void useCoverFile\(file,null,'ai'\);\}/);
 });
 
 test('a cover is redrawn from the work’s own picture and only becomes the cover when accepted',async t=>{
@@ -91,4 +92,27 @@ test('restoring a chosen cover keeps redraw disabled until its upload draft is r
  await button.click();assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,1);
  context.pending=true;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,true);
  context.pending=false;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,false);helper.dispose();
+});
+
+test('on the publish page the cover helper stays hidden, draws only when asked and reports to the slot',async t=>{
+ const made=[],original={create:URL.createObjectURL,revoke:URL.revokeObjectURL};
+ URL.createObjectURL=file=>{made.push(file);return 'blob:slot-'+made.length;};URL.revokeObjectURL=()=>{};
+ t.after(()=>{URL.createObjectURL=original.create;URL.revokeObjectURL=original.revoke;});
+ const f=page({answers:{'/api/ai/cover':{image:{mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}}});
+ const views=[],context={key:'upload-1',draftId:'draft-1',active:true,manualOnly:true};
+ const helper=mountPublishAi(f.form,{api:f.api,getCoverContext:()=>context,applyCover:file=>f.applied.push(file),onCover:view=>views.push(view)});
+ await settle();helper.refresh();await settle();
+ assert.equal(f.cover.hidden,true,'The slot shows the suggestion; the helper block never appears');
+ assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,0,'Nothing is drawn by itself');
+ assert.deepEqual({...views.at(-1),status:undefined},{offer:true,canDraw:true,busy:false,interactive:true,file:null,status:undefined});
+ await helper.cover.draw();
+ assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,1);
+ assert.equal(views.at(-1).file,'blob:slot-1');assert.equal(f.cover.hidden,true);assert.deepEqual(f.applied,[]);
+ helper.cover.use();assert.equal(f.applied.length,1);assert.equal(f.applied[0],made[0]);
+ helper.cover.discard();assert.equal(views.at(-1).file,null);
+ // Without the AI service the slot offers no button.
+ const off=page({capabilities:{cover:{enabled:false}}}),seen=[];
+ mountPublishAi(off.form,{api:off.api,getCoverContext:()=>context,onCover:view=>seen.push(view)});await settle();
+ assert.equal(seen.at(-1).offer,false);assert.equal(seen.at(-1).status,'');assert.equal(off.cover.hidden,true);
+ helper.dispose();
 });

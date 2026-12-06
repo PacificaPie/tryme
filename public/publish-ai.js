@@ -51,7 +51,9 @@ export function publishAiCoverMarkup(){
 
 // api: the page's signed-in request helper. getFile: the chosen HTML file, if any.
 // getCoverSource: the picture a cover is redrawn from (a Blob) or null. applyCover: takes the accepted File.
-export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null}){
+// onCover: when given, the page shows the cover suggestion itself (the publish page's cover slot);
+// the helper block stays hidden and every change is reported as {offer,canDraw,busy,file,status}.
+export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null,onCover=null}){
   const coverRoot=form.querySelector('#publish-ai-cover');
   if(!coverRoot)return {refresh(){},dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
@@ -85,7 +87,7 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
     onChange({record,file,busy,available}){
       if(!alive())return;
       const state=context(),interactive=Boolean(state.active&&state.key&&!state.pending);
-      coverRoot.hidden=false;coverRoot.inert=Boolean(state.pending);
+      coverRoot.hidden=Boolean(onCover);coverRoot.inert=Boolean(state.pending);
       if(shownFile!==file){
         if(shownURL){URL.revokeObjectURL(shownURL);urls.delete(shownURL);}
         shownFile=file;shownURL=file?URL.createObjectURL(file):'';
@@ -98,14 +100,18 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
       status.textContent=t(busy?'正在画，大约半分钟…':record?.error==='AI_LIMIT'||available?.enabled&&available.remaining<=0&&!file?'今天的封面名额用完了。你可以上传图片或先跳过。':
         record?.error?'封面没有生成成功。可以重试、上传图片或先跳过。':record?.status==='interrupted'?'上次生成未能恢复。你可以重新生成、上传封面或先跳过。':record?.status==='stale'?'作品画面已更换，需要的话可以重新生成。':
         file?(record.basis==='description'?'根据作品介绍绘制的主题插画，请确认是否符合你的作品。':'参考作品画面绘制，喜欢的话就用这张。'):available&&!available.enabled?'暂时无法生成封面。你可以上传图片或先跳过。':'');
+      // Unavailable generation offers nothing on the page, so it says nothing there either.
+      const offer=Boolean(available?.enabled);
+      onCover?.({offer,canDraw:Boolean(!busy&&interactive&&canDraw),busy:Boolean(busy),interactive,file:shownURL||null,status:offer?status.textContent:''});
     },
   });
   q('[data-ai-run]').addEventListener('click',()=>cover.retry());q('[data-ai-again]').addEventListener('click',()=>cover.retry());
-  q('[data-ai-use]').addEventListener('click',()=>{if(context().pending)return;const file=cover.accept();if(file)applyCover(file);});
+  const useSuggestion=()=>{if(context().pending)return;const file=cover.accept();if(file)applyCover(file);};
+  q('[data-ai-use]').addEventListener('click',useSuggestion);
   q('[data-ai-drop]').addEventListener('click',()=>cover.discard());
   // Capabilities gate paid calls; unavailable covers keep the manual/skip guidance visible.
   Promise.resolve().then(()=>api('/api/ai/capabilities')).then(result=>{
     if(!alive())return;cover.setAvailability(result?.capabilities?.cover||{enabled:false,remaining:0});
   }).catch(()=>{if(alive())cover.setAvailability({enabled:false,remaining:0});});
-  return {refresh:()=>cover.sync(),dispose(){disposed=true;cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
+  return {refresh:()=>cover.sync(),cover:{draw:()=>cover.retry(),use:useSuggestion,discard:()=>cover.discard()},dispose(){disposed=true;cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
 }
