@@ -56,6 +56,7 @@ export function createOpening({ document = globalThis.document, window = globalT
     }
     if (event.data.type === 'complete' && !holding) {
       holding = true; controls.hidden = false;
+      overlay.querySelector('[data-opening-skip]')?.remove();
       overlay.setAttribute('aria-label','TryMe · 作品就是你的名片');
       controls.querySelector('[data-explore]').focus({preventScroll:true});
     }
@@ -70,7 +71,7 @@ export function createOpening({ document = globalThis.document, window = globalT
     // Native buttons handle Enter/Space at the end; don't dismiss while flipping.
     if (event.key === 'Escape' || (!holding && ['Enter',' '].includes(event.key))) { event.preventDefault(); finish('skipped'); }
     if (event.key === 'Tab') {
-      const buttons = holding ? [...controls.querySelectorAll('button:not(:disabled)')] : [];
+      const buttons = holding ? [...controls.querySelectorAll('button:not(:disabled)')] : [...overlay.querySelectorAll('[data-opening-skip]')];
       if (!buttons.length) { event.preventDefault(); overlay.focus({preventScroll:true}); return; }
       const index = buttons.indexOf(document.activeElement);
       if (index < 0 || (!event.shiftKey && index === buttons.length-1) || (event.shiftKey && index === 0)) {
@@ -84,7 +85,7 @@ export function createOpening({ document = globalThis.document, window = globalT
   function resolve({path,authenticated,checked}) {
     if (resolved) return;
     resolved = true;
-    if (boot?.expired || !shouldPlayOpening({path,authenticated,checked,seen:seen(),reduced:media.matches})) {
+    if (boot?.expired || boot?.skipped || !shouldPlayOpening({path,authenticated,checked,seen:seen(),reduced:media.matches})) {
       if (authenticated || (path === '/feed' && media.matches)) mark();
       boot?.release();
       return;
@@ -93,7 +94,7 @@ export function createOpening({ document = globalThis.document, window = globalT
     openedAt = window.performance.now();
     overlay = document.createElement('section'); overlay.id = 'site-opening'; overlay.tabIndex = -1;
     overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); overlay.setAttribute('aria-label','TryMe');
-    overlay.innerHTML = '<div class="opening-boot" aria-hidden="true">TryMe</div><div class="opening-actions" hidden><button type="button" class="opening-explore" data-explore>探索作品 <span aria-hidden="true">↗</span></button><button type="button" class="opening-flip" data-flip>翻到正面</button></div>';
+    overlay.innerHTML = '<div class="opening-boot"><span aria-hidden="true">TryMe</span><p role="status">正在准备开场…</p></div><button type="button" class="opening-skip" data-opening-skip>跳过开场</button><div class="opening-actions" hidden><button type="button" class="opening-explore" data-explore>探索作品 <span aria-hidden="true">↗</span></button><button type="button" class="opening-flip" data-flip>翻到正面</button></div>';
     controls = overlay.querySelector('.opening-actions');
     controls.querySelector('[data-explore]').addEventListener('click', event => { event.stopPropagation(); finish('explore'); });
     controls.querySelector('[data-flip]').addEventListener('click', event => { event.stopPropagation(); event.currentTarget.disabled = true; send('flip'); });

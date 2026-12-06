@@ -1,0 +1,1332 @@
+{
+  "baseCommit": "4db9576fc5cc3a3bc1e75c175bdad8e8f75d4ca4",
+  "scope": "Loopback shell/guest fixture; production opening code and assets; CDP network; no physical phone",
+  "normal": {
+    "latencyMs": 40,
+    "downloadMbps": 10
+  },
+  "weak": {
+    "latencyMs": 150,
+    "downloadMbps": 1.6
+  },
+  "viewports": {
+    "desktop": "1280x800 DPR1",
+    "mobile": "390x844 DPR3 touch emulation"
+  },
+  "measurement": "TryMe first-contentful-paint to first moving film frame, including original 320ms fade. Clean-frame ready is recorded separately.",
+  "variants": {
+    "before": {
+      "browser": "158.0.8127.108",
+      "gzip": false,
+      "records": [
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4365.7,
+            "logoToStart": 4686.9,
+            "shellToOverlay": 153,
+            "frameToMain": 1107,
+            "resources": 2653.2,
+            "construct": 352.2,
+            "compile": 55.2,
+            "warmAll": 65.7,
+            "calibrate": 0,
+            "prep": 17.5,
+            "settle": 82.2
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 429.2,
+            "logoToStart": 1096.1,
+            "shellToOverlay": 49,
+            "frameToMain": 19.1,
+            "resources": 9.5,
+            "construct": 225.7,
+            "compile": 44.9,
+            "warmAll": 54,
+            "calibrate": 0,
+            "prep": 16.6,
+            "settle": 74.6
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4333,
+            "logoToStart": 4660.3,
+            "shellToOverlay": 150.4,
+            "frameToMain": 1110.4,
+            "resources": 2656.3,
+            "construct": 303.7,
+            "compile": 67.6,
+            "warmAll": 52.7,
+            "calibrate": 0,
+            "prep": 17.4,
+            "settle": 78.6
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 433.1,
+            "logoToStart": 1113.7,
+            "shellToOverlay": 49.9,
+            "frameToMain": 13.7,
+            "resources": 12.9,
+            "construct": 221.3,
+            "compile": 44,
+            "warmAll": 51.9,
+            "calibrate": 0,
+            "prep": 17.2,
+            "settle": 78.5
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4388.4,
+            "logoToStart": 4719.8,
+            "shellToOverlay": 152.3,
+            "frameToMain": 1112.7,
+            "resources": 2654.6,
+            "construct": 340.4,
+            "compile": 65.1,
+            "warmAll": 76.6,
+            "calibrate": 0,
+            "prep": 17.9,
+            "settle": 77.2
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 432,
+            "logoToStart": 1120.3,
+            "shellToOverlay": 52.2,
+            "frameToMain": 19.7,
+            "resources": 11.4,
+            "construct": 223,
+            "compile": 43.8,
+            "warmAll": 49.3,
+            "calibrate": 0,
+            "prep": 14.3,
+            "settle": 74.8
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10280.4,
+            "logoToStart": 10611.9,
+            "shellToOverlay": 526.8,
+            "frameToMain": 6638.6,
+            "resources": 3004.2,
+            "construct": 284.9,
+            "compile": 54.8,
+            "warmAll": 50.8,
+            "calibrate": 0,
+            "prep": 17.7,
+            "settle": 82.9
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 465.4,
+            "logoToStart": 1110.4,
+            "shellToOverlay": 174,
+            "frameToMain": 37.7,
+            "resources": 3.5,
+            "construct": 233,
+            "compile": 48.8,
+            "warmAll": 58.5,
+            "calibrate": 0,
+            "prep": 15.8,
+            "settle": 82.7
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10313.1,
+            "logoToStart": 10641.1,
+            "shellToOverlay": 533.2,
+            "frameToMain": 6634.2,
+            "resources": 3003.7,
+            "construct": 297,
+            "compile": 38,
+            "warmAll": 54.8,
+            "calibrate": 0,
+            "prep": 23.4,
+            "settle": 89.1
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 497.6,
+            "logoToStart": 1107.5,
+            "shellToOverlay": 174.3,
+            "frameToMain": 40.3,
+            "resources": 3.8,
+            "construct": 270.8,
+            "compile": 47,
+            "warmAll": 52.4,
+            "calibrate": 0,
+            "prep": 17,
+            "settle": 76.6
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10345,
+            "logoToStart": 10667.7,
+            "shellToOverlay": 528.5,
+            "frameToMain": 6639.5,
+            "resources": 3005.6,
+            "construct": 306.8,
+            "compile": 40.5,
+            "warmAll": 75.9,
+            "calibrate": 0,
+            "prep": 26,
+            "settle": 78.3
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 595.2,
+            "logoToStart": 1108.9,
+            "shellToOverlay": 168.3,
+            "frameToMain": 45.5,
+            "resources": 3.2,
+            "construct": 312.9,
+            "compile": 66.2,
+            "warmAll": 85.2,
+            "calibrate": 0,
+            "prep": 21.3,
+            "settle": 86
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4355.8,
+            "logoToStart": 4682.1,
+            "shellToOverlay": 159,
+            "frameToMain": 1113.7,
+            "resources": 2654.3,
+            "construct": 270.2,
+            "compile": 34.9,
+            "warmAll": 58.4,
+            "calibrate": 92.2,
+            "prep": 13.3,
+            "settle": 84
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 458.2,
+            "logoToStart": 1115.4,
+            "shellToOverlay": 49.9,
+            "frameToMain": 13.3,
+            "resources": 10.6,
+            "construct": 183.3,
+            "compile": 29.4,
+            "warmAll": 47.1,
+            "calibrate": 99.8,
+            "prep": 10.8,
+            "settle": 74.3
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4381.7,
+            "logoToStart": 4702.5,
+            "shellToOverlay": 151.6,
+            "frameToMain": 1106.2,
+            "resources": 2653.2,
+            "construct": 279.2,
+            "compile": 38.4,
+            "warmAll": 54.2,
+            "calibrate": 117.2,
+            "prep": 13.2,
+            "settle": 80.5
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 479.9,
+            "logoToStart": 1097.7,
+            "shellToOverlay": 51.4,
+            "frameToMain": 20.2,
+            "resources": 10.4,
+            "construct": 177.8,
+            "compile": 30.1,
+            "warmAll": 60.7,
+            "calibrate": 102.5,
+            "prep": 11.4,
+            "settle": 79.9
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4338.4,
+            "logoToStart": 4663.5,
+            "shellToOverlay": 149,
+            "frameToMain": 1119.1,
+            "resources": 2655.8,
+            "construct": 251.7,
+            "compile": 33.5,
+            "warmAll": 54,
+            "calibrate": 95.7,
+            "prep": 12,
+            "settle": 71.8
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 497.3,
+            "logoToStart": 1112.2,
+            "shellToOverlay": 50.3,
+            "frameToMain": 17.7,
+            "resources": 9.5,
+            "construct": 179.6,
+            "compile": 35.1,
+            "warmAll": 54.5,
+            "calibrate": 112.5,
+            "prep": 21.9,
+            "settle": 84.5
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10366.3,
+            "logoToStart": 10698,
+            "shellToOverlay": 526.1,
+            "frameToMain": 6636.6,
+            "resources": 3004,
+            "construct": 275.4,
+            "compile": 30.3,
+            "warmAll": 47.1,
+            "calibrate": 106.5,
+            "prep": 18.8,
+            "settle": 73.8
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 690.3,
+            "logoToStart": 1074.5,
+            "shellToOverlay": 170.1,
+            "frameToMain": 49.9,
+            "resources": 5.5,
+            "construct": 285.6,
+            "compile": 56.6,
+            "warmAll": 113.4,
+            "calibrate": 125.4,
+            "prep": 13.3,
+            "settle": 75.3
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10477.7,
+            "logoToStart": 10800.5,
+            "shellToOverlay": 534.5,
+            "frameToMain": 6634.8,
+            "resources": 3003.7,
+            "construct": 331,
+            "compile": 36.7,
+            "warmAll": 61.7,
+            "calibrate": 116.9,
+            "prep": 26.3,
+            "settle": 88.6
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 653.5,
+            "logoToStart": 1080.1,
+            "shellToOverlay": 183.1,
+            "frameToMain": 49.1,
+            "resources": 5.1,
+            "construct": 295.8,
+            "compile": 47.3,
+            "warmAll": 81.9,
+            "calibrate": 115.4,
+            "prep": 13.9,
+            "settle": 87.1
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10432.6,
+            "logoToStart": 10764,
+            "shellToOverlay": 526.1,
+            "frameToMain": 6642.5,
+            "resources": 3004.7,
+            "construct": 272.1,
+            "compile": 36.1,
+            "warmAll": 69.9,
+            "calibrate": 118.2,
+            "prep": 22.7,
+            "settle": 84.4
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 498.6,
+            "logoToStart": 1107.5,
+            "shellToOverlay": 162.4,
+            "frameToMain": 19,
+            "resources": 9.5,
+            "construct": 184.8,
+            "compile": 32,
+            "warmAll": 52.3,
+            "calibrate": 118.6,
+            "prep": 13.4,
+            "settle": 86.8
+          },
+          "fontRequests": 46
+        }
+      ]
+    },
+    "after": {
+      "browser": "158.0.8127.108",
+      "gzip": false,
+      "records": [
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2149.4,
+            "logoToStart": 2475.3,
+            "shellToOverlay": 159.4,
+            "frameToMain": 1564,
+            "resources": 1.8,
+            "construct": 305.5,
+            "compile": 78.8,
+            "warmAll": 72.6,
+            "calibrate": 0,
+            "prep": 15.9,
+            "settle": 76.4
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 364.7,
+            "logoToStart": 1114.1,
+            "shellToOverlay": 50.3,
+            "frameToMain": 13.8,
+            "resources": 4.1,
+            "construct": 184.9,
+            "compile": 44.4,
+            "warmAll": 44.4,
+            "calibrate": 0,
+            "prep": 18.3,
+            "settle": 72.8
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2048.8,
+            "logoToStart": 2369.5,
+            "shellToOverlay": 154.9,
+            "frameToMain": 1560.5,
+            "resources": 1,
+            "construct": 267.5,
+            "compile": 51.3,
+            "warmAll": 44.9,
+            "calibrate": 0,
+            "prep": 16.7,
+            "settle": 76.1
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 364,
+            "logoToStart": 1111.8,
+            "shellToOverlay": 51.5,
+            "frameToMain": 20.5,
+            "resources": 1.2,
+            "construct": 177.8,
+            "compile": 43.3,
+            "warmAll": 42.2,
+            "calibrate": 0,
+            "prep": 13.3,
+            "settle": 78.8
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2029.9,
+            "logoToStart": 2352.6,
+            "shellToOverlay": 154.4,
+            "frameToMain": 1560.9,
+            "resources": 0.6,
+            "construct": 258,
+            "compile": 45.4,
+            "warmAll": 44.5,
+            "calibrate": 0,
+            "prep": 15.7,
+            "settle": 78.8
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "normal",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 364.1,
+            "logoToStart": 1098,
+            "shellToOverlay": 50.1,
+            "frameToMain": 21,
+            "resources": 0.9,
+            "construct": 179.8,
+            "compile": 43.8,
+            "warmAll": 43.6,
+            "calibrate": 0,
+            "prep": 13.4,
+            "settle": 72.1
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10015.6,
+            "logoToStart": 10338.9,
+            "shellToOverlay": 553.3,
+            "frameToMain": 9405.4,
+            "resources": 0.7,
+            "construct": 262,
+            "compile": 44.7,
+            "warmAll": 50.8,
+            "calibrate": 0,
+            "prep": 17.2,
+            "settle": 79.2
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 369.3,
+            "logoToStart": 1101,
+            "shellToOverlay": 173.7,
+            "frameToMain": 26.7,
+            "resources": 2.2,
+            "construct": 183.1,
+            "compile": 42.8,
+            "warmAll": 44.7,
+            "calibrate": 0,
+            "prep": 12.6,
+            "settle": 76
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10038,
+            "logoToStart": 10370.3,
+            "shellToOverlay": 552.7,
+            "frameToMain": 9404.8,
+            "resources": 1,
+            "construct": 266.1,
+            "compile": 46.3,
+            "warmAll": 44.2,
+            "calibrate": 0,
+            "prep": 15.7,
+            "settle": 88.2
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 397.1,
+            "logoToStart": 1114.6,
+            "shellToOverlay": 175.8,
+            "frameToMain": 23.3,
+            "resources": 2.1,
+            "construct": 191.8,
+            "compile": 45.5,
+            "warmAll": 49,
+            "calibrate": 0,
+            "prep": 13.4,
+            "settle": 77.2
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10029.7,
+            "logoToStart": 10352.9,
+            "shellToOverlay": 551.3,
+            "frameToMain": 9406.9,
+            "resources": 1,
+            "construct": 261.4,
+            "compile": 49.2,
+            "warmAll": 42.7,
+            "calibrate": 0,
+            "prep": 15.1,
+            "settle": 83
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 365.3,
+            "logoToStart": 1113.6,
+            "shellToOverlay": 172.2,
+            "frameToMain": 36.1,
+            "resources": 0.8,
+            "construct": 171,
+            "compile": 43.8,
+            "warmAll": 41.5,
+            "calibrate": 0,
+            "prep": 12.9,
+            "settle": 76.4
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2067.7,
+            "logoToStart": 2389.2,
+            "shellToOverlay": 158.5,
+            "frameToMain": 1564.7,
+            "resources": 1.1,
+            "construct": 215.8,
+            "compile": 30.7,
+            "warmAll": 43.7,
+            "calibrate": 84,
+            "prep": 10,
+            "settle": 79.4
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 362.9,
+            "logoToStart": 1098.9,
+            "shellToOverlay": 49.1,
+            "frameToMain": 16.5,
+            "resources": 1.7,
+            "construct": 131.9,
+            "compile": 27.3,
+            "warmAll": 43.5,
+            "calibrate": 77.4,
+            "prep": 9.7,
+            "settle": 70
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2066.4,
+            "logoToStart": 2386.3,
+            "shellToOverlay": 155.1,
+            "frameToMain": 1565.7,
+            "resources": 1,
+            "construct": 214.1,
+            "compile": 30.5,
+            "warmAll": 42.8,
+            "calibrate": 77,
+            "prep": 10.8,
+            "settle": 81.9
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 399.1,
+            "logoToStart": 1121.2,
+            "shellToOverlay": 51.5,
+            "frameToMain": 20.7,
+            "resources": 2.2,
+            "construct": 134.1,
+            "compile": 30.2,
+            "warmAll": 40.8,
+            "calibrate": 82.1,
+            "prep": 11.4,
+            "settle": 82.6
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 2064.1,
+            "logoToStart": 2381.6,
+            "shellToOverlay": 154.8,
+            "frameToMain": 1564.2,
+            "resources": 0.9,
+            "construct": 216.9,
+            "compile": 30.7,
+            "warmAll": 44,
+            "calibrate": 77.3,
+            "prep": 10.4,
+            "settle": 81
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "normal",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 367.4,
+            "logoToStart": 1105.9,
+            "shellToOverlay": 53.9,
+            "frameToMain": 20.9,
+            "resources": 2.5,
+            "construct": 134.2,
+            "compile": 29.4,
+            "warmAll": 40.1,
+            "calibrate": 77.1,
+            "prep": 9.9,
+            "settle": 72
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10020,
+            "logoToStart": 10339.5,
+            "shellToOverlay": 548.7,
+            "frameToMain": 9406.7,
+            "resources": 1.3,
+            "construct": 216.9,
+            "compile": 29.7,
+            "warmAll": 42.6,
+            "calibrate": 75.3,
+            "prep": 10,
+            "settle": 74.5
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 397,
+            "logoToStart": 1118.5,
+            "shellToOverlay": 172,
+            "frameToMain": 19.8,
+            "resources": 0.9,
+            "construct": 137.1,
+            "compile": 29.8,
+            "warmAll": 40.7,
+            "calibrate": 80.9,
+            "prep": 12,
+            "settle": 84.1
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10080.9,
+            "logoToStart": 10399.3,
+            "shellToOverlay": 585.3,
+            "frameToMain": 9410.3,
+            "resources": 1,
+            "construct": 218.7,
+            "compile": 29.8,
+            "warmAll": 44.5,
+            "calibrate": 88,
+            "prep": 10.2,
+            "settle": 79.1
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 2,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 403.8,
+            "logoToStart": 1108.9,
+            "shellToOverlay": 173.7,
+            "frameToMain": 30.5,
+            "resources": 2.5,
+            "construct": 136.8,
+            "compile": 29.5,
+            "warmAll": 40.9,
+            "calibrate": 75.5,
+            "prep": 11.3,
+            "settle": 84.1
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 10033.3,
+            "logoToStart": 10353.3,
+            "shellToOverlay": 553.5,
+            "frameToMain": 9405.7,
+            "resources": 1,
+            "construct": 215.4,
+            "compile": 30.4,
+            "warmAll": 43.7,
+            "calibrate": 77.1,
+            "prep": 10,
+            "settle": 81.9
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 3,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 390.9,
+            "logoToStart": 1095.7,
+            "shellToOverlay": 178.9,
+            "frameToMain": 34.7,
+            "resources": 0.8,
+            "construct": 138.6,
+            "compile": 29.2,
+            "warmAll": 40.9,
+            "calibrate": 75.6,
+            "prep": 11.3,
+            "settle": 74.5
+          },
+          "fontRequests": 7
+        }
+      ]
+    },
+    "before-gzip": {
+      "browser": "158.0.8127.108",
+      "gzip": true,
+      "records": [
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 5963,
+            "logoToStart": 6282.9,
+            "shellToOverlay": 488.4,
+            "frameToMain": 2266.7,
+            "resources": 3005.4,
+            "construct": 300.5,
+            "compile": 76.4,
+            "warmAll": 57.9,
+            "calibrate": 0,
+            "prep": 22.3,
+            "settle": 84.8
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 497.9,
+            "logoToStart": 1108.5,
+            "shellToOverlay": 165,
+            "frameToMain": 35.9,
+            "resources": 3.7,
+            "construct": 264,
+            "compile": 56.6,
+            "warmAll": 57.5,
+            "calibrate": 0,
+            "prep": 15.7,
+            "settle": 84.3
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 5964.1,
+            "logoToStart": 6294.6,
+            "shellToOverlay": 506.2,
+            "frameToMain": 2264.4,
+            "resources": 3004.7,
+            "construct": 214,
+            "compile": 27.2,
+            "warmAll": 61.7,
+            "calibrate": 143.9,
+            "prep": 19,
+            "settle": 83.3
+          },
+          "fontRequests": 46
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 548.7,
+            "logoToStart": 1109.9,
+            "shellToOverlay": 175.5,
+            "frameToMain": 35.4,
+            "resources": 15,
+            "construct": 195.7,
+            "compile": 43.4,
+            "warmAll": 64.6,
+            "calibrate": 116.8,
+            "prep": 13.9,
+            "settle": 81
+          },
+          "fontRequests": 46
+        }
+      ]
+    },
+    "after-gzip": {
+      "browser": "158.0.8127.108",
+      "gzip": true,
+      "records": [
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4799,
+            "logoToStart": 5118.1,
+            "shellToOverlay": 522.7,
+            "frameToMain": 4220.7,
+            "resources": 0.9,
+            "construct": 246.2,
+            "compile": 46.5,
+            "warmAll": 44.4,
+            "calibrate": 0,
+            "prep": 17.2,
+            "settle": 82.6
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": false,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 397.2,
+            "logoToStart": 1098,
+            "shellToOverlay": 176.5,
+            "frameToMain": 32.2,
+            "resources": 2.2,
+            "construct": 182.5,
+            "compile": 44.4,
+            "warmAll": 42.9,
+            "calibrate": 0,
+            "prep": 17.1,
+            "settle": 89.5
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "cold",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 4749.2,
+            "logoToStart": 5076.3,
+            "shellToOverlay": 517.3,
+            "frameToMain": 4191.4,
+            "resources": 0.9,
+            "construct": 195.3,
+            "compile": 21,
+            "warmAll": 34.6,
+            "calibrate": 71.4,
+            "prep": 14.7,
+            "settle": 75.7
+          },
+          "fontRequests": 7
+        },
+        {
+          "mobile": true,
+          "network": "weak",
+          "cache": "warm",
+          "run": 1,
+          "outcome": "started",
+          "errors": [],
+          "ms": {
+            "logoToReady": 416,
+            "logoToStart": 1104.6,
+            "shellToOverlay": 179.1,
+            "frameToMain": 34.2,
+            "resources": 1.4,
+            "construct": 138.9,
+            "compile": 30,
+            "warmAll": 41.6,
+            "calibrate": 84.7,
+            "prep": 11.9,
+            "settle": 79.8
+          },
+          "fontRequests": 7
+        }
+      ]
+    }
+  },
+  "productionAssetHashes": [
+    {
+      "file": "opening-init.js",
+      "sha256": "103cafd60ece15e28c1f6c366495d0497fa32b00ca09755698c6aa06be8862ef",
+      "matchesBaseline": true
+    },
+    {
+      "file": "opening.js",
+      "sha256": "6249cc0deaa82a201e06f4c0f170c45e6ac404f86e0b8b2bc33c29e3f024f524",
+      "matchesBaseline": true
+    },
+    {
+      "file": "opening.css",
+      "sha256": "86c834df3554713e42f5afea2a6c987a7f87765ad0a0d20497d3c1fdc0e367c1",
+      "matchesBaseline": true
+    },
+    {
+      "file": "opening/index.html",
+      "sha256": "266a1e3441e79e42897ae31a78e2603abd6b612312d73dcc40df7ba0385f8e45",
+      "matchesBaseline": true
+    },
+    {
+      "file": "opening/main.js",
+      "sha256": "25c07797414cd796d671955370843f12fe3718331191a6bfe03b742122626dd6",
+      "matchesBaseline": true
+    },
+    {
+      "file": "opening/timing.js",
+      "sha256": "2184ef481464841d952f931fb8febecaece366aea7503a1aa74f1421816f9807",
+      "matchesBaseline": true
+    },
+    {
+      "file": "site.html",
+      "sha256": "7adcc29c77e7bfcc4856c86f3e68518e5ba29bb9273d8c507c6904a5386a3d43",
+      "matchesBaseline": true
+    }
+  ],
+  "productionReadOnly": [
+    {
+      "mobile": false,
+      "firstLogoMs": 492,
+      "logoToOverlayMs": 881.199951171875,
+      "overlayToReadyMs": 2736.300048828125,
+      "logoToReadyMs": 3617.5,
+      "blockedNonReadRequests": 3,
+      "errors": []
+    },
+    {
+      "mobile": true,
+      "firstLogoMs": 480,
+      "logoToOverlayMs": 682.39990234375,
+      "overlayToReadyMs": 1478.900146484375,
+      "logoToReadyMs": 2161.300048828125,
+      "blockedNonReadRequests": 2,
+      "errors": []
+    }
+  ]
+}

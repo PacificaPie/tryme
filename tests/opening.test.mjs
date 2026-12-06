@@ -19,9 +19,10 @@ function harness(t,{guard=true,reduced=false}={}) {
     focus(){doc.activeElement=this;}
     contains(el){return el===this||this.children.some(c=>c.contains(el));}
     querySelector(selector){return this.children.find(el=>el.selector===selector||el.id===selector.slice(1))||this.children.map(el=>el.querySelector(selector)).find(Boolean);}
-    querySelectorAll(){return this.children.filter(el=>el.tag==='button'&&!el.disabled);}
+    querySelectorAll(selector){return this.children.filter(el=>el.tag==='button'&&!el.disabled&&(selector!=='[data-opening-skip]'||el.selector===selector));}
     set innerHTML(_){
       const cover=new Element('div');cover.selector='.opening-boot';this.append(cover);
+      const skip=new Element('button');skip.selector='[data-opening-skip]';this.append(skip);
       const actions=new Element('div');actions.selector='.opening-actions';actions.hidden=true;this.append(actions);
       for(const name of ['explore','flip']){const b=new Element('button');b.selector='[data-'+name+']';actions.append(b);}
     }
@@ -112,9 +113,9 @@ test('auth, seen, direct routes, reduced motion and expired guard release the sh
   const h=harness(t);h.resolve({authenticated:true});assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.boot.active,false);
   assert.equal(h.values.get(OPENING_SEEN_KEY),'1');
 });
-for(const scenario of ['seen','deep-link','reduced','expired','unchecked'])test('no film for '+scenario,t=>{
+for(const scenario of ['seen','deep-link','reduced','expired','skipped','unchecked'])test('no film for '+scenario,t=>{
   const h=harness(t,{reduced:scenario==='reduced'});
-  if(scenario==='seen')h.values.set(OPENING_SEEN_KEY,'1');if(scenario==='expired')h.boot.expired=true;
+  if(scenario==='seen')h.values.set(OPENING_SEEN_KEY,'1');if(scenario==='expired')h.boot.expired=true;if(scenario==='skipped')h.boot.skipped=true;
   h.resolve({path:scenario==='deep-link'?'/work/abc':'/feed',checked:scenario!=='unchecked'});
   assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.boot.active,false);
 });
@@ -127,13 +128,36 @@ test('route cancellation and motion preference changes remove loading/film and r
 
 test('head guard blocks first Feed paint, but times out safely if site/auth never boots',()=>{
   const root={classList:classes()},timers=[];const shell={inert:true,removeAttribute(){}};
-  const context={window:{},document:{documentElement:root,getElementById:()=>shell},location:{hash:'#/feed'},
+  const context={window:{},document:{documentElement:root,getElementById:()=>shell,addEventListener(){},removeEventListener(){}},location:{hash:'#/feed'},
     performance:{now:()=>100},localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},matchMedia:()=>({matches:false}),
     setTimeout:(fn,ms)=>{timers.push({fn,ms});return 1;},clearTimeout(){}};
   vm.runInNewContext(source('opening-init.js'),context);
   assert.equal(root.classList.contains('opening-pending'),true);assert.equal(timers[0].ms,12000);
   timers[0].fn();assert.equal(root.classList.contains('opening-pending'),false);assert.equal(context.window.OpeningBoot.expired,true);assert.equal(shell.inert,false);
   context.location.hash='#/work/abc';timers.length=0;vm.runInNewContext(source('opening-init.js'),context);assert.equal(timers.length,0);
+});
+
+for(const action of ['click','Escape'])test('head guard can be skipped before site modules/auth resolve: '+action,()=>{
+  const root={classList:classes()},listeners=new Map(),stored=new Map();
+  const shell={inert:true,removeAttribute(){}},main={focus(){this.focused=true;}};
+  const storage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};
+  const context={window:{localStorage:storage,sessionStorage:storage},document:{documentElement:root,getElementById:id=>id==='main'?main:shell,addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)},location:{hash:'#/feed'},
+    performance:{now:()=>100},localStorage:storage,sessionStorage:storage,matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){}};
+  vm.runInNewContext(source('opening-init.js'),context);
+  if(action==='click')listeners.get('click')({target:{closest:()=>true},preventDefault(){}});
+  else listeners.get('keydown')({key:'Escape',preventDefault(){}});
+  assert.equal(context.window.OpeningBoot.skipped,true);assert.equal(context.window.OpeningBoot.active,false);
+  assert.equal(root.classList.contains('opening-pending'),false);assert.equal(shell.inert,false);assert.equal(main.focused,true);
+  assert.equal(stored.get(OPENING_SEEN_KEY),'1');assert.equal(listeners.size,0);
+});
+
+test('loading skip is keyboard reachable; ready does not remove it until the final card',t=>{
+  const h=harness(t);h.resolve();
+  const skip=h.overlay().querySelector('[data-opening-skip]');
+  h.listeners.get('keydown')({key:'Tab',preventDefault(){}});assert.equal(h.doc.activeElement,skip);
+  h.emit('ready');t.mock.timers.tick(1120);assert.equal(h.overlay().querySelector('[data-opening-skip]'),skip);
+  h.emit('complete');assert.equal(h.overlay().querySelector('[data-opening-skip]'),undefined);
+  h.opening.cancel();
 });
 
 test('bridge starts paused and accepts start/flip only from its own parent',()=>{
