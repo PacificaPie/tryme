@@ -89,6 +89,14 @@ export function createServerCapture({api,draft,fetchImage,timers=globalThis,uuid
   return {start,retake:start,dispose(){if(disposed)return;stop();disposed=true;},get state(){return state;}};
 }
 
+// The work must see its real size from its first script, and only the work's own load may count.
+// Inserting a frame without a src loads about:blank at once, so the listener is attached after the insert, before the src.
+export function loadFrame(view,frame,src,{fit,onLoad}){
+  view.append(frame);fit();void frame.offsetWidth;
+  frame.addEventListener('load',onLoad,{once:true});
+  frame.src=src;
+}
+
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
 function button(className,text){const node=el('button',className,text);node.type='button';return node;}
 function closeIcon(){
@@ -173,8 +181,7 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus}){
     frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
     frame.setAttribute('referrerpolicy','no-referrer');frame.title=t('从作品里截一张');
     frame.width=String(CAPTURE_SIZE.width);frame.height=String(CAPTURE_SIZE.height);
-    frame.addEventListener('load',()=>{if(closed||frame.dataset.ready)return;frame.dataset.ready='1';renderFrame();},{once:true});
-    frame.src=docURL;view.append(frame);fit();
+    loadFrame(view,frame,docURL,{fit,onLoad:()=>{if(closed||!frame||frame.dataset.ready)return;frame.dataset.ready='1';renderFrame();}});
   }
   function renderServer(s){
     const busy=s.status==='preparing'||s.status==='running';

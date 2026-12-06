@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureDocument,acceptResult,toCoverFile,createServerCapture,shotDataURL,CAPTURE_MESSAGES,SHOT_MAX_CHARS} from '../public/capture-window.js';
+import {captureDocument,acceptResult,toCoverFile,createServerCapture,shotDataURL,loadFrame,CAPTURE_MESSAGES,SHOT_MAX_CHARS} from '../public/capture-window.js';
 import {t,setLocale,getLocale} from '../public/i18n.js';
 
 const png=(w=1200,h=750)=>{const b=new Uint8Array(33);b.set([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);new DataView(b.buffer).setUint32(16,w);new DataView(b.buffer).setUint32(20,h);return 'data:image/png;base64,'+Buffer.from(b).toString('base64');};
@@ -10,6 +10,29 @@ test('the capture document puts the policy, the platform, the agent and then the
   assert.ok(doc.startsWith('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"'));
   const csp=doc.indexOf('Content-Security-Policy'),sdk=doc.indexOf("window,'funtrack'"),agent=doc.indexOf('tryme-capture'),work=doc.indexOf('<canvas>');
   assert.ok(csp>=0&&sdk>csp&&agent>sdk&&work>agent,JSON.stringify({csp,sdk,agent,work}));
+});
+
+// A fake frame that behaves like a browser iframe: inserting it without a src loads about:blank at once.
+function fakeFrame(steps){
+  const listeners=[];
+  const fire=src=>listeners.splice(0).forEach(({fn})=>fn({type:'load',src}));
+  const frame={style:{},
+    addEventListener:(type,fn,options)=>{steps.push('listen');if(type==='load')listeners.push({fn,once:options?.once});},
+    get offsetWidth(){steps.push('layout');return 1200;},
+    set src(value){steps.push('src');this._src=value;},get src(){return this._src||'';},
+    fireLoad:()=>fire(frame._src)};
+  Object.defineProperty(frame.style,'transform',{set(v){steps.push('fit');this._t=v;},get(){return this._t;}});
+  const view={append:node=>{steps.push('append');if(!node._src)fire('about:blank');}};
+  return {frame,view};
+}
+test('the work frame is laid out before it loads, so the work sees its real size',()=>{
+  const steps=[],loads=[],{frame,view}=fakeFrame(steps);
+  loadFrame(view,frame,'blob:work',{fit:()=>{frame.style.transform='scale(0.5)';},onLoad:()=>loads.push(frame.src)});
+  assert.deepEqual(steps,['append','fit','layout','listen','src']);
+  // The about:blank load on insertion must not mark the frame ready before the agent exists.
+  assert.deepEqual(loads,[]);
+  frame.fireLoad();
+  assert.deepEqual(loads,['blob:work']);
 });
 
 test('a capture result is accepted only from the frame, for the shot asked for, with a picture',()=>{
