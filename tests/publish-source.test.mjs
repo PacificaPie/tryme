@@ -13,7 +13,7 @@ import {folderFieldMarkup,folderSummary} from '../public/folder-upload.js';
 import {publishPromptsMarkup,publishPrompt} from '../public/publish-prompts.js';
 import {publishPolishMarkup,publishAiCoverMarkup} from '../public/publish-ai.js';
 import {publishResumeMarkup} from '../public/creator-workspace.js';
-import {WORK_CATEGORIES} from '../public/work-categories.js';
+import {PICKABLE_CATEGORIES} from '../public/work-categories.js';
 import {HTML_UPLOAD_HINT,htmlFileError,uploadSizeHint} from '../public/import-status.js';
 // The page registers these while loading its other modules.
 import '../public/site.messages.js';
@@ -32,7 +32,7 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
   setLocale(locale);
   try{
     let html='';
-    const context=vm.createContext({t,esc,WORK_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishPolishMarkup,publishAiCoverMarkup,publishDraft:draft,coverFile:null,coverPreview:'',
+    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishPolishMarkup,publishAiCoverMarkup,publishDraft:draft,coverFile:null,coverPreview:'',
       refreshCoverPreview(){},fileStore:async()=>{},savePublish(){},applyHTML:markup=>{html=markup;return false;}});
     vm.runInContext(production('head','renderPublish'),context);context.renderPublish(1);
     return html;
