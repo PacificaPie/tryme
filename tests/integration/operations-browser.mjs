@@ -1,6 +1,7 @@
 // PLAYWRIGHT_MODULE may point to an already-installed optional Playwright.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {testPNG} from '../../diagnostics/ai-smoke.mjs';
 import {startOperationsPreview} from './operations-preview.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'../../.preview/node_modules/playwright/index.mjs');
 const output='.preview/operations',report={scope:'Local fixture: real router + SQLite, synthetic identities, no production or provider calls',checks:[],errors:[]};
@@ -31,6 +32,27 @@ try{
     assert.match(await page.locator('.facts').innerText(),/公开展示中/);
     await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('推荐模式').selectOption('1');assert.equal(await page.getByLabel('加权分数（0–200）').inputValue(),'0');assert(await page.getByLabel('加权分数（0–200）').isDisabled());await page.getByLabel('操作原因').fill('浏览器验收：排除推荐');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));assert.match(await page.locator('.facts').innerText(),/排除推荐/);
     await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('推荐模式').selectOption('0');await page.getByLabel('操作原因').fill('浏览器验收：恢复默认算法');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));assert.match(await page.locator('.facts').innerText(),/默认推荐/);
+    await page.getByLabel('操作',{exact:true}).selectOption('cover');
+    await page.getByLabel('新封面图片').setInputFiles({name:'new-cover.png',mimeType:'image/png',buffer:Buffer.from(testPNG())});
+    await page.waitForFunction(()=>document.querySelector('#cover-preview').naturalWidth===256);
+    await page.getByLabel('操作原因').fill('浏览器验收：更换首页作品封面');
+    await page.screenshot({path:output+`/cover-preview-${viewport.width}.png`,fullPage:true});
+    const coverBefore=preview.f.count('ft_operation_cover_actions');let dropCover=viewport.width===1440;
+    if(dropCover)await page.route('**/api/operations/works/*/cover',async route=>{if(dropCover){dropCover=false;await route.fetch();await route.abort('failed');}else await route.continue();});
+    await page.getByRole('button',{name:'确认执行',exact:true}).click();
+    if(viewport.width===1440){
+      await page.waitForFunction(()=>document.querySelector('#action-status').textContent.includes('可直接重试'));
+      assert.equal(preview.f.count('ft_operation_cover_actions'),coverBefore+1);
+      assert.equal(await page.getByLabel('新封面图片').evaluate(input=>input.files.length),1);
+      await page.getByRole('button',{name:'确认执行',exact:true}).click();
+    }
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));
+    assert.equal(preview.f.count('ft_operation_cover_actions'),coverBefore+1);
+    await page.unroute('**/api/operations/works/*/cover');
+    await page.waitForFunction(()=>document.querySelector('.cover-current img')?.naturalWidth===256);
+    assert.match(await page.locator('#history-list article').first().innerText(),/更换首页封面/);
+    await page.screenshot({path:output+`/cover-saved-${viewport.width}.png`,fullPage:true});
+    report.checks.push({viewport,coverUpload:true,previewBeforeCommit:true,savedImageLoaded:true});
     // Concurrent author category write after the admin loaded the detail.
     assert.equal(await page.locator('.work').count(),1,'Mutation refresh preserves the search even while inputs are disabled');
     const id=await page.locator('.work[aria-current=true]').getAttribute('data-id');preview.f.database.prepare('UPDATE ft_work_discovery SET revision=revision+1 WHERE work_id=?').run(id);

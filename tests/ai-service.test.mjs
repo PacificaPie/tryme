@@ -9,7 +9,7 @@ import {smoke,testPNG} from '../diagnostics/ai-smoke.mjs';
 import {ApiError} from '../lib/funtrack/rules.mjs';
 import {MULTIPART_OVERHEAD_BYTES} from '../lib/funtrack/limits.mjs';
 import {createAiService,polishOutput,describeOutput,DESCRIBE_SYSTEM_PROMPT,coverPrompt,AI_INPUT_IMAGE_MAX_BYTES,AI_RUNNING_COUNTS_MS,POLISH_SYSTEM_PROMPT,PORTRAIT_PROMPT} from '../lib/funtrack/ai-service.mjs';
-import {AI_DEFAULTS,AI_TEXT_TIMEOUT_MS,AI_IMAGE_TIMEOUT_MS,AI_TEXT_RESPONSE_MAX_BYTES,AI_IMAGE_RESPONSE_MAX_BYTES,AI_OUTPUT_IMAGE_MAX_BYTES,aiProviders,providerForCountry,textProviderForCountry,imageType} from '../lib/funtrack/ai-providers.mjs';
+import {AI_DEFAULTS,AI_TEXT_TIMEOUT_MS,AI_IMAGE_TIMEOUT_MS,AI_TEXT_RESPONSE_MAX_BYTES,AI_IMAGE_RESPONSE_MAX_BYTES,AI_OUTPUT_IMAGE_MAX_BYTES,aiProviders,providerForCountry,imageType} from '../lib/funtrack/ai-providers.mjs';
 
 // The service against the real migrations and SQL, with an injected fetch: nothing here reaches a network.
 // All keys are made up for this file.
@@ -108,8 +108,8 @@ test('migration 0027 only adds the quota ledger, with the agreed columns and ind
 
 test('settings: defaults, https-only addresses, usable keys, and a key that is never serialised',()=>{
   const defaults=aiProviders(BOTH);
-  assert.deepEqual({...defaults.openai},{id:'openai',baseURL:'https://api.openai.com/v1',imageModel:'gpt-image-2.6-sunburst',textModel:'gpt-6-luna',draws:true,textOptions:{},usable:true});
-  assert.deepEqual({...defaults.ark},{id:'ark',baseURL:'https://ark.cn-beijing.volces.com/api/v3',imageModel:'doubao-seedream-5.5',textModel:'deepseek-v4.1-flash',draws:true,textOptions:{},usable:true});
+  assert.deepEqual({...defaults.openai},{id:'openai',baseURL:'https://api.openai.com/v1',imageModel:'gpt-image-2.6-sunburst',textModel:'gpt-6-luna',usable:true});
+  assert.deepEqual({...defaults.ark},{id:'ark',baseURL:'https://ark.cn-beijing.volces.com/api/v3',imageModel:'doubao-seedream-5.5',textModel:'deepseek-v4.1-flash',usable:true});
   assert.equal(defaults.deepseek.usable,false,'No DeepSeek key, no DeepSeek');
   assert.equal(defaults.openai.key,OPENAI_KEY);assert(!JSON.stringify(defaults).includes(OPENAI_KEY)&&!JSON.stringify(defaults).includes(ARK_KEY));
   const custom=aiProviders({...BOTH,FUNTRACK_AI_OPENAI_BASE_URL:' https://gateway.example.test/openai/v1/ ',FUNTRACK_AI_OPENAI_IMAGE_MODEL:'image-x',FUNTRACK_AI_OPENAI_TEXT_MODEL:'text-x',
@@ -733,29 +733,9 @@ test('text-only covers preserve the provider allowlist, region routing, kill swi
 });
 
 // ---- DeepSeek (text only) and the one-line description ----
-const WITH_DEEPSEEK={...BOTH,DEEPSEEK_API_KEY:DEEPSEEK_KEY};
+// DeepSeek is used only when it is listed explicitly (as production does), never by default.
+const WITH_DEEPSEEK={...BOTH,DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'openai,ark,deepseek'};
 const GOOD_DESC=JSON.stringify({desc:'用方向键躲开不断落下的方块，坚持得越久分数越高。'});
-
-test('DeepSeek: text only, flash model with thinking off by default, effort and address are settings, key never serialised',()=>{
-  const {deepseek}=aiProviders(WITH_DEEPSEEK);
-  assert.deepEqual({...deepseek},{id:'deepseek',baseURL:'https://api.deepseek.com',imageModel:'',textModel:'deepseek-flash',draws:false,textOptions:{thinking:{type:'disabled'}},usable:true});
-  assert.equal(deepseek.key,DEEPSEEK_KEY);assert(!JSON.stringify(aiProviders(WITH_DEEPSEEK)).includes(DEEPSEEK_KEY));
-  for(const effort of ['low','HIGH',' max '])assert.deepEqual(aiProviders({...WITH_DEEPSEEK,FUNTRACK_AI_DEEPSEEK_REASONING_EFFORT:effort}).deepseek.textOptions,{reasoning_effort:effort.trim().toLowerCase()});
-  for(const effort of ['','none','medium','x'])assert.deepEqual(aiProviders({...WITH_DEEPSEEK,FUNTRACK_AI_DEEPSEEK_REASONING_EFFORT:effort}).deepseek.textOptions,{thinking:{type:'disabled'}},effort);
-  const custom=aiProviders({...WITH_DEEPSEEK,FUNTRACK_AI_DEEPSEEK_BASE_URL:'https://gateway.example.test/deepseek/',FUNTRACK_AI_DEEPSEEK_TEXT_MODEL:'deepseek-v4-pro'}).deepseek;
-  assert.deepEqual([custom.baseURL,custom.textModel,custom.usable],['https://gateway.example.test/deepseek','deepseek-v4-pro',true]);
-  assert.equal(aiProviders({...WITH_DEEPSEEK,FUNTRACK_AI_DEEPSEEK_BASE_URL:'http://api.deepseek.com'}).deepseek.usable,false);
-  assert.equal(aiProviders({DEEPSEEK_API_KEY:'has space'}).deepseek.usable,false);
-});
-
-test('text goes to DeepSeek in every region when it is on; pictures never do',()=>{
-  const all=aiProviders(WITH_DEEPSEEK),only=aiProviders({DEEPSEEK_API_KEY:DEEPSEEK_KEY}),without=aiProviders(BOTH);
-  for(const country of ['CN','HK','MO','US','JP','']){
-    assert.equal(textProviderForCountry(country,all).id,'deepseek',country);assert.equal(textProviderForCountry(country,only).id,'deepseek',country);
-    assert.equal(providerForCountry(country,only),null,'DeepSeek does not draw');
-    assert.equal(textProviderForCountry(country,without)?.id,providerForCountry(country,without)?.id,'Without DeepSeek, text follows the picture rules');
-  }
-});
 
 test('with DeepSeek on, describe and polish call DeepSeek with thinking off; cover still goes by region',async t=>{
   const h=harness(t,WITH_DEEPSEEK);
@@ -767,12 +747,12 @@ test('with DeepSeek on, describe and polish call DeepSeek with thinking off; cov
   assert.equal((await h.cover({country:'CN'})).status,200);assert.equal(new URL(h.calls[1].url).origin,new URL(ARK).origin);
   assert.equal((await h.cover({country:'US'})).status,200);assert.equal(new URL(h.calls[2].url).origin,new URL(OPENAI).origin);
   assert.deepEqual(h.ledger().map(row=>[row.kind,row.provider,row.model]),[['describe','deepseek','deepseek-flash'],['cover','ark','doubao-seedream-5.5'],['cover','openai','gpt-image-2.6-sunburst']]);
-  const only=harness(t,{DEEPSEEK_API_KEY:DEEPSEEK_KEY});
+  const only=harness(t,{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'});
   const caps=await only.capabilities({country:'US'},{all:true});
   assert.deepEqual(caps,{describe:{enabled:true,remaining:20},polish:{enabled:true,remaining:10},cover:NONE,portrait:NONE},'Only the writing helpers with a DeepSeek key alone');
   // The description is DeepSeek's alone. Not on the allowlist, or listed without its key (production before the key
   // is set): the description is off everywhere and never reaches OpenAI, while polish keeps the region rule.
-  for(const vars of [{...WITH_DEEPSEEK,FUNTRACK_AI_ENABLED_PROVIDERS:'openai'},{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:'openai,deepseek'},BOTH,{OPENAI_API_KEY:OPENAI_KEY}]){
+  for(const vars of [{...WITH_DEEPSEEK,FUNTRACK_AI_ENABLED_PROVIDERS:'openai'},{...BOTH,DEEPSEEK_API_KEY:DEEPSEEK_KEY},{...BOTH,FUNTRACK_AI_ENABLED_PROVIDERS:'openai,deepseek'},BOTH,{OPENAI_API_KEY:OPENAI_KEY}]){
     const waiting=harness(t,vars);
     for(const country of ['US','CN']){const caps=await waiting.capabilities({country},{all:true});assert.deepEqual(caps.describe,NONE,country+' '+JSON.stringify(Object.keys(vars)));}
     failed(await waiting.describe(undefined,{country:'US'}),503,'AI_UNAVAILABLE');
@@ -841,4 +821,27 @@ test('describe has its own daily limit of 20 and shares the site-wide text limit
   assert.equal((await own.capabilities(undefined,{all:true})).describe.remaining,2);
   const off=harness(t,{...WITH_DEEPSEEK,FUNTRACK_AI_DISABLED:'describe'});
   assert.deepEqual((await off.capabilities(undefined,{all:true})).describe,NONE);failed(await off.describe(),503,'AI_UNAVAILABLE');
+});
+
+test('explicit DeepSeek activation routes text in all regions and leaves image routing unchanged',async t=>{
+  const h=harness(t,{...BOTH,DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'openai,deepseek'});
+  for(const country of ['US','CN','HK','MO']){
+    const result=await h.polish(undefined,{country,owner:country});assert.equal(result.status,200);
+    const call=h.calls.at(-1),sent=JSON.parse(call.init.body);
+    assert.equal(call.url,AI_DEFAULTS.deepseek.baseURL+'/chat/completions');
+    assert.equal(sent.model,'deepseek-flash');assert.deepEqual(sent.thinking,{type:'disabled'});assert.equal(sent.max_tokens,1024);
+    const caps=await h.capabilities({country,owner:country});assert(caps.polish.enabled);assert.equal(caps.cover.enabled,country==='US');assert.equal(caps.portrait.enabled,country==='US');
+  }
+  assert.equal((await h.cover({country:'US'})).status,200);assert.equal(h.calls.at(-1).url,OPENAI+'/images/edits');
+  assert(h.ledger().filter(r=>r.kind==='polish').every(r=>r.provider==='deepseek'&&r.status==='done'));
+});
+
+test('DeepSeek alone has no image capability; no key or no explicit activation stays off',async t=>{
+  for(const vars of [{DEEPSEEK_API_KEY:DEEPSEEK_KEY},{FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'},{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepsek'},{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek',FUNTRACK_AI_DISABLED:'all'}]){
+    const h=harness(t,vars);assert.deepEqual(await h.capabilities(),{polish:NONE,cover:NONE,portrait:NONE});assert.equal(h.calls.length,0);
+  }
+  const h=harness(t,{DEEPSEEK_API_KEY:DEEPSEEK_KEY,FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'});
+  assert((await h.capabilities()).polish.enabled);assert.equal((await h.cover()).status,503);assert.equal(h.calls.length,0);
+  h.state.respond=()=>refusal('bad_key',401);assert.equal((await h.polish()).status,502);assert.equal(h.calls.length,1);assert.equal(h.ledger()[0].status,'failed');
+  assert(!JSON.stringify(aiProviders({DEEPSEEK_API_KEY:DEEPSEEK_KEY})).includes(DEEPSEEK_KEY));
 });
