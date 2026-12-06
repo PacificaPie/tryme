@@ -1,8 +1,10 @@
+import {mountConfigManager} from './operations-config.js';
 import {ensureAuth,authHeaders,assertAuthAccount,authURL} from './auth-client.js';
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let actor=null,categories=[],works=[],selected=null,next=null,pages=[null],listEpoch=0,detailEpoch=0,busy=false,pending=null,historyNext=null;
-let previewURL='';
+let previewURL='',configManager=null,loadingList=false;
+const filterNames=['q','state','category','source','sort','limit'];
 const actionLabels={cover:'更换首页封面',hide:'从公开发现下架',restore:'解除运营下架',categorize:'修改作品分类',recommend:'调整推荐'};
 const categoryLabel=id=>categories.find(c=>c.id===id)?.label||id;
 const stateLabel=w=>w.archivedAt?'作者已归档':w.operations.hidden?'运营已下架':w.authorVisibility!=='listed'?'作者已隐藏':'公开展示中';
@@ -18,20 +20,27 @@ async function api(path,body,key){
   return data;
 }
 function listMarkup(){
-  $('#works').innerHTML=works.length?works.map(w=>`<button type="button" class="work" data-id="${esc(w.id)}" aria-current="${w.id===selected?.id}"><span class="work-title">${esc(w.name)}</span><span class="work-author">${esc(w.authorName)} · ${esc(w.authorId)}</span><span class="tags"><span class="pill">${esc(categoryLabel(w.category))}</span><span class="pill ${w.eligible?'':'warning'}">${stateLabel(w)}</span><span class="pill">${recommendationLabel(w)}</span></span></button>`).join(''):'<p class="muted">没有符合条件的作品。</p>';
-  $('#list-count').textContent=`第 ${pages.length} 页 · ${works.length} 件`;
-  $('#previous').disabled=pages.length<2;$('#next').disabled=!next;
+  $('#works').innerHTML=works.map(w=>`<tr class="ops-row ${w.id===selected?.id?'is-selected':''}"><td><button type="button" class="work" data-id="${esc(w.id)}" aria-current="${w.id===selected?.id}">${w.coverUrl?`<img class="work-thumb" src="${esc(w.coverUrl)}" alt="" loading="lazy">`:'<span class="work-thumb work-placeholder" aria-hidden="true">↗</span>'}<span class="work-copy"><span class="work-title">${esc(w.name)}</span><span class="work-id" title="${esc(w.id)}">${esc(w.authorName)} · ${esc(w.id.slice(0,8))}</span></span></button></td><td class="author-column">${esc(w.authorName)}</td><td class="category-column">${esc(categoryLabel(w.category))}<span class="cell-secondary">${w.source==='url'?'外部链接':'托管作品'}</span></td><td><span class="state-badge ${w.eligible?'live':w.operations.hidden?'hidden-state':''}">${stateLabel(w)}</span></td><td class="recommend-column"><span class="recommendation ${w.operations.boost?'boosted':''}">${recommendationLabel(w)}</span></td><td class="date-column"><span class="cell-secondary">${esc(w.createdAt?new Date(w.createdAt).toLocaleDateString('zh-CN'):'—')}</span></td><td><button class="row-open" type="button" data-id="${esc(w.id)}" aria-label="管理 ${esc(w.name)}">›</button></td></tr>`).join('');
+  $('#empty-results').hidden=works.length>0;
+  $('#list-count').textContent=`第 ${pages.length} 页 · 本页 ${works.length} 件`;
+  $('#page-description').textContent=next?'还有更多作品，下一页继续查看。':'已到当前筛选结果末页。';
+  $('#previous').disabled=busy||loadingList||pages.length<2;$('#next').disabled=busy||loadingList||!next;
+  document.querySelectorAll('[data-state]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.state===$('#filters').elements.state.value)));
 }
+function queryFilters(){return new URLSearchParams(filterNames.map(name=>[name,$('#filters').elements[name].value]));}
 async function list(){
-  const epoch=++listEpoch,params=new URLSearchParams({q:$('#filters').elements.q.value,state:$('#filters').elements.state.value});if(pages.at(-1))params.set('before',pages.at(-1));
-  notice('正在加载作品…');
-  try{const data=await api('/api/operations/works?'+params);if(epoch!==listEpoch)return;works=data.works;next=data.next;listMarkup();notice('已加载作品。每次修改都需要填写原因。');}catch(e){if(epoch===listEpoch)notice(e.message,true);}
+  const epoch=++listEpoch,params=queryFilters();if(pages.at(-1))params.set('before',pages.at(-1));
+  loadingList=true;$('#previous').disabled=true;$('#next').disabled=true;$('#works').setAttribute('aria-busy','true');notice('正在加载作品…');
+  const url=new URL(location.href);for(const name of filterNames)url.searchParams.set(name,$('#filters').elements[name].value);history.replaceState(null,'',url);
+  try{const data=await api('/api/operations/works?'+params);if(epoch!==listEpoch)return;works=data.works;next=data.next;loadingList=false;listMarkup();notice('已加载作品。每次修改都需要填写原因。');}
+  catch(e){if(epoch===listEpoch){loadingList=false;notice(e.message,true);}}
+  finally{if(epoch===listEpoch){$('#works').removeAttribute('aria-busy');$('#previous').disabled=busy||pages.length<2;$('#next').disabled=busy||!next;}}
 }
 function historyMarkup(history){return history.map(h=>`<article><strong>#${h.revision} ${esc(actionLabels[h.action])}</strong><p>${esc(h.reason)}</p><p class="muted">${esc(h.actorId)} · ${esc(new Date(h.createdAt).toLocaleString())}</p><details><summary>查看前后状态与版本</summary><pre>${esc(JSON.stringify({before:h.before,after:h.after},null,2))}</pre></details></article>`).join('');}
 function detailMarkup(data){
   if(previewURL){URL.revokeObjectURL(previewURL);previewURL='';}
   selected=data.work;pending=null;historyNext=data.next;const w=selected;
-  $('#detail').innerHTML=`<div class="detail-title"><h2>${esc(w.name)}</h2><button id="refresh" type="button">刷新详情</button></div>
+  $('#detail').innerHTML=`<div class="detail-title"><h2 id="detail-heading">${esc(w.name)}</h2><button id="refresh" type="button">刷新详情</button></div>
     <p class="help">${esc(w.description)}</p><p class="help"><a href="/site.html#/work/${encodeURIComponent(w.id)}" target="_blank" rel="noopener">打开作品核对 ↗</a></p>
     <dl class="facts"><dt>作者</dt><dd>${esc(w.authorName)}<small>${esc(w.authorId)}</small></dd><dt>作品 ID</dt><dd><code>${esc(w.id)}</code></dd><dt>分类</dt><dd>${esc(categoryLabel(w.category))}</dd><dt>公开发现</dt><dd>${stateLabel(w)}<small>作者：${w.archivedAt?'已归档 / ':''}${w.authorVisibility==='listed'?'允许展示':'已隐藏'} · 运营：${w.operations.hidden?'已下架':'允许展示'}</small></dd><dt>推荐</dt><dd>${recommendationLabel(w)}</dd><dt>内容版本</dt><dd><code>${esc(w.versionId)}</code></dd></dl>
     <div class="cover-current"><p class="help">当前首页封面</p>${w.coverUrl?`<img src="${esc(w.coverUrl)}" alt="当前作品封面">`:'<p class="muted">尚未设置封面</p>'}</div>
@@ -53,12 +62,18 @@ function updateEffect(){
 }
 async function detail(id,scroll=false){
   const epoch=++detailEpoch;notice('正在读取作品状态…');
-  try{const data=await api('/api/operations/works/'+encodeURIComponent(id));if(epoch!==detailEpoch)return;detailMarkup(data);notice('请核对作品与作者后操作。');if(scroll&&matchMedia('(max-width:800px)').matches)$('#detail').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){if(epoch===detailEpoch)notice(e.message,true);}
+  try{const data=await api('/api/operations/works/'+encodeURIComponent(id));if(epoch!==detailEpoch)return;detailMarkup(data);notice('请核对作品与作者后操作。');if(!$('#work-drawer').open)$('#work-drawer').showModal();}catch(e){if(epoch===detailEpoch)notice(e.message,true);}
 }
-function lock(value){busy=value;document.querySelectorAll('#console button,#console input,#console select,#console textarea').forEach(el=>el.disabled=value);if(!value){$('#previous').disabled=pages.length<2;$('#next').disabled=!next;if(selected)updateEffect();}}
+function lock(value){busy=value;document.querySelectorAll('#works-section button,#works-section input,#works-section select,#work-drawer button,#work-drawer input,#work-drawer select,#work-drawer textarea,[data-section]').forEach(el=>el.disabled=value);if(!value){$('#previous').disabled=pages.length<2;$('#next').disabled=!next;if(selected)updateEffect();}}
 $('#filters').addEventListener('submit',e=>{e.preventDefault();if(busy)return;pages=[null];list();});
-$('#previous').addEventListener('click',()=>{if(busy)return;pages.pop();list();});
-$('#next').addEventListener('click',()=>{if(busy||!next)return;pages.push(next);list();});
+$('#previous').addEventListener('click',()=>{if(busy||loadingList)return;pages.pop();list();});
+$('#next').addEventListener('click',()=>{if(busy||loadingList||!next)return;pages.push(next);list();});
+$('#filters').addEventListener('change',e=>{if(!busy&&e.target.tagName==='SELECT'){pages=[null];list();}});
+$('#reload-works').addEventListener('click',()=>{if(!busy)list();});
+$('#reset-filters').addEventListener('click',()=>{if(busy)return;$('#filters').reset();pages=[null];list();});
+document.querySelectorAll('[data-state]').forEach(button=>button.addEventListener('click',()=>{if(busy)return;$('#filters').elements.state.value=button.dataset.state;pages=[null];list();}));
+$('#close-detail').addEventListener('click',()=>{if(!busy){++detailEpoch;$('#work-drawer').close();}});
+$('#work-drawer').addEventListener('cancel',event=>{if(busy)event.preventDefault();else ++detailEpoch;});
 $('#works').addEventListener('click',e=>{const row=e.target.closest('[data-id]');if(row&&!busy)detail(row.dataset.id,true);});
 $('#detail').addEventListener('change',e=>{
   if(busy)return;
@@ -93,5 +108,20 @@ $('#detail').addEventListener('submit',async e=>{
   catch(error){$('#action-status').textContent=error.status===409?error.message+' 请点击“刷新详情”，重新确认后提交。':error.message+' 如连接中断，可直接重试同一操作。';notice('操作未确认完成，请查看详情中的提示。',true);}
   finally{lock(false);}
 });
-try{await ensureAuth();const config=await api('/api/operations');actor=config.actorId;assertAuthAccount(actor);categories=config.categories;$('#current-actor').textContent='当前管理账号：'+actor;$('#console').hidden=false;await list();}
-catch(error){notice(error.message,true);if(error.status===401){const a=document.createElement('a');a.href=authURL('sign-in','/operations.html');a.textContent='登录后继续';$('#status').append(' ',a);}}
+async function section(name){
+  if(busy)return;
+  const config=name==='config';
+  $('#works-section').hidden=config;$('#config-section').hidden=!config;
+  document.querySelectorAll('[data-section]').forEach(el=>{el.classList.toggle('active',el.dataset.section===name);if(el.dataset.section===name)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+  history.replaceState(null,'',location.pathname+location.search+(config?'#config':''));
+  if(config&&!configManager)configManager=mountConfigManager($('#config-root'),{api,notice});
+}
+document.querySelectorAll('[data-section]').forEach(button=>button.addEventListener('click',()=>section(button.dataset.section)));
+try{
+  await ensureAuth();const config=await api('/api/operations');actor=config.actorId;assertAuthAccount(actor);categories=config.categories;
+  const profile=await api('/api/me');$('#current-actor').textContent=profile.user.name;$('#current-actor').title=actor;
+  $('#filters').elements.category.innerHTML='<option value="all">全部分类</option>'+categories.map(c=>`<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
+  const params=new URLSearchParams(location.search);
+  for(const name of filterNames){const input=$('#filters').elements[name],value=params.get(name);if(value!==null&&(name==='q'||[...input.options].some(o=>o.value===value)))input.value=value;}
+  $('#console').hidden=false;await list();if(location.hash==='#config')await section('config');
+}catch(error){notice(error.message,true);if(error.status===401){const a=document.createElement('a');a.href=authURL('sign-in','/operations.html');a.textContent='登录后继续';$('#status').append(' ',a);}}
