@@ -14,12 +14,13 @@ const all=(f,through,owner=OWNER)=>f.api('/api/notifications/read-all',{method:'
 test('migration leaves old interactions untouched and only future successful source writes notify',async t=>{
   const f=fixture(t,{through:18,operationsPrerequisite:true}),w=f.seed();
   assert.equal((await like(f,w.id)).status,200);
-  assert.equal((await comment(f,w.id)).status,201);
+  // Seed the pre-target schema with the old writer's columns.
+  f.database.prepare('INSERT INTO ft_comments(id,work_id,author_id,author_name,body,created_at,idempotency_key,request_hash) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),w.id,OTHER,OTHER,'Historical comment',new Date().toISOString(),randomUUID(),'old-hash');
   assert.equal((await follow(f)).status,200);
-  const before=['ft_work_likes','ft_comments','ft_creator_follows'].map(table=>f.database.prepare('SELECT * FROM '+table).all());
+  const before=['ft_work_likes','ft_comments','ft_creator_follows'].map(table=>f.database.prepare('SELECT * FROM '+table).all().map(row=>({...row})));
   f.migrate();
   assert.equal(f.count('ft_notifications'),0);
-  assert.deepEqual(['ft_work_likes','ft_comments','ft_creator_follows'].map(table=>f.database.prepare('SELECT * FROM '+table).all()),before);
+  assert.deepEqual(['ft_work_likes','ft_comments','ft_creator_follows'].map(table=>f.database.prepare('SELECT * FROM '+table).all().map(row=>{const {reply_to_id,reply_to_author_id,...old}=row;return old;})),before);
   assert.equal((await list(f)).items.length,0);
   await like(f,w.id,true,REVIEWER);assert.equal((await list(f)).items.length,1);
 });
