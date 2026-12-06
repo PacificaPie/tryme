@@ -67,7 +67,8 @@
 .capture-window-head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:0;color:var(--text)}
 .capture-window-close{width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--soft);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none}
 .capture-stage-wrap{padding:22px 22px 0;display:flex;justify-content:center}
-.capture-stage{position:relative;width:100%;max-width:880px;aspect-ratio:16/10;border-radius:6px;overflow:hidden;background:#0d0d0c}
+/* Bounded by height too: about 215px of header, status and footer sit around the stage, so the shutter stays on screen on a 1366×768 laptop. */
+.capture-stage{position:relative;width:100%;max-width:min(880px,max(320px,calc((96vh - 220px) * 1.6)));aspect-ratio:16/10;border-radius:6px;overflow:hidden;background:#0d0d0c}
 .capture-view{position:absolute;inset:0}
 .capture-frame{position:absolute;left:0;top:0;width:1200px;height:750px;border:0;background:#fff;transform-origin:0 0}
 .capture-result{display:block;width:100%;height:100%;object-fit:contain}
@@ -123,6 +124,8 @@
 :root[data-theme="dark"] .cover-slot-pair{background:rgba(18,18,17,.55);border-color:rgba(245,244,239,.22)}
 .cover-slot-pair button{min-height:44px;padding:9px 18px;border:0;border-radius:0;background:none;color:var(--text);font-size:14px;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer}
 .cover-slot-pair button+button{border-left:1px solid var(--line)}
+/* The pill clips outside its buttons, so the focus ring is drawn inside. Specific enough to win over the workspace's 4px offset. */
+.cover-slot .cover-slot-pair button:focus-visible{outline-offset:-3px}
 .cover-slot-pair button:hover:not(:disabled){background:var(--soft)}
 .cover-slot-pair button:disabled,.cover-slot-link:disabled{cursor:default;opacity:.45}
 .cover-slot.filled img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}

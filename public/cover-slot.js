@@ -15,6 +15,9 @@ registerMessages(COVER_SLOT_MESSAGES);
 const ORIGIN_LABEL={upload:'上传的图片',capture:'从作品里截的',server:'开屏截图'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// A shot from the work shows that work, so it goes when the work changes; an uploaded picture is the creator's own and stays.
+export const coverShowsWork=origin=>origin==='capture'||origin==='server';
+
 export function captureMode({source,file,buildId}={}){
   if(source==='url'||buildId)return 'server';
   if(file&&Number.isFinite(file.size)&&file.size<=HTML_MAX_BYTES)return 'frame';

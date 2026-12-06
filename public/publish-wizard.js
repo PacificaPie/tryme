@@ -5,7 +5,7 @@ registerMessages({
  '选择作品的来源':'Choose where your work comes from',
  '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '准备好第一眼的样子':'Choose the first impression','上传封面或用 AI 制作，也可以直接发布，稍后再添加封面。':'Upload a cover or make one with AI. You can also publish now and add a cover later.',
- '封面':'Cover','· 可以先选，没有就由我们画一张':'· Choose one now, or we will draw one',
+ '封面':'Cover','· 可以先选，没有就由我们画一张':"· Choose one now, or we'll draw one",
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish',
  '作品已发布。可以查看展示效果，或继续编辑作品信息。':'Your work is published. View it or continue editing its details.',
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
