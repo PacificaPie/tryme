@@ -82,3 +82,12 @@ for (const kind of ['html', 'folder', 'github', 'url']) test(`${kind}: only succ
     assert.equal(f.requests.length, options.invalid ? 0 : 1);
   }
 });
+
+test('the published page keeps only the card prompt and the work, with no action row or note',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const start=site.indexOf('async function renderPublished('),page=site.slice(start,site.indexOf('\n}\n',start));
+  assert.match(page,/publishedCardChoiceMarkup\(/);assert.match(page,/id="published-work-tile"/);
+  assert.doesNotMatch(page,/form-footer|published-result-note|version-secondary/);
+  for(const text of ['返回作品管理','完成，去看 Feed','试玩作品','展示设置','可以查看展示效果'])assert.doesNotMatch(page,new RegExp(text));
+});
