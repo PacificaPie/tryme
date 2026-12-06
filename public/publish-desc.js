@@ -21,7 +21,8 @@ export function descIsOurs(current, filled) {
 // field: the description textarea; status: a line under it. getDraft(): {name, category, autoDesc}.
 // remember(value): keeps our sentence with the draft ('' when there is none). lang(): 'zh' or 'en'.
 export function mountDescSuggestion(field, status, { api, lang = () => 'zh', getDraft, remember, isCurrent = () => true }) {
-  let job = 0, focused = false;
+  let job = 0, focused = false, writing = false, disposed = false, controller = null;
+  const alive = () => !disposed && isCurrent() && field.isConnected;
   const ours = () => descIsOurs(field.value, getDraft().autoDesc);
   // Grey while it is our untouched sentence and the creator is not in the field.
   const paint = () => {
@@ -30,24 +31,42 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
   };
   // Written the way typing writes it, so the form's own saving and checks run.
   const put = value => {
-    field.value = value; field.dispatchEvent(new Event('input', { bubbles: true }));
-    remember(value); paint();
+    writing = true;
+    try { field.value = value; remember(value); field.dispatchEvent(new Event('input', { bubbles: true })); }
+    finally { writing = false; paint(); }
+  };
+  const stop = () => { ++job; controller?.abort(); controller = null; status.textContent = ''; };
+  // Run at the source change, before any asynchronous file/import work. Even an unsupported new source
+  // must drop the old suggestion; the creator's own text remains intact.
+  const invalidate = () => {
+    stop();
+    if (!alive()) return;
+    if (getDraft().autoDesc && field.value === getDraft().autoDesc) put('');
+    else { remember(''); paint(); }
   };
   field.addEventListener('focus', () => { focused = true; paint(); });
   field.addEventListener('blur', () => { focused = false; paint(); });
-  field.addEventListener('input', paint);
+  field.addEventListener('input', () => {
+    // An edit takes ownership even when the creator clears the field or later restores the same text.
+    if (!writing && alive()) { stop(); remember(''); }
+    paint();
+  });
   paint();
 
   // source: {file, current} or {url, current}; current() says whether it is still the chosen work.
   async function suggest(source) {
-    const mine = ++job;
+    if (!alive() || !source.current()) return;
+    invalidate();
+    const mine = job;
     if (!ours()) return;
-    const stale = () => mine !== job || !isCurrent() || !field.isConnected || !source.current();
+    controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(DESC_TIMEOUT_MS)]);
+    const stale = () => mine !== job || !alive() || !source.current();
     status.textContent = t('正在根据作品内容写一句介绍…');
     try {
-      const { capabilities } = await api('/api/ai/capabilities');
+      const { capabilities } = await api('/api/ai/capabilities', { signal });
       const allowed = capabilities?.describe?.enabled === true && capabilities.describe.remaining > 0;
-      if (stale()) return;
+      if (stale() || !ours()) return;
       if (!allowed) throw Error('AI_UNAVAILABLE');
       const draft = getDraft();
       const body = { name: String(draft.name || '').trim().slice(0, 80), category: draft.category || '', lang: lang() === 'en' ? 'en' : 'zh' };
@@ -56,8 +75,8 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
         if (materialIsEmpty(material)) throw Error('AI_CONTEXT_REQUIRED');
         body.material = material;
       } else body.url = source.url;
-      if (stale()) return;
-      const answer = await api('/api/ai/describe', { method: 'POST', body, signal: AbortSignal.timeout(DESC_TIMEOUT_MS) });
+      if (stale() || !ours() || signal.aborted) return;
+      const answer = await api('/api/ai/describe', { method: 'POST', body, signal });
       if (stale() || !ours()) return;
       const value = Array.from(String(answer?.desc || '').trim()).slice(0, DESC_MAX).join('');
       if (value) put(value); else throw Error('AI_BAD_OUTPUT');
@@ -65,8 +84,8 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
       // Our sentence from an earlier choice describes another work: it goes. The creator's own text stays.
       if (!stale() && ours() && field.value) put('');
     } finally {
-      if (mine === job) status.textContent = '';
+      if (mine === job) { status.textContent = ''; controller = null; }
     }
   }
-  return { suggest, paint };
+  return { suggest, paint, invalidate, dispose() { disposed = true; stop(); } };
 }

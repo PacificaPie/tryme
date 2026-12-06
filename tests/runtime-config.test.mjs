@@ -79,3 +79,17 @@ test('a deployment can switch off only the one-line description',async()=>{
   assert.equal(value('enabled.describe'),false);assert.equal(value('limit.describe'),5);
   for(const kind of ['polish','cover','portrait'])assert.equal(value('enabled.'+kind),true,kind);
 });
+
+test('describe configuration reuses deployment defaults, immutable history and administrator guards',async t=>{
+  const f=setup(t,{FUNTRACK_AI_DESCRIBE_DAILY:'4',FUNTRACK_AI_DISABLED:'describe'});
+  assert.equal((await inspect(f,'limit.describe')).config.effective,4);
+  const enabled=await publish(f,'enabled.describe',true);assert.equal(enabled.config.effective,false);assert.equal(enabled.config.blockedByDeployment,true);
+  assert.equal((await inspect(f,'enabled.polish')).config.effective,true,'A describe-only kill switch leaves other helpers alone');
+  for(const [key,value] of [['prompt.describe',prompt],['enabled.describe',false],['limit.describe',3]]){
+    assert.equal((await publish(f,key,value,0,{owner:OWNER})).status,403);
+  }
+  assert.equal((await publish(f,'limit.describe',101)).status,422);
+  assert.equal((await publish(f,'prompt.describe','too short')).status,422);
+  const saved=await publish(f,'prompt.describe',prompt);assert.equal(saved.config.revision,1);
+  assert.equal((await inspect(f,'prompt.describe')).history[0].actorId,REVIEWER);
+});
