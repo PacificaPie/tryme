@@ -7,7 +7,7 @@ import {setLocale} from '../public/i18n.js';
 // A stand-in for the two helper blocks: just enough of an element to click, hide and read.
 function node(extra={}){return {hidden:false,disabled:false,textContent:'',src:'',listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},click(){return this.listeners.click?.();},...extra};}
 function block(){
-  const parts={'.publish-ai-status':node(),'.publish-ai-result':node({hidden:true}),'[data-ai-run]':node(),'[data-ai-again]':node(),'[data-ai-use]':node(),'[data-ai-drop]':node(),'[data-ai-text]':node(),'[data-ai-questions]':node({hidden:true}),'[data-ai-image]':node()};
+  const parts={'.publish-ai-intro':node(),'.publish-ai-status':node(),'.publish-ai-result':node({hidden:true}),'[data-ai-run]':node(),'[data-ai-again]':node(),'[data-ai-use]':node(),'[data-ai-drop]':node(),'[data-ai-text]':node(),'[data-ai-questions]':node({hidden:true}),'[data-ai-image]':node()};
   parts['.publish-ai-result'].querySelector=selector=>parts[selector];
   return {hidden:true,parts,querySelector:selector=>parts[selector],querySelectorAll:()=>['[data-ai-run]','[data-ai-again]','[data-ai-use]','[data-ai-drop]'].map(key=>parts[key])};
 }
@@ -130,4 +130,22 @@ test('restoring a chosen cover keeps redraw disabled until its upload draft is r
  await button.click();assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,1);
  context.pending=true;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,true);
  context.pending=false;helper.refresh();assert.equal(f.cover.parts['[data-ai-use]'].disabled,false);helper.dispose();
+});
+
+test('a website keeps the AI cover button but drops the line promising an automatic drawing',async()=>{
+ const f=page({answers:{'/api/ai/cover':{image:{mime:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}}});
+ const context={key:'site-upload',draftId:'site-draft',active:true,choice:'',manualOnly:true};
+ const helper=mountPublishAi(f.form,{api:f.api,getCoverContext:()=>context});await settle();
+ const covers=()=>f.calls.filter(c=>c.path==='/api/ai/cover').length;
+ assert.equal(covers(),0);assert.equal(f.cover.parts['.publish-ai-intro'].hidden,true);
+ const button=f.cover.parts['[data-ai-run]'];assert.equal(button.hidden,false);assert.equal(button.disabled,false);
+ await button.click();assert.equal(covers(),1);
+ context.manualOnly=false;helper.refresh();assert.equal(f.cover.parts['.publish-ai-intro'].hidden,false);helper.dispose();
+});
+test('the cover helper intro is addressable so it can be hidden',()=>{
+ assert.match(publishAiCoverMarkup(),/<p class="publish-ai-intro">/);
+});
+test('the publish page marks a website as manual-only for AI covers',()=>{
+ const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+ assert.match(site,/getCoverContext:[^\n]*manualOnly:publishDraft\.category==='website'/);
 });

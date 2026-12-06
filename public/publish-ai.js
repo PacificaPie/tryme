@@ -52,7 +52,7 @@ export function publishPolishMarkup(){
   return `<div id="publish-polish" class="publish-ai" hidden><button type="button" class="button small" data-ai-run>${t('帮我润色')}</button><div class="publish-ai-result" hidden><p data-ai-text></p><p data-ai-questions hidden></p><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这段')}</button><button type="button" class="button small" data-ai-again>${t('再来一次')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
 }
 export function publishAiCoverMarkup(){
-  return `<div id="publish-ai-cover" class="publish-ai" hidden><p>${t('没有选好的封面时，我们会先为你画一张。喜欢再采用，也可以上传自己的图片或跳过。')}</p><button type="button" class="button small" data-ai-run>${t('AI 做一张封面')}</button><div class="publish-ai-result" hidden><img data-ai-image alt="${t('AI 画的封面')}"><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这张')}</button><button type="button" class="button small" data-ai-again>${t('再来一张')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
+  return `<div id="publish-ai-cover" class="publish-ai" hidden><p class="publish-ai-intro">${t('没有选好的封面时，我们会先为你画一张。喜欢再采用，也可以上传自己的图片或跳过。')}</p><button type="button" class="button small" data-ai-run>${t('AI 做一张封面')}</button><div class="publish-ai-result" hidden><img data-ai-image alt="${t('AI 画的封面')}"><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这张')}</button><button type="button" class="button small" data-ai-again>${t('再来一张')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
 }
 
 const failure=error=>error?.code==='AI_LIMIT'?t('今天的次数用完了，明天再来。'):error?.code&&error.message?t(error.message):t('这次没有成功，可以再试一次。');
@@ -128,6 +128,8 @@ export function mountPublishAi(form,{api,getFile=()=>null,getCoverSource=async()
       if(!alive())return;
       const state=context(),interactive=Boolean(state.active&&state.key&&!state.pending);
       coverRoot.hidden=false;coverRoot.inert=Boolean(state.pending);
+      // A website is not drawn automatically, so the line promising a drawing does not apply.
+      const intro=q('.publish-ai-intro');if(intro)intro.hidden=Boolean(state.manualOnly);
       if(shownFile!==file){
         if(shownURL){URL.revokeObjectURL(shownURL);urls.delete(shownURL);}
         shownFile=file;shownURL=file?URL.createObjectURL(file):'';

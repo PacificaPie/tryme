@@ -1,5 +1,6 @@
 // One automatic attempt per private work draft. A terminal or interrupted attempt
 // is never retried by navigation; only an explicit click creates another paid attempt.
+// A manual-only context (a website, which already has its own picture) never starts by itself.
 export function createCoverSuggestionController({getContext,generate,restore=async()=>null,persist=()=>{},onChange=()=>{},saved={},uuid=()=>crypto.randomUUID(),timers=globalThis,waitMs=15000}){
   const records={...saved};
   let key='',record=null,file=null,busy=false,disposed=false,revision=0,waitTimer,waited=false,available=null;
@@ -9,7 +10,7 @@ export function createCoverSuggestionController({getContext,generate,restore=asy
   async function start(explicit=false){
     const context=getContext();
     if(disposed||busy||!context.key||context.key!==key||context.pending||!context.active||!available?.enabled||available.remaining<=0)return;
-    if(!explicit&&(context.choice||record))return;
+    if(!explicit&&(context.choice||context.manualOnly||record))return;
     const r=++revision,k=key;
     busy=true;
     const previous=file,previousRecord=record;
@@ -53,7 +54,7 @@ export function createCoverSuggestionController({getContext,generate,restore=asy
       revision++;busy=false;file=null;record={...record,status:'stale',reference:context.reference};save();
     }
     emit();
-    if(!context.active||context.pending||context.choice||record||!key)return;
+    if(!context.active||context.pending||context.choice||context.manualOnly||record||!key)return;
     if(context.capturePending&&!waited){
       if(!waitTimer)waitTimer=timers.setTimeout(()=>{waited=true;waitTimer=null;sync();},waitMs);
       return;
