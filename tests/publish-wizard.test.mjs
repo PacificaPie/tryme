@@ -47,3 +47,13 @@ test('a stored draft keeps its link; only a source this page does not know is re
  // The notice written for the short time the link source was withdrawn is gone with it.
  assert.equal('retiredSourceNote' in wizard,false);
 });
+test('the details step holds the cover slot, not the old existing-cover button or status box',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../public/publish-wizard.js',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/data-existing-cover|publish-background-status/);
+ assert.match(source,/<section class="publish-cover-slot" data-cover-slot>/);
+ for(const text of ['封面已选好。','先填写介绍，随后选择封面。','选择已有封面'])assert.doesNotMatch(source,new RegExp(text));
+ setLocale('en');
+ try{for(const text of ['封面','· 可以先选，没有就由我们画一张'])assert.doesNotMatch(t(text),chinese);}
+ finally{setLocale('zh-CN');}
+});

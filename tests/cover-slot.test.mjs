@@ -46,3 +46,21 @@ test('the English slot has no Chinese',()=>{
       assert.doesNotMatch(coverSlotHTML({...s,pending:false}),/[㐀-鿿]/);
   }finally{setLocale(was);}
 });
+
+test('the publish page wires the slot to the cover file, the capture window and a stale guard',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.match(site,/mountCoverSlot\(/);
+  assert.match(site,/openCaptureWindow\(/);
+  assert.match(site,/const useCoverFile=async\(file,input=null,origin='upload'\)=>/);
+  assert.match(site,/publishDraft\.coverOrigin=origin/);
+  assert.match(site,/useCoverFile\(file,null,origin\)/);
+  // A saved cover without an origin is an upload.
+  assert.match(site,/origin:coverFile\?publishDraft\.coverOrigin\|\|'upload':null/);
+  // The source is recorded when the window opens; a late choice for another source, or while publishing, is dropped.
+  assert.match(site,/const opened=sourceKey\(\),work=publishFile;/);
+  assert.match(site,/onUse:\(file,origin\)=>\{if\(publishPending\|\|sourceKey\(\)!==opened\|\|publishFile!==work/);
+  // The remove button and the slot's reset share one path.
+  assert.match(site,/\$\('#cover-file-remove'\)\.addEventListener\('click',async\(\)=>\{if\(publishPending\)return;await removeCover\(\);/);
+  assert.match(site,/onReset:\(\)=>\{void removeCover\(\);/);
+});
