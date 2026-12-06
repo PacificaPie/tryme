@@ -116,7 +116,7 @@ async function worksByIds(ids:string[],user:User) {
 async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Promise<any> {
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
-  if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
+  if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor','page'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
   const state=mine?mineWorkState(params.get('state')):'active';
   const query=discoverQuery(params),cursor=decodeDiscoverCursor(params.get('cursor'),query),scope=!user?'public-feed':mine?'mine:'+user.id+':'+state:query.following?'following:'+user.id:'public',asOf=cursor?.asOf||traversal?.asOf||iso();
   if(cursor&&(cursor.scope||'public')!==scope)fail(400,'INVALID_CURSOR','分页游标与当前列表不符，请重新加载');
@@ -145,7 +145,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   const after=cursor?' WHERE (feed_rank<? OR (feed_rank=? AND (created_at<? OR (created_at=? AND id<?))))':'';
   const afterValues=cursor?[cursor.last.rank,cursor.last.rank,cursor.last.createdAt,cursor.last.createdAt,cursor.last.id]:[];
   const results=await db().batch<Row>([
-    sql(selection+after+' ORDER BY feed_rank DESC,created_at DESC,id DESC LIMIT ?',...rankValues,...values,...afterValues,query.limit+1),
+    sql(selection+after+' ORDER BY feed_rank DESC,created_at DESC,id DESC LIMIT ? OFFSET ?',...rankValues,...values,...afterValues,query.limit+1,query.page?(query.page-1)*query.limit:0),
     sql('SELECT COUNT(*) n FROM ft_works w'+DISCOVERY_JOIN+' WHERE '+where,...values),
   ]);
   const page=results[0].results.slice(0,query.limit),last=page[page.length-1];
@@ -160,7 +160,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
   // provenance, moderation state or viewer-specific data cross this boundary.
   const publicWorks=()=>works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
-  const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
+  const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(query.page?{page:query.page}:{}),...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
   return traversal?{...result,positions:page.map(position)}:json(result);
 }
 async function publicFeedAPI(request:Request) {

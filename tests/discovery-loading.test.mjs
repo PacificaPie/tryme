@@ -336,3 +336,63 @@ test('every page of the Feed wears the dot matrix, an author\'s page does not, a
   assert.ok(plain.querySelector('#discovery-results'));assert.doesNotThrow(()=>broken.dispose());
 });
 
+
+test('看全部 pages by number alone: 12 a page, the page is in the query, a new tab starts at 1, and a page past the end shows the last',async t=>{
+  const f=fixture(t),scrolls=[];globalThis.window.scrollTo=options=>scrolls.push(options);
+  const tiles=count=>Array.from({length:count},(_,i)=>({id:'w'+i}));
+  const pager=()=>f.root.querySelector('.feed-pages'),pages=()=>pager().querySelectorAll('[data-page]').map(button=>[button.dataset.page,button.getAttribute('aria-current')]);
+  const param=(call,key)=>new URL(call.url,'https://site.test').searchParams.get(key);
+  await f.mount({mixed:true,shelves:true,initial:{view:'all',category:'game',page:'2'}});
+  assert.equal(param(f.calls[0],'page'),'2');assert.equal(param(f.calls[0],'limit'),'12');assert.equal(f.queries.length,0,'Opening a page does not rewrite the address');
+  f.calls[0].resolve({works:tiles(12),total:30,nextCursor:'next',page:2});await settle();
+  assert.equal(f.root.querySelector('#load-works').hidden,true,'看全部 has page numbers instead of 加载更多');
+  assert.equal(pager().hidden,false);assert.equal(pager().getAttribute('aria-label'),'页码');
+  assert.deepEqual(pages(),[['1',null],['2','page'],['3',null]],'1 2 3: the pages beside the current one are the steps back and forward');
+  assert.doesNotMatch(pager().innerHTML,/上一页|下一页|<svg/);
+  assert.equal(f.results().querySelector('[data-rendered-work]').getAttribute('aria-posinset'),'13','The first work of page 2 is the 13th');
+  // A number moves to that page and back to the top of the page.
+  pager().fire('click',pager().querySelectorAll('[data-page]').find(button=>button.dataset.page==='3'));
+  assert.equal(f.queries.at(-1).page,'3');assert.equal(param(f.calls.at(-1),'page'),'3');assert.deepEqual(scrolls.at(-1),{top:0});
+  f.calls.at(-1).resolve({works:tiles(6),total:30,nextCursor:null,page:3});await settle();
+  assert.deepEqual(pages(),[['1',null],['2',null],['3','page']]);
+  // Page 1 is the plain address.
+  pager().fire('click',pager().querySelectorAll('[data-page]').find(button=>button.dataset.page==='1'));
+  assert.equal(f.queries.at(-1).page,undefined);assert.equal(param(f.calls.at(-1),'page'),null);
+  f.calls.at(-1).resolve({works:tiles(12),total:30,nextCursor:'next'});await settle();
+  assert.deepEqual(pages()[0],['1','page']);
+  // A page the reader is on never asks again; another tab starts at its first page.
+  const before=f.calls.length;pager().fire('click',pager().querySelectorAll('[data-page]').find(button=>button.getAttribute('aria-current')==='page'));assert.equal(f.calls.length,before);
+  pager().fire('click',pager().querySelectorAll('[data-page]').find(button=>button.dataset.page==='2'));f.calls.at(-1).resolve({works:tiles(12),total:30,nextCursor:'next',page:2});await settle();
+  f.root.querySelectorAll('[data-filter]').find(button=>button.dataset.filter==='website').fire('click');
+  assert.equal(f.queries.at(-1).category,'website');assert.equal(f.queries.at(-1).page,undefined);assert.equal(param(f.calls.at(-1),'page'),null);
+  // One page needs no numbers.
+  f.calls.at(-1).resolve({works:tiles(5),total:5,nextCursor:null});await settle();assert.equal(pager().hidden,true);
+  // Works were taken down since the link was made: a page past the end opens the last one.
+  await f.mount({mixed:true,shelves:true,initial:{view:'all',category:'game',page:'9'}},new Element());
+  f.calls.at(-1).resolve({works:[],total:30,nextCursor:null,page:9});await settle();
+  assert.equal(param(f.calls.at(-1),'page'),'3');
+});
+
+test('many pages keep the first, the last and the ones next to the current, with a gap between',async t=>{
+  const f=fixture(t);await f.mount({mixed:true,shelves:true,initial:{view:'all',category:'game',page:'10'}});
+  f.calls[0].resolve({works:[{id:'a'}],total:240,nextCursor:null,page:10});await settle();
+  const pager=f.root.querySelector('.feed-pages'),numbers=html=>[...html.matchAll(/data-page="(\d+)"[^>]*>(\d+|…)</g)].map(match=>match[2]);
+  assert.deepEqual(numbers(pager.innerHTML),['1','9','10','11','20']);assert.equal((pager.innerHTML.match(/feed-page-gap/g)||[]).length,2);
+  const at=async(page,total)=>{const root=new Element();await f.mount({mixed:true,shelves:true,initial:{view:'all',category:'game',page}},root);f.calls.at(-1).resolve({works:[{id:'a'}],total,nextCursor:null});await settle();return numbers(root.querySelector('.feed-pages').innerHTML);};
+  for(const [page,expected] of [['1',['1','2','3','4','5','20']],['3',['1','2','3','4','5','20']],['18',['1','16','17','18','19','20']],['20',['1','16','17','18','19','20']]])assert.deepEqual(await at(page,240),expected,page);
+  assert.deepEqual(await at('4',84),['1','2','3','4','5','6','7'],'Seven pages or fewer are all shown');
+});
+
+test('only 看全部 is paged: the front page, a creator\'s works and a plain list keep 加载更多, and a page number elsewhere is ignored',async t=>{
+  const f=fixture(t);await f.mount({mixed:true,initial:{page:'3'}});
+  assert.equal(new URL(f.calls[0].url,'https://site.test').searchParams.get('page'),null);
+  f.calls[0].resolve({works:[{id:'a'}],total:30,nextCursor:'next'});await settle();
+  assert.equal(f.root.querySelector('#load-works').hidden,false);assert.equal(f.root.querySelector('.feed-pages').hidden,true);
+});
+
+test('a page number is a round button as wide as every button is tall',async()=>{
+  const {readFile}=await import('node:fs/promises'),css=await readFile(new URL('../public/theme.css',import.meta.url),'utf8'),site=await readFile(new URL('../public/site.css',import.meta.url),'utf8');
+  const tall=Number(/\.button,button\{min-height:(\d+)px/.exec(site)[1]),rule=/\.discovery-page \.feed-pages button\{([^}]*)\}/.exec(css)[1];
+  assert.equal(Number(/min-width:(\d+)px/.exec(rule)[1]),tall,'The current page is a circle, not an oval');assert.equal(Number(/(?:^|;)height:(\d+)px/.exec(rule)[1]),tall);
+  assert.match(rule,/border-radius:999px/);assert.doesNotMatch(css,/feed-page-step/,'No 上一页 / 下一页 left');
+});
