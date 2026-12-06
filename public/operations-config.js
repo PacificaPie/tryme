@@ -13,7 +13,7 @@ export function mountConfigManager(root,{api,notice}){
     $('.config-editor').innerHTML=`<div class="config-heading"><h2>${esc(d.label)}</h2><button class="button" type="button" data-config-refresh>刷新配置</button></div><p class="config-description">${esc(d.description)}</p>
       ${d.blockedByDeployment?'<p class="config-warning">这项功能已被部署层关闭。此处开启后也不会绕过部署限制。</p>':''}
       <form id="config-form"><label>${d.type==='text'?'提示词内容':'配置值'}${d.type==='text'?`<textarea name="value" aria-label="提示词内容" minlength="${d.min}" maxlength="${d.max}" spellcheck="false">${esc(value)}</textarea>`:d.type==='boolean'?`<select name="value" aria-label="配置值"><option value="true" ${value?'selected':''}>开启</option><option value="false" ${value?'':'selected'}>关闭</option></select>`:`<input name="value" aria-label="配置值" type="number" min="${d.min}" max="${d.max}" step="1" required value="${value}">`}</label>
-      <div class="config-meta"><span id="config-source">${draft===null?'使用默认值':'自定义配置'}</span><span>当前版本 ${d.revision?'v'+d.revision:'初始版本'}</span><span>${d.type==='text'?`${String(value).length} / ${d.max} 字`:d.type==='integer'?`范围 ${d.min}–${d.max}`:''}</span></div>
+      <div class="config-meta"><span id="config-source">${draft===null?'使用默认值':'自定义配置'}</span><span>当前版本 ${d.revision?'v'+d.revision:'初始版本'}</span><span id="config-length">${d.type==='text'?`${String(value).length} / ${d.max} 字`:d.type==='integer'?`范围 ${d.min}–${d.max}`:''}</span></div>
       <div class="config-actions"><button type="button" class="button quiet" data-config-default>恢复默认值</button><button type="button" class="button" data-config-compare>预览改动</button></div>
       <div class="config-diff" hidden><div><h3>当前生效</h3><pre data-diff-current></pre></div><div><h3>发布后</h3><pre data-diff-next></pre></div></div>
       <div class="config-publish"><label>修改原因<textarea name="reason" aria-label="配置修改原因" maxlength="1000" required placeholder="说明调整目的，便于之后比较和恢复"></textarea></label><p class="config-status" role="alert"></p><button class="button primary" type="submit">发布配置</button><p>发布后对新请求生效。未发布的修改不会影响线上。</p></div></form>
@@ -30,10 +30,11 @@ export function mountConfigManager(root,{api,notice}){
   }
   function lock(value){busy=value;root.querySelectorAll('button,input,textarea,select').forEach(el=>el.disabled=value);}
   const canDiscard=()=>!dirty||confirm('有未发布的修改，仍要切换或刷新配置吗？');
+  function updateLength(){if(selected.type==='text')$('#config-length').textContent=String(draft??selected.default).length+' / '+selected.max+' 字';}
   function readDraft(){
     const form=$('#config-form'),value=form.elements.value.value;
     draft=selected.type==='boolean'?value==='true':selected.type==='integer'?Number(value):value;
-    dirty=true;pending=null;$('#config-source').textContent='未发布的修改';$('.config-diff').hidden=true;
+    dirty=true;pending=null;updateLength();$('#config-source').textContent='未发布的修改';$('.config-diff').hidden=true;
   }
   root.addEventListener('input',e=>{if(!busy&&e.target.name==='value')readDraft();});
   root.addEventListener('change',e=>{if(!busy&&e.target.name==='value')readDraft();});
@@ -43,9 +44,9 @@ export function mountConfigManager(root,{api,notice}){
     else if(button.dataset.configGroup){if(!canDiscard())return;group=button.dataset.configGroup;dirty=false;root.querySelectorAll('[data-config-group]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.configGroup===group)));menu();await load(entries.find(d=>d.group===group).key);}
     else if(button.dataset.configKey){if(canDiscard())await load(button.dataset.configKey);}
     else if(button.hasAttribute('data-config-refresh')){if(canDiscard())await load(selected.key);}
-    else if(button.hasAttribute('data-config-default')){draft=null;dirty=true;pending=null;const input=$('#config-form').elements.value;input.value=String(selected.default);$('#config-source').textContent='待发布：恢复默认值';$('.config-diff').hidden=true;}
+    else if(button.hasAttribute('data-config-default')){draft=null;dirty=true;pending=null;const input=$('#config-form').elements.value;input.value=String(selected.default);updateLength();$('#config-source').textContent='待发布：恢复默认值';$('.config-diff').hidden=true;}
     else if(button.hasAttribute('data-config-compare')){$('[data-diff-current]').textContent=display(selected.effective);$('[data-diff-next]').textContent=display(selected.blockedByDeployment?false:draft??selected.default);$('.config-diff').hidden=false;}
-    else if(button.dataset.restoreVersion){const row=history.find(h=>h.revision===Number(button.dataset.restoreVersion));if(!row)return;draft=row.value;dirty=true;pending=null;$('#config-form').elements.value.value=String(draft??selected.default);$('#config-source').textContent='待发布：恢复到 v'+row.revision;$('.config-diff').hidden=true;error('已载入旧版本。填写原因并发布后才会生效。');$('#config-form').scrollIntoView({block:'start',behavior:'smooth'});}
+    else if(button.dataset.restoreVersion){const row=history.find(h=>h.revision===Number(button.dataset.restoreVersion));if(!row)return;draft=row.value;dirty=true;pending=null;$('#config-form').elements.value.value=String(draft??selected.default);updateLength();$('#config-source').textContent='待发布：恢复到 v'+row.revision;$('.config-diff').hidden=true;error('已载入旧版本。填写原因并发布后才会生效。');$('#config-form').scrollIntoView({block:'start',behavior:'smooth'});}
     else if(button.hasAttribute('data-config-more')&&next){const key=selected.key,turn=epoch;button.disabled=true;try{const data=await api('/api/operations/config/'+key+'?before='+next);if(turn!==epoch||selected.key!==key)return;history.push(...data.history);$('#config-history-list').insertAdjacentHTML('beforeend',historyMarkup(data.history));next=data.next;button.hidden=!next;}catch(e){error(e.message);}finally{button.disabled=false;}}
   });
   root.addEventListener('submit',async e=>{

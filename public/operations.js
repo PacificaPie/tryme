@@ -110,7 +110,7 @@ $('#detail').addEventListener('submit',async e=>{
 });
 async function section(name){
   if(busy)return;
-  const config=name==='config';
+  const config=name==='config';notice(config?'配置修改发布后对新请求生效。':'找到作品后，点击打开详情。');
   $('#works-section').hidden=config;$('#config-section').hidden=!config;
   document.querySelectorAll('[data-section]').forEach(el=>{el.classList.toggle('active',el.dataset.section===name);if(el.dataset.section===name)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   history.replaceState(null,'',location.pathname+location.search+(config?'#config':''));
