@@ -800,7 +800,9 @@ test('describe output: JSON with one line, quotes and fences removed; anything e
   assert.deepEqual(describeOutput('{"desc":"「躲开方块，\\n撑得越久越好。」"}'),{desc:'躲开方块， 撑得越久越好。'});
   assert.deepEqual(describeOutput('```json\n{"desc":" 躲开方块，撑得越久越好。 "}\n```'),{desc:'躲开方块，撑得越久越好。'});
   assert.deepEqual(describeOutput('好的：{"desc":"Dodge the blocks."} 完'),{desc:'Dodge the blocks.'});
-  assert.equal(Array.from(describeOutput(JSON.stringify({desc:'长'.repeat(300)})).desc).length,120);
+  assert.equal(Array.from(describeOutput(JSON.stringify({desc:'长'.repeat(300)})).desc).length,40);
+  assert.equal(describeOutput(JSON.stringify({desc:'go '.repeat(30)}),'en').desc.split(' ').length,20);
+  assert.equal(Array.from(describeOutput(JSON.stringify({desc:'🌟'.repeat(80)})).desc).length,40);
   for(const bad of ['','not json','{"desc":""}','{"desc":"   "}','{"desc":3}','[]','{"text":"x"}'])
     assert.throws(()=>describeOutput(bad),error=>error.code==='AI_BAD_OUTPUT',bad);
 });
@@ -856,4 +858,50 @@ test('published prompts, feature switches and quotas affect the next AI request 
   await edit('enabled.polish',false);assert.equal((await h.capabilities()).polish.enabled,false);assert.equal((await h.polish()).status,503);assert.equal(h.calls.length,2);
   await edit('enabled.polish',true,1);await edit('limit.polish',null,2);await edit('prompt.polish',null,1);
   assert.equal((await h.polish()).status,200);assert.equal(JSON.parse(h.calls[2].init.body).messages[0].content,POLISH_SYSTEM_PROMPT);
+});
+
+test('describe uses audited runtime prompt, switches and shared quotas; deployment restrictions still win',async t=>{
+  const vars={...WITH_DEEPSEEK},pages=[],h=harness(t,vars,{readPage:async url=>{pages.push(url);return '<p>点击星星连成星座</p>';}});
+  h.state.respond=()=>chat(GOOD_DESC);
+  const edit=async(key,value,expectedRevision=0)=>{const r=await h.f.api('/api/operations/config/'+key,{owner:REVIEWER,method:'POST',body:{value,expectedRevision,reason:'Describe integration fixture'}});assert.equal(r.status,200,JSON.stringify(r));return r;};
+  const prompt='根据提供的作品材料，用自然的语言介绍用途；请遵守指定的语言和一句话长度。';
+  await edit('prompt.describe',prompt);
+  for(const country of ['US','CN','HK','MO'])assert.equal((await h.describe(undefined,{country,owner:country})).status,200);
+  const sent=JSON.parse(h.calls[0].init.body);assert(sent.messages[0].content.startsWith(prompt));assert(sent.messages[0].content.includes('"desc"'));
+  assert(h.ledger().every(row=>row.kind==='describe'&&row.provider==='deepseek'&&row.status==='done'));
+  assert(!JSON.stringify(h.ledger()).includes('方块小跑'),'Material/output are never stored in the usage ledger');
+  await edit('limit.describe',1);await h.describe();failed(await h.describe(),429,'AI_LIMIT');
+  await edit('limit.siteText',5);failed(await h.describe(undefined,{owner:OTHER}),429,'AI_LIMIT');failed(await h.polish(undefined,{owner:OTHER}),429,'AI_LIMIT');
+  await edit('enabled.describe',false);
+  const calls=h.calls.length;
+  failed(await h.describe({url:'https://game.example.org/'}),503,'AI_UNAVAILABLE');assert.deepEqual(pages,[]);
+  await edit('enabled.describe',true,1);await edit('limit.siteText',null,1);await edit('limit.describe',null,1);await edit('prompt.describe',null,1);
+  assert.equal((await h.describe()).status,200);assert.equal(JSON.parse(h.calls.at(-1).init.body).messages[0].content,DESCRIBE_SYSTEM_PROMPT);
+  for(const setting of ['describe','all','descrbe']){
+    vars.FUNTRACK_AI_DISABLED=setting;
+    assert.equal((await h.capabilities(undefined,{all:true})).describe.enabled,false);
+    failed(await h.describe(),503,'AI_UNAVAILABLE');
+    const configs=await h.f.api('/api/operations/config',{owner:REVIEWER});
+    // The fixture router has its own bindings; the service's deployment gating is tested above.
+    assert(configs.configs.some(c=>c.key==='enabled.describe'));
+  }
+  vars.FUNTRACK_AI_DISABLED='';vars.FUNTRACK_AI_ENABLED_PROVIDERS='openai,ark';failed(await h.describe(),503,'AI_UNAVAILABLE');
+  vars.FUNTRACK_AI_ENABLED_PROVIDERS='openai,ark,deepseek';delete vars.DEEPSEEK_API_KEY;failed(await h.describe(),503,'AI_UNAVAILABLE');
+  assert.equal(h.calls.length,calls+1);
+  const history=await h.f.api('/api/operations/config/prompt.describe',{owner:REVIEWER});
+  assert.deepEqual(history.history.map(r=>[r.revision,r.value,r.actorId]),[[2,null,REVIEWER],[1,prompt,REVIEWER]]);
+});
+
+test('describe is authenticated and CSRF-protected; concurrent quota reservations and failed calls use the existing ledger',async t=>{
+  const f=fixture(t);
+  assert.equal((await handleAPI(new Request('https://site.test/api/ai/describe',{method:'POST'}))).status,401);
+  assert.equal((await f.api('/api/ai/describe',{method:'POST',body:{},extraHeaders:{'X-Funtrack-CSRF':'0'}})).status,403);
+  const h=harness(t,{...WITH_DEEPSEEK,FUNTRACK_AI_DESCRIBE_DAILY:'2'});
+  h.state.respond=async()=>{await new Promise(resolve=>setTimeout(resolve,10));return chat(GOOD_DESC);};
+  const burst=await Promise.all(Array.from({length:5},()=>h.describe()));
+  assert.deepEqual(burst.map(r=>r.status).sort(),[200,200,429,429,429]);assert.equal(h.calls.length,2);
+  h.state.respond=()=>refusal('temporary',503);failed(await h.describe(undefined,{owner:OTHER}),502,'AI_UPSTREAM');
+  assert.equal((await h.capabilities({owner:OTHER},{all:true})).describe.remaining,2);
+  h.state.respond=()=>chat(GOOD_DESC);assert.equal((await h.describe(undefined,{owner:OTHER})).status,200);
+  assert.deepEqual(h.ledger().map(r=>r.status),['done','done','failed','done']);
 });

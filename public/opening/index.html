@@ -1,9 +1,32 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
 <title>TryMe</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Jost:wght@400&family=Noto+Sans+SC:wght@300;400&family=Noto+Serif+SC:wght@600;900&display=swap">
+<script>window.OpeningResourcesStartedAt=performance.now();</script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="preload" href="fonts/bigshouldersdisplay-normal-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/instrumentserif-italic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/instrumentserif-normal-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrainsmono-normal-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jost-normal-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/notosanssc-normal-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/notoserifsc-normal-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="img/plum.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="img/loop.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="img/salt-run.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="img/quill.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="img/tofu.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="img/portrait.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/citadel.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/giza.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/magma.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/neon.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/redhood.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/sakura.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/sandstorm.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/slipway.jpg" as="image" fetchpriority="low">
+<link rel="preload" href="works/witch.jpg" as="image" fetchpriority="low">
 <style>
 /* 版式：整屏一块银幕，画面全在 WebGL 里。放的过程中画面上只有开头的计数和右下角两个按钮，最后出现首页的标题和按钮。
    界面只有三种颜色：骨白、墨、朱红。名片上的暖黄只属于那座城自己的灯，界面不用。 */
@@ -95,6 +118,7 @@ button{font:inherit}
 .home h1{margin-bottom:0}
 .ui{padding-bottom:112px}
 </style>
+</head><body>
 
 <div class="stage" id="stage">
   <canvas id="gl" role="img" aria-label="开屏动画：一条不剪的推轨镜头穿过同一位创作者的三间展厅，灯一段一段亮起，墙上的作品从抖点醒成彩色；整个画面碎成像素点散开，再收拢成一张黑色的名片；名片上街道的刻线亮起来，九栋小楼顶出来，每栋楼的橱窗里是一件作品，再收回名片；名片翻面，另一面是创作者的点阵头像、简介、数字和二维码，点击探索作品进入主页"></canvas>

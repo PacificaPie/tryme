@@ -85,7 +85,7 @@ test('migration preserves historical rows and old-client retries without guessin
   f.database.prepare('INSERT INTO ft_comments(id,work_id,author_id,author_name,body,parent_id,created_at,idempotency_key,request_hash) VALUES(?,?,?,?,?,NULL,?,?,?)').run(id,work.id,OTHER,'Reader',body,'2026-01-01T00:00:00.000Z',key,legacyHash);
   const historical=f.database.prepare('SELECT * FROM ft_comments WHERE id=?').get(id);
   f.migrate();
-  assert.deepEqual({...f.database.prepare('SELECT * FROM ft_comments WHERE id=?').get(id)},{...historical,version_id:null});
+  assert.deepEqual({...f.database.prepare('SELECT * FROM ft_comments WHERE id=?').get(id)},{...historical,version_id:null,reply_to_id:null,reply_to_author_id:null});
   assert.equal((await f.version(work.id)).status,201);
   const retry=await post(f,work,{body},{key});assert.equal(retry.status,200);assert.equal(retry.comment.id,id);
   assert.deepEqual(versionContext(retry.comment),{versionId:null,version:null});
