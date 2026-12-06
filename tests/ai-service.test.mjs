@@ -35,7 +35,7 @@ const portraitForm=(photo=jpeg(),consent='1')=>{const form=new FormData();if(pho
 const coverForm=(image=png(),fields={})=>{const form=new FormData();if(image)form.set('image',new File([image],'shot.png',{type:'image/png'}));for(const [name,value] of Object.entries(fields))form.set(name,value);return form;};
 
 function harness(t,vars=BOTH,{through=Infinity}={}){
-  const f=fixture(t,{through}),calls=[],formLimits=[];
+  const f=fixture(t,{through,bindings:{FUNTRACK_ADMIN_IDS:REVIEWER}}),calls=[],formLimits=[];
   const state={respond:url=>url.endsWith('/chat/completions')?chat(GOOD_POLISH):picture()};
   // Checked on every outbound call: a key travels only in the Authorization header, only to its own provider.
   // The service turns anything thrown here into AI_UPSTREAM, so a violation is kept and raised again by `call`.
@@ -604,8 +604,8 @@ test('before migration 0027 is applied, configured keys report the helpers as of
   assert.equal(h.calls.length,0);
   // Any other database fault is not hidden.
   const broken=createAiService({db:()=>({prepare(){throw new Error('D1 unavailable');},batch(){throw new Error('D1 unavailable');}}),env:()=>BOTH,bodyJSON:async request=>request.json(),readForm:async request=>request.formData(),json:value=>Response.json(value),fetchImpl:()=>{throw new Error('No call');}});
-  await assert.rejects(broken.handle(new Request('https://site.test/api/ai/capabilities'),{id:OWNER}),/D1 unavailable/);
-  await assert.rejects(broken.handle(new Request('https://site.test/api/ai/polish',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"name":"x"}'}),{id:OWNER}),/D1 unavailable/);
+  await assert.rejects(broken.handle(new Request('https://site.test/api/ai/capabilities'),{id:OWNER}),{code:'CONFIG_UNAVAILABLE',status:503});
+  await assert.rejects(broken.handle(new Request('https://site.test/api/ai/polish',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"name":"x"}'}),{id:OWNER}),{code:'CONFIG_UNAVAILABLE',status:503});
 });
 
 test('nothing but the ledger row is written: no photo, screenshot, prompt material or output',async t=>{
@@ -750,4 +750,16 @@ test('DeepSeek alone has no image capability; no key or no explicit activation s
   assert((await h.capabilities()).polish.enabled);assert.equal((await h.cover()).status,503);assert.equal(h.calls.length,0);
   h.state.respond=()=>refusal('bad_key',401);assert.equal((await h.polish()).status,502);assert.equal(h.calls.length,1);assert.equal(h.ledger()[0].status,'failed');
   assert(!JSON.stringify(aiProviders({DEEPSEEK_API_KEY:DEEPSEEK_KEY})).includes(DEEPSEEK_KEY));
+});
+
+test('published prompts, feature switches and quotas affect the next AI request without restarting',async t=>{
+  const h=harness(t),prompt='请使用简洁亲切的中文，为初次体验作品的用户介绍用途，不编造功能。';
+  const edit=async(key,value,expectedRevision=0)=>{const r=await h.f.api('/api/operations/config/'+key,{owner:REVIEWER,method:'POST',body:{value,expectedRevision,reason:'Verify next request configuration'}});assert.equal(r.status,200,JSON.stringify(r));return r;};
+  await edit('prompt.polish',prompt);assert.equal((await h.polish()).status,200);
+  const sent=JSON.parse(h.calls[0].init.body);assert(sent.messages[0].content.startsWith(prompt));assert(sent.messages[0].content.includes('"desc"'));assert(sent.messages[1].content.includes('方块小跑'));
+  await edit('limit.polish',1);assert.equal((await h.capabilities()).polish.remaining,0);assert.equal((await h.polish()).status,429);assert.equal(h.calls.length,1);
+  await edit('limit.polish',2,1);assert.equal((await h.polish()).status,200);assert.equal(h.calls.length,2);
+  await edit('enabled.polish',false);assert.equal((await h.capabilities()).polish.enabled,false);assert.equal((await h.polish()).status,503);assert.equal(h.calls.length,2);
+  await edit('enabled.polish',true,1);await edit('limit.polish',null,2);await edit('prompt.polish',null,1);
+  assert.equal((await h.polish()).status,200);assert.equal(JSON.parse(h.calls[2].init.body).messages[0].content,POLISH_SYSTEM_PROMPT);
 });

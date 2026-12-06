@@ -31,7 +31,7 @@ export async function startOperationsPreview(port=8907){
       const file=resolve(root,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(root))throw Error('Not found');
       let bytes=await readFile(file);
       if(url.pathname==='/operations.html')bytes=Buffer.from(bytes.toString().replace('</body>','<p style="margin:0;padding:12px 24px;background:#303c23;color:white;font:12px system-ui">LOCAL FIXTURE · 合成身份 + 实际 API / SQLite · 非生产</p></body>'));
-      res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream')+'; charset=utf-8'});res.end(bytes);
+      res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'}[extname(file)]||'application/octet-stream')+'; charset=utf-8'});res.end(bytes);
     }catch(error){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:error.message}}));}
   });
   await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));

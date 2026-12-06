@@ -1,4 +1,4 @@
-# 最小作品运营后台
+# 作品运营后台
 
 入口：`/operations.html`。管理员登录后，账号菜单出现「运营后台」。非管理员和游客无法读取作品列表、详情、审计或执行操作；静态页面不包含用户数据。
 
@@ -9,7 +9,7 @@
 3. 在目标 Worker 的服务端绑定中显式配置 `FUNTRACK_ADMIN_IDS`，以逗号或空白分隔**已验证的应用用户 ID**。Clerk 身份形如 `clerk:user_...`，不能填写邮箱、昵称或裸 `user_...`。默认空值拒绝所有管理员请求。管理员可见的 `/api/me` 响应提供自己的 `user.id`；管理员名单由部署维护者核实后配置。
 4. 用授权账号打开后台，核对当前账号与作品身份。无配置时 `/api/operations` 返回 `403 OPERATIONS_FORBIDDEN`。
 
-本 PR 不配置任何真实管理员、不运行远程迁移、不合并或部署，也不处置真实内容。PR #44 的违规访问封禁及其他运维修改没有移植。
+管理员由部署维护者核实应用身份后配置。部署迁移保留现有名单；静态页面不能授予权限。
 
 ## 操作语义
 
@@ -28,7 +28,7 @@
 ## API、审计与并发
 
 - `GET /api/operations`：授权能力、当前操作者 ID、合法分类、加权上限。
-- `GET /api/operations/works?q=...&state=...&before=...&limit=24`：作品名/ID、作者名/ID 字面搜索；状态筛选；按作品内部序号倒序做 keyset 分页，每页最多 48 件。
+- `GET /api/operations/works?q=...&state=...&category=...&source=...&sort=...&before=...&limit=25`：作品名/ID、作者名/ID 字面搜索；可组合状态、分类和来源筛选。`source` 为 html/url，`sort` 为 newest/oldest；按作品内部序号做 keyset 分页，每页最多 100 件，API 未指定时保持 24 件。
 - `GET /api/operations/works/:id?before=...`：当前状态和每页 30 条审计，返回下一页游标。
 - `POST /api/operations/works/:id`：`action`、必填 `reason`、`expected: {work, discovery, operations}`；分类操作另带 `category`，推荐操作另带 `boost` 与布尔 `excluded`。拒绝其他字段。
 
@@ -75,3 +75,11 @@ node tests/integration/operations-preview.mjs 8907
 `POST /api/operations/works/:id/cover` 接受 multipart：`cover`、`reason`、JSON 字符串 `expected`（work / discovery / operations）。继续要求管理员、CSRF、账号核对和幂等 key。归档作品拒绝更新。R2 使用新的不可变对象名并计入上传额度；SQL 单次 INSERT 检查三个版本，触发器原子创建 metadata、推进当前指针和写入不可修改的 `ft_operation_cover_actions`。与旧审计表共享幂等 key 边界；详情将两类记录按作品运营 revision 合并分页，`before` 使用返回的 `next` 游标。
 
 部署不会自动授予管理员权限，仍须显式配置已核实的 `FUNTRACK_ADMIN_IDS`。回滚应用可保留 0030 表和触发器；旧 UI 不显示封面审计，但封面和历史快照仍可正常读取。
+
+## 后台布局与配置管理（2026-12-06）
+
+使用主站的深色主题、品牌标识、字体、按钮与颜色变量。作品采用紧凑表格，支持每页 25 / 50 / 100 件、组合筛选、重置和前后翻页；URL 保留筛选条件。详情和审计按需在抽屉中读取。不会一次下载全站作品或依赖深页 OFFSET；字面关键词搜索仍使用子串匹配，尚未实现全文检索或任意页码跳转。
+
+左侧「AI 动态配置」管理提示词、功能开关和每日额度。读写都使用同一管理员权限、CSRF、账号核对；修改先预览并填写原因，发布后下一次请求读取。历史版本的「载入」只填入草稿，必须再次发布才生效。迁移与回滚见 [运行配置说明](runtime-config-2026-12-06.md)。
+
+新增浏览器验收：`node tests/integration/operations-config-browser.mjs`，与作品浏览器验收分别运行，沿用 `PLAYWRIGHT_MODULE` 和本地 fixture。
