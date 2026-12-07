@@ -15,12 +15,7 @@ import { openCaptureWindow } from './capture-window.js';
 import { shootInFrame, shootOnServer } from './work-shot.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
-import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
-import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
-import { publishPromptsMarkup, mountPublishPrompts } from './publish-prompts.js';
-import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
-import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
 import { safePreviewURL } from './video-preview.js';
 import {playWording,opensInline} from './play-wording.js';
@@ -48,7 +43,6 @@ import { renderCardCoverUpdates } from './card-cover-updates.js';
 import { mountTemplateExperience } from './card-template-experience.js';
 import { createRemixDraft, remixStyle, remixActionLabel } from './card-remix.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
-import { cardFaceStepMarkup, mountCardFaceStep } from './card-face-step.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
 import { CARD_TEMPLATES, NEW_CARD_TEMPLATE, NEW_CARD_STYLE, earlierTemplateNotice, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
@@ -59,13 +53,27 @@ import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress } from './site-frame.js';
 import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
-import { mountAnalytics } from './analytics.js';
-import { renderVersioning, disposeVersioning, hasPendingVersionMutation } from './versioning.js';
-import { renderWorkEdit, disposeWorkEdit, hasPendingWorkEdit } from './work-edit.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
 import {setUploadCapabilities,uploadSizeHint} from './import-status.js';
+// Keep authoring tools out of the browsing module graph. Load only the route's tools;
+// the route-number check below prevents a late import from mounting a departed page.
+let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts,
+  publishAiCoverMarkup, mountPublishAi, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
+  mountAnalytics, renderVersioning, renderWorkEdit;
+let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
+async function loadRouteTools(path){
+  try{
+  if(path==='/publish'){
+    const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
+    [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts},{publishAiCoverMarkup,mountPublishAi},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+  }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
+  else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
+  else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
+  else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
+  }catch(error){error.reloadDocument=true;throw error;}
+}
 let templateExperiencePanel=null, notificationPage=null;
 registerMessages({'名片会自动使用你的最新个人资料。':'Your card automatically uses your latest profile.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
@@ -212,7 +220,7 @@ function studio(content){return `<div class="page studio-page"><div class="studi
 function cardsPage(content,tab='mine'){return `<div class="page cards-page ${tab==='mine'?'card-builder-page':''}">${content}</div>`;}
 function cardBuilderTop(saved=null){return `<div class="card-builder-top"><a class="back" href="#/cards">← ${t("返回名片管理")}</a>${saved?`<a class="text-link" href="#/card/${encodeURIComponent(saved.id)}">${t("我的已保存名片")} ↗</a>`:''}</div>`;}
 function cardProfile(card){return {signature:typeof card.signature==='string'?card.signature:'',headline:typeof card.headline==='string'?card.headline:'',website:safeExternal(card.website),backStyle:['ink','ivory','cobalt'].includes(card.backStyle)?card.backStyle:'ink'};}
-function pageError(error){if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow"><section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="reload">${t("重试")}</button></section></div>`;}
+function pageError(error){if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow"><section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="${error.reloadDocument?'reload-document':'reload'}">${t("重试")}</button></section></div>`;}
 function head(title,subtitle='',action=''){return `<div class="page-head"><div><h1>${esc(title)}</h1>${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>${action}</div>`;}
 function saveCardDraft(){for(const key of ['name','bio','headline','website','avatarUrl'])delete cardDraft[key];write(storage.card,cardDraft);}
 function syncCardPreview(user){
@@ -298,6 +306,8 @@ async function renderRoute(options={}){
     const welcome=me&&onboardingRoute(onboardingState,r.path);
     if(welcome){location.replace('#'+welcome);return;}
     if(!me&&(r.path!=='/feed'||r.params.get('following')==='1')){applyHTML(pageError(new ApiError('',401)),number);return;}
+    await loadRouteTools(r.path);
+    if(number!==routeNumber)return;
     if(r.path==='/welcome')onboardingPanel=mountOnboarding(main,{route:r,user:me,state:onboardingState,api,render:html=>applyHTML(html,number),esc,current:()=>number===routeNumber&&me?.id===draftOwner,onSaved:result=>{me=result.user;onboardingState=result.onboarding;identity();syncCardPreview(me);},onBrowse:()=>onboardingInvitation.dismiss(me),go});
     else if(r.path==='/feed')await renderDiscover(r,number);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
@@ -1014,6 +1024,7 @@ document.addEventListener('click',async event=>{
   const creation=$('.creation-menu');if(creation&&(!creation.contains(event.target)||event.target.closest('a')))creation.open=false;
   const edit=event.target.closest('[data-edit-profile]');if(edit&&!edit.closest('.creator-home-page'))editProfile();
   const outbound=event.target.closest('[data-outbound]');if(outbound)postAction('outbound_click',{workId:outbound.dataset.outbound,versionId:outbound.dataset.version});
+  if(event.target.closest('[data-action="reload-document"]')){location.reload();return;}
   const button=event.target.closest('[data-action="reload"]');if(button){authChecked=false;clearDiscovery();renderRoute();}
   const like=event.target.closest('[data-like]');if(like)toggleLike(like.dataset.like);
   const share=event.target.closest('[data-share-url]');if(share)shareLink(share.dataset.shareTitle,share.dataset.shareUrl,share.dataset.shareText);

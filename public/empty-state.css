@@ -36,3 +36,26 @@
 @media(max-width:720px){.sign-in-page{padding:36px 22px 48px}.sign-in-state{min-height:calc(100svh - 152px)}.sign-in-art{max-width:470px;margin-bottom:34px}.sign-in-cover{padding:4px;border-radius:11px}.sign-in-cover svg{border-radius:6px}.sign-in-copy h1{font-size:26px}.sign-in-action{margin-top:22px}}
 @media(max-height:660px) and (min-width:721px){.sign-in-art{width:400px;margin-bottom:28px}.sign-in-page{padding-top:24px;padding-bottom:32px}.sign-in-state{min-height:calc(100svh - 124px)}}
 @media(prefers-reduced-motion:reduce){.sign-in-art,.sign-in-copy{animation:none}}
+
+/* Reserve the same banner and row geometry while individual Feed reads finish. */
+.discovery-page .feed-home.feed-home-pending #discovery-results,.discovery-page .feed-home.feed-home-pending .feed-pagination{display:none}
+.feed-hero-placeholder .feed-hero-frame,.feed-hero-placeholder .feed-hero-slide{background:var(--hero-ink,#0e0f12)}
+.loading-line{display:block;width:35%;height:12px;border-radius:6px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.feed-hero-placeholder .loading-line{background:#ece9e226;margin:16px 0;color:#ece9e2}
+.feed-hero-placeholder .loading-line-title{height:38px;width:72%}
+.feed-shelf-placeholder .feed-shelf-head{height:32px;align-items:center}
+.feed-shelf-placeholder .skeleton-work{min-width:0}
+.feed-shelf-placeholder .skeleton-work>div{aspect-ratio:1.5;border-radius:16px;background:var(--surface-hover,#eee)}
+.feed-shelf-placeholder .skeleton-work>span{display:block;background:var(--surface-hover,#eee);height:12px;width:70%;margin-top:14px;border-radius:6px}
+.feed-shelf-placeholder .skeleton-work>span:last-child{width:40%}
+.feed-home-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;color:var(--text-secondary);font-size:13px}
+.feed-hero-placeholder .loading-line,.feed-shelf-placeholder .skeleton-work{animation:loading-breathe 1.8s ease-in-out .16s infinite}
+@keyframes loading-breathe{50%{opacity:.5}}
+.route-loading:has(.skeleton-feed){padding-top:24px}
+.skeleton-feed{opacity:1;animation:none}
+.skeleton-feed .loading-line{aspect-ratio:auto;border-radius:6px}
+@media(prefers-reduced-motion:reduce){.feed-hero-placeholder .loading-line,.feed-shelf-placeholder .skeleton-work{animation:none}}
+/* The route status sits inside the reserved banner instead of adding a row above it. */
+.route-loading:has(.skeleton-feed){padding-top:34px;position:relative}
+.route-loading:has(.skeleton-feed) .loading-caption{position:absolute;z-index:1;top:54px;left:56px;right:56px;margin:0;color:#ece9e2}
+@media(max-width:720px){.route-loading:has(.skeleton-feed){padding-top:24px}.route-loading:has(.skeleton-feed) .loading-caption{top:40px;left:36px;right:36px}}

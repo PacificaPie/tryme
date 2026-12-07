@@ -29,7 +29,7 @@ function routeFixture(path,{authFailure=false}={}){
     beginRouteLoading:()=>()=>{},pageSkeleton:()=>'',t:x=>x,ApiError:class extends Error{constructor(message,status){super(message);this.status=status;}},
     loadMe:async()=>{if(authFailure)throw Object.assign(Error('Auth service unavailable'),{status:503});context.authChecked=true;},
     applyHTML:html=>rendered.push(html),pageError:error=>'error:'+error.status,
-    renderDiscover:async()=>discovered.push(r),
+    loadRouteTools:async()=>{},renderDiscover:async()=>discovered.push(r),
     renderWork:()=>{throw Error('Private work must not be read by a guest');},renderPublish:()=>{throw Error('Publishing must stay gated');},renderCards:()=>{throw Error('Card workspace must stay gated');},
   });
   vm.runInContext(declaration('renderRoute'),context);return {context,rendered,discovered};
