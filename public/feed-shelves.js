@@ -68,7 +68,11 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     }else host.innerHTML=(ready||pending)?Object.entries(next).map(([id,html])=>`<div data-feed-slot="${id}">${html}</div>`).join('')+'<div class="feed-home-loading" role="status" aria-live="polite"></div>':'';
     for(const [id,html] of Object.entries(next))sections.set(id,html);
     const status=host.querySelector?.('.feed-home-loading');
-    if(status){status.hidden=!pending&&!failures;status.innerHTML=`${pending?loadingMark():''}<span>${t(failures?'部分作品暂时无法加载。':slow?'还在加载，请稍候或重试。':'正在加载作品…')}</span>${slow||failures?`<button type="button" class="button quiet small" data-shelves-retry>${t('重试')}</button>`:''}`;}
+    if(status){
+      const focused=status.contains?.(globalThis.document?.activeElement);
+      status.hidden=!pending&&!failures;status.innerHTML=`${pending?loadingMark():''}<span>${t(failures?'部分作品暂时无法加载。':slow?'还在加载，请稍候或重试。':'正在加载作品…')}</span>${slow||failures?`<button type="button" class="button quiet small" data-shelves-retry>${t('重试')}</button>`:''}`;
+      if(focused){const target=status.hidden?host.querySelector('.feed-hero-play,.work-entry'):status.querySelector('button')||status;if(target===status)status.setAttribute('tabindex','-1');target?.focus({preventScroll:true});}
+    }
     host.setAttribute?.('aria-busy',String(pending));
     host.querySelectorAll('.work-tile').forEach(item => item.setAttribute('role', 'listitem'));
     // Each list uses its actual ranking. The shared per-viewer ledger prevents

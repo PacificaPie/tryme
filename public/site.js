@@ -65,13 +65,13 @@ let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarku
 let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
 async function loadRouteTools(path){
   try{
-  if(path==='/publish'){
-    const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
-    [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts},{publishAiCoverMarkup,mountPublishAi},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
-  }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
-  else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
-  else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
-  else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
+    if(path==='/publish'){
+      const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
+      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts},{publishAiCoverMarkup,mountPublishAi},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+    }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
+    else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
+    else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
+    else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
   }catch(error){error.reloadDocument=true;throw error;}
 }
 let templateExperiencePanel=null, notificationPage=null;
