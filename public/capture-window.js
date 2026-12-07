@@ -4,7 +4,7 @@ import {CAPTURE_AGENT_SOURCE,CAPTURE_SIZE} from './cover-capture-agent.js';
 import {COVER_MAX_BYTES} from './cover-limits.js';
 
 export const CAPTURE_MESSAGES={
-  '从作品里截一张':'Capture from your work','关闭':'Close','截取当前画面':'Capture this frame','第 {n} 张':'Shot {n}',
+  '从作品里截一张':'Capture from your work','先玩一下':'Try it first','关闭':'Close','截取当前画面':'Capture this frame','第 {n} 张':'Shot {n}',
   '取消':'Cancel','用这张':'Use this one','重新截图':'Retake screenshot','正在截第一屏…':'Capturing the first screen…',
   '这一刻没截到，换个画面再试':'That moment did not come through. Try another view.',
   '现在截不了，稍后再试，或者上传一张图片':'Capture is not available right now. Try again later, or upload an image.',
@@ -114,13 +114,14 @@ async function shotToFile(dataURL){
 }
 
 // mode 'frame': the creator's own work runs here and they choose the moment. mode 'server': the server shoots the first screen.
-export function openCaptureWindow({mode,file,server,onUse,returnFocus}){
+// `title` names the window and its frame: 「先玩一下」 opens this same window to play the work before publishing.
+export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从作品里截一张'}){
   const urls=new Set(),track=url=>{urls.add(url);return url;};
   let closed=false,docURL='',frame=null,inFlight=null,shots=[],picked=-1,capture=null,resize=null;
   const titleId='capture-window-title-'+Math.random().toString(36).slice(2);
   const dialog=el('dialog','capture-window');dialog.setAttribute('aria-labelledby',titleId);dialog.dataset.mode=mode;
-  const panel=el('div','capture-window-panel'),head=el('header','capture-window-head'),title=el('h2','',t('从作品里截一张'));title.id=titleId;
-  const close=button('capture-window-close');close.setAttribute('aria-label',t('关闭'));close.append(closeIcon());head.append(title,close);
+  const panel=el('div','capture-window-panel'),head=el('header','capture-window-head'),heading=el('h2','',t(title));heading.id=titleId;
+  const close=button('capture-window-close');close.setAttribute('aria-label',t('关闭'));close.append(closeIcon());head.append(heading,close);
   const wrap=el('div','capture-stage-wrap'),stage=el('div','capture-stage'),view=el('div','capture-view'),corners=el('span','capture-corners'),flash=el('div','capture-flash');
   for(let i=0;i<4;i++)corners.append(el('i'));stage.append(view,corners,flash);wrap.append(stage);
   const status=el('p','capture-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -179,7 +180,7 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus}){
     docURL=track(URL.createObjectURL(new Blob([captureDocument(text,location.origin)],{type:'text/html'})));
     frame=el('iframe','capture-frame');
     frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
-    frame.setAttribute('referrerpolicy','no-referrer');frame.title=t('从作品里截一张');
+    frame.setAttribute('referrerpolicy','no-referrer');frame.title=t(title);
     frame.width=String(CAPTURE_SIZE.width);frame.height=String(CAPTURE_SIZE.height);
     loadFrame(view,frame,docURL,{fit,onLoad:()=>{if(closed||!frame||frame.dataset.ready)return;frame.dataset.ready='1';renderFrame();}});
   }

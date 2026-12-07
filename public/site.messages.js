@@ -207,3 +207,5 @@ registerMessages({
 registerMessages({'上次的进度尚未同步，请联网后重试。':'Your last progress has not synced yet. Reconnect and try again.','另一处的进度已更新，请退出后重新打开':'Progress changed in another session. Exit and reopen this work.'});
 
 registerMessages({'其他窗口已有更新的进度。是否放弃本机未同步的进度，使用账号里的进度继续？':'Progress changed in another session. Discard this device’s unsynced progress and continue with your account’s progress?'});
+
+registerMessages({'上传方式':'How to upload','自己上传':'Upload it myself','交给 Agent':'Hand it to my Agent','Agent 已经填好了，检查一下，没问题就点确认并发布。':'Your Agent filled this in. Check it, then click Confirm and publish.','先玩一下':'Try it first'});
