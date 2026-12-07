@@ -74,7 +74,7 @@ const notificationAPI=createNotificationService({db,bodyJSON,json});
 const operations=createOperationsService({db,bodyJSON,json,hash,env:()=>env,bucket,putObject:storageBudget.put,readForm:readPublicationForm,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
 function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
-async function getWork(id:unknown):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
+async function getWork(id:unknown,withProfile=true):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');if(!withProfile)return w;const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
 // Whether an external-link work may be shown inside its page: the other site decides (external-embed.mjs).
 const embedCheck=createEmbedCheck();
 // A work published from a link starts with its page's title as the name (page-title.mjs). Signed-in only.
@@ -91,20 +91,23 @@ async function withWorkStats(works:Row[],user:User|null) {
   // favoritedByMe is the viewer's own private bookmark. It is read only for a
   // signed-in viewer, so anonymous DTOs never carry the field at all.
   // viewsCount counts work_view events (a signed-in visit to the work page) from
-  // anyone but the author (index ft_events_work_received covers work_id). It is a
+  // anyone but the author (the partial work_view index skips other events). It is a
   // public aggregate like likes.
-  const [counts,commentCounts,viewCounts,profiles,favorited]=await Promise.all([
+  // Preview metadata depends on the selected versions, not on the live counts.
+  // Start it alongside those reads to avoid another serial D1 round trip.
+  const [counts,commentCounts,viewCounts,profiles,favorited,previewed]=await Promise.all([
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n,MAX(CASE WHEN actor_id=? THEN 1 ELSE 0 END) liked FROM ft_work_likes WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,user?.id||'',...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT work_id,COUNT(*) n FROM ft_comments WHERE work_id IN (${batch.map(()=>'?').join(',')}) GROUP BY work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT e.work_id,COUNT(*) n FROM ft_events e JOIN ft_works w ON w.id=e.work_id WHERE e.event_type='work_view' AND e.work_id IN (${batch.map(()=>'?').join(',')}) AND e.actor_id<>w.author_id GROUP BY e.work_id`,...batch.map(w=>w.id)))).then(groups=>groups.flat()),
     Promise.all(batches.map(batch=>rows(`SELECT * FROM ft_profiles WHERE id IN (${batch.map(()=>'?').join(',')})`,...batch.map(w=>w.authorId)))).then(groups=>groups.flat()),
     user?favorites.marks(user.id,works.map(w=>w.id)):null,
+    autoPreviews.decorate(works,user?.id),
   ]);
   const byId=new Map(counts.map(row=>[row.work_id,row]));
   const commentsById=new Map(commentCounts.map(row=>[row.work_id,row.n]));
   const viewsById=new Map(viewCounts.map(row=>[row.work_id,row.n]));
   const profilesById=new Map(profiles.map(row=>[row.id,row]));
-  return autoPreviews.decorate(works.map(work=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),viewsCount:Number(viewsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})})),user?.id);
+  return previewed.map((work:Row)=>({...work,authorName:profilesById.get(work.authorId)?.name||work.authorName,authorAvatarUrl:profilesById.get(work.authorId)?.avatar_url||'',likesCount:Number(byId.get(work.id)?.n||0),likedByMe:Boolean(byId.get(work.id)?.liked),commentsCount:Number(commentsById.get(work.id)||0),viewsCount:Number(viewsById.get(work.id)||0),...(favorited?{favoritedByMe:favorited.has(work.id)}:{})}));
 }
 function likeJSON(workId:string,row:Row) {return {workId,liked:Boolean(row.liked),likesCount:Number(row.n||0)};}
 // Signed-in Feed DTOs for known IDs, in the caller's order; missing rows are skipped.
@@ -536,7 +539,8 @@ export async function handleAPI(request:Request) {
       if(parts[0]==='me'&&parts.length===1)return json({user:await userProfile(user),canOperate:operations.permitted(user),canReview:false,onboarding:await onboarding.status(user,request.headers.get('oai-authenticated-user-created-at'))});
       if(parts[0]==='discover'&&parts.length===1)return await discoverFeed(url,user);
       if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+DISCOVERY_ELIGIBLE+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
-      if(parts[0]==='works'&&parts.length===2)return json({work:(await withWorkStats([workJSON(await getWork(parts[1]))],user))[0]});
+      // withWorkStats reads the current profile; avoid fetching it twice here.
+      if(parts[0]==='works'&&parts.length===2)return json({work:(await withWorkStats([workJSON(await getWork(parts[1],false))],user))[0]});
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='embed')return await workEmbed(request,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='like')return await workLike(request,user,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='comments')return await workComments(url,user,parts[1]);

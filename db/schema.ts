@@ -141,6 +141,7 @@ export const events = sqliteTable('ft_events', {
 }, t => [uniqueIndex('ft_events_actor_client').on(t.actorId,t.clientEventId), uniqueIndex('ft_events_session_seq').on(t.sessionId,t.seq),
   uniqueIndex('ft_events_session_type').on(t.sessionId,t.type),index('ft_events_work_received').on(t.workId,t.receivedAt),index('ft_events_actor_received').on(t.actorId,t.receivedAt),
   index('ft_events_play_work_received').on(t.workId,t.receivedAt,t.actorId).where(sql`${t.type} = 'play_start'`),
+  index('ft_events_view_work_received').on(t.workId,t.receivedAt,t.actorId).where(sql`${t.type} = 'work_view'`),
   index('ft_events_play_actor_work_received').on(t.actorId,t.workId,t.receivedAt).where(sql`${t.type} = 'play_start'`)]);
 export const feedback = sqliteTable('ft_feedback', {
   id: text('id').primaryKey(), clientEventId: text('client_event_id').notNull(), workId: text('work_id').notNull().references(()=>works.id),
