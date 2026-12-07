@@ -25,14 +25,15 @@ const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path 
 
 export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountBannerDots }) {
   let disposed = false, controller = null, version = 0, stopCarousel = () => {}, stopRows = () => {}, undoDots = () => {};
-  let observers = [], slowTimer, deadline, slow=false, failures=false, renderQueued=false;
+  const observers=new Map();
+  let slowTimer, deadline, slow=false, failures=false, renderQueued=false;
   const sections=new Map();let renderedState=null,availableData=null,reading=new Set();
   // Taken off once: hiding the page and then drawing it again must not undo the same decoration twice.
   const stopDots = () => { const undo = undoDots; undoDots = () => {}; undo(); };
   const base = guest ? '/api/public/discover?' : '/api/discover?';
   const key = guest ? 'guest' : 'member:' + userId;
   const tile = work => workTile(work, { social: !guest, feed: true });
-  const stopImpressions = () => { observers.forEach(observer => observer.dispose()); observers = []; };
+  const stopImpressions = () => { observers.forEach(observer => observer.dispose()); observers.clear(); };
   const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   function placeholder(kind){
@@ -58,7 +59,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     const next={featured:featured||(data.featured===null?placeholder('featured'):''),...rowHTML};
     const heroChanged=sections.get('featured')!==next.featured;
     const rowsChanged=ORDER.some(id=>sections.get(id)!==next[id]);
-    if(heroChanged||rowsChanged){stopImpressions();stopDots();}
+    if(heroChanged||rowsChanged)stopDots();
     if(heroChanged)stopCarousel();
     if(rowsChanged)stopRows();
     // Replace only the section that finished. A later row must not restart the
@@ -78,7 +79,11 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
     // A slide counts once it is half on screen, like a tile; slides scrolled aside are not.
-    if ((heroChanged||rowsChanged) && !guest && userId && !host.hidden) observers = [...host.querySelectorAll('[data-feed-sort]')].map(list => impressions(list, { api, userId, sort: list.dataset.feedSort, host }));
+    if ((heroChanged||rowsChanged) && !guest && userId && !host.hidden){
+      const lists=new Set(host.querySelectorAll('[data-feed-sort]'));
+      for(const [list,observer] of observers)if(!lists.has(list)){observer.dispose();observers.delete(list);}
+      for(const list of lists)if(!observers.has(list))observers.set(list,impressions(list,{api,userId,sort:list.dataset.feedSort,host}));
+    }
     if(heroChanged){thumbs(host.querySelector?.('.feed-hero'));stopCarousel = carousel(host.querySelector?.('.feed-hero'));}
     if(rowsChanged)stopRows = steppers([...(host.querySelectorAll?.('.feed-shelf') || [])]);
     onReady(ready,{pending});
