@@ -1,0 +1,736 @@
+{
+  "base": "ce2c9e40e1191eae4b1d1beb527379578b1b86b8",
+  "candidate": "94e6e8fe4f1be9a8167dfabeedf45989dfce75ee",
+  "feed": [
+    {
+      "member": false,
+      "mobile": false,
+      "cache": "cold",
+      "n": 3,
+      "before": {
+        "useful": 1554.6,
+        "min": 1546.6,
+        "max": 1558.7,
+        "cls": 0.0391,
+        "errors": 0
+      },
+      "after": {
+        "useful": 1417.2,
+        "min": 1414.9,
+        "max": 1431,
+        "cls": 0.0016,
+        "errors": 0
+      }
+    },
+    {
+      "member": false,
+      "mobile": false,
+      "cache": "warm",
+      "n": 3,
+      "before": {
+        "useful": 485.4,
+        "min": 480.1,
+        "max": 509.5,
+        "cls": 0.0388,
+        "errors": 0
+      },
+      "after": {
+        "useful": 514.3,
+        "min": 505.4,
+        "max": 523.7,
+        "cls": 0.0014,
+        "errors": 0
+      }
+    },
+    {
+      "member": false,
+      "mobile": true,
+      "cache": "cold",
+      "n": 3,
+      "before": {
+        "useful": 5202.3,
+        "min": 5190.6,
+        "max": 5228.1,
+        "cls": 0.2604,
+        "errors": 0
+      },
+      "after": {
+        "useful": 4413.5,
+        "min": 4413.2,
+        "max": 4469.3,
+        "cls": 0.0003,
+        "errors": 0
+      }
+    },
+    {
+      "member": false,
+      "mobile": true,
+      "cache": "warm",
+      "n": 3,
+      "before": {
+        "useful": 759.5,
+        "min": 720.9,
+        "max": 763.8,
+        "cls": 0,
+        "errors": 0
+      },
+      "after": {
+        "useful": 722,
+        "min": 712.6,
+        "max": 734.7,
+        "cls": 0,
+        "errors": 0
+      }
+    },
+    {
+      "member": true,
+      "mobile": false,
+      "cache": "cold",
+      "n": 3,
+      "before": {
+        "useful": 1599.4,
+        "min": 1575.4,
+        "max": 1620.4,
+        "cls": 0.0419,
+        "errors": 0
+      },
+      "after": {
+        "useful": 1530.2,
+        "min": 1446.4,
+        "max": 1536.2,
+        "cls": 0.0068,
+        "errors": 0
+      }
+    },
+    {
+      "member": true,
+      "mobile": false,
+      "cache": "warm",
+      "n": 3,
+      "before": {
+        "useful": 519.3,
+        "min": 514.4,
+        "max": 520.8,
+        "cls": 0.0417,
+        "errors": 0
+      },
+      "after": {
+        "useful": 510.6,
+        "min": 498.3,
+        "max": 542.7,
+        "cls": 0.0066,
+        "errors": 0
+      }
+    },
+    {
+      "member": true,
+      "mobile": true,
+      "cache": "cold",
+      "n": 3,
+      "before": {
+        "useful": 5300.6,
+        "min": 5267.6,
+        "max": 5304.1,
+        "cls": 0.2674,
+        "errors": 0
+      },
+      "after": {
+        "useful": 4580.1,
+        "min": 4556.5,
+        "max": 4597,
+        "cls": 0.0698,
+        "errors": 0
+      }
+    },
+    {
+      "member": true,
+      "mobile": true,
+      "cache": "warm",
+      "n": 3,
+      "before": {
+        "useful": 764.4,
+        "min": 758.1,
+        "max": 775.7,
+        "cls": 0,
+        "errors": 0
+      },
+      "after": {
+        "useful": 736.4,
+        "min": 731.9,
+        "max": 744.6,
+        "cls": 0,
+        "errors": 0
+      }
+    }
+  ],
+  "graph": [
+    {
+      "label": "tryme-frontend-baseline",
+      "modules": 103,
+      "rawBytes": 976747,
+      "gzipBytes": 348843,
+      "files": [
+        "analytics.js",
+        "analytics.messages.js",
+        "archive-controls.js",
+        "archive.messages.js",
+        "auth-client.js",
+        "auto-cover.js",
+        "avatars.js",
+        "capture-window.js",
+        "card-actions.js",
+        "card-addition.js",
+        "card-cover-updates.js",
+        "card-draft-flow.js",
+        "card-face-step.js",
+        "card-identity.js",
+        "card-remix.js",
+        "card-stats-refresh.js",
+        "card-template-experience.js",
+        "card-templates.js",
+        "card-workspace.js",
+        "cover-capture-agent.js",
+        "cover-limits.js",
+        "cover-rules.js",
+        "cover-slot.js",
+        "cover-title.js",
+        "creation-menu.js",
+        "creator-directory.js",
+        "creator-home.js",
+        "creator-module.messages.js",
+        "creator-social.messages.js",
+        "creator-workspace.js",
+        "discovery-messages.js",
+        "discovery.js",
+        "discussion.js",
+        "dot-matrix.js",
+        "empty-state.js",
+        "experience.js",
+        "experience.messages.js",
+        "favorites.js",
+        "favorites.messages.js",
+        "feed-card.js",
+        "feed-dots.js",
+        "feed-impressions.js",
+        "feed-layout.js",
+        "feed-media-refresh.js",
+        "feed-policy.js",
+        "feed-shelves.js",
+        "folder-ai-check.js",
+        "folder-pack.client.js",
+        "folder-pack.files.js",
+        "folder-pack.js",
+        "folder-pack.messages.js",
+        "folder-upload.js",
+        "gallery/embed.js",
+        "game-display.js",
+        "game-document.js",
+        "game-save-outbox.js",
+        "game-save-rules.js",
+        "game-saves.js",
+        "i18n.js",
+        "import-status.js",
+        "import-status.messages.js",
+        "large-upload.js",
+        "lit-city/data.js",
+        "lit-city/portrait-face.js",
+        "navigation.js",
+        "notification-state.js",
+        "notifications.js",
+        "notifications.messages.js",
+        "onboarding.js",
+        "opening.js",
+        "play-clock.js",
+        "play-start-order.js",
+        "play-wording.js",
+        "portrait-prep.js",
+        "profile-editor.js",
+        "public-card-links.js",
+        "publication-controls.js",
+        "publication.messages.js",
+        "publish-ai.js",
+        "publish-cover-ai.js",
+        "publish-desc.js",
+        "publish-draft.js",
+        "publish-name.js",
+        "publish-prompts.js",
+        "publish-wizard.js",
+        "published-card-prompt.js",
+        "request-recovery.js",
+        "script-scan.js",
+        "sharing.js",
+        "sign-in-state.js",
+        "site-frame.js",
+        "site.js",
+        "site.messages.js",
+        "vendor/qrcode-generator.mjs",
+        "versioning-state.js",
+        "versioning.js",
+        "video-preview.js",
+        "work-categories.js",
+        "work-edit-state.js",
+        "work-edit.js",
+        "work-edit.messages.js",
+        "work-material.js",
+        "work-shot.js"
+      ]
+    },
+    {
+      "label": "tryme-frontend-loading",
+      "modules": 79,
+      "rawBytes": 613102,
+      "gzipBytes": 225741,
+      "files": [
+        "archive-controls.js",
+        "archive.messages.js",
+        "auth-client.js",
+        "auto-cover.js",
+        "avatars.js",
+        "capture-window.js",
+        "card-actions.js",
+        "card-addition.js",
+        "card-cover-updates.js",
+        "card-draft-flow.js",
+        "card-identity.js",
+        "card-remix.js",
+        "card-stats-refresh.js",
+        "card-template-experience.js",
+        "card-templates.js",
+        "card-workspace.js",
+        "cover-capture-agent.js",
+        "cover-limits.js",
+        "cover-rules.js",
+        "cover-slot.js",
+        "creation-menu.js",
+        "creator-directory.js",
+        "creator-home.js",
+        "creator-module.messages.js",
+        "creator-social.messages.js",
+        "creator-workspace.js",
+        "discovery-messages.js",
+        "discovery.js",
+        "discussion.js",
+        "dot-matrix.js",
+        "empty-state.js",
+        "experience.js",
+        "experience.messages.js",
+        "favorites.js",
+        "favorites.messages.js",
+        "feed-card.js",
+        "feed-dots.js",
+        "feed-impressions.js",
+        "feed-layout.js",
+        "feed-media-refresh.js",
+        "feed-policy.js",
+        "feed-shelves.js",
+        "gallery/embed.js",
+        "game-display.js",
+        "game-document.js",
+        "game-save-outbox.js",
+        "game-save-rules.js",
+        "game-saves.js",
+        "i18n.js",
+        "import-status.js",
+        "import-status.messages.js",
+        "large-upload.js",
+        "navigation.js",
+        "notification-state.js",
+        "notifications.js",
+        "notifications.messages.js",
+        "onboarding.js",
+        "opening.js",
+        "play-clock.js",
+        "play-start-order.js",
+        "play-wording.js",
+        "profile-editor.js",
+        "public-card-links.js",
+        "publication-controls.js",
+        "publication.messages.js",
+        "publish-draft.js",
+        "publish-name.js",
+        "publish-wizard.js",
+        "published-card-prompt.js",
+        "request-recovery.js",
+        "sharing.js",
+        "sign-in-state.js",
+        "site-frame.js",
+        "site.js",
+        "site.messages.js",
+        "versioning-state.js",
+        "video-preview.js",
+        "work-categories.js",
+        "work-shot.js"
+      ]
+    }
+  ],
+  "acceptance": [
+    {
+      "label": "before",
+      "mobile": false,
+      "errors": [],
+      "workReady": true,
+      "cityCardReady": true
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "errors": [],
+      "workReady": true,
+      "cityCardReady": true
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "errors": [],
+      "workReady": true,
+      "cityCardReady": true,
+      "partialReady": true,
+      "heroIdentityAndFocusPreserved": true,
+      "publishDraftPreserved": true
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "errors": [],
+      "workReady": true,
+      "cityCardReady": true,
+      "partialReady": true,
+      "heroIdentityAndFocusPreserved": true,
+      "publishDraftPreserved": true
+    }
+  ],
+  "recovery": [
+    {
+      "partialFailureKeyboardRetry": true
+    },
+    {
+      "reducedMotion": true,
+      "searchCancelsShelves": true
+    },
+    {
+      "lazyModuleNetworkRetry": true
+    }
+  ],
+  "workCard": [
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "work",
+      "cache": "cold",
+      "n": 0,
+      "visible": 2006.0999999642372,
+      "usable": 2010.5,
+      "playMs": 802.6999999880791
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "work",
+      "cache": "warm",
+      "n": 0,
+      "visible": 899.6999999880791,
+      "usable": 901.1999999880791,
+      "playMs": 790.1999999880791
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "work",
+      "cache": "cold",
+      "n": 1,
+      "visible": 2004.300000011921,
+      "usable": 2007.199999988079,
+      "playMs": 803.1000000238419
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "work",
+      "cache": "warm",
+      "n": 1,
+      "visible": 917.6999999880791,
+      "usable": 920.8000000119209,
+      "playMs": 790
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "card",
+      "cache": "cold",
+      "n": 0,
+      "usable": 1273.2000000476837,
+      "playMs": null,
+      "metadataReady": 471.4000000357628
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "card",
+      "cache": "warm",
+      "n": 0,
+      "usable": 295.19999998807907,
+      "playMs": null,
+      "metadataReady": 284.89999997615814
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "card",
+      "cache": "cold",
+      "n": 1,
+      "usable": 1268.6000000238419,
+      "playMs": null,
+      "metadataReady": 465.5
+    },
+    {
+      "label": "before",
+      "mobile": false,
+      "kind": "card",
+      "cache": "warm",
+      "n": 1,
+      "usable": 297.9000000357628,
+      "playMs": null,
+      "metadataReady": 286.30000001192093
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "work",
+      "cache": "cold",
+      "n": 0,
+      "visible": 5476.199999988079,
+      "usable": 5478.099999964237,
+      "playMs": 811.2000000476837
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "work",
+      "cache": "warm",
+      "n": 0,
+      "visible": 1033.699999988079,
+      "usable": 1035.5,
+      "playMs": 782.2000000476837
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "work",
+      "cache": "cold",
+      "n": 1,
+      "visible": 5513,
+      "usable": 5515.599999964237,
+      "playMs": 799.3999999761581
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "work",
+      "cache": "warm",
+      "n": 1,
+      "visible": 1027.5,
+      "usable": 1029.6000000238419,
+      "playMs": 794.5
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "card",
+      "cache": "cold",
+      "n": 0,
+      "usable": 3559.699999988079,
+      "playMs": null,
+      "metadataReady": 1238.800000011921
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "card",
+      "cache": "warm",
+      "n": 0,
+      "usable": 454,
+      "playMs": null,
+      "metadataReady": 445.19999998807907
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "card",
+      "cache": "cold",
+      "n": 1,
+      "usable": 3555.5,
+      "playMs": null,
+      "metadataReady": 1239.3999999761581
+    },
+    {
+      "label": "before",
+      "mobile": true,
+      "kind": "card",
+      "cache": "warm",
+      "n": 1,
+      "usable": 464.89999997615814,
+      "playMs": null,
+      "metadataReady": 456.39999997615814
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "work",
+      "cache": "cold",
+      "n": 0,
+      "visible": 1839,
+      "usable": 1841.4000000357628,
+      "playMs": 797.1000000238419
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "work",
+      "cache": "warm",
+      "n": 0,
+      "visible": 905.1999999880791,
+      "usable": 907.6000000238419,
+      "playMs": 790.7000000476837
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "work",
+      "cache": "cold",
+      "n": 1,
+      "visible": 1841.6000000238419,
+      "usable": 1844,
+      "playMs": 805.7999999523163
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "work",
+      "cache": "warm",
+      "n": 1,
+      "visible": 913.6000000238419,
+      "usable": 916.1000000238419,
+      "playMs": 789
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "card",
+      "cache": "cold",
+      "n": 0,
+      "usable": 1262.8999999761581,
+      "playMs": null,
+      "metadataReady": 464.19999998807907
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "card",
+      "cache": "warm",
+      "n": 0,
+      "usable": 308.39999997615814,
+      "playMs": null,
+      "metadataReady": 295.5
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "card",
+      "cache": "cold",
+      "n": 1,
+      "usable": 1265.6000000238419,
+      "playMs": null,
+      "metadataReady": 462.4000000357628
+    },
+    {
+      "label": "after",
+      "mobile": false,
+      "kind": "card",
+      "cache": "warm",
+      "n": 1,
+      "usable": 288.89999997615814,
+      "playMs": null,
+      "metadataReady": 280
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "work",
+      "cache": "cold",
+      "n": 0,
+      "visible": 4714.5,
+      "usable": 4717.300000011921,
+      "playMs": 807
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "work",
+      "cache": "warm",
+      "n": 0,
+      "visible": 1016,
+      "usable": 1018.5,
+      "playMs": 789.5
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "work",
+      "cache": "cold",
+      "n": 1,
+      "visible": 4713,
+      "usable": 4715.799999952316,
+      "playMs": 801.5
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "work",
+      "cache": "warm",
+      "n": 1,
+      "visible": 1033.0999999642372,
+      "usable": 1035.699999988079,
+      "playMs": 789.1999999880791
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "card",
+      "cache": "cold",
+      "n": 0,
+      "usable": 3551.800000011921,
+      "playMs": null,
+      "metadataReady": 1235.4000000357628
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "card",
+      "cache": "warm",
+      "n": 0,
+      "usable": 453.30000001192093,
+      "playMs": null,
+      "metadataReady": 444
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "card",
+      "cache": "cold",
+      "n": 1,
+      "usable": 3536,
+      "playMs": null,
+      "metadataReady": 1216.9000000357628
+    },
+    {
+      "label": "after",
+      "mobile": true,
+      "kind": "card",
+      "cache": "warm",
+      "n": 1,
+      "usable": 445.5999999642372,
+      "playMs": null,
+      "metadataReady": 436
+    }
+  ]
+}
