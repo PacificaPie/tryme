@@ -65,7 +65,7 @@ export function faceProfile(author={},english=false){
     latin:String(author.latin||'').trim().toUpperCase(),
     meta:[serial&&'N°'+serial,String(author.since||'')].filter(Boolean),
     role:String(author.headline||'').trim(),quote:String(author.signature||'').trim(),bio:String(author.bio||'').trim(),
-    stats,title:'CREATOR CARD',tagline:english?'THE WORK IS THE CARD':'作品就是名片',scan:english?'SCAN TO VISIT':'扫码进入展厅',
+    stats,title:'CREATOR CARD',tagline:english?'THE WORK IS THE CARD':'作品就是名片',scan:english?'SCAN FOR WORKS':'扫码看作品',
   };
 }
 

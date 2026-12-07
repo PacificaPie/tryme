@@ -80,7 +80,7 @@ test('the default card shares its own front: the portrait face with the account 
   assert.deepEqual(requests.map(request => request.url), ['https://trymecard.com/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11']);
   assert.equal(requests[0].options.credentials, 'omit'); assert.equal(requests[0].options.redirect, 'error'); assert.equal(closed, 1);
   const text = texts.join('');
-  for (const words of ['林间', 'LIN JIAN', 'N°0037', '设计师', '“一句话”', '扫码进入展厅']) assert(text.includes(words), words);
+  for (const words of ['林间', 'LIN JIAN', 'N°0037', '设计师', '“一句话”', '扫码看作品']) assert(text.includes(words), words);
   for (const number of ['3', '45', '12']) assert(texts.includes(number), number);
   assert(!text.includes('Not printed on the front'));
   assert(images.some(image => image.source === faces[0] && image.x === FACE_POSTER.margin && image.y === FACE_POSTER.margin), 'The face sits inside an ink margin');
@@ -89,7 +89,7 @@ test('the default card shares its own front: the portrait face with the account 
   const { qrRows } = await import('../public/lit-city/portrait-face.js');
   assert.equal(withAccount, qrRows('https://trymecard.com/u/7f3a09c2be').rows.join('').split('1').length - 1);
   rects.length = 0; await renderCardPoster({ card: { ...card, profileUrl: '' }, url: 'https://trymecard.com/c/' + id, canvas, createCanvas: make });
-  assert.equal(modules(), qrRows('https://trymecard.com/c/' + id).rows.join('').split('1').length - 1);
+  assert.equal(modules(), qrRows('https://trymecard.com/c/' + id + '?view=works').rows.join('').split('1').length - 1);
   // A portrait that cannot be read falls back to the avatar, then to the first character of the name.
   requests.length = 0; texts.length = 0; globalThis.fetch = async (url, options) => { requests.push({ url, options }); throw Error('Unavailable'); };
   await renderCardPoster({ card, url: 'https://trymecard.com/c/' + id, canvas, createCanvas: make });

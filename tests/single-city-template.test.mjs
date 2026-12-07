@@ -157,12 +157,12 @@ test('same-style creation from any saved card confirms a city card, says so for 
     assert.deepEqual(remixStyle(source),{template:'city',backStyle:'ink'});
     assert.deepEqual(createRemixDraft(source,{signature:'My own line'}),{ids:[],template:'city',backStyle:'ink',signature:'My own line'});
     const f=remixFixture(source);await f.render();const page=f.html.at(-1);
-    assert.match(page,/<h2>灯城名片<\/h2>/);assert.match(page,/作品点亮一座城，翻面认识你/);assert.match(page,/id="apply-card-remix">使用这个模板</);
+    assert.match(page,/<h2>创作者名片<\/h2>/);assert.match(page,/正面介绍你，翻面看作品/);assert.match(page,/id="apply-card-remix">使用这个模板</);
     if(template==='city'){
       assert.match(page,/<h1>用同款制作<\/h1>/);assert.match(page,/沿用这张名片的模板，选择你自己的作品。/);assert.doesNotMatch(page,/早期模板/);
     }else{
       assert.match(page,/<h1>制作我的名片<\/h1>/);assert.doesNotMatch(page,/同款|沿用/);assert.match(page,/选择你自己的作品即可开始。/);
-      assert(page.includes(`原名片使用早期模板「${names[template]||names.wall}」，新名片统一使用灯城名片。`),String(template));
+      assert(page.includes(`原名片使用早期模板「${names[template]||names.wall}」，新名片统一使用默认样式。`),String(template));
     }
     assert.doesNotMatch(page,/墨黑|象牙白|钴蓝|卡背/,'The source card’s back is not carried into a new card');
     assert.match(page,/继续原草稿/);assert.match(page,/已保存的名片不受影响/);assert.equal(f.saves,0);
@@ -189,7 +189,7 @@ test('updating an earlier-layout card keeps its works and signature, becomes a c
       await renderCardDraftStart({params:new URLSearchParams({editCard:cardId})},{api:async()=>({card:structuredClone(card)}),readMine:async()=>works,owner:'mine',current:()=>true,
         getDraft:()=>({ids:[],template:'city',signature:'',backStyle:'ink'}),getPreview:()=>null,commit:value=>committed=value,render:value=>{html=value;return true;},esc,notify(){},go:value=>destination=value});
       assert.equal(committed,null);assert.match(html,/从这张名片继续制作/);
-      const notice=`原名片使用早期模板「${names[template]}」，新名片统一使用灯城名片。`;
+      const notice=`原名片使用早期模板「${names[template]}」，新名片统一使用默认样式。`;
       assert.equal(html.includes(notice),template!=='city',template);assert.equal(earlierTemplateNotice(card),template==='city'?'':notice);
       handler();
       assert.deepEqual(committed,{ids:['work-0001','work-0002'],template:'city',signature:'Their line',backStyle:'ink'});assert.equal(destination,'/cards/me');
@@ -250,10 +250,10 @@ test('the public page, profile and workspace keep each saved layout’s own rend
     assert.match(shared,ownRenderer[template],template);
     for(const other of Object.keys(ownRenderer))if(other!==template)assert.doesNotMatch(shared,ownRenderer[other],template+' must not use '+other);
     const creator={id:'author',name:'A creator',worksCount:2,followersCount:0,followingCount:0},home=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
-    assert(home.includes(`data-card-template="${template}"`));assert(home.includes(`<p>${names[template]} · `),template);
+    assert(home.includes(`data-card-template="${template}"`));assert(home.includes('名片中有 2 件作品'),template);
     assert(home.includes(`>${template==='city'?'用同款制作':'制作我的名片'}</a>`),template);
     const workspace=renderCardWorkspace({card,user:{id:'author'}});
-    assert(workspace.includes(`data-card-template="${template}"`));assert(workspace.includes(`<p class="card-workspace-card-meta">${names[template]} · `),template);
+    assert(workspace.includes(`data-card-template="${template}"`));assert(workspace.includes('<p class="card-workspace-card-meta">名片中有 2 件作品'),template);
     assert(workspace.includes(`href="#/cards/me?editCard=${cardId}">更新名片</a>`));assert(workspace.includes(`href="#/cards/covers/${cardId}">更新名片封面</a>`));
   }
 });
@@ -325,12 +325,12 @@ test('the pages that hold the city card give it a dark stage in either site them
 });
 
 test('every new visible string has an English entry',()=>{
-  const keys=['资料与形象','这些资料会印在你的灯城名片上。','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
-    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','选几件自己的作品，点亮一张灯城名片。保存后，你的名片就会出现在这里。'];
+  const keys=['资料与形象','这些资料会印在你的名片上。','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
+    '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','选几件自己的作品，制作一张名片。保存后，你的名片就会出现在这里。'];
   const previous=getLocale();setLocale('en');
   try{
     for(const key of keys){assert.notEqual(t(key),key,key);assert.doesNotMatch(t(key),/[\u3400-\u9fff]/,key);}
-    assert.equal(earlierTemplateNotice({template:'fold'}),'The original card uses an earlier template, “Gallery card”. New cards use Lit city.');
+    assert.equal(earlierTemplateNotice({template:'fold'}),'The original card uses an earlier template, “Gallery card”. New cards use the default design.');
     assert.match(t(remixActionLabel({template:'fold'})),/^(?:Create|Make) my card$/);assert.equal(t(remixActionLabel({template:'city'})),'Use this template');
     assert.doesNotMatch(renderCardWorkspace({user:{id:'author'}}),/[\u3400-\u9fff]/);
   }finally{setLocale(previous);}

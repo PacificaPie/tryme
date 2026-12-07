@@ -59,7 +59,7 @@ test('same-template confirmation preserves the draft until accepted, then starts
   assert.deepEqual(f.writes,[]);f.calls[0].resolve({card:sourceCard});await pending;
   assert.deepEqual(plain(f.context.cardDraft),draft);assert.deepEqual(plain(f.context.preview),preview);assert.deepEqual(f.writes,[]);
   assert.match(f.html[0],/继续原草稿/);assert.match(f.html[0],/已保存的名片不受影响/);
-  assert.match(f.html[0],/<h2>灯城名片<\/h2>/);assert.match(f.html[0],/原名片使用早期模板「放映册」，新名片统一使用灯城名片。/);
+  assert.match(f.html[0],/<h2>创作者名片<\/h2>/);assert.match(f.html[0],/原名片使用早期模板「放映册」，新名片统一使用默认样式。/);
   f.buttons.get('#apply-card-remix').click();
   assert.equal(f.context.cardDraft.template,'city');assert.equal(f.context.cardDraft.backStyle,'ink');assert(!Object.hasOwn(f.context.cardDraft,'name'));assert.deepEqual(plain(f.context.cardDraft.ids),[]);
   assert.equal(f.context.preview,null);assert.deepEqual(f.navigations,['/cards/me']);assert(!JSON.stringify(f.context.cardDraft).includes('foreign'));

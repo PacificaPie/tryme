@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {CARD_TEMPLATES} from '../public/card-templates.js';
-import {renderPublicCard} from '../public/public-card.js';
+import {renderPublicCard,publicCardInitialView} from '../public/public-card.js';
 import {remixActionLabel} from '../public/card-remix.js';
 import {publicCardId,publicCardRemixSignInPath,publicCoverPath,publicPlaySignInPath} from '../public/public-card-links.js';
 import {t} from '../public/i18n.js';
@@ -20,7 +20,7 @@ function fixture(){
   const shareButton=new Element(),root=new Element(),localeButton=new Element(),dialog=new Element(),events=new Element(),requests=[],timers=new Map();let locale='zh-CN',sequence=0;
   root.querySelector=selector=>selector==='[data-public-card-share]'?shareButton:selector==='.public-work-dialog'&&root.innerHTML.includes('public-work-dialog')?dialog:selector==='[data-public-retry]'&&root.innerHTML.includes('data-public-retry')?new Element():null;
   const document={documentElement:{lang:''},title:'',querySelector:selector=>selector==='#public-card-locale'?localeButton:null};
-  const context=vm.createContext({t,CARD_TEMPLATES,remixActionLabel,publicCardId,publicCardRemixSignInPath,publicCoverPath,publicPlaySignInPath,escape,AbortController,URLSearchParams,
+  const context=vm.createContext({t,publicCardInitialView,CARD_TEMPLATES,remixActionLabel,publicCardId,publicCardRemixSignInPath,publicCoverPath,publicPlaySignInPath,escape,AbortController,URLSearchParams,
     document,window:events,location:{pathname:'/c/'+cardId,origin},getLocale:()=>locale,setLocale:value=>locale=value,
     spinner:()=>'<span class="loading"></span>',joinPath:'/auth/sign-in.html',mountPortfolioCard(){},renderPublicCard:card=>renderPublicCard(card,origin),
     setTimeout:callback=>{const id=++sequence;timers.set(id,callback);return id;},clearTimeout:id=>timers.delete(id),

@@ -128,7 +128,7 @@ registerMessages({
   "简介": "Bio",
   "简单介绍你自己": "A little about you",
   "个性设置": "Customize",
-  "这些资料会印在你的灯城名片上。": "These details are printed on your Lit city card.",
+  "这些资料会印在你的名片上。": "These details are printed on your card.",
   "身份 / 角色": "Role",
   "你想如何介绍自己": "How you describe what you do",
   "签名": "Signature",

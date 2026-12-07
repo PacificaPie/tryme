@@ -29,7 +29,7 @@ function profile(){
   $('back').className='face back '+a.backStyle;
 }
 function text(){
-  document.documentElement.lang=en?'en':'zh-CN';$('edition').textContent=say('灯城名片','LIT CITY');
+  document.documentElement.lang=en?'en':'zh-CN';$('edition').textContent='';
   // What people call the front is the portrait side. Cards with an earlier text back keep their earlier words.
   const first=portraitFirst(data.author);
   $('flip').textContent=first?(view.face==='back'?say('看作品 ↻','View works ↻'):say('回到正面 ↻','Back to the front ↻')):(view.face==='back'?say('回到作品 ↻','View works ↻'):say('翻到背面 ↻','About the creator ↻'));
@@ -65,6 +65,8 @@ function rebuild(){
 function initialize(payload){
   document.body.dataset.cityPhase='initializing';const next=cleanCityCard(payload,location.origin);if(!next){document.body.dataset.cityPhase='invalid-data';return false;}
   $('flip').disabled=false;
+  // A QR opens straight onto the settled works, without replaying the opening.
+  if(!key&&payload.open===true){presented=true;$('details').open=true;}
   en=payload.locale==='en';const nextKey=JSON.stringify({en,data:next}),oldPage=view.page,oldFace=view.face;data=next;view=cityView(payload,data.works,data.author);
   if(key!==nextKey||oldPage!==view.page||(!player&&data.works.length&&!failed)){key=nextKey;rebuild();}else{if(oldFace!==view.face)player?.showFace(view.face,false);text();}state();document.body.dataset.cityPhase=failed?'fallback':'ready';return true;
 }

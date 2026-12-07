@@ -71,7 +71,7 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   function paint(){
     frame=0;if(!alive())return;
     const author=previewAuthor(person,signature.value.trim(),location.origin),compact=canvas.getBoundingClientRect().width<480;
-    drawPortraitFace(canvas,faceProfile(author,english),{portrait:candidate?.canvas||figure,qr:qrRows(author.profileUrl||location.origin+'/'),compact});
+    drawPortraitFace(canvas,faceProfile(author,english),{portrait:candidate?.canvas||figure,qr:qrRows(author.profileUrl),compact});
   }
   const repaint=()=>{if(!frame)frame=requestAnimationFrame(paint);};
   function loadFigure(){

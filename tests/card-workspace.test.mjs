@@ -68,7 +68,7 @@ test('workspace and an earlier saved layout’s name localize while the user’s
   const previous=getLocale();setLocale('en');
   try{
     const empty=renderCardWorkspace({user}),saved=renderCardWorkspace({user,card:{...card,name:'制作名片 {name}'},shareURL,hasDraft:true});
-    assert.match(empty,/<h1>Cards<\/h1>/);assert.doesNotMatch(empty,/See what a card looks like/);assert.match(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
-    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/Gallery card · 1 works in this card/);
+    assert.match(empty,/<h1>Cards<\/h1>/);assert.doesNotMatch(empty,/See what a card looks like/);assert.doesNotMatch(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
+    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/1 works in this card/);
   }finally{setLocale(previous);}
 });
