@@ -1,0 +1,317 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia} from '../public/publish-agent.js';
+import {agentPublishPrompt} from '../public/publish-prompts.js';
+import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
+import {setLocale,t} from '../public/i18n.js';
+
+const chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
+const NOW=Date.parse('2026-12-06T10:00:00.000Z'),ORIGIN='https://trymecard.com',KEY='tryme.agent.handoff:user-1',MINUTE=60000;
+const iso=ms=>new Date(ms).toISOString();
+const codeOf=n=>('tma_c'+n).padEnd(47,'x');
+const handoff=(id,status='waiting',extra={})=>({id,status,codeExpiresAt:iso(NOW+AGENT_HANDOFF.codeHours*3600000),keepUntil:null,name:null,desc:null,category:null,filename:null,hasCover:false,coverMime:null,confirmUrl:ORIGIN+'/site.html#/publish?agent='+id,...extra});
+const apiError=(status,code,message)=>Object.assign(new Error(message),{status,code});
+const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// A tiny stand-in for the DOM: every opening tag of the panel's markup becomes a node that
+// `querySelector` finds by tag, `[attr]` or `[attr="value"]`.
+function fakeRoot(){
+  const listeners={};let nodes=[];
+  const parse=html=>[...html.matchAll(/<([a-z0-9]+)((?:\s[^>]*)?)>/g)].map(match=>{
+    const [whole,tag,source]=match,attrs=new Map([...source.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([,name,value])=>[name,value??'']));
+    const inner=/^([^<]*)<\//.exec(html.slice(match.index+whole.length));
+    const node={tag,attrs,hidden:attrs.has('hidden'),textContent:inner?inner[1]:'',value:'',disabled:false,open:false,href:'',dataset:{},focused:false,selected:false,
+      focus(){this.focused=true;},select(){this.selected=true;},
+      matches(selector){const [,name,attr,value]=/^([a-z0-9]+)?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(selector)||[];return Boolean((name||attr)&&(!name||name===tag)&&(!attr||attrs.has(attr)&&(value===undefined||attrs.get(attr)===value)));},
+      closest(selector){return this.matches(selector)?this:null;}};
+    return node;
+  });
+  const root={html:'',addEventListener:(type,handler)=>{listeners[type]=handler;},removeEventListener:(type,handler)=>{if(listeners[type]===handler)delete listeners[type];},querySelector:selector=>nodes.find(node=>node.matches(selector))||null};
+  Object.defineProperty(root,'innerHTML',{get:()=>root.html,set(html){root.html=html;nodes=parse(html);}});
+  return {root,listeners,node:selector=>root.querySelector(selector),nodes:()=>nodes,click:async node=>{await listeners.click({target:node});await settle();}};
+}
+function fakeTimers(){
+  let next=1;const pending=new Map();
+  return {pending,setTimeout(fn,ms){const id=next++;pending.set(id,{fn,ms});return id;},clearTimeout(id){pending.delete(id);},
+    polls:()=>[...pending.values()].filter(timer=>timer.ms===AGENT_HANDOFF.pollMs).length,
+    async fire(ms=AGENT_HANDOFF.pollMs){for(const [id,timer] of [...pending])if(timer.ms===ms){pending.delete(id);timer.fn();}await settle();}};
+}
+const memory=(entries={})=>{const map=new Map(Object.entries(entries));return {map,getItem:key=>map.has(key)?map.get(key):null,setItem:(key,value)=>{map.set(key,String(value));},removeItem:key=>{map.delete(key);}};};
+// The server side of the panel: codes are numbered, each handoff answers with its status.
+function server(){
+  const s={count:0,statuses:{},create:null,read:null};
+  s.handler=(path,options={})=>{
+    if(path==='/api/agent/handoffs'&&options.method==='POST'){if(s.create)return s.create();s.count++;const id='h'+s.count;s.statuses[id]='waiting';return {handoff:handoff(id),code:codeOf(s.count)};}
+    const match=/^\/api\/agent\/handoffs\/([\w-]+)$/.exec(path);
+    if(match&&!options.method){if(s.read)return s.read(match[1]);return {handoff:handoff(match[1],s.statuses[match[1]]??'waiting')};}
+    throw new Error('Unexpected request '+path);
+  };
+  return s;
+}
+async function setup({srv=server(),stored,visible=true,now=NOW}={}){
+  const block=fakeRoot(),timers=fakeTimers(),listeners={},calls=[],uploaded=[],written=[];
+  const ctx={...block,srv,timers,calls,uploaded,written,visible,now,board:{writeText:async value=>{written.push(value);}},
+    session:memory(stored===undefined?{}:{[KEY]:typeof stored==='string'?stored:JSON.stringify(stored)}),events:{listeners,addEventListener:(type,handler)=>{listeners[type]=handler;},removeEventListener:(type,handler)=>{if(listeners[type]===handler)delete listeners[type];}}};
+  ctx.api=async(path,options={})=>{calls.push([options.method||'GET',path,options.body]);return srv.handler(path,options);};
+  ctx.gets=()=>calls.filter(call=>call[0]==='GET').map(call=>call[1]);
+  ctx.posts=()=>calls.filter(call=>call[0]==='POST').length;
+  ctx.text=()=>[ctx.node('[data-agent-state]').textContent,ctx.node('[data-agent-left]').textContent];
+  ctx.visibility=async()=>{await listeners.visibilitychange?.();await settle();};
+  ctx.panel=mountAgentPanel(block.root,{api:ctx.api,owner:'user-1',origin:ORIGIN,session:ctx.session,clipboard:()=>ctx.board,timers,visible:()=>ctx.visible,events:ctx.events,now:()=>ctx.now,signinURL:()=>'/sign-in?redirect=publish',onUploaded:value=>uploaded.push(value)});
+  await settle();
+  return ctx;
+}
+
+test('the creator\'s choice between 自己上传 and 交给 Agent is remembered',()=>{
+  const store=memory();
+  assert.equal(rememberedVia(store),'self');
+  rememberVia('agent',store);assert.equal(store.getItem('tryme.publish.via'),'agent');assert.equal(rememberedVia(store),'agent');
+  rememberVia('self',store);assert.equal(rememberedVia(store),'self');
+  rememberVia('robot',store);assert.equal(store.getItem('tryme.publish.via'),'self');
+  store.setItem('tryme.publish.via','robot');assert.equal(rememberedVia(store),'self');
+  // Private browsing can refuse storage; the page still works.
+  const refusing={getItem(){throw new Error('denied');},setItem(){throw new Error('denied');}};
+  assert.equal(rememberedVia(refusing),'self');assert.doesNotThrow(()=>rememberVia('agent',refusing));
+  assert.equal(rememberedVia(null),'self');
+});
+
+test('a fresh panel creates one code and shows the prompt with it',async()=>{
+  const p=await setup();
+  assert.deepEqual(p.calls,[['POST','/api/agent/handoffs',{}]]);
+  assert.match(codeOf(1),AGENT_CODE_PATTERN);
+  assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
+  assert.equal(p.node('[data-agent-code]').hidden,false);
+  assert.deepEqual(JSON.parse(p.session.getItem(KEY)),{id:'h1',code:codeOf(1),codeExpiresAt:iso(NOW+2*3600000)});
+  // The copy is the design's, and the code only ever reaches the page as a value, never as markup.
+  assert(p.root.html.includes('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。'));
+  assert(p.root.html.includes('这段话里的码 2 小时内有效，只能用一次，只能把作品传到这里等你确认，不能直接发布。'));
+  assert.match(p.root.html,/data-agent-copy-prompt[^>]*>复制提示词</);
+  assert(!p.root.html.includes(codeOf(1)));
+  assert.deepEqual(p.text(),['等 Agent 上传…','还剩 2 小时 0 分']);
+  assert.equal(p.node('[data-agent-renew]').hidden,false);assert.equal(p.node('[data-agent-renew]').textContent,'换一个码');
+  // The short paste belongs to a renewal only.
+  assert.equal(p.node('[data-agent-renewal]').hidden,true);
+  // The code was just made, so the first question waits one interval.
+  assert.deepEqual(p.gets(),[]);assert.equal(p.timers.polls(),1);
+});
+
+test('a stored code that has not expired is reused',async()=>{
+  const stored={id:'h7',code:codeOf(7),codeExpiresAt:iso(NOW+60*MINUTE)},p=await setup({stored});
+  assert.equal(p.posts(),0);assert.deepEqual(p.gets(),['/api/agent/handoffs/h7']);
+  assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(7),origin:ORIGIN}));
+  assert.equal(p.node('[data-agent-state]').textContent,'等 Agent 上传…');assert.equal(p.timers.polls(),1);
+  // A hidden page waits until it is shown before it asks.
+  const hidden=await setup({stored,visible:false});
+  assert.deepEqual(hidden.gets(),[]);hidden.visible=true;await hidden.visibility();assert.deepEqual(hidden.gets(),['/api/agent/handoffs/h7']);
+  // An expired, unreadable or malformed entry is ignored and a new code is made.
+  for(const entry of [{...stored,codeExpiresAt:iso(NOW)},'{not json',{id:'h7',code:'tma_short',codeExpiresAt:iso(NOW+MINUTE)},{code:codeOf(7),codeExpiresAt:iso(NOW+MINUTE)},{id:'h7',code:codeOf(7)}]){
+    const fresh=await setup({stored:entry});
+    assert.equal(fresh.posts(),1,JSON.stringify(entry));assert.deepEqual(JSON.parse(fresh.session.getItem(KEY)).id,'h1');
+  }
+  // The entry belongs to one account.
+  const other=memory({'tryme.agent.handoff:user-2':JSON.stringify(stored)}),block=fakeRoot(),calls=[];
+  mountAgentPanel(block.root,{api:async(path,options={})=>{calls.push(options.method||'GET');return server().handler(path,options);},owner:'user-1',origin:ORIGIN,session:other,timers:fakeTimers(),visible:()=>true,events:{addEventListener(){},removeEventListener(){}},now:()=>NOW});
+  await settle();assert.deepEqual(calls,['POST']);
+});
+
+test('copy writes the prompt, and without a clipboard opens and selects it',async()=>{
+  const p=await setup(),button=p.node('[data-agent-copy-prompt]');
+  await p.click(button);
+  assert.deepEqual(p.written,[agentPublishPrompt({code:codeOf(1),origin:ORIGIN})]);
+  assert.equal(button.textContent,'已复制');assert.equal(button.disabled,false);assert.equal(p.node('details').open,false);
+  await p.timers.fire(2500);assert.equal(button.textContent,'复制提示词');
+  for(const clipboard of [undefined,{},{writeText:async()=>{throw new Error('denied');}}]){
+    const manual=await setup();manual.board=clipboard;
+    await manual.click(manual.node('[data-agent-copy-prompt]'));
+    assert.equal(manual.node('details').open,true);
+    const area=manual.node('[data-agent-prompt]');assert.equal(area.focused&&area.selected,true);
+    assert.equal(manual.node('[data-agent-copy-status]').textContent,'没能自动复制。提示词已展开并选中，请手动复制。');
+    assert.equal(manual.node('[data-agent-copy-prompt]').textContent,'复制提示词');assert.equal(manual.node('[data-agent-copy-prompt]').disabled,false);
+    assert.equal(area.value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
+  }
+});
+
+test('polling follows visibility, stops on upload and after dispose',async()=>{
+  const p=await setup();
+  // Every interval while the page is visible.
+  await p.timers.fire();assert.deepEqual(p.gets(),['/api/agent/handoffs/h1']);assert.equal(p.timers.polls(),1);
+  await p.timers.fire();assert.equal(p.gets().length,2);assert.equal(p.timers.polls(),1);
+  // None while hidden; the next visibilitychange resumes at once.
+  p.visible=false;await p.timers.fire();assert.equal(p.gets().length,2);assert.equal(p.timers.polls(),0);
+  await p.visibility();assert.equal(p.gets().length,2);
+  p.visible=true;await p.visibility();assert.equal(p.gets().length,3);assert.equal(p.timers.polls(),1);
+  // A visibilitychange while a question is out does not ask twice.
+  let answer;p.srv.read=()=>new Promise(resolve=>{answer=resolve;});
+  await p.timers.fire();await p.visibility();assert.equal(p.gets().length,4);
+  answer({handoff:handoff('h1')});await settle();assert.equal(p.timers.polls(),1);p.srv.read=null;
+  // Network trouble is not a state: it asks again.
+  p.srv.read=()=>{throw apiError(0,'NETWORK','连接暂时中断，请重试。');};
+  await p.timers.fire();assert.equal(p.timers.polls(),1);assert.equal(p.node('[data-agent-state]').textContent,'等 Agent 上传…');p.srv.read=null;
+  // An upload is handed over once, and the panel stops asking.
+  p.srv.statuses.h1='uploaded';await p.timers.fire();
+  assert.equal(p.uploaded.length,1);assert.equal(p.uploaded[0].id,'h1');assert.equal(p.uploaded[0].status,'uploaded');
+  assert.equal(p.timers.polls(),0);const asked=p.gets().length;
+  await p.visibility();await p.timers.fire();assert.equal(p.gets().length,asked);assert.equal(p.uploaded.length,1);
+  assert.equal(p.session.getItem(KEY),null);
+  // dispose() removes the timer and the listeners.
+  const q=await setup();q.panel.dispose();
+  assert.equal(q.timers.polls(),0);assert.equal(q.events.listeners.visibilitychange,undefined);assert.equal(q.listeners.click,undefined);
+  await q.visibility();assert.deepEqual(q.gets(),[]);
+  // An answer that arrives after dispose() is dropped.
+  const late=await setup();let release;late.srv.read=()=>new Promise(resolve=>{release=resolve;});
+  await late.timers.fire();late.panel.dispose();release({handoff:handoff('h1','uploaded')});await settle();
+  assert.deepEqual(late.uploaded,[]);assert.equal(late.timers.polls(),0);
+});
+
+test('each code state shows its copy and stops polling',async()=>{
+  for(const [status,copy,renew] of [['expired','这个码已经过期了。',true],['replaced','这个码已经换成新码了。',true],['locked','这个码失败次数太多，已经作废。',true],['claimed','Agent 传来的作品已经在另一个页面载入了。',false]]){
+    const p=await setup();p.srv.statuses.h1=status;await p.timers.fire();
+    assert.deepEqual(p.text(),[copy,''],status);assert.equal(p.node('[data-agent-renew]').hidden,!renew,status);
+    assert.equal(p.timers.polls(),0,status);const asked=p.gets().length;await p.visibility();assert.equal(p.gets().length,asked,status);
+    assert.equal(p.uploaded.length,0);assert.equal(p.session.getItem(KEY),null,status);
+  }
+  // Signed out while waiting: stop, offer sign-in, keep the code for later.
+  const out=await setup();out.srv.read=()=>{throw apiError(401,'AUTH_REQUIRED','请先登录。');};await out.timers.fire();
+  assert.equal(out.node('[data-agent-state]').textContent,'登录已过期，');
+  const link=out.node('[data-agent-signin]');assert.equal(link.hidden,false);assert.equal(link.textContent,'重新登录');assert.equal(link.href,'/sign-in?redirect=publish');
+  assert.equal(out.node('[data-agent-renew]').hidden,true);assert.equal(out.timers.polls(),0);
+  assert.equal(JSON.parse(out.session.getItem(KEY)).id,'h1');
+  // A handoff the server does not know: its message, a way to a new code, and the entry forgotten.
+  const gone=await setup();gone.srv.read=()=>{throw apiError(404,'HANDOFF_NOT_FOUND','找不到这次交接，请用生成码的账号登录。');};await gone.timers.fire();
+  assert.equal(gone.node('[data-agent-state]').textContent,'找不到这次交接，请用生成码的账号登录。');assert.equal(gone.node('[data-agent-renew]').hidden,false);
+  assert.equal(gone.timers.polls(),0);assert.equal(gone.session.getItem(KEY),null);
+  // Create refused: the daily limit, a sign-in, or the feature switched off. None of them retries by itself.
+  const limitServer=server();limitServer.create=()=>{throw apiError(429,'AGENT_CODE_LIMIT','今天生成的码太多了，明天再试，或者自己上传。');};
+  const limit=await setup({srv:limitServer});
+  assert.deepEqual(limit.text(),['今天生成的码太多了，明天再试，或者自己上传。','']);assert.equal(limit.node('[data-agent-code]').hidden,true);
+  assert.equal(limit.node('[data-agent-renew]').hidden,true);assert.equal(limit.timers.polls(),0);assert.equal(limit.session.getItem(KEY),null);
+  const offServer=server();offServer.create=()=>{throw apiError(503,'AGENT_PUBLISH_DISABLED','交给 Agent 暂未开放，请自己上传。');};
+  const off=await setup({srv:offServer});
+  assert.equal(off.node('[data-agent-state]').textContent,'交给 Agent 暂未开放，请自己上传。');assert.equal(off.posts(),1);
+  assert.equal(off.node('[data-agent-renew]').hidden,true);assert.equal(off.timers.polls(),0);assert.equal(off.timers.pending.size,0);
+  const signedOutServer=server();signedOutServer.create=()=>{throw apiError(401,'AUTH_REQUIRED','请先登录。');};
+  const signedOut=await setup({srv:signedOutServer});
+  assert.equal(signedOut.node('[data-agent-state]').textContent,'登录已过期，');assert.equal(signedOut.node('[data-agent-signin]').hidden,false);
+  // Any other failure to create shows the message and lets the creator try again.
+  const brokenServer=server();brokenServer.create=()=>{throw apiError(0,'NETWORK','连接暂时中断，请重试。');};
+  const broken=await setup({srv:brokenServer});
+  assert.equal(broken.node('[data-agent-state]').textContent,'连接暂时中断，请重试。');assert.equal(broken.node('[data-agent-renew]').hidden,false);
+  brokenServer.create=null;await broken.click(broken.node('[data-agent-renew]'));
+  assert.equal(broken.node('[data-agent-code]').hidden,false);assert.equal(broken.node('[data-agent-state]').textContent,'等 Agent 上传…');
+  // Nothing was shown before, so there is no new code to point to.
+  assert.equal(broken.node('[data-agent-renewal]').hidden,true);
+});
+
+test('换一个码 makes a new code, a short paste for it, and polls the new handoff',async()=>{
+  const p=await setup();p.srv.statuses.h1='expired';await p.timers.fire();
+  await p.click(p.node('[data-agent-copy-prompt]'));assert.equal(p.node('[data-agent-copy-prompt]').textContent,'已复制');
+  await p.click(p.node('[data-agent-renew]'));
+  assert.equal(p.posts(),2);
+  // What was copied was the old code, so the button no longer says it is copied.
+  assert.equal(p.node('[data-agent-copy-prompt]').textContent,'复制提示词');
+  const sentence='上传请改用这个新码：'+codeOf(2)+'（2 小时内有效）';
+  assert.equal(p.node('[data-agent-renewal]').hidden,false);assert.equal(p.node('[data-agent-renewal-text]').value,sentence);
+  assert.match(p.root.html,/data-agent-copy-renewal[^>]*>复制</);
+  assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(2),origin:ORIGIN}));
+  assert.deepEqual(JSON.parse(p.session.getItem(KEY)),{id:'h2',code:codeOf(2),codeExpiresAt:iso(NOW+2*3600000)});
+  assert.deepEqual(p.text(),['等 Agent 上传…','还剩 2 小时 0 分']);
+  await p.timers.fire();assert.equal(p.gets().at(-1),'/api/agent/handoffs/h2');
+  // The short paste has its own copy button and its own manual fallback.
+  await p.click(p.node('[data-agent-copy-renewal]'));
+  assert.deepEqual(p.written.slice(1),[sentence]);assert.equal(p.node('[data-agent-copy-renewal]').textContent,'已复制');assert.equal(p.node('[data-agent-copy-prompt]').textContent,'复制提示词');
+  p.board=undefined;await p.click(p.node('[data-agent-copy-renewal]'));
+  const area=p.node('[data-agent-renewal-text]');assert.equal(area.focused&&area.selected,true);assert.equal(p.node('details').open,false);
+  assert.equal(p.node('[data-agent-copy-status]').textContent,'没能自动复制。这句话已选中，请手动复制。');assert.equal(p.node('[data-agent-copy-renewal]').textContent,'复制');
+  // Renewing while waiting drops the answer still on its way for the old code.
+  const w=await setup();let answer;w.srv.read=()=>new Promise(resolve=>{answer=resolve;});
+  w.board=undefined;await w.click(w.node('[data-agent-copy-prompt]'));assert.notEqual(w.node('[data-agent-copy-status]').textContent,'');
+  await w.timers.fire();w.srv.read=null;await w.click(w.node('[data-agent-renew]'));
+  assert.equal(w.node('[data-agent-copy-status]').textContent,'');
+  answer({handoff:handoff('h1','replaced')});await settle();
+  assert.deepEqual(w.text(),['等 Agent 上传…','还剩 2 小时 0 分']);assert.equal(w.timers.polls(),1);
+  await w.timers.fire();assert.equal(w.gets().at(-1),'/api/agent/handoffs/h2');
+  // A renewal refused by the daily limit says so.
+  const l=await setup();l.srv.create=()=>{throw apiError(429,'AGENT_CODE_LIMIT','今天生成的码太多了，明天再试，或者自己上传。');};
+  await l.click(l.node('[data-agent-renew]'));
+  assert.equal(l.node('[data-agent-state]').textContent,'今天生成的码太多了，明天再试，或者自己上传。');assert.equal(l.timers.polls(),0);
+});
+
+test('the countdown shows the time left on the code, never below zero',async()=>{
+  const srv=server(),base=srv.handler;
+  srv.handler=(path,options)=>{const result=base(path,options);result.handoff.codeExpiresAt=iso(NOW+119*MINUTE);return result;};
+  const p=await setup({srv});
+  assert.equal(p.node('[data-agent-left]').textContent,'还剩 1 小时 59 分');
+  p.now=NOW+89*MINUTE;await p.timers.fire();assert.equal(p.node('[data-agent-left]').textContent,'还剩 30 分');
+  p.now=NOW+88*MINUTE+1000;await p.timers.fire();assert.equal(p.node('[data-agent-left]').textContent,'还剩 30 分');
+  p.now=NOW+60*MINUTE;await p.timers.fire();assert.equal(p.node('[data-agent-left]').textContent,'还剩 59 分');
+  // Past the time the server still says waiting: the panel shows 0 and keeps asking; the server decides "expired".
+  p.now=NOW+200*MINUTE;await p.timers.fire();assert.deepEqual(p.text(),['等 Agent 上传…','还剩 0 分']);assert.equal(p.timers.polls(),1);
+});
+
+test('receiveHandoff downloads the work and its cover, then claims it',async()=>{
+  const uploaded=handoff('h1','uploaded',{name:'乱入 GATECRASH',desc:'雨夜古风庭院里的双人格斗游戏。',category:'game',filename:'gatecrash.html',hasCover:true,coverMime:'image/webp'});
+  const run=async({record=uploaded,claim=()=>({handoff:{...record,status:'claimed'}}),download}={})=>{
+    const calls=[];
+    const api=async(path,options={})=>{calls.push([options.method||'GET',path]);return path.endsWith('/claim')?claim():{handoff:record};};
+    const fetchBlob=download||(async path=>{calls.push(['DOWNLOAD',path]);return new Blob([path.endsWith('/file')?'<!doctype html><p>hi</p>':'RIFFWEBP']);});
+    try{return {calls,result:await receiveHandoff({api,download:fetchBlob,id:'h1'})};}catch(error){return {calls,error};}
+  };
+  const {calls,result}=await run();
+  assert.deepEqual(calls,[['GET','/api/agent/handoffs/h1'],['DOWNLOAD','/api/agent/handoffs/h1/file'],['DOWNLOAD','/api/agent/handoffs/h1/cover'],['POST','/api/agent/handoffs/h1/claim']]);
+  assert(result.file instanceof File);assert.equal(result.file.name,'gatecrash.html');assert.equal(result.file.type,'text/html');assert.equal(await result.file.text(),'<!doctype html><p>hi</p>');
+  assert(result.cover instanceof File);assert.equal(result.cover.type,'image/webp');assert.equal(await result.cover.text(),'RIFFWEBP');
+  assert.deepEqual([result.handoff.name,result.handoff.desc,result.handoff.category],['乱入 GATECRASH','雨夜古风庭院里的双人格斗游戏。','game']);
+  // No cover: only the file, and a default name when the Agent gave none.
+  const bare=await run({record:{...uploaded,hasCover:false,coverMime:null,filename:null}});
+  assert.deepEqual(bare.calls.map(call=>call[0]+' '+call[1]),['GET /api/agent/handoffs/h1','DOWNLOAD /api/agent/handoffs/h1/file','POST /api/agent/handoffs/h1/claim']);
+  assert.equal(bare.result.cover,null);assert.equal(bare.result.file.name,'work.html');
+  // Loaded in another tab between the download and the claim.
+  const late=await run({claim:()=>{throw apiError(409,'HANDOFF_CLAIMED','已经在另一个页面载入了。');}});
+  assert.equal(late.error.code,'HANDOFF_CLAIMED');
+  // A download that fails is not claimed.
+  const failed=await run({download:async()=>{throw apiError(410,'HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。');}});
+  assert.equal(failed.error.code,'HANDOFF_EXPIRED');assert.deepEqual(failed.calls,[['GET','/api/agent/handoffs/h1']]);
+  // Anything but an upload is refused before a single download.
+  for(const [status,code,message] of [['waiting','HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。'],['expired','HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。'],['replaced','HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。'],['locked','HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。'],['claimed','HANDOFF_CLAIMED','已经在另一个页面载入了。']]){
+    const refused=await run({record:{...uploaded,status}});
+    assert.equal(refused.error.code,code,status);assert.equal(refused.error.message,message,status);
+    assert.deepEqual(refused.calls,[['GET','/api/agent/handoffs/h1']],status);
+  }
+});
+
+test('agentPendingMarkup shows the Agent\'s name as text',()=>{
+  const html=agentPendingMarkup(handoff('h1','uploaded',{name:'<img src=x onerror=alert(1)>'}),esc);
+  assert(!html.includes('<img'));
+  assert(html.includes('Agent 传来的《&lt;img src=x onerror=alert(1)&gt;》等你确认'));
+  assert.match(html,/<button type="button"[^>]*data-agent-confirm[^>]*>去确认<\/button>/);
+  // A name that looks like a placeholder stays literal.
+  assert(agentPendingMarkup(handoff('h1','uploaded',{name:'{name}'}),esc).includes('《{name}》'));
+});
+
+test('English: no Chinese is shown anywhere in the panel',async()=>{
+  setLocale('en');
+  try{
+    const seen=[];
+    const look=p=>{seen.push(p.root.html);for(const node of p.nodes())seen.push(node.textContent,node.value);};
+    const p=await setup();look(p);
+    assert.deepEqual(p.text(),['Waiting for the Agent to upload…','2 h 0 min left']);
+    assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN},'en'));
+    await p.click(p.node('[data-agent-copy-prompt]'));look(p);
+    p.board=undefined;await p.click(p.node('[data-agent-copy-prompt]'));look(p);
+    p.srv.statuses.h1='expired';await p.timers.fire();look(p);
+    await p.click(p.node('[data-agent-renew]'));look(p);
+    await p.click(p.node('[data-agent-copy-renewal]'));look(p);
+    p.now=NOW+90*MINUTE;await p.timers.fire();look(p);
+    for(const status of ['replaced','locked','claimed']){const s=await setup();s.srv.statuses.h1=status;await s.timers.fire();look(s);}
+    const out=await setup();out.srv.read=()=>{throw apiError(401,'AUTH_REQUIRED','请先登录。');};await out.timers.fire();look(out);
+    const gone=await setup();gone.srv.read=()=>{throw apiError(404,'HANDOFF_NOT_FOUND','找不到这次交接，请用生成码的账号登录。');};await gone.timers.fire();look(gone);
+    for(const [status,code,message] of [[429,'AGENT_CODE_LIMIT','今天生成的码太多了，明天再试，或者自己上传。'],[503,'AGENT_PUBLISH_DISABLED','交给 Agent 暂未开放，请自己上传。']]){
+      const srv=server();srv.create=()=>{throw apiError(status,code,message);};look(await setup({srv}));
+    }
+    const leaked=seen.filter(text=>chinese.test(text));
+    assert.deepEqual(leaked,[]);
+    assert(!chinese.test(agentPendingMarkup(handoff('h1','uploaded',{name:'Gatecrash'}),esc)));
+    for(const message of ['已经在另一个页面载入了。','Agent 传来的作品已经过期了，请重新生成码。','找不到这次交接，请用生成码的账号登录。'])assert(!chinese.test(t(message)),message);
+  }finally{setLocale('zh-CN');}
+});
