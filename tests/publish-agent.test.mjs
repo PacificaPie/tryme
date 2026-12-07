@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountAgentPanel,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
+import {mountAgentPanel,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,agentNotices,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -85,7 +85,7 @@ test('a fresh panel creates one code and shows the prompt with it',async()=>{
   assert.deepEqual(p.calls,[['GET','/api/agent/handoffs',undefined],['POST','/api/agent/handoffs',{}]]);
   assert.match(codeOf(1),AGENT_CODE_PATTERN);
   assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
-  assert.equal(p.node('[data-agent-code]').hidden,false);
+  assert.equal(p.node('[data-agent-code]').hidden,false);assert.equal(p.node('[data-agent-intro]').hidden,false);
   assert.deepEqual(JSON.parse(p.session.getItem(KEY)),{id:'h1',code:codeOf(1),codeExpiresAt:iso(NOW+2*3600000)});
   // The copy is the design's, and the code only ever reaches the page as a value, never as markup.
   assert(p.root.html.includes('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。'));
@@ -103,7 +103,7 @@ test('a fresh panel creates one code and shows the prompt with it',async()=>{
 test('a stored code that has not expired is reused',async()=>{
   const stored={id:'h7',code:codeOf(7),codeExpiresAt:iso(NOW+60*MINUTE)},p=await setup({stored});
   assert.equal(p.posts(),0);assert.equal(p.lists(),0);assert.deepEqual(p.gets(),['/api/agent/handoffs/h7']);
-  assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(7),origin:ORIGIN}));
+  assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(7),origin:ORIGIN}));assert.equal(p.node('[data-agent-intro]').hidden,false);
   assert.equal(p.node('[data-agent-state]').textContent,'等 Agent 上传…');assert.equal(p.timers.polls(),1);
   // A hidden page waits until it is shown before it asks.
   const hidden=await setup({stored,visible:false});
@@ -152,20 +152,42 @@ test('a new page picks up the code still waiting instead of making one',async()=
     const r=await setup({srv:waitingServer()});r.srv.statuses.h5=status;await r.timers.fire();
     assert.deepEqual(r.text(),[copy,''],status);assert.equal(r.node('[data-agent-elsewhere]').hidden,true,status);assert.equal(r.node('[data-agent-renew]').hidden,false,status);
   }
+  // An answer that does not name a waiting code by its id means none: a new code is made.
+  for(const waiting of [{id:7,status:'waiting'},{id:'h9',status:'expired'},{status:'waiting'}]){
+    const srv=server();srv.list=()=>({pending:null,waiting});const o=await setup({srv});
+    assert.equal(o.posts(),1,JSON.stringify(waiting));assert.equal(o.node('[data-agent-code]').hidden,false,JSON.stringify(waiting));
+  }
+  // While it asks, the panel does not yet say 「把下面这段话复制…」: there may be nothing to copy.
+  const asking=server();asking.list=()=>new Promise(()=>{});const a=await setup({srv:asking});
+  assert.equal(a.node('[data-agent-intro]').hidden,true);assert.equal(a.posts(),0);
   // A handoff the server no longer knows: its message, and the note goes too.
   const lost=await setup({srv:waitingServer()});lost.srv.read=()=>{throw apiError(404,'HANDOFF_NOT_FOUND','找不到这次交接，请用生成码的账号登录。');};await lost.timers.fire();
   assert.equal(lost.node('[data-agent-state]').textContent,'找不到这次交接，请用生成码的账号登录。');assert.equal(lost.node('[data-agent-elsewhere]').hidden,true);
 });
 
 test('when the question about a waiting code fails, no code is made behind the Agent\'s back',async()=>{
-  for(const [error,state,renew] of [[apiError(401,'AUTH_REQUIRED','请先登录。'),'登录已过期，',false],[apiError(503,'AGENT_PUBLISH_DISABLED','交给 Agent 暂未开放，请自己上传。'),'交给 Agent 暂未开放，请自己上传。',false],[apiError(0,'NETWORK','连接暂时中断，请重试。'),'连接暂时中断，请重试。',true]]){
+  // Signed out, switched off or refused: said once. A refusal is not the daily code limit.
+  for(const [error,state,renew] of [[apiError(401,'AUTH_REQUIRED','请先登录。'),'登录已过期，',false],[apiError(503,'AGENT_PUBLISH_DISABLED','交给 Agent 暂未开放，请自己上传。'),'交给 Agent 暂未开放，请自己上传。',false],[apiError(429,'RATE_LIMITED','请求太频繁，请稍后再试。'),'请求太频繁，请稍后再试。',true]]){
     const srv=server();srv.list=()=>{throw error;};const f=await setup({srv});
     assert.equal(f.posts(),0,error.code);assert.equal(f.node('[data-agent-state]').textContent,state,error.code);
-    assert.equal(f.node('[data-agent-renew]').hidden,!renew,error.code);assert.equal(f.timers.polls(),0,error.code);
+    assert.equal(f.node('[data-agent-renew]').hidden,!renew,error.code);assert.equal(f.timers.pending.size,0,error.code);
     assert.equal(f.node('[data-agent-code]').hidden,true,error.code);assert.equal(f.node('[data-agent-elsewhere]').hidden,true,error.code);
-    // The creator can still ask for a new code.
-    if(renew){srv.list=null;await f.click(f.node('[data-agent-renew]'));assert.equal(f.posts(),1);assert.equal(f.node('[data-agent-code]').hidden,false);}
   }
+  // Network or server trouble: it says so and asks again by itself. It offers no new code, which could void the Agent's.
+  const srv=server();srv.list=()=>{throw apiError(0,'NETWORK','连接暂时中断，请重试。');};const f=await setup({srv});
+  assert.equal(f.node('[data-agent-state]').textContent,'连接暂时中断，请重试。');assert.equal(f.node('[data-agent-renew]').hidden,true);
+  assert.equal(f.lists(),1);await f.timers.fire();assert.equal(f.lists(),2);assert.equal(f.posts(),0);
+  // Hidden, it waits to be shown before it asks again.
+  f.visible=false;await f.timers.fire();assert.equal(f.lists(),2);f.visible=true;await f.timers.fire();assert.equal(f.lists(),3);
+  // Once the server answers, a waiting code is picked up...
+  srv.list=null;srv.waiting='h5';await f.timers.fire();
+  assert.equal(f.lists(),4);assert.equal(f.posts(),0);assert.equal(f.node('[data-agent-elsewhere]').hidden,false);assert.equal(f.node('[data-agent-state]').textContent,'等 Agent 上传…');
+  // ...or, with none waiting, a code is made.
+  const none=server();none.list=()=>{throw apiError(500,'INTERNAL_ERROR','服务暂不可用，请保留内容后重试');};const g=await setup({srv:none});
+  assert.equal(g.posts(),0);none.list=null;await g.timers.fire();assert.equal(g.posts(),1);assert.equal(g.node('[data-agent-code]').hidden,false);
+  // dispose() ends the retries.
+  const stop=server();stop.list=()=>{throw apiError(0,'NETWORK','连接暂时中断，请重试。');};const h=await setup({srv:stop});
+  h.panel.dispose();assert.equal(h.timers.pending.size,0);
   // Disposed before the answer: nothing more happens.
   const slow=server();let release;slow.list=()=>new Promise(resolve=>{release=resolve;});
   const d=await setup({srv:slow});d.panel.dispose();release({pending:null,waiting:null});await settle();
@@ -173,6 +195,20 @@ test('when the question about a waiting code fails, no code is made behind the A
   const late=server();let answer;late.list=()=>new Promise(resolve=>{answer=resolve;});
   const e=await setup({srv:late});e.panel.dispose();answer({pending:null,waiting:handoff('h5')});await settle();
   assert.equal(e.node('[data-agent-elsewhere]').hidden,true);assert.equal(e.timers.polls(),0);
+});
+
+test('a code made while the panel was closing is kept for the next time it opens',async()=>{
+  const srv=server();let finish;srv.create=()=>new Promise(resolve=>{finish=resolve;});
+  const p=await setup({srv});p.panel.dispose();
+  finish({handoff:handoff('h3'),code:codeOf(3)});await settle();
+  // The closed panel stays as it was...
+  assert.equal(p.node('[data-agent-code]').hidden,true);assert.equal(p.timers.polls(),0);
+  // ...but the server voided the old code for this one, so it is kept: opening the panel again shows its prompt.
+  assert.deepEqual(JSON.parse(p.session.getItem(KEY)),{id:'h3',code:codeOf(3),codeExpiresAt:iso(NOW+2*3600000)});
+  const again=fakeRoot(),calls=[];
+  mountAgentPanel(again.root,{api:async(path,options={})=>{calls.push((options.method||'GET')+' '+path);return server().handler(path,options);},owner:'user-1',origin:ORIGIN,session:p.session,timers:fakeTimers(),visible:()=>true,events:{addEventListener(){},removeEventListener(){}},now:()=>NOW});
+  await settle();assert.deepEqual(calls,['GET /api/agent/handoffs/h3']);
+  assert.equal(again.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(3),origin:ORIGIN}));
 });
 
 test('copy writes the prompt, and without a clipboard opens and selects it',async()=>{
@@ -364,6 +400,24 @@ test('agentLoadingMarkup says the work is loading, as a status',()=>{
   assert.match(agentLoadingMarkup(),/<p [^>]*role="status"[^>]*>正在载入 Agent 传来的作品…<\/p>/);
 });
 
+test('agentNotices: what the page says about Agent uploads outside the panel',()=>{
+  const up=handoff('h2','uploaded',{name:'Arc'}),base={loading:false,notice:false,enabled:true,pending:null,loadedId:undefined,filled:false};
+  const say=extra=>agentNotices({...base,...extra},esc);
+  assert.deepEqual(say({}),{step0:'',ready:null});
+  // A waiting upload is offered on step 0...
+  assert.deepEqual(say({pending:up}),{step0:agentPendingMarkup(up,esc),ready:null});
+  // ...unless it is the one already in the form, 交给 Agent is off or not known yet, or a load is running.
+  for(const extra of [{loadedId:'h2'},{enabled:false},{loading:true},{loading:true,notice:false}])assert.equal(say({pending:up,...extra}).step0,'',JSON.stringify(extra));
+  // A load the page started (the confirm link, 去确认) is said on both steps, over everything else,
+  // even before the page knows 交给 Agent is on.
+  for(const extra of [{},{enabled:false},{pending:up},{filled:true},{loadedId:'h2',filled:true}])assert.deepEqual(say({loading:true,notice:true,...extra}),{step0:agentLoadingMarkup(),ready:'loading'},JSON.stringify(extra));
+  // A load the waiting panel started: the panel says it, the page adds nothing.
+  assert.deepEqual(say({loading:true,notice:false}),{step0:'',ready:null});
+  // The Agent's work in the form: the details step says so.
+  assert.deepEqual(say({filled:true}),{step0:'',ready:'filled'});
+  assert.deepEqual(say({loading:true,notice:false,filled:true}),{step0:'',ready:'filled'});
+});
+
 test('agentPendingMarkup shows the Agent\'s name as text',()=>{
   const html=agentPendingMarkup(handoff('h1','uploaded',{name:'<img src=x onerror=alert(1)>'}),esc);
   assert(!html.includes('<img'));
@@ -461,12 +515,14 @@ test('the page says the work is loading when the confirm link or 去确认 start
   assert.match(load,/agentLoading=true;agentNotice=!panel;refreshPublishState\(\);[\s\S]*await receiveHandoff/);
   assert.match(site,/onUploaded:handoff=>void loadAgentWork\(handoff\.id,\{panel:true\}\)/);
   assert.match(site,/void loadAgentWork\(agentPending\.id\)/);assert.match(site,/void loadAgentWork\(agentId\)/);
-  // On step 0 in place of the waiting notice; on step 1 in the box that later says the Agent filled it in.
-  assert.match(site,/const loading=agentLoading&&agentNotice,/);
-  assert.match(site,/markup=loading\?agentLoadingMarkup\(\):pending\?agentPendingMarkup\(pending,esc\):''/);
-  assert.match(site,/ready\.hidden=!\(loading\|\|publishDraft\.fromAgent&&publishFile\)/);
-  assert.match(site,/\$\('p',ready\)\.textContent=t\(loading\?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。'\)/);
-  assert.match(site,/play\.hidden=loading;/);
+  // What shows where is agentNotices' decision (tested above), fed with the page's own state.
+  assert.match(site,/agentNotices\(\{loading:agentLoading,notice:agentNotice,enabled:agentEnabled,pending:agentPending,loadedId:publishDraft\.fromAgent\?\.id,filled:Boolean\(publishDraft\.fromAgent&&publishFile\)\},esc\)/);
+  assert.match(site,/markup=notices\.step0;/);
+  assert.match(site,/ready\.hidden=!notices\.ready;/);
+  assert.match(site,/\$\('p',ready\)\.textContent=t\(notices\.ready==='loading'\?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。'\)/);
+  assert.match(site,/play\.hidden=notices\.ready==='loading';/);
+  // Screen readers hear the step-1 box change too.
+  assert.match(site,/<div id="agent-ready" class="publish-agent-ready" hidden><p role="status">/);
 });
 
 test('the agent panel can take focus from the wizard',async()=>{

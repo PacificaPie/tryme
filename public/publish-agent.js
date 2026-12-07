@@ -65,7 +65,7 @@ function timeLeft(expiresAt, at) {
 
 // Static markup only: the prompt, the code and every server text reach the panel as values or textContent.
 function panelMarkup() {
-  return `<div class="publish-agent" data-agent-panel><p class="publish-agent-intro" data-agent-intro>${t('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。')}</p>`
+  return `<div class="publish-agent" data-agent-panel><p class="publish-agent-intro" data-agent-intro hidden>${t('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。')}</p>`
     + `<p class="publish-agent-intro" data-agent-elsewhere hidden>${t('已经有一个码在等 Agent 上传，是在之前打开的页面里生成的。Agent 传上来后，这里会自动载入。想重新复制提示词，就点「换一个码」，旧码会作废。')}</p>`
     + `<div class="publish-agent-code" data-agent-code hidden><details class="publish-prompts-text"><summary>${t('查看提示词')}</summary><textarea data-agent-prompt readonly rows="12" spellcheck="false" aria-label="${t('给 AI 的提示词')}"></textarea></details>`
     + `<div class="publish-agent-actions"><button type="button" class="button small" data-agent-copy-prompt>${t('复制提示词')}</button></div>`
@@ -142,9 +142,12 @@ export function mountAgentPanel(root, {
     renew.disabled = true;
     try {
       const { handoff, code } = await api('/api/agent/handoffs', { method: 'POST', body: {} });
+      const made = { id: handoff.id, code, codeExpiresAt: handoff.codeExpiresAt };
+      // The server voided the previous code for this one. Kept even if the panel closed meanwhile, so the
+      // panel shows its prompt when it opens again instead of picking up a code the creator never saw.
+      remember(made);
       if (mine !== epoch) return;
-      current = { id: handoff.id, code, codeExpiresAt: handoff.codeExpiresAt }; remember(current);
-      intro.hidden = false;
+      current = made; intro.hidden = false;
       // Whatever was copied before carried the old code.
       labels(); q('[data-agent-copy-status]').textContent = '';
       q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text();
@@ -155,7 +158,8 @@ export function mountAgentPanel(root, {
   }
   // Without a code of its own, the page first asks whether one is still waiting: the creator may have given
   // it to the Agent from another tab or a page since closed, and a new code would void it. A failed question
-  // makes no code by itself; 换一个码 stays at hand.
+  // never makes a code by itself: a refusal is said once (with 换一个码 where it can help), and network or
+  // server trouble is said and asked again, like a poll.
   async function pickUp() {
     halt(); const mine = epoch;
     try {
@@ -163,9 +167,16 @@ export function mountAgentPanel(root, {
       if (mine !== epoch) return;
       if (waiting?.status !== 'waiting' || typeof waiting.id !== 'string') { create(); return; }
       current = { id: waiting.id, code: null, codeExpiresAt: waiting.codeExpiresAt };
-      intro.hidden = true; answer(waiting);
-    } catch (error) { if (mine === epoch) refused(error, true); }
+      answer(waiting);
+    } catch (error) {
+      if (mine !== epoch) return;
+      const status = error?.status;
+      if (status >= 400 && status < 500 || error?.code === 'AGENT_PUBLISH_DISABLED') { refused(error, false); return; }
+      show(t(error?.message || '暂时无法完成，请重试。'));
+      timer = timers.setTimeout(askAgain, AGENT_HANDOFF.pollMs);
+    }
   }
+  function askAgain() { timer = undefined; if (visible()) pickUp(); else timer = timers.setTimeout(askAgain, AGENT_HANDOFF.pollMs); }
 
   function labels() { timers.clearTimeout(copyTimer); copyTimer = undefined; for (const copy of Object.values(copies)) copy.button.textContent = t(copy.label); }
   async function copyText(kind) {
@@ -193,7 +204,7 @@ export function mountAgentPanel(root, {
   root.addEventListener('click', click);
   events?.addEventListener?.('visibilitychange', onVisibility);
   const stored = recall();
-  if (stored) { current = stored; q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text(); waiting = true; tick(); }
+  if (stored) { current = stored; intro.hidden = false; q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text(); waiting = true; tick(); }
   else pickUp();
   return {
     dispose() {
@@ -230,6 +241,16 @@ export function forgetHandoff(owner, id, session = globalThis.sessionStorage) {
 // What the page shows while it loads an upload that the panel did not hand over (the confirm link, 去确认).
 export function agentLoadingMarkup() {
   return `<p class="publish-agent-loading" role="status">${t('正在载入 Agent 传来的作品…')}</p>`;
+}
+
+// What the page says about Agent uploads outside the panel. step0: the markup above the upload choice.
+// ready: what the details step's box says ('loading', 'filled' or nothing). A load the page started (the
+// confirm link, 去确认; `notice`) is said on whichever step shows, even before the page knows 交给 Agent is
+// on; one the waiting panel started is said by the panel. A waiting upload is offered only when nothing is
+// loading, 交给 Agent is on, and it is not the one already in the form.
+export function agentNotices({ loading, notice, enabled, pending, loadedId, filled }, esc) {
+  const saying = Boolean(loading && notice), offer = enabled && !loading && pending && pending.id !== loadedId ? pending : null;
+  return { step0: saying ? agentLoadingMarkup() : offer ? agentPendingMarkup(offer, esc) : '', ready: saying ? 'loading' : filled ? 'filled' : null };
 }
 
 // Step 0's notice of an upload that is still waiting to be loaded.

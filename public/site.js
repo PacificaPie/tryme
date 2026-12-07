@@ -19,7 +19,7 @@ import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES } from './publish-prompts.js';
-import { mountAgentPanel, receiveHandoff, agentPendingMarkup, agentLoadingMarkup, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
+import { mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
 import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
@@ -541,7 +541,7 @@ function renderPublish(number,r){
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
   if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works">${t("← 我的作品")}</a>${head(t("发布作品"))}
     <form id="publish-form" class="form">
-      <div id="agent-ready" class="publish-agent-ready" hidden><p>${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
+      <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required${d.autoDesc&&d.desc===d.autoDesc?` class="${SUGGESTED_CLASS}"`:''}>${esc(d.desc)}</textarea><p id="publish-desc-status" class="publish-desc-status" role="status" aria-live="polite"></p></div>
       <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
@@ -698,19 +698,14 @@ function renderPublish(number,r){
     panelRoot.hidden=!agent;
     if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id,{panel:true})});
     else if(!agent&&agentPanel){agentPanel.dispose();agentPanel=null;}
-    // A load the page started (the confirm link, 去确认) is said on whichever step shows: on step 0 in place of
-    // the notice below, on step 1 in the box that says the Agent filled it in. The link can come before the page
-    // knows 交给 Agent is on, so this does not wait for agentEnabled.
-    const loading=agentLoading&&agentNotice,
-      // An upload still waiting from an earlier code, unless it is the one in the form or one is loading.
-      pending=agentEnabled&&!agentLoading&&agentPending&&agentPending.id!==publishDraft.fromAgent?.id?agentPending:null,
-      markup=loading?agentLoadingMarkup():pending?agentPendingMarkup(pending,esc):'';
+    // Step 0: a load the page started, or an upload still waiting. Step 1: that load, or the Agent's work in the form.
+    const notices=agentNotices({loading:agentLoading,notice:agentNotice,enabled:agentEnabled,pending:agentPending,loadedId:publishDraft.fromAgent?.id,filled:Boolean(publishDraft.fromAgent&&publishFile)},esc),markup=notices.step0;
     if(markup!==pendingShown){pendingShown=markup;pendingRoot.innerHTML=markup;}
     pendingRoot.hidden=!markup;
     const ready=$('#agent-ready',form),play=$('[data-agent-play]',ready);
-    ready.hidden=!(loading||publishDraft.fromAgent&&publishFile);
-    $('p',ready).textContent=t(loading?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
-    play.hidden=loading;play.disabled=publishPending||githubPending;
+    ready.hidden=!notices.ready;
+    $('p',ready).textContent=t(notices.ready==='loading'?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
+    play.hidden=notices.ready==='loading';play.disabled=publishPending||githubPending;
   };
   $('#publish-via',form).addEventListener('change',event=>{const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
   $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});
