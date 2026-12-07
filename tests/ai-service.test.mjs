@@ -805,6 +805,14 @@ test('describe reads a live link on the server, and refuses empty material befor
   assert.equal(h.calls.length,1);assert.equal(h.ledger().length,1);
 });
 
+test('describe refuses a page that shows only its title and a loading line, before any call or slot',async t=>{
+  const h=harness(t,WITH_DEEPSEEK,{readPage:async()=>'<title>乱入 GATECRASH</title><body><div>乱</div><div>载入中</div><script type="module" src="/assets/index.js"></script></body>'});
+  h.state.respond=()=>chat(GOOD_DESC);
+  failed(await h.describe({name:'乱入 GATECRASH',url:'https://luanru.vercel.app/'}),422,'AI_CONTEXT_REQUIRED');
+  failed(await h.describe({name:'乱入 GATECRASH',material:{title:'乱入 GATECRASH',text:'乱 载入中'}}),422,'AI_CONTEXT_REQUIRED');
+  assert.equal(h.calls.length,0);assert.equal(h.ledger().length,0);
+});
+
 test('check: DeepSeek reads the folder findings as data and answers in a few plain sentences',async t=>{
   const h=harness(t,WITH_DEEPSEEK);
   h.state.respond=()=>chat(GOOD_CHECK);
