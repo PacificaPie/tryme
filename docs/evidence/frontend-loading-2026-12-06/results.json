@@ -278,8 +278,8 @@
     {
       "label": "tryme-frontend-loading",
       "modules": 79,
-      "rawBytes": 613102,
-      "gzipBytes": 225741,
+      "rawBytes": 613264,
+      "gzipBytes": 225796,
       "files": [
         "archive-controls.js",
         "archive.messages.js",
