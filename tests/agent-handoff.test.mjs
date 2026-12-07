@@ -217,3 +217,98 @@ test('GET /api/agent/upload is not allowed', async t => {
   assert.equal(response.status,405);assert.equal((await response.json()).error.code,'METHOD_NOT_ALLOWED');
   assert.equal(response.headers.get('cache-control'),'private, no-store');
 });
+
+const send=(f,path,{method='GET',owner}={})=>handleAPI(f.request(path,{method,body:method==='POST'?{}:undefined,owner}));
+const NOT_FOUND='找不到这次交接，请用生成码的账号登录。',EXPIRED='Agent 传来的作品已经过期了，请重新生成码。';
+async function uploaded(f,options){const made=await create(f);assert.equal((await upload(made.code,options)).status,201);return made.handoff.id;}
+
+test('downloads are owner-only attachments', async t => {
+  const f=on(t),id=await uploaded(f,{file:page('dl'),cover:new File([png],'cover.png',{type:'image/png'})});
+  for(const [part,name,bytes] of [['file','work.html',new TextEncoder().encode(html('dl'))],['cover','cover',png]]){
+    const r=await send(f,`/api/agent/handoffs/${id}/${part}`);
+    assert.equal(r.status,200);
+    assert.deepEqual([...r.headers].sort(([a],[b])=>a<b?-1:1).filter(([k])=>['content-type','content-disposition','x-content-type-options','cache-control','referrer-policy'].includes(k)),
+      [['cache-control','private, no-store'],['content-disposition',`attachment; filename="${name}"`],['content-type','application/octet-stream'],['referrer-policy','no-referrer'],['x-content-type-options','nosniff']]);
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()),bytes);
+    const other=await send(f,`/api/agent/handoffs/${id}/${part}`,{owner:OTHER});
+    assert.equal(other.status,404);const body=await other.json();assert.deepEqual([body.error.code,body.error.message],['HANDOFF_NOT_FOUND',NOT_FOUND]);
+  }
+  assert.equal((await send(f,'/api/agent/handoffs/nope/file')).status,404);
+  const bare=await uploaded(f);
+  assert.equal((await send(f,`/api/agent/handoffs/${bare}/cover`)).status,404);
+  assert.equal((await send(f,`/api/agent/handoffs/${bare}/file`)).status,200);
+});
+
+test('a bare POST on an id falls through', async t => {
+  const f=on(t),made=await create(f);
+  const r=await send(f,'/api/agent/handoffs/'+made.handoff.id,{method:'POST'});
+  assert.notEqual(r.status,201);assert.notEqual(r.status,200);
+  assert.equal((await send(f,`/api/agent/handoffs/${made.handoff.id}/file`,{method:'POST'})).status>=400,true);
+});
+
+test('waiting, replaced, locked and expired rows are gone for downloads and claims', async t => {
+  const f=on(t),id=await uploaded(f);
+  for(const state of ["status='waiting'","status='replaced'","status='locked'","keep_until='2020-01-01T00:00:00.000Z'"]){
+    f.database.prepare(`UPDATE ft_agent_handoffs SET status='uploaded',keep_until='2099-01-01T00:00:00.000Z' WHERE id=?`).run(id);
+    f.database.prepare(`UPDATE ft_agent_handoffs SET ${state} WHERE id=?`).run(id);
+    for(const [path,method] of [['file','GET'],['cover','GET'],['claim','POST']]){
+      const r=await send(f,`/api/agent/handoffs/${id}/${path}`,{method});
+      assert.equal(r.status,410,state+path);const body=await r.json();assert.deepEqual([body.error.code,body.error.message],['HANDOFF_EXPIRED',EXPIRED]);
+    }
+  }
+  assert.equal(f.objects.size,1);
+});
+
+test('one claim wins', async t => {
+  const f=on(t),id=await uploaded(f,{cover:new File([png],'cover.png',{type:'image/png'})});
+  assert.equal(f.objects.size,2);
+  const results=await Promise.all([send(f,`/api/agent/handoffs/${id}/claim`,{method:'POST'}),send(f,`/api/agent/handoffs/${id}/claim`,{method:'POST'})]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const bodies=await Promise.all(results.map(r=>r.json())),won=bodies.find(b=>b.handoff),lost=bodies.find(b=>b.error);
+  assert.equal(won.handoff.status,'claimed');
+  assert.deepEqual([lost.error.code,lost.error.message],['HANDOFF_CLAIMED','已经在另一个页面载入了。']);
+  assert.equal(f.objects.size,0);
+  const row=handoffRow(f,id);
+  assert.deepEqual([row.status,row.game_key,row.cover_key],['claimed',null,null]);assert(row.claimed_at);
+  for(const part of ['file','cover']){
+    const r=await send(f,`/api/agent/handoffs/${id}/${part}`);
+    assert.equal(r.status,410);assert.equal((await r.json()).error.code,'HANDOFF_EXPIRED');
+  }
+  const other=await send(f,`/api/agent/handoffs/${id}/claim`,{method:'POST',owner:OTHER});
+  assert.equal(other.status,404);
+});
+
+test('cleanup', async t => {
+  const f=on(t),past='2020-01-01T00:00:00.000Z',future='2099-01-01T00:00:00.000Z',now=new Date().toISOString();
+  const insert=f.database.prepare("INSERT INTO ft_agent_handoffs(id,owner_id,code_hash,status,created_at,code_expires_at,keep_until,game_key,cover_key) VALUES(?,?,?,?,?,?,?,?,?)");
+  const rows=[['expired','uploaded',now,past],['claimed','claimed',now,future],['replaced','replaced',now,future],['locked','locked',now,future],['fresh','uploaded',now,future]];
+  for(const [id,state,created,keep] of rows){
+    insert.run(id,OWNER,digest(id),state,created,future,keep,`agent-handoffs/${id}/g.html`,`agent-handoffs/${id}/c.cover`);
+    f.objects.set(`agent-handoffs/${id}/g.html`,png);f.objects.set(`agent-handoffs/${id}/c.cover`,png);
+  }
+  insert.run('old-bare',OWNER,digest('old-bare'),'waiting',past,past,null,null,null);
+  insert.run('recent-bare',OWNER,digest('recent-bare'),'waiting',now,future,null,null,null);
+  insert.run('old-holding',OWNER,digest('old-holding'),'claimed',past,past,null,'agent-handoffs/old-holding/g.html',null);
+  f.objects.set('agent-handoffs/old-holding/g.html',png);
+  const {createAgentHandoffService}=await import('../lib/funtrack/agent-handoff-service.mjs');
+  const service=createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,enabled:()=>true});
+  await service.cleanup();
+  assert.deepEqual([...f.objects.keys()].sort(),['agent-handoffs/fresh/c.cover','agent-handoffs/fresh/g.html']);
+  const left=f.database.prepare('SELECT id,game_key FROM ft_agent_handoffs ORDER BY id').all().map(r=>[r.id,r.game_key===null]);
+  assert.deepEqual(left,[['claimed',true],['expired',true],['fresh',false],['locked',true],['recent-bare',true],['replaced',true]]);
+});
+
+test('cleanup takes fifty rows a run', async t => {
+  const f=on(t),insert=f.database.prepare("INSERT INTO ft_agent_handoffs(id,owner_id,code_hash,status,created_at,code_expires_at,game_key) VALUES(?,?,?,'replaced','2020-01-01T00:00:00.000Z','2020-01-01T00:00:00.000Z',?)");
+  for(let i=0;i<60;i++){insert.run('r'+i,OWNER,digest('r'+i),`agent-handoffs/r${i}/g.html`);f.objects.set(`agent-handoffs/r${i}/g.html`,png);}
+  const {createAgentHandoffService}=await import('../lib/funtrack/agent-handoff-service.mjs');
+  await createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,enabled:()=>true}).cleanup();
+  assert.equal(f.objects.size,10);
+});
+
+test('the scheduled worker runs agent cleanup', () => {
+  const source=readFileSync('worker/standalone.ts','utf8');
+  assert(source.includes('createAgentHandoffService('));
+  assert(/try\s*\{\s*await \w+\.cleanup\(\);\s*\}\s*catch\s*\{\s*console\.warn\('Agent handoff cleanup deferred\.'\);\s*\}/.test(source));
+  assert(/createAgentHandoffService\(\{db:\(\)=>bindings\.DB,bucket:\(\)=>bindings\.BUCKET,enabled:\(\)=>true\}/.test(source));
+});
