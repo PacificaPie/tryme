@@ -9,7 +9,7 @@ registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See 
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
 // this (no category, recommended order, no search, not following, not 看全部).
 const ORDER = ['game', 'website'];
-const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 6000;
+const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 4000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
 
