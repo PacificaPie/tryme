@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 
 const {fixture,handleAPI,gameResponse}=await import(pathToFileURL(resolve('tests/helpers/router-fixture.mjs')));
 const {createStandaloneHandler}=await import(pathToFileURL(resolve('lib/funtrack/standalone-auth.mjs')));
@@ -71,6 +72,23 @@ const routes={
   'signed-card':'/api/cards/'+card,
   'signed-game':'/game/'+works[1].versionId,
 };
+// An optional loopback-only endpoint for real browser transport measurements.
+// Clerk, D1 transport and R2 remain the same explicitly synthetic bindings.
+if(process.argv.includes('--serve')){
+  const server=createServer(async(req,res)=>{
+    try{
+      if(req.method!=='GET'){res.writeHead(405);res.end();return;}
+      if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Backend transport fixture</title>');return;}
+      if(req.url==='/fixture-routes'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(routes));return;}
+      if(!Object.values(routes).includes(req.url)){res.writeHead(404);res.end();return;}
+      const start=performance.now(),response=await handler(new Request('https://site.test'+req.url),env,{}),body=Buffer.from(await response.arrayBuffer());
+      res.writeHead(response.status,{...Object.fromEntries(response.headers),'Server-Timing':`fixture;dur=${(performance.now()-start).toFixed(3)}`});res.end(body);
+    }catch{res.writeHead(500);res.end('Fixture failed');}
+  });
+  server.listen(Number(process.env.PORT||8793),'127.0.0.1',()=>console.error('Backend fixture ready'));
+  process.once('SIGTERM',()=>server.close(()=>{for(const close of cleanup)close();process.exit(0);}));
+  await new Promise(()=>{});
+}
 function union(spans){
   const intervals=spans.map(x=>[x.start,x.end]).sort((a,b)=>a[0]-b[0]);let total=0,end=0;
   for(const [a,b] of intervals){total+=Math.max(0,b-Math.max(a,end));end=Math.max(end,b);}return total;
