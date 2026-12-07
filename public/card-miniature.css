@@ -47,3 +47,9 @@
 .card-cover-image img{width:100%;height:100%;object-fit:contain}
 .card-cover-comparison small{display:block;margin-top:8px;font-size:14px;color:var(--text-secondary)}
 @media(max-width:650px){.creator-card-object[data-card-template]{max-width:100%}.creator-card-stage,.card-workspace-stage{padding:22px;min-height:280px}.card-cover-comparison{gap:10px}.card-cover-choice{padding:13px}}
+
+/* The default miniature uses the same portrait renderer as creation and export. */
+.creator-card-face{display:block;width:100%;max-width:560px;aspect-ratio:1600/1013;overflow:hidden;background:#0e0f12;border:1px solid #535860;border-radius:16px;box-shadow:0 12px 28px #0003}
+.creator-card-face canvas{display:block;width:100%;height:auto;aspect-ratio:1600/1013}
+.creator-card-stage:has(.creator-card-face),.card-workspace-stage:has(.creator-card-face){min-height:0;padding:24px}
+@media(max-width:650px){.creator-card-stage:has(.creator-card-face),.card-workspace-stage:has(.creator-card-face){padding:12px}.creator-card-face{border-radius:10px}}

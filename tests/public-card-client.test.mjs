@@ -69,3 +69,12 @@ test('same-template public links preserve the template source through sign in wi
   assert.equal(publicCardBackPath('https://evil.test'+target),null);
   for(const value of ['../secret',cardId+'&redirect=https://evil.test','//evil.test',null])assert.equal(publicCardRemixSignInPath(value),null);
 });
+
+
+test('QR works entry selects the works face while ordinary and unknown views retain the default', async () => {
+  const {publicCardInitialView}=await import('../public/public-card.js');
+  const {cityView}=await import('../public/lit-city/data.js');
+  for(const query of ['', '?view=profile', '?view=anything'])assert.equal(cityView(publicCardInitialView(query),[{id:'work-one'}],{backStyle:'ink'}).face,'back');
+  assert.equal(cityView(publicCardInitialView('?view=works'),[{id:'work-one'}],{backStyle:'ink'}).face,'front');
+  assert.equal(publicCardInitialView('?view=works').open,true);
+});

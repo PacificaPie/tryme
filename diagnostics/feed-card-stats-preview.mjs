@@ -21,7 +21,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.headers.host!==new URL(origin).host){res.writeHead(403);return res.end();}
     const url=new URL(req.url,origin);
     if(url.pathname==='/__qa/state'){
-      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({cardId:card.id,works:works.map(w=>({id:w.id,versionId:w.versionId})),stats:(await f.api('/api/cards/'+card.id)).card.stats}));
+      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({cardId:card.id,works:works.map(w=>({id:w.id,versionId:w.versionId})),stats:(await f.api('/api/cards/'+card.id)).card.stats,user:(await f.api('/api/me')).user}));
     }
     if(url.pathname==='/__qa/other'){
       res.writeHead(302,{'Set-Cookie':'qa-owner=2; Path=/; SameSite=Strict',Location:'/site.html#/feed'});return res.end();
@@ -33,7 +33,8 @@ const server=http.createServer(async(req,res)=>{
       res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(`<!doctype html><meta charset="utf-8"><style>body{font:14px system-ui;background:#e8ecef}iframe{border:1px solid #aaa;border-radius:8px;background:#fff}</style><p>LOCAL FIXTURE · real UI/router, synthetic users and data · <a href="/__qa/guest">Guest Feed</a> · <a href="/__qa/owner">Owner card controls</a></p><iframe title="390 pixel mobile viewport (browser simulation)" width="390" height="844" src="/site.html#/feed"></iframe>`);
     }
     let response;const signedIn=headers=>{if(/qa-owner=[12]/.test(req.headers.cookie||'')){headers.set('oai-authenticated-user-id',(req.headers.cookie||'').includes('qa-owner=2')?'publication-other':OWNER);headers.set('oai-authenticated-user-email','fixture@example.test');}return headers;};
-    if(url.pathname.startsWith('/c/'))response=await sharing.page(new Request(url,{method:req.method}),url.pathname.split('/')[2]);
+    if(url.pathname.startsWith('/u/'))response=await sharing.profile(new Request(url,{method:req.method}),url.pathname.split('/')[2]);
+    else if(url.pathname.startsWith('/c/'))response=await sharing.page(new Request(url,{method:req.method}),url.pathname.split('/')[2]);
     // Hosted works and covers, so a work can actually be opened here. The framed document reports back to the
     // origin it was served from, so the game request keeps the real loopback URL.
     else if(url.pathname.startsWith('/game/'))response=await gameResponse(new Request(url,{headers:signedIn(new Headers())}),url.pathname.split('/')[2]);

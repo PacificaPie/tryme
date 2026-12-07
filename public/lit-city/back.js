@@ -34,7 +34,7 @@ export function createCardBack(core, group, author, wake) {
   const mesh=new T.Mesh(geometry,material);mesh.name='creator-card-back';group.add(mesh);
   let disposed=false,avatar=null,compact=null,websiteBox=null;
   // Cards saved with ivory or cobalt paper keep the text back they were made with.
-  const portraitFace=!['ivory','cobalt'].includes(author.backStyle),face=portraitFace?faceProfile(author,author.english===true):null,qr=portraitFace?qrRows(author.profileUrl||location.origin+'/'):null;
+  const portraitFace=!['ivory','cobalt'].includes(author.backStyle),face=portraitFace?faceProfile(author,author.english===true):null,qr=portraitFace?qrRows(author.profileUrl):null;
   let figure=null;
   // Ink is the one dark paper new cards use; ivory and cobalt are kept for cards saved with them.
   const palettes={ivory:['#ebe6dc','#29282a','#735b37','#67635d'],cobalt:['#15264b','#eef2fa','#bfcee8','#b6c1d8'],ink:['#10151b','#e9e6de','#e6c98e','#b7b8bd']};

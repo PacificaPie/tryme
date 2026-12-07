@@ -127,12 +127,12 @@ test('the three numbers follow publishing, other people playing and distinct peo
   assert.equal(queries.filter(query=>/ft_creator_stats/.test(query)).length,1);
 });
 
-test('the account address lands on the current card and never says whether a code exists',async t=>{
+test('the account address lands on the current card works and never says whether a code exists',async t=>{
   const f=fixture(t),{work}=await f.publish(),{card:old}=await save(f,work),code=row(f,OWNER).public_code;
-  const first=await visit(f,code);assert.equal(first.status,302);assert.equal(first.headers.get('location'),'/c/'+old.id);assert.equal(first.headers.get('cache-control'),'no-store');
-  assert.equal((await visit(f,code.toUpperCase())).headers.get('location'),'/c/'+old.id);
-  assert.equal((await visit(f,code,'HEAD')).headers.get('location'),'/c/'+old.id);
-  const {card}=await save(f,work);assert.equal((await visit(f,code)).headers.get('location'),'/c/'+card.id,'The same code follows the newest card');
+  const first=await visit(f,code);assert.equal(first.status,302);assert.equal(first.headers.get('location'),'/c/'+old.id+'?view=works');assert.equal(first.headers.get('cache-control'),'no-store');
+  assert.equal((await visit(f,code.toUpperCase())).headers.get('location'),'/c/'+old.id+'?view=works');
+  assert.equal((await visit(f,code,'HEAD')).headers.get('location'),'/c/'+old.id+'?view=works');
+  const {card}=await save(f,work);assert.equal((await visit(f,code)).headers.get('location'),'/c/'+card.id+'?view=works','The same code follows the newest card');
   await f.api('/api/cards/'+card.id+'/delete',{method:'POST'});
   // A creator without a current card, an unknown code and a malformed one all answer alike.
   await profile(f,{name:'No card yet'},{owner:OTHER});

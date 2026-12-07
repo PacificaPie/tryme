@@ -93,7 +93,7 @@ async function renderFacePoster({ card, url, canvas, signal, locale, createCanva
   try {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const face = createCanvas(); face.width = width - margin * 2; face.height = height - margin * 2;
-    drawPortraitFace(face, faceProfile(author, english), { portrait: portrait || initialPortrait(card.name, createCanvas), qr: qrRows(author.profileUrl || url), createCanvas });
+    drawPortraitFace(face, faceProfile(author, english), { portrait: portrait || initialPortrait(card.name, createCanvas), qr: qrRows(author.profileUrl || new URL('?view=works', url).href), createCanvas });
     canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw Error('CANVAS_UNAVAILABLE');
