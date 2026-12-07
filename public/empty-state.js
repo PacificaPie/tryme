@@ -13,9 +13,9 @@ export function loadingMark() {
   return '<span class="loading-play" aria-hidden="true"><i></i><i></i><i></i></span>';
 }
 export function pageSkeleton(label, path = '') {
-  const kind = path.startsWith('/work/') ? 'work' : path.includes('/data') ? 'data' : path.startsWith('/studio') ? 'studio' : 'cards';
+  const kind = ['/','/feed','/discover'].includes(path) ? 'feed' : path.startsWith('/work/') ? 'work' : path.includes('/data') ? 'data' : path.startsWith('/studio') ? 'studio' : 'cards';
   const tile = '<div><i class="skeleton-picture"></i><i class="skeleton-line"></i><i class="skeleton-line short"></i></div>';
-  const body = kind === 'work' ? '<div class="skeleton-detail"><i class="skeleton-picture"></i><div><i class="skeleton-title"></i><i class="skeleton-line"></i><i class="skeleton-line short"></i><i class="skeleton-button"></i></div></div>'
+  const body = kind === 'feed' ? '<div class="feed-hero feed-hero-placeholder"><div class="feed-hero-frame"><div class="feed-hero-slide"><div class="feed-hero-copy"><i class="loading-line"></i><i class="loading-line loading-line-title"></i><i class="loading-line"></i></div></div></div></div>' : kind === 'work' ? '<div class="skeleton-detail"><i class="skeleton-picture"></i><div><i class="skeleton-title"></i><i class="skeleton-line"></i><i class="skeleton-line short"></i><i class="skeleton-button"></i></div></div>'
     : kind === 'data' ? '<div class="skeleton-metrics">'+Array.from({length:4},()=>'<i></i>').join('')+'</div><i class="skeleton-chart"></i>'
     : kind === 'studio' ? '<div class="skeleton-studio"><div><i class="skeleton-line"></i><i class="skeleton-line"></i><i class="skeleton-line"></i></div><div>'+Array.from({length:4},()=>'<div class="skeleton-row"><i class="skeleton-picture"></i><i class="skeleton-line"></i></div>').join('')+'</div></div>'
     : '<div class="skeleton-cards">'+Array.from({length:3},()=>tile).join('')+'</div>';

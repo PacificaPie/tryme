@@ -1,6 +1,12 @@
 // Runs in <head>, before the Feed can paint. No film or auth work happens here.
 (() => {
   const root = document.documentElement;
+  // Reserve the mobile Feed header before auth and modules finish loading.
+  function markFeedRoute(){
+    const feed=['/','/feed','/discover'].includes(location.hash.slice(1).split('?')[0]||'/');
+    root.classList[feed?'add':'remove']('feed-route');
+  }
+  markFeedRoute();window.addEventListener?.('hashchange',markFeedRoute);
   let active = false;
   try {
     const path = (location.hash.slice(1).split('?')[0] || '/');

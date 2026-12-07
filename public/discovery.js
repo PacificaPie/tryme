@@ -78,7 +78,7 @@ export async function mountDiscovery(root, options) {
   if(shelves)try{stopDots=dots(root)||stopDots;}catch{/* decoration only */}
   // The front page has no categories or order; 看全部 opens the page that has them.
   const browse=next=>{change({category:'all',source:'all',view:'all',...mixed?{type:'works'}:{},...next});window.scrollTo?.({top:0});};
-  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>browse({category:id}),onReady:ready=>root.classList.toggle('feed-home-ready',ready)}):null;
+  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>browse({category:id}),onReady:(ready,{pending:waiting=false}={})=>{root.classList.toggle('feed-home-ready',ready);root.classList.toggle('feed-home-pending',waiting);if(!ready&&!waiting&&isShelfView(query)&&!loaded&&!pending)void load(false,true);}}):null;
   function resetLayout(){impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
   function createTile(work,index){
     const template=document.createElement('template');template.innerHTML=(work.type==='card'?feedCardTile(work,{esc}):workTile(work,{social:!guest,feed:true})).trim();
@@ -137,7 +137,8 @@ export async function mountDiscovery(root, options) {
   function pagerMarkup(current,count){
     return pageNumbers(current,count).map(page=>page==='…'?'<span class="feed-page-gap" aria-hidden="true">…</span>':`<button type="button" data-page="${page}"${page===current?' aria-current="page"':''} aria-label="${esc(t('第 {page} 页',{page}))}">${page}</button>`).join('');
   }
-  async function load(append=false){
+  async function load(append=false,fallback=false){
+    if(shelves&&isShelfView(query)&&!fallback)return;
     if(append&&(pending||!cursor))return;
     if(!append){mediaRefresh.reset();mediaPages=[];}
     controller?.abort();controller=new AbortController();clearTimeout(slowTimer);
@@ -182,7 +183,7 @@ export async function mountDiscovery(root, options) {
     clearTimeout(timer);restored=false;query={...query,...(search?{q:search.value}:{}),...next};query.q=query.q.trim();if(query.view!=='all')delete query.view;
     // Any other change starts again at page 1.
     if(!('page' in next)||!query.page||!paged())delete query.page;
-    onQuery(query);request++;loaded=false;works=[];cursor=null;total=0;pending=false;
+    onQuery(query);request++;controller?.abort();clearTimeout(slowTimer);loaded=false;works=[];cursor=null;total=0;pending=false;
     root.querySelectorAll('[data-filter]').forEach(button=>{const selected=button.dataset.filter===query.category;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});updateTypeControls();shelfPanel?.update(query);load();
   }
   // The search box lives in the site header and outlives this panel, so its listeners go with dispose().
@@ -216,8 +217,8 @@ export async function mountDiscovery(root, options) {
     change({following});
   }));
   root.querySelector('[data-feed-home]')?.addEventListener('click',()=>{if(search)search.value='';change({q:'',category:'all',source:'all',sort:'recommended',following:'0',view:'',...mixed?{type:'works'}:{}});window.scrollTo?.({top:0});});
-  results.addEventListener('click',event=>{if(event.target.closest('[data-retry]'))load();if(event.target.closest('[data-clear]')){if(search)search.value='';change({q:'',source:'all',category:'all'});}});
-  more.addEventListener('click',()=>load(true));
+  results.addEventListener('click',event=>{if(event.target.closest('[data-retry]'))load(false,true);if(event.target.closest('[data-clear]')){if(search)search.value='';change({q:'',source:'all',category:'all'});}});
+  more.addEventListener('click',()=>load(true,true));
   pager.addEventListener('click',event=>{
     const button=event.target.closest('[data-page]');if(!button||button.disabled||button.getAttribute('aria-current')==='page')return;
     change({page:pageParam(button.dataset.page)});window.scrollTo?.({top:0});
