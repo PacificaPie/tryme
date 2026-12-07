@@ -22,7 +22,7 @@ registerMessages({
   '暂不加入':'Not now', '返回名片':'Back to cards',
 });
 
-export async function renderCardDraftStart(r, { api, readMine, owner, current, getDraft, getPreview, commit, render, esc, notify, go }) {
+export async function renderCardDraftStart(r, { api, readMine, owner, current, getDraft, getPreview, commit, render, esc, notify, go, replace = go }) {
   const workId = r.params.get('addWork'), cardId = r.params.get('editCard');
   if (r.params.has('addWork') && (!isPublicWorkId(workId) || r.params.has('editCard'))) throw Object.assign(Error(t('这件作品当前不可加入名片。')), { status: 404 });
   if (r.params.has('editCard') && !isCardId(cardId)) throw Object.assign(Error(t('这张名片不可编辑。')), { status: 404 });
@@ -42,7 +42,7 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
     const notices=[earlierTemplateNotice(card)];
     if(plan.removedCount)notices.push(t('有 {count} 件作品已不可选，新草稿中将移除；旧名片不受影响。',{count:plan.removedCount}));
     if(notices.some(Boolean))notify(notices.filter(Boolean).join(' '));
-    go(plan.draft.ids.length?'/cards/me/template':'/cards/me');return;
+    replace(plan.draft.ids.length?'/cards/me/template':'/cards/me');return;
   }
   const hasDraft = hasCardDraft(getDraft(), getPreview(), card);
   // A first card has no competing draft or snapshot to replace. Carry the real

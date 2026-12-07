@@ -68,7 +68,7 @@ test('restoring the prior draft recovers its preview and is ignored on a stale r
     if(stale)f.context.routeNumber=2;
     await f.context.renderBuilder({path:'/cards/me',params:new URLSearchParams({restoreDraft:'1'})},1);
     assert.deepEqual(plain(f.context.cardDraft),stale?before:previous.draft);
-    if(!stale){assert.deepEqual(plain(f.context.preview),previous.preview);assert.deepEqual(f.navigations,['/cards/me']);}
+    if(!stale){assert.deepEqual(plain(f.context.preview),previous.preview);assert.deepEqual(f.navigations,['#/cards/me']);}
     else {assert.deepEqual(f.navigations,[]);assert.deepEqual(f.writes,[]);}
   }
 });

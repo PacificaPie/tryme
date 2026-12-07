@@ -20,7 +20,7 @@ test('direct edits exclude archived works and reject foreign cards even when a d
 test('edit route opens the populated editor directly and stale loads cannot replace a draft',async()=>{
  for(const active of [true,false]){
   const commits=[],routes=[],renders=[];
-  await renderCardDraftStart({params:new URLSearchParams({editCard:id})},{api:async()=>({card}),readMine:async()=>works,owner,current:()=>active,getDraft:()=>({ids:[]}),getPreview:()=>null,commit:d=>commits.push(d),go:p=>routes.push(p),render:h=>renders.push(h),notify(){},esc:String});
+  await renderCardDraftStart({params:new URLSearchParams({editCard:id})},{api:async()=>({card}),readMine:async()=>works,owner,current:()=>active,getDraft:()=>({ids:[]}),getPreview:()=>null,commit:d=>commits.push(d),go:()=>{throw Error('Auto edit must not push a history entry');},replace:p=>routes.push(p),render:h=>renders.push(h),notify(){},esc:String});
   assert.deepEqual(renders,[]);assert.equal(commits.length,active?1:0);assert.deepEqual(routes,active?['/cards/me/template']:[]);
  }
 });

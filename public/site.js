@@ -706,13 +706,13 @@ const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">$
 async function renderBuilder(r,number){
   if(r.params.get('restoreDraft')==='1'&&cardDraft.previousDraft){
     if(number!==routeNumber||me?.id!==draftOwner)return;
-    const previous=cardDraft.previousDraft;cardDraft=previous.draft;preview=previous.preview;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,preview);go('/cards/me');return;
+    const previous=cardDraft.previousDraft;cardDraft=previous.draft;preview=previous.preview;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,preview);location.replace('#/cards/me');return;
   }
   if(r.params.has('addWork')||r.params.has('editCard')){
     const owner=draftOwner;
     return renderCardDraftStart(r,{api,readMine,owner,current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner,getDraft:()=>cardDraft,getPreview:()=>preview,
       commit:draft=>{cardDraft=draft;preview=null;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,null);},
-      render:html=>applyHTML(html,number),esc,notify,go});
+      render:html=>applyHTML(html,number),esc,notify,go,replace:path=>location.replace('#'+path)});
   }
   if(r.params.has('templateFrom'))return renderCardRemix(r,number);
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
