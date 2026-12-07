@@ -6,7 +6,7 @@ import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fixture,OWNER,handleAPI,gameResponse} from '../tests/helpers/router-fixture.mjs';
 import {createPublicSharingService} from '../lib/funtrack/public-sharing.mjs';
-const f=fixture({after(){}}),root=path.resolve('public');let origin;
+const f=fixture({after(){}},{bindings:{FUNTRACK_AGENT_PUBLISH_ENABLED:'1'}}),root=path.resolve('public');let origin;
 const names=['纸上漫游','像素果园','Orbit Playground','记忆潮汐','Prism Breaker','Mini Sudoku','Pulse Lanes','Tiles','Arc Hoops','静静的花园','纸与光','小小宇宙','雨天的房间'];
 const covers=['pixel-orchard.png','memory-tide.png','orbit.png','tiles.png','prism-breaker.png','mini-sudoku.png','pulse-lanes.png','tiles.png','arc-hoops.png'];
 const authors=['林间','Mia','小舟','River','Sora'];
