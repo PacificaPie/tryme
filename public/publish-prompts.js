@@ -199,7 +199,7 @@ ${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML �
 
 ${f.command}
 
-把方括号里的内容换掉；没有封面就删掉最后一个 -F。封面是 JPEG 或 WebP 时，把 cover.png 和 type 一起改成 cover.jpg、image/jpeg 或 cover.webp、image/webp；type 要和图片的真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
+把方括号连同里面的内容一起换掉；没有封面就删掉最后一个 -F。封面是 JPEG 或 WebP 时，把 cover.png 和 type 一起改成 cover.jpg、image/jpeg 或 cover.webp、image/webp；type 要和图片的真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
 - 返回 "ok":true 就是传好了，把结果告诉我。返回 error 时按 message 改好再传，同一个码可以再试。
 - 这个码 ${f.codeHours} 小时内有效，传成功一次就失效。不要把它写进项目文件或提交到仓库。
 
@@ -231,8 +231,8 @@ ${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'R
 
 ${f.command}
 
-Replace everything in square brackets; if there is no cover, delete the last -F. For a JPEG or WebP cover, change cover.png and the type together to cover.jpg and image/jpeg, or cover.webp and image/webp; the type must match the real format of the image. Text goes in with --form-string, so a value starting with @ or < is never read as a file.
-- "ok":true means it is uploaded; tell me the result. If it returns an error, fix what its message says and upload again; the same code can be tried again.
+Replace each [placeholder], brackets included; if there is no cover, delete the last -F. For a JPEG or WebP cover, change cover.png and the type together to cover.jpg and image/jpeg, or cover.webp and image/webp; the type must match the real format of the image. Text goes in with --form-string, so a value starting with @ or < is never read as a file.
+- "ok":true means it is uploaded; tell me the result. If it returns an error, fix what its messageEn says and upload again; the same code can be tried again.
 - This code is valid for ${f.codeHours} hours and stops working after one successful upload. Do not write it into project files or commit it to a repository.
 
 ${report.en('which assets you embedded, and the result the upload returned')}`,

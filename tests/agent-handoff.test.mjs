@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fixture,OWNER,OTHER,digest,html,handleAPI} from './helpers/router-fixture.mjs';
 import {AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
+import {UPLOAD_ENGLISH,GENERIC_ENGLISH} from '../lib/funtrack/agent-handoff-service.mjs';
 
 const on=t=>fixture(t,{bindings:{FUNTRACK_AGENT_PUBLISH_ENABLED:'1',APP_ORIGIN:'https://site.test'}});
 const create=f=>f.api('/api/agent/handoffs',{method:'POST',body:{}});
@@ -311,4 +312,66 @@ test('the scheduled worker runs agent cleanup', () => {
   assert(source.includes('createAgentHandoffService('));
   assert(/try\s*\{\s*await \w+\.cleanup\(\);\s*\}\s*catch\s*\{\s*console\.warn\('Agent handoff cleanup deferred\.'\);\s*\}/.test(source));
   assert(/createAgentHandoffService\(\{db:\(\)=>bindings\.DB,bucket:\(\)=>bindings\.BUCKET,enabled:\(\)=>true\}/.test(source));
+});
+
+// An Agent reads messageEn; the creator's Chinese message stays as it was.
+const CJK=/[　-〿㐀-鿿＀-￯]/;
+const english=value=>assert(typeof value==='string'&&value.trim()&&!CJK.test(value),JSON.stringify(value));
+
+test('every upload response carries an English line', async t => {
+  const f=on(t),ok=await create(f),good=await upload(ok.code);
+  assert.equal(good.status,201);english(good.messageEn);assert.equal(good.message,'已上传。请回到 TryMe 发布页检查，然后点「确认并发布」。');
+  const again=await upload(ok.code);
+  assert.equal(again.error.code,'CODE_USED');english(again.error.messageEn);assert.equal(again.error.message,CODE_ERRORS.CODE_USED[1]);
+  assert(!JSON.stringify(again).includes(ok.code));
+  english((await upload('nope')).error.messageEn);
+  const old=await create(f),fresh=await create(f);
+  const expired=await upload(old.code);assert.equal(expired.error.code,'CODE_EXPIRED');english(expired.error.messageEn);
+  for(const options of [{desc:null},{category:'other'},{file:new File([html('plain')],'game.html',{type:'text/plain'})},{cover:new File([png],'cover.webp',{type:'image/webp'})},{file:null}]){
+    const r=await upload(fresh.code,options);assert(r.status>=400&&r.status<500);english(r.error.messageEn);
+    assert.notEqual(r.error.messageEn,GENERIC_ENGLISH,r.error.code);assert(r.error.message);
+  }
+  const {createAgentHandoffService}=await import('../lib/funtrack/agent-handoff-service.mjs'),{ApiError}=await import('../lib/funtrack/rules.mjs');
+  const row=await create(f),service=(readForm)=>createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,putObject:async()=>{},readForm,hash:async v=>digest(v),enabled:()=>true,origin:()=>'https://site.test'});
+  const call=service(async()=>{throw new ApiError(422,'SOME_NEW_CODE','新的错误');});
+  const unknown=await call.upload(new Request('https://site.test/api/agent/upload',{method:'POST',headers:{Authorization:'Bearer '+row.code},body:new FormData()}));
+  const body=await unknown.json();assert.equal(body.error.code,'SOME_NEW_CODE');assert.equal(body.error.messageEn,GENERIC_ENGLISH);english(body.error.messageEn);assert.equal(body.error.message,'新的错误');
+  const broken=await service(async()=>{throw new Error('boom');}).upload(new Request('https://site.test/api/agent/upload',{method:'POST',headers:{Authorization:'Bearer '+row.code},body:new FormData()}));
+  const down=await broken.json();assert.equal(broken.status,500);assert.equal(down.error.code,'INTERNAL_ERROR');english(down.error.messageEn);assert.equal(down.error.message,'服务暂不可用，请保留内容后重试');
+});
+
+test('the English map has a plain line for every code', () => {
+  assert(Object.keys(UPLOAD_ENGLISH).length>=20);
+  for(const code of ['CODE_INVALID','CODE_EXPIRED','CODE_USED','TOO_MANY_ATTEMPTS','AGENT_PUBLISH_DISABLED','INVALID_FIELD','INVALID_CATEGORY','FILE_REQUIRED','HTML_TOO_LARGE','INVALID_HTML','COVER_TOO_LARGE','INVALID_COVER','BODY_TOO_LARGE','FORM_REQUIRED','INVALID_FORM','INTERNAL_ERROR','OK'])assert(code in UPLOAD_ENGLISH,code);
+  for(const [code,line] of Object.entries(UPLOAD_ENGLISH)){english(line);assert(/^[A-Z_]+$/.test(code),code);}
+  english(GENERIC_ENGLISH);
+});
+
+test('a very long file name is stored short and still ends in .html', async t => {
+  const f=on(t),{code,handoff}=await create(f);
+  const r=await upload(code,{file:new File([html('long')],'a'.repeat(4990)+'.html',{type:'text/html'})});
+  assert.equal(r.status,201,JSON.stringify(r));
+  const name=handoffRow(f,handoff.id).filename;
+  assert(name.length<=200,String(name.length));assert(/\.html?$/i.test(name),name);
+  const short=await create(f);assert.equal((await upload(short.code,{file:new File([html('s')],'ok.htm',{type:'text/html'})})).status,201);
+  assert.equal(handoffRow(f,short.handoff.id).filename,'ok.htm');
+});
+
+test('a failed count update still answers with the original refusal', async t => {
+  const f=on(t),{code,handoff}=await create(f),prepare=f.db.prepare.bind(f.db);
+  f.db.prepare=query=>{if(/failed_attempts=failed_attempts\+1/.test(query))throw Error('D1 unavailable');return prepare(query);};
+  const r=await upload(code,{desc:null});
+  assert.equal(r.status,422);assert.equal(r.error.code,'INVALID_FIELD');english(r.error.messageEn);
+  assert.equal(handoffRow(f,handoff.id).failed_attempts,0);
+});
+
+test('a failed object delete is warned about without secrets', async t => {
+  const f=on(t),made=await create(f);assert.equal((await upload(made.code,{cover:new File([png],'cover.png',{type:'image/png'})})).status,201);
+  const warnings=[];t.mock.method(console,'warn',(...args)=>warnings.push(args.map(String).join(' ')));
+  f.bucket.delete=async()=>{throw Error('R2 unavailable for '+OWNER+' '+made.code);};
+  const r=await send(f,`/api/agent/handoffs/${made.handoff.id}/claim`,{method:'POST'});
+  assert.equal(r.status,200);
+  assert.equal(warnings.length,1);
+  for(const secret of [made.code,OWNER,made.handoff.id,digest(made.code)])assert(!warnings[0].includes(secret));
+  assert(handoffRow(f,made.handoff.id).game_key,'the keys stay so cleanup retries');
 });

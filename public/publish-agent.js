@@ -10,6 +10,7 @@ registerMessages({
   '把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。': 'Copy the text below to the Agent on your computer (Claude Code, Cursor, Codex and others). It packs your work into one web page file and uploads it here for you to confirm.',
   '这段话里的码 {hours} 小时内有效，只能用一次，只能把作品传到这里等你确认，不能直接发布。': 'The code in this text works for {hours} hours and only once. It can only upload a work here for you to confirm; it cannot publish.',
   '等 Agent 上传…': 'Waiting for the Agent to upload…',
+  '正在载入 Agent 传来的作品…': 'Loading the work your Agent sent…',
   '还剩 {h} 小时 {m} 分': '{h} h {m} min left', '还剩 {m} 分': '{m} min left',
   '换一个码': 'Get a new code', '复制': 'Copy', '给 Agent 的新码': 'New code for your Agent',
   '上传请改用这个新码：{code}（{hours} 小时内有效）': 'Upload with this new code instead: {code} (valid for {hours} hours)',
@@ -45,6 +46,13 @@ export function rememberedVia(store = globalThis.localStorage) {
 }
 export function rememberVia(value, store = globalThis.localStorage) {
   try { store?.setItem(VIA_KEY, value === 'agent' ? 'agent' : 'self'); } catch { /* Private browsing can deny storage. */ }
+}
+
+// The upload choice of a stored draft. One that is already past step 0 and has no choice of its own was made
+// before 交给 Agent existed; the panel is not on its step, so it stays a self upload.
+export function draftVia(draft, store = globalThis.localStorage) {
+  if (draft?.via === 'self' || draft?.via === 'agent') return draft.via;
+  return draft?.step > 0 ? 'self' : rememberedVia(store);
 }
 
 const handoffPath = id => '/api/agent/handoffs/' + encodeURIComponent(id);
@@ -104,7 +112,7 @@ export function mountAgentPanel(root, {
   function answer(handoff) {
     const status = handoff?.status;
     if (status === 'waiting') { show(t('等 Agent 上传…'), { remaining: timeLeft(handoff.codeExpiresAt ?? current.codeExpiresAt, now()), canRenew: true, busy: true }); wait(); return; }
-    if (status === 'uploaded') { halt(); forget(); show(''); onUploaded?.(handoff); return; }
+    if (status === 'uploaded') { halt(); forget(); show(t('正在载入 Agent 传来的作品…'), { busy: true }); onUploaded?.(handoff); return; }
     if (ENDED[status]) { halt(); forget(); show(t(ENDED[status][0]), { canRenew: ENDED[status][1] }); return; }
     wait();
   }

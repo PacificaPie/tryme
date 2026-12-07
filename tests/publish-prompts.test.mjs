@@ -205,6 +205,10 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       assert.doesNotMatch(command,/-F "(?:name|desc|category)=/);
       for(const word of ['image/jpeg','image/webp','curl.exe','--form-string'])assert(text.includes(word),word);
       assert(text.includes('"ok":true'));
+      // The placeholders go, brackets and all; the Agent reads the English line of an error.
+      assert(text.includes(zh?'把方括号连同里面的内容一起换掉':'Replace each [placeholder], brackets included'),locale);
+      assert(!text.includes(zh?'把方括号里的内容换掉':'Replace everything in square brackets'),locale);
+      assert(text.includes(zh?'按 message 改好再传':'fix what its messageEn says'),locale);
       // Every number comes from its constant.
       for(const fact of [`${NAME_MAX} `,Math.floor(COVER_MAX_BYTES/1e6)+' MB',CAPTURE_SIZE.width+'×'+CAPTURE_SIZE.height,AGENT_HANDOFF.codeHours+(zh?' 小时':' hours'),...PICKABLE_CATEGORIES.map(c=>c.id)])assert(text.includes(fact),fact);
       assert.equal(NAME_MAX,80);assert.equal(AGENT_HANDOFF.codeHours,2);assert.deepEqual(PICKABLE_CATEGORIES.map(c=>c.id).sort(),['game','website']);

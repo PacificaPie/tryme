@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia,forgetHandoff} from '../public/publish-agent.js';
+import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -58,7 +58,7 @@ async function setup({srv=server(),stored,visible=true,now=NOW}={}){
   ctx.posts=()=>calls.filter(call=>call[0]==='POST').length;
   ctx.text=()=>[ctx.node('[data-agent-state]').textContent,ctx.node('[data-agent-left]').textContent];
   ctx.visibility=async()=>{await listeners.visibilitychange?.();await settle();};
-  ctx.panel=mountAgentPanel(block.root,{api:ctx.api,owner:'user-1',origin:ORIGIN,session:ctx.session,clipboard:()=>ctx.board,timers,visible:()=>ctx.visible,events:ctx.events,now:()=>ctx.now,signinURL:()=>'/sign-in?redirect=publish',onUploaded:value=>uploaded.push(value)});
+  ctx.panel=mountAgentPanel(block.root,{api:ctx.api,owner:'user-1',origin:ORIGIN,session:ctx.session,clipboard:()=>ctx.board,timers,visible:()=>ctx.visible,events:ctx.events,now:()=>ctx.now,signinURL:()=>'/sign-in?redirect=publish',onUploaded:value=>{uploaded.push(value);ctx.atUpload=ctx.text();}});
   await settle();
   return ctx;
 }
@@ -309,6 +309,15 @@ test('agentPendingMarkup shows the Agent\'s name as text',()=>{
   assert(agentPendingMarkup(handoff('h1','uploaded',{name:'{name}'}),esc).includes('《{name}》'));
 });
 
+test('the panel says the work is loading from the moment the upload is handed over',async()=>{
+  const p=await setup();
+  p.srv.statuses.h1='uploaded';await p.timers.fire();
+  assert.equal(p.uploaded.length,1);
+  assert.deepEqual(p.atUpload,['正在载入 Agent 传来的作品…','']);
+  assert.deepEqual(p.text(),['正在载入 Agent 传来的作品…','']);
+  assert.equal(p.node('[data-agent-renew]').hidden,true);assert.equal(p.timers.polls(),0);
+});
+
 test('English: no Chinese is shown anywhere in the panel',async()=>{
   setLocale('en');
   try{
@@ -323,6 +332,8 @@ test('English: no Chinese is shown anywhere in the panel',async()=>{
     await p.click(p.node('[data-agent-renew]'));look(p);
     await p.click(p.node('[data-agent-copy-renewal]'));look(p);
     p.now=NOW+90*MINUTE;await p.timers.fire();look(p);
+    const arrived=await setup();arrived.srv.statuses.h1='uploaded';await arrived.timers.fire();look(arrived);
+    assert.deepEqual(arrived.atUpload,['Loading the work your Agent sent…','']);
     for(const status of ['replaced','locked','claimed']){const s=await setup();s.srv.statuses.h1=status;await s.timers.fire();look(s);}
     const out=await setup();out.srv.read=()=>{throw apiError(401,'AUTH_REQUIRED','请先登录。');};await out.timers.fire();look(out);
     const gone=await setup();gone.srv.read=()=>{throw apiError(404,'HANDOFF_NOT_FOUND','找不到这次交接，请用生成码的账号登录。');};await gone.timers.fire();look(gone);
@@ -361,4 +372,35 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   // The confirm link from the Agent opens this page with the handoff, which is loaded and then dropped from the address.
   assert.match(site,/else if\(r\.path==='\/publish'\)renderPublish\(number,r\);/);
   assert.match(site,/history\.replaceState\(null,'','#\/publish'\)/);
+});
+
+test('the waiting panel is not mounted while an Agent upload is loading',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  // Mounting makes a code; during the jump to step 1 that code would be thrown away.
+  assert.match(site,/if\(agent&&!agentPanel&&!agentLoading\)agentPanel=mountAgentPanel\(/);
+  // A failed load ends the guard, and the page refreshes once so the panel can mount if the creator is still in agent mode.
+  assert.match(site,/\}finally\{agentLoading=false;refreshPublishState\(\);\}/);
+  // The id is handled on the same turn, before the capabilities answer can arrive.
+  const start=site.indexOf('const loadAgentWork=async id=>{');
+  assert.match(site.slice(start,start+200),/if\(agentLoading\|\|publishPending\)return;\s*const owner=draftOwner;agentLoading=true;/);
+});
+
+test('the agent panel can take focus from the wizard',async()=>{
+  const {readFileSync}=await import('node:fs');
+  assert.match(readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),/<section id="agent-panel" tabindex="-1" hidden><\/section>/);
+});
+
+test('a restored draft past step 0 with no via of its own is a self upload',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const remembers=memory({'tryme.publish.via':'agent'});
+  // A draft saved before 交给 Agent existed has no via. Past step 0 the panel is hidden, so it must not take the remembered choice.
+  assert.equal(draftVia({step:1},remembers),'self');
+  assert.equal(draftVia({step:2,name:'x'},remembers),'self');
+  // A fresh form, or one still on step 0, follows the remembered choice; a choice the draft made is kept.
+  assert.equal(draftVia({step:0},remembers),'agent');assert.equal(draftVia({},remembers),'agent');
+  assert.equal(draftVia({step:1,via:'agent'},remembers),'agent');assert.equal(draftVia({step:0,via:'self'},remembers),'self');
+  assert.equal(draftVia({step:1,via:'robot'},remembers),'self');assert.equal(draftVia({step:0,via:'robot'},memory()),'self');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  assert.match(site,/publishDraft\.via=draftVia\(publishDraft\);/);assert.doesNotMatch(site,/publishDraft\.via=rememberedVia\(\)/);
 });

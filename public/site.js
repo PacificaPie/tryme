@@ -19,7 +19,7 @@ import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES } from './publish-prompts.js';
-import { mountAgentPanel, receiveHandoff, agentPendingMarkup, rememberedVia, rememberVia, forgetHandoff } from './publish-agent.js';
+import { mountAgentPanel, receiveHandoff, agentPendingMarkup, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
 import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
@@ -547,7 +547,7 @@ function renderPublish(number,r){
       <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
       <div id="agent-pending" hidden></div>
       <fieldset id="publish-via" class="field publish-via" hidden><legend>${t('上传方式')}</legend><div class="segmented">${[['self',t('自己上传')],['agent',t('交给 Agent')]].map(([value,label])=>`<label><input type="radio" name="via" value="${value}">${label}</label>`).join('')}</div></fieldset>
-      <section id="agent-panel" hidden></section>
+      <section id="agent-panel" tabindex="-1" hidden></section>
       <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除文件")}" hidden>${t("移除")}</button></div></div>
@@ -563,7 +563,7 @@ function renderPublish(number,r){
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
   // 交给 Agent appears once the server says it is on. Until then, and whenever it is off, the page is the form it always was.
-  if(!['self','agent'].includes(publishDraft.via))publishDraft.via=rememberedVia();
+  publishDraft.via=draftVia(publishDraft);
   let agentEnabled=false,agentPanel=null,agentPending=null,agentLoading=false,pendingShown='';
   publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
@@ -685,7 +685,7 @@ function renderPublish(number,r){
       // This page loaded it already; a second try only finds it claimed.
       if(error.code==='HANDOFF_CLAIMED'&&publishDraft.fromAgent?.id===id)return;
       publishError=error.message;refreshPublishState();if(agentEnabled)void checkPending();
-    }finally{agentLoading=false;}
+    }finally{agentLoading=false;refreshPublishState();}
   };
   // The panel stands in for everything that picks a source; leaving 交给 Agent gives them back.
   const syncAgent=()=>{
@@ -695,7 +695,7 @@ function renderPublish(number,r){
     if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
     else{$('.source-picker',form).hidden=false;$('#publish-prompts',form).hidden=!PROMPT_SOURCES.includes(publishDraft.source);}
     panelRoot.hidden=!agent;
-    if(agent&&!agentPanel)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id)});
+    if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id)});
     else if(!agent&&agentPanel){agentPanel.dispose();agentPanel=null;}
     // An upload still waiting from an earlier code, unless it is the one in the form or one is loading.
     const pending=agentEnabled&&!agentLoading&&agentPending&&agentPending.id!==publishDraft.fromAgent?.id?agentPending:null,markup=pending?agentPendingMarkup(pending,esc):'';
