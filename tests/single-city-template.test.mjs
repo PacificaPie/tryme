@@ -254,7 +254,7 @@ test('the public page, profile and workspace keep each saved layout’s own rend
     assert(home.includes(`>${template==='city'?'用同款制作':'制作我的名片'}</a>`),template);
     const workspace=renderCardWorkspace({card,user:{id:'author'}});
     assert(workspace.includes(`data-card-template="${template}"`));assert(workspace.includes('<p class="card-workspace-card-meta">名片中有 2 件作品'),template);
-    assert(workspace.includes(`href="#/cards/me?editCard=${cardId}">更新名片</a>`));assert(workspace.includes(`href="#/cards/covers/${cardId}">更新名片封面</a>`));
+    assert(workspace.includes(`href="#/cards/me?editCard=${cardId}">更新名片</a>`));assert.doesNotMatch(workspace, /更新名片封面|#\/cards\/covers\//);
   }
 });
 
