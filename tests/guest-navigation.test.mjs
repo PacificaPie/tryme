@@ -45,3 +45,13 @@ test('an auth outage does not block public Feed, and does not open private pages
   const feed=routeFixture('/feed',{authFailure:true});await feed.context.renderRoute();assert.equal(feed.discovered.length,1);
   const privatePage=routeFixture('/publish',{authFailure:true});await privatePage.context.renderRoute();assert.deepEqual(privatePage.rendered,['error:503']);
 });
+
+test('leaving while route resources load prevents the departed page from mounting',async()=>{
+  const f=routeFixture('/feed');let release;
+  f.context.loadRouteTools=()=>new Promise(resolve=>{release=resolve;});
+  const pending=f.context.renderRoute();
+  for(let i=0;i<4;i++)await Promise.resolve();
+  assert.equal(typeof release,'function');
+  f.context.routeNumber++;release();await pending;
+  assert.deepEqual(f.discovered,[]);assert.deepEqual(f.rendered,[]);
+});
