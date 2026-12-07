@@ -72,10 +72,10 @@ async function loadRouteTools(path){
     else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
     else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
     else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
-  }catch(error){error.reloadDocument=true;throw error;}
+  }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
 }
 let templateExperiencePanel=null, notificationPage=null;
-registerMessages({'名片会自动使用你的最新个人资料。':'Your card automatically uses your latest profile.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
+registerMessages({'页面资源未能加载，请重试。':'Page resources could not load. Please retry.','名片会自动使用你的最新个人资料。':'Your card automatically uses your latest profile.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
