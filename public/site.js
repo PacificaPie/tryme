@@ -19,7 +19,7 @@ import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES } from './publish-prompts.js';
-import { mountAgentPanel, receiveHandoff, agentPendingMarkup, rememberedVia, rememberVia } from './publish-agent.js';
+import { mountAgentPanel, receiveHandoff, agentPendingMarkup, rememberedVia, rememberVia, forgetHandoff } from './publish-agent.js';
 import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
@@ -671,7 +671,9 @@ function renderPublish(number,r){
     if(agentLoading||publishPending)return;
     const owner=draftOwner;agentLoading=true;
     try{
+      // Claimed once this resolves, so its code is used up: 交给 Agent must not bring it back in this tab.
       const {handoff,file,cover}=await receiveHandoff({api,download:agentDownload,id});
+      forgetHandoff(owner,id);
       if(owner!==draftOwner)return;
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
       await selectGameFile(file);

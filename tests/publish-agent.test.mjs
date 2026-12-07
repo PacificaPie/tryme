@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia} from '../public/publish-agent.js';
+import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia,forgetHandoff} from '../public/publish-agent.js';
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -280,6 +280,26 @@ test('receiveHandoff downloads the work and its cover, then claims it',async()=>
   }
 });
 
+test('forgetHandoff drops the code of a loaded upload, and only that one',async()=>{
+  const entry=id=>JSON.stringify({id,code:codeOf(1),codeExpiresAt:iso(NOW+2*3600000)});
+  // The loaded upload's code goes; another account's entry and the remembered choice stay.
+  const store=memory({[KEY]:entry('h1'),'tryme.agent.handoff:user-2':entry('h1'),'tryme.publish.via':'agent'});
+  forgetHandoff('user-1','h1',store);
+  assert.equal(store.getItem(KEY),null);
+  assert.equal(store.getItem('tryme.agent.handoff:user-2'),entry('h1'));assert.equal(store.getItem('tryme.publish.via'),'agent');
+  // A code for a different handoff, still waiting, is left alone.
+  const waiting=memory({[KEY]:entry('h2')});forgetHandoff('user-1','h1',waiting);assert.equal(waiting.getItem(KEY),entry('h2'));
+  // Nothing stored, an unreadable entry, refused or missing storage: nothing changes and nothing throws.
+  const empty=memory();forgetHandoff('user-1','h1',empty);assert.equal(empty.map.size,0);
+  const broken=memory({[KEY]:'{not json'});forgetHandoff('user-1','h1',broken);assert.equal(broken.getItem(KEY),'{not json');
+  assert.doesNotThrow(()=>forgetHandoff('user-1','h1',{getItem(){throw new Error('denied');},removeItem(){throw new Error('denied');}}));
+  assert.doesNotThrow(()=>forgetHandoff('user-1','h1',null));
+  // The next 交给 Agent in that tab makes a new code instead of asking about the used one.
+  const used=memory({[KEY]:entry('h1')}),calls=[];forgetHandoff('user-1','h1',used);
+  mountAgentPanel(fakeRoot().root,{api:async(path,options={})=>{calls.push(options.method||'GET');return server().handler(path,options);},owner:'user-1',origin:ORIGIN,session:used,timers:fakeTimers(),visible:()=>true,events:{addEventListener(){},removeEventListener(){}},now:()=>NOW});
+  await settle();assert.deepEqual(calls,['POST']);
+});
+
 test('agentPendingMarkup shows the Agent\'s name as text',()=>{
   const html=agentPendingMarkup(handoff('h1','uploaded',{name:'<img src=x onerror=alert(1)>'}),esc);
   assert(!html.includes('<img'));
@@ -323,6 +343,8 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   const load=site.slice(start,site.indexOf('\n  };\n',start));
   // Downloaded and claimed before the draft changes; then the paths a chosen file and an uploaded cover take.
   assert.match(load,/await receiveHandoff\(\{api,download:[\w]+,id\}\);[\s\S]*await selectGameFile\(file\);/);
+  // Once claimed, the code is used: the panel must not bring it back, whichever way the load started.
+  assert.match(load,/await receiveHandoff\(\{api,download:[\w]+,id\}\);\s*forgetHandoff\(owner,id\);/);
   // The Agent's words are the creator's: set as values, with no suggestion left to replace them and none asked for.
   assert.match(load,/input\.value=value\|\|'';/);
   assert.match(load,/delete publishDraft\.autoName;delete publishDraft\.autoDesc;/);

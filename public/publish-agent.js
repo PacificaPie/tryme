@@ -193,6 +193,13 @@ export async function receiveHandoff({ api, download, id }) {
   return { handoff: result?.handoff ?? handoff, file, cover };
 }
 
+// Once an upload is loaded its code is used up. Dropping the panel's stored entry for it
+// means the next 交给 Agent makes a new code; an entry for any other handoff stays.
+export function forgetHandoff(owner, id, session = globalThis.sessionStorage) {
+  const key = HANDOFF_KEY + owner;
+  try { if (JSON.parse(session?.getItem(key) ?? 'null')?.id === id) session.removeItem(key); } catch { /* An unreadable or refused entry is left as it is. */ }
+}
+
 // Step 0's notice of an upload that is still waiting to be loaded.
 export function agentPendingMarkup(handoff, esc) {
   return `<div class="publish-agent-pending"><p>${t('Agent 传来的《{name}》等你确认', { name: esc(handoff?.name) })}</p><button type="button" class="button small" data-agent-confirm data-agent-id="${esc(handoff?.id)}">${t('去确认')}</button></div>`;
