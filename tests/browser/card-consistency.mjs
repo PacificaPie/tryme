@@ -31,9 +31,8 @@ try {
   const page = await owner.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message));
   // Select the already saved card's exact works through the supported edit flow.
   await page.goto(base + '/site.html#/cards/me?editCard=' + state.cardId);
-  await page.locator('[data-add-source=card]').click();
-  await page.waitForFunction(() => location.hash === '#/cards/me');
-  await page.locator('#to-template').click();
+  await page.waitForURL(/#\/cards\/me\/template$/);
+  assert.equal(await page.locator('[data-add-source]').count(), 0);
   await page.locator('[data-face-canvas]').waitFor();
   await page.locator('#card-signature').fill('作品比简历诚实。');
   await page.screenshot({ path: out + '/creation-desktop.png', fullPage: true });
