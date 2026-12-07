@@ -19,6 +19,42 @@ function mount(responses,{guest=true,dotMatrix}={}){
 }
 const base={q:'',category:'all',sort:'recommended',following:'0',type:'works'};
 
+function delayedShelves(t){
+  clearFeedShelves();
+  const target=host(),calls=[],states=[];
+  const panel=mountFeedShelves(target,{guest:true,userId:null,esc:String,workTile:work=>`<article data-work="${work.id}"></article>`,workHero:work=>`<article data-hero="${work.id}"></article>`,syncSocial(){},onCategory(){},onReady:(ready,state)=>states.push({ready,...state}),dotMatrix:()=>()=>{},
+    api:(url,{signal})=>new Promise((resolve,reject)=>{calls.push({url,signal,resolve:works=>resolve({works}),reject});signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));})});
+  t.after(()=>panel.dispose());panel.update(base);return {panel,target,calls,states};
+}
+
+test('a ready banner is usable while a slow row waits, and a failed row does not remove it',async t=>{
+  const f=delayedShelves(t);
+  assert.deepEqual(f.states.at(-1),{ready:false,pending:true});
+  f.calls[0].resolve(works('hot',5));await settle();
+  assert.deepEqual(f.states.at(-1),{ready:true,pending:true});assert.match(f.target.innerHTML,/data-hero="hot-0"/);assert.match(f.target.innerHTML,/feed-shelf-placeholder/);
+  f.calls[1].resolve(works('game',3));f.calls[2].reject(new Error('Offline'));await settle();
+  assert.deepEqual(f.states.at(-1),{ready:true,pending:false});assert.match(f.target.innerHTML,/data-hero="hot-0"/);assert.match(f.target.innerHTML,/data-work="game-0"/);assert.doesNotMatch(f.target.innerHTML,/feed-shelf-placeholder/);
+});
+
+test('retry retains completed sections, aborts the old reads, and ignores a late response',async t=>{
+  const f=delayedShelves(t);
+  f.calls[0].resolve(works('hot',5));await settle();
+  f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelves-retry]'?{}:null}});
+  assert(f.calls[1].signal.aborted);assert.equal(f.calls.length,6);assert.match(f.target.innerHTML,/data-hero="hot-0"/);
+  f.calls[1].resolve(works('obsolete',5));await settle();assert.doesNotMatch(f.target.innerHTML,/obsolete/);
+  f.calls[3].resolve(works('hot',5));f.calls[4].resolve(works('game',3));f.calls[5].resolve(works('web',3));await settle();
+  assert.deepEqual(f.states.at(-1),{ready:true,pending:false});
+});
+
+test('a stalled shelf reaches a deadline and navigation cancels it without a late render',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=delayedShelves(t);t.mock.timers.tick(15000);await settle();
+  assert(f.calls.every(call=>call.signal.aborted));assert.deepEqual(f.states.at(-1),{ready:false,pending:false});
+  f.panel.update(base);const state=f.target.innerHTML;f.panel.update({...base,category:'game'});const count=f.states.length;
+  f.calls.slice(3).forEach(call=>call.resolve(works('obsolete',5)));await settle();
+  assert(f.calls.slice(3).every(call=>call.signal.aborted));assert.equal(f.states.length,count);assert.equal(f.target.innerHTML,state);
+});
+
 test('shelves are the Feed front page only: any category, search, order, following or 看全部 hides them',()=>{
   assert.equal(isShelfView(base),true);
   for(const change of [{category:'game'},{q:'rain'},{sort:'newest'},{following:'1'},{type:'cards'},{view:'all'}])assert.equal(isShelfView({...base,...change}),false,JSON.stringify(change));
@@ -34,7 +70,7 @@ test('本周最受欢迎 turns through the five most liked, then one row per cat
   assert.match(html,/class="feed-hero-track" data-feed-sort="likes"/,'Slides are counted under their own ranking');
   assert.match(html,/data-shelf-category="website"/);assert.doesNotMatch(html,/data-shelf-category="game"/,'A category with fewer than three works gets no row');
   assert.doesNotMatch(html,/data-shelf-category="other"/,'趣味互动 has no row');assert(!f.calls.some(url=>/category=other/.test(url)));
-  assert.doesNotMatch(html,/feed-shelf-all|全部作品/,'The front page ends with the rows; everything else is under 看全部');assert.match(html,/"feed":true/);assert.deepEqual(f.ready,[true]);
+  assert.doesNotMatch(html,/feed-shelf-all|全部作品/,'The front page ends with the rows; everything else is under 看全部');assert.match(html,/"feed":true/);assert.deepEqual(f.ready,[false,true]);
   assert.equal(f.observed.length,0,'Anonymous readers do not submit impressions');
   f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'website'}}:null}});
   assert.deepEqual(f.picked,['website']);
@@ -53,7 +89,7 @@ test('a filtered view hides the shelves without another request; signed-in reads
 test('too little content renders nothing rather than half-empty shelves',async()=>{
   const f=mount({featured:works('hot',2),game:works('game',1)});
   f.panel.update(base);await settle();
-  assert.equal(f.target.innerHTML,'');assert.deepEqual(f.ready,[false],'With nothing to show, the plain grid stays');
+  assert.equal(f.target.innerHTML,'');assert.deepEqual(f.ready,[false,false],'With nothing to show, the plain grid stays');
   f.panel.dispose();
 });
 
@@ -193,7 +229,7 @@ test('the banner\'s dots are laid on once the page is in place, taken off before
   const dotMatrix=target=>{const id=++laid;log.push('on '+id+(target.innerHTML.includes('class="feed-hero"')?' with the banner in place':''));return ()=>log.push('off '+id);};
   const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)},{dotMatrix});
   f.panel.update(base);await settle();
-  assert.deepEqual(log,['on 1 with the banner in place']);assert.deepEqual(f.ready,[true]);
+  assert.deepEqual(log,['on 1 with the banner in place']);assert.deepEqual(f.ready,[false,true]);
   assert.doesNotMatch(f.target.innerHTML,/feed-city/,'The city belongs to the page, not to the front page\'s rows');
   f.panel.update({...base,category:'game'});
   assert.deepEqual(log,['on 1 with the banner in place','off 1'],'A hidden front page keeps no listeners');
@@ -202,13 +238,13 @@ test('the banner\'s dots are laid on once the page is in place, taken off before
   f.panel.dispose();assert.deepEqual(log.slice(3),['off 2']);
   // With nothing to show there is nothing to decorate.
   const empty=mount({featured:works('hot',2),game:works('game',1)},{dotMatrix:()=>{throw new Error('not called');}});
-  empty.panel.update(base);await settle();assert.equal(empty.target.innerHTML,'');assert.deepEqual(empty.ready,[false]);empty.panel.dispose();
+  empty.panel.update(base);await settle();assert.equal(empty.target.innerHTML,'');assert.deepEqual(empty.ready,[false,false]);empty.panel.dispose();
   // If it cannot be drawn, the page is the same page without it: the rows are in place and the plain grid is put away.
   const broken=mount({featured:works('hot',5),website:works('web',3)},{dotMatrix:()=>{throw new Error('no canvas');}});
   assert.doesNotThrow(()=>broken.panel.update(base));await settle();
-  assert.match(broken.target.innerHTML,/data-shelf-category="website"/);assert.deepEqual(broken.ready,[true]);
+  assert.match(broken.target.innerHTML,/data-shelf-category="website"/);assert.deepEqual(broken.ready,[false,true]);
   assert.doesNotThrow(()=>{broken.panel.update(base);broken.panel.dispose();},'Not on a second showing from the cache either');
   // By default it is feed-dots.js, which does nothing where there is no document (as here).
   const plain=mount({featured:works('hot',5),website:works('web',3)});
-  plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[true]);plain.panel.dispose();
+  plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[false,true]);plain.panel.dispose();
 });

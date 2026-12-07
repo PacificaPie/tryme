@@ -1,5 +1,6 @@
 import { t, registerMessages, localeNumber } from './i18n.js';
 import { avatarMarkup } from './avatars.js';
+import { hasPortraitFace, mountCardFacePreview } from './card-face-preview.js';
 import { CARD_TEMPLATES } from './card-templates.js';
 import { cardRemixPath, remixActionLabel } from './card-remix.js';
 
@@ -15,11 +16,10 @@ registerMessages({
   '看看名片': 'View card', '名片陈列': 'Creator card', '名片封面': 'Card cover',
   '{name} 的名片': '{name}’s card', '名片中有 {count} 件作品': '{count} works in this card',
   '制作我的名片': 'Create my card', '选几件作品，制作一张属于你的名片。': 'Choose a few works and make a card of your own.',
-  '还没有公开名片': 'No public card yet', '重新制作': 'Make a new card', '删除名片': 'Delete card',
+  '还没有公开名片': 'No public card yet', '更新名片': 'Update card', '删除名片': 'Delete card',
   '个人网址': 'Website', '墨黑': 'Ink', '象牙白': 'Ivory', '钴蓝': 'Cobalt',
   '全部作品': 'All works', '返回': 'Back',
   '发布后的作品会出现在这里。': 'Works you publish will appear here.', '发布作品': 'Publish work',
-  '更新名片封面':'Update card covers',
 });
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -46,6 +46,7 @@ export function creatorProfilePath(id) { return '/site#/author/' + encodeURIComp
 // Lightweight template miniatures share saved content, not a generic layout.
 // They remain one accessible link; full 3D interaction stays in the card viewer.
 export function creatorCardPreview(card, { esc = escape, safeCover = localCover } = {}) {
+  if (hasPortraitFace(card)) return `<span class="creator-card-face" data-card-template="city" aria-hidden="true"><canvas data-card-face-preview width="1600" height="1013">${esc(card.name || t('创作者'))}</canvas></span>`;
   const works = Array.isArray(card?.works) ? card.works : [];
   const appearance = ['ink', 'ivory', 'cobalt'].includes(card?.backStyle) ? card.backStyle : 'ink';
   const template = CARD_TEMPLATES.find(item => item.id === card?.template);
@@ -60,7 +61,6 @@ export function creatorHomeMarkup({ creator, card, me, esc = escape, safeCover, 
   const own = creator.id === me?.id;
   const back = typeof backHref === 'string' && backHref.startsWith('#/') ? backHref : '#/feed';
   const website = externalWebsite(creator.website);
-  const template = CARD_TEMPLATES.find(item => item.id === card?.template);
   const followingCount = `<strong>${localeNumber(count(creator.followingCount))}</strong> ${t('正在关注')}`;
   const countLabel = `<div class="creator-home-counts"><span><strong>${localeNumber(count(creator.worksCount))}</strong> ${t('公开作品')}</span><span><strong data-creator-followers>${localeNumber(count(creator.followersCount))}</strong> ${t('关注者')}</span>${own ? `<a class="creator-home-following" href="#/following">${followingCount}</a>` : `<span>${followingCount}</span>`}</div>`;
   const profileAvatar = avatarMarkup(creator, { className: 'creator-home-avatar' });
@@ -73,9 +73,9 @@ export function creatorHomeMarkup({ creator, card, me, esc = escape, safeCover, 
     const href = '#/card/' + encodeURIComponent(card.id);
     const label = t('{name} 的名片', { name: card.name });
     const cardActions = own
-      ? `<div class="creator-home-card-actions creator-card-owner-actions"><a class="text-link" href="#/cards/me">${t('重新制作')}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t('更新名片封面')}</a><button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button></div>`
+      ? `<div class="creator-home-card-actions creator-card-owner-actions"><a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t('更新名片')}</a><button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button></div>`
       : `<div class="creator-home-card-actions creator-card-visitor-actions"><a class="text-link" href="#${esc(cardRemixPath(card.id))}">${t(remixActionLabel(card))}</a></div>`;
-    exhibit = `<section class="creator-home-card" aria-label="${esc(t('名片陈列'))}"><a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(label)}">${creatorCardPreview(card, { esc, safeCover })}</a><div class="creator-card-caption"><div><h2>${esc(label)}</h2><p>${esc(template ? t(template.name) : t('创作者名片'))} · ${esc(t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) }))}</p></div><a class="text-link" href="${esc(href)}">${t('看看名片')} <span aria-hidden="true">↗</span></a></div>${cardActions}</section>`;
+    exhibit = `<section class="creator-home-card" aria-label="${esc(t('名片陈列'))}"><a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(label)}">${creatorCardPreview(card, { esc, safeCover })}</a><div class="creator-card-caption"><div><h2>${esc(label)}</h2><p>${esc(t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) }))}</p></div><a class="text-link" href="${esc(href)}">${t('看看名片')} <span aria-hidden="true">↗</span></a></div>${cardActions}</section>`;
   } else if (own) exhibit = `<section class="creator-home-card creator-home-card-empty" aria-label="${esc(t('名片陈列'))}"><span class="creator-card-empty-paper" aria-hidden="true"><span>TRYME</span><b>＋</b></span><div class="creator-card-empty-copy"><h2>${t('制作我的名片')}</h2><p>${t('选几件作品，制作一张属于你的名片。')}</p><a class="button" href="#/cards/me">${t('制作名片')}</a></div></section>`;
   return `<a class="back" href="${esc(back)}">← ${t('返回')}</a><div class="creator-home-hero ${exhibit ? '' : 'without-card'}">${identity}${exhibit}</div><section class="creator-home-works discovery-page" aria-label="${esc(t('全部作品'))}" data-creator-works></section>${own ? `<div class="creator-home-publish"><p>${t('发布后的作品会出现在这里。')}</p><a class="button primary" href="#/publish">${t('发布作品')}</a></div>` : ''}`;
 }
@@ -95,6 +95,7 @@ export function mountCreatorHome(root, options) {
   const profileURL = options.profileURL || (origin ? origin + (publicPath || creatorProfilePath(creator.id)) : '');
   root.classList.add('creator-home-page');
   root.innerHTML = creatorHomeMarkup({ ...options, profileURL });
+  const facePreview = mountCardFacePreview(root, options.card);
   let disposed = false, pending = false, following = Boolean(creator.followedByMe);
   const button = root.querySelector('[data-creator-follow]');
   const status = root.querySelector('.creator-follow-status');
@@ -124,5 +125,5 @@ export function mountCreatorHome(root, options) {
     if (confirmed) onFollowChange?.(confirmed);
   };
   root.addEventListener('click', click);
-  return { worksRoot: root.querySelector('[data-creator-works]'), dispose() { disposed = true; root.removeEventListener('click', click); } };
+  return { worksRoot: root.querySelector('[data-creator-works]'), dispose() { disposed = true; facePreview.dispose(); root.removeEventListener('click', click); } };
 }

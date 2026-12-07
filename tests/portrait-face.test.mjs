@@ -29,7 +29,7 @@ const right=(item,track=0)=>item.x+item.size*0.6+track;
 test('the face prints the creator: dotted portrait, name, role, line, three numbers, introduction and the account code',()=>{
   for(const compact of [false,true]){
     const face=paint(author(),{compact}),bare=paint(author(),{compact,portrait:null,qr:false}),text=face.all();
-    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码进入展厅','件作品','次试玩','人收藏'])assert(text.includes(words),words+' '+compact);
+    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码看作品','件作品','次试玩','人收藏'])assert(text.includes(words),words+' '+compact);
     for(const number of ['56','12,408','386'])assert(face.drawn.text.some(item=>item.text===number&&/Big Shoulders/.test(item.font)),number);
     // The two lines of introduction only fit the wide layout; the phone layout leaves them out by design.
     assert.equal(text.includes('把日常的小小灵感'),!compact);
@@ -37,7 +37,7 @@ test('the face prints the creator: dotted portrait, name, role, line, three numb
     assert(face.drawn.rects.length-bare.drawn.rects.length>900,'The portrait is drawn as dots, and the code as modules');
     const modules=face.drawn.rects.filter(rect=>rect.style===FACE.ink&&rect.w<1000).length;
     assert.equal(modules,qrRows(origin+'/u/7f3a09c2be').rows.join('').split('1').length-1,'One square per dark module');
-    assert(!bare.all().includes('扫码进入展厅'),'No caption without a code');
+    assert(!bare.all().includes('扫码看作品'),'No caption without a code');
     assert.equal(face.drawn.rects[0].style,FACE.ink);assert.deepEqual([face.drawn.rects[0].w,face.drawn.rects[0].h],[2048,1297]);
   }
 });
@@ -76,9 +76,9 @@ test('a flag, a joined or skin-toned emoji and an accented letter are each drawn
 test('an empty profile still makes a whole card: no stray quote marks, bars, numbers or caption',()=>{
   const empty=paint({name:'',headline:'',bio:'',signature:'',...cleanCardFace({},origin)},{portrait:null,qr:false}),text=empty.all();
   assert(text.includes('创作者'));assert(text.includes('CREATOR'));
-  for(const absent of ['“','”','N°','件作品','扫码进入展厅','undefined','null'])assert(!text.includes(absent),absent);
+  for(const absent of ['“','”','N°','件作品','扫码看作品','undefined','null'])assert(!text.includes(absent),absent);
   const english=paint(author(),{english:true}).all();
-  for(const words of ['THE WORK IS THE CARD','SCAN TO VISIT','WORKS','PLAYS','SAVES'])assert(english.includes(words),words);
+  for(const words of ['THE WORK IS THE CARD','SCAN FOR WORKS','WORKS','PLAYS','SAVES'])assert(english.includes(words),words);
   assert(!/[件次人]作品|试玩|收藏|扫码/.test(english));
 });
 
@@ -142,7 +142,7 @@ test('a card opens on its portrait side until the viewer turns it over',()=>{
   assert.match(back,/const portraitFace=!\['ivory','cobalt'\]\.includes\(author\.backStyle\)/);
   assert.match(back,/const sources=\[author\.portraitUrl,author\.avatarUrl\]\.filter\(Boolean\)/);
   // A card whose creator has no code of their own yet still carries a scannable one, to the site.
-  assert.match(back,/qrRows\(author\.profileUrl\|\|location\.origin\+'\/'\)/);
+  assert.match(back,/qrRows\(author\.profileUrl\)/);
 });
 
 test('a photo becomes a grey figure on pure black, and a busy picture keeps all of itself',()=>{

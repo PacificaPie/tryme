@@ -15,13 +15,7 @@ import { openCaptureWindow } from './capture-window.js';
 import { shootInFrame, shootOnServer } from './work-shot.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
-import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
-import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
-import { publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES } from './publish-prompts.js';
-import { mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
-import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
-import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
 import { safePreviewURL } from './video-preview.js';
 import {playWording,opensInline} from './play-wording.js';
@@ -42,17 +36,14 @@ import { avatarMarkup } from './avatars.js';
 import { openProfileEditor } from './profile-editor.js';
 import { mountCreatorHome } from './creator-home.js';
 import { mountCreatorDirectory } from './creator-directory.js';
+import { mountCardFacePreview } from './card-face-preview.js';
 import { renderCardWorkspace } from './card-workspace.js';
 import { hasCardDraft } from './card-addition.js';
 import { creatorWorkspace, publishResumeMarkup } from './creator-workspace.js';
-import { renderCardCoverUpdates } from './card-cover-updates.js';
-import { mountTemplateExperience } from './card-template-experience.js';
-import { createRemixDraft, remixStyle, remixActionLabel } from './card-remix.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
-import { cardFaceStepMarkup, mountCardFaceStep } from './card-face-step.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
-import { CARD_TEMPLATES, NEW_CARD_TEMPLATE, NEW_CARD_STYLE, earlierTemplateNotice, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
+import { CARD_TEMPLATES, NEW_CARD_STYLE, renderPortfolioCard, mountPortfolioCard } from './card-templates.js';
 import { syncNavigation } from './navigation.js';
 import { mountDiscussion } from './discussion.js';
 import { createPlayClock } from './play-clock.js';
@@ -60,15 +51,30 @@ import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress } from './site-frame.js';
 import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
-import { mountAnalytics } from './analytics.js';
-import { renderVersioning, disposeVersioning, hasPendingVersionMutation } from './versioning.js';
-import { renderWorkEdit, disposeWorkEdit, hasPendingWorkEdit } from './work-edit.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
 import {setUploadCapabilities,uploadSizeHint} from './import-status.js';
-let templateExperiencePanel=null, notificationPage=null;
-registerMessages({'名片会自动使用你的最新个人资料。':'Your card automatically uses your latest profile.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
+// Keep authoring tools out of the browsing module graph. Load only the route's tools;
+// the route-number check below prevents a late import from mounting a departed page.
+let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES,
+  mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia,
+  publishAiCoverMarkup, mountPublishAi, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
+  mountAnalytics, renderVersioning, renderWorkEdit;
+let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
+async function loadRouteTools(path){
+  try{
+    if(path==='/publish'){
+      const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-agent.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
+      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+    }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
+    else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
+    else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
+    else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
+  }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
+}
+let notificationPage=null;
+registerMessages({'恢复之前的草稿':'Restore previous draft','已有作品、签名和形象已载入，可直接修改。':'Your existing works, signature and portrait are ready to edit.','保存更新':'Save changes','保存后更新当前名片，已分享的旧链接仍可访问。':'Saving updates your current card. Previously shared links remain available.','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','名片会自动使用你的最新个人资料。':'Your card automatically uses your latest profile.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
@@ -77,6 +83,7 @@ let onboardingState=null, onboardingPanel=null;
 const onboardingInvitation=createOnboardingInvitation();
 const publishedCardPrompt=createPublishedCardPrompt();
 mountMenus();
+let cardFacePreview = null;
 let discussionPanel = null, cardFaceStep = null, cardStatsPanel = null;
 let finishRouteLoading = null, publishUploadDraft = null, publishWizard = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -182,7 +189,7 @@ function editProfile(){
 function notify(message){message=t(message);clearTimeout(noticeTimer);$('#notice').textContent=message;$('#notice').hidden=false;noticeTimer=setTimeout(()=>$('#notice').hidden=true,3500);}
 function urlFor(path){return '#'+path;}
 function go(path){if(location.hash==='#'+path)renderRoute();else location.hash=path;}
-function canonicalPath(path){if(path==='/'||path==='/discover')return '/feed';if(path==='/creators')return '/cards';if(path==='/studio/review')return '/studio/works';if(path==='/studio/card'||path.startsWith('/studio/card/'))return '/cards/me'+path.slice('/studio/card'.length);return path;}
+function canonicalPath(path){if(path==='/'||path==='/discover')return '/feed';if(path==='/creators')return '/cards';if(path==='/studio/review')return '/studio/works';if(path==='/studio/card/templates'||path==='/cards/me/templates')return '/cards/me/template';if(path==='/studio/card'||path.startsWith('/studio/card/'))return '/cards/me'+path.slice('/studio/card'.length);return path;}
 function route(){const raw=(location.hash.slice(1)||'/');const index=raw.indexOf('?');return {path:canonicalPath(index<0?raw:raw.slice(0,index)),params:new URLSearchParams(index<0?'':raw.slice(index+1)),raw};}
 function safeCover(value){try{const u=new URL(value,location.origin);return value&&u.origin===location.origin?u.href:'';}catch{return '';}}
 function safeExternal(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
@@ -220,9 +227,9 @@ function commentIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path
 function empty(title,description,action=''){return emptyState({kind:route().path.startsWith('/cards')?'cards':'works',title,description,action});}
 function studio(content){return `<div class="page studio-page"><div class="studio-main">${content}</div></div>`;}
 function cardsPage(content,tab='mine'){return `<div class="page cards-page ${tab==='mine'?'card-builder-page':''}">${content}</div>`;}
-function cardBuilderTop(saved=null){return `<div class="card-builder-top"><a class="back" href="#/cards">← ${t("返回名片管理")}</a>${saved?`<a class="text-link" href="#/card/${encodeURIComponent(saved.id)}">${t("我的已保存名片")} ↗</a>`:''}</div>`;}
+function cardBuilderTop(saved=null){return `<div class="card-builder-top"><a class="back" href="#/cards">← ${t("返回名片管理")}</a>${saved?`<a class="text-link" href="#/card/${encodeURIComponent(saved.id)}">${t("我的已保存名片")} ↗</a>`:''}${cardDraft.previousDraft?`<a class="text-link" href="#/cards/me?restoreDraft=1">${t("恢复之前的草稿")}</a>`:''}</div>`;}
 function cardProfile(card){return {signature:typeof card.signature==='string'?card.signature:'',headline:typeof card.headline==='string'?card.headline:'',website:safeExternal(card.website),backStyle:['ink','ivory','cobalt'].includes(card.backStyle)?card.backStyle:'ink'};}
-function pageError(error){if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow"><section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="reload">${t("重试")}</button></section></div>`;}
+function pageError(error){if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow"><section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="${error.reloadDocument?'reload-document':'reload'}">${t("重试")}</button></section></div>`;}
 function head(title,subtitle='',action=''){return `<div class="page-head"><div><h1>${esc(title)}</h1>${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>${action}</div>`;}
 function saveCardDraft(){for(const key of ['name','bio','headline','website','avatarUrl'])delete cardDraft[key];write(storage.card,cardDraft);}
 function syncCardPreview(user){
@@ -293,7 +300,8 @@ async function renderRoute(options={}){
   notificationPage?.dispose();notificationPage=null;notificationCenter.onRoute();
   cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
-  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;templateExperiencePanel?.dispose();templateExperiencePanel=null;
+  cardFacePreview?.dispose();cardFacePreview=null;
+  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
@@ -308,10 +316,13 @@ async function renderRoute(options={}){
     const welcome=me&&onboardingRoute(onboardingState,r.path);
     if(welcome){location.replace('#'+welcome);return;}
     if(!me&&(r.path!=='/feed'||r.params.get('following')==='1')){applyHTML(pageError(new ApiError('',401)),number);return;}
+    await loadRouteTools(r.path);
+    if(number!==routeNumber)return;
     if(r.path==='/welcome')onboardingPanel=mountOnboarding(main,{route:r,user:me,state:onboardingState,api,render:html=>applyHTML(html,number),esc,current:()=>number===routeNumber&&me?.id===draftOwner,onSaved:result=>{me=result.user;onboardingState=result.onboarding;identity();syncCardPreview(me);},onBrowse:()=>onboardingInvitation.dismiss(me),go});
     else if(r.path==='/feed')await renderDiscover(r,number);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
-    else if(r.path==='/following'||(r.path==='/cards'&&r.params.get('following')==='1'))await renderFollowing(r,number);
+    else if(r.path==='/cards'&&r.params.get('following')==='1')location.replace('#/following');
+    else if(r.path==='/following')await renderFollowing(r,number);
     else if(r.path==='/favorites')renderFavorites(number);
     else if(r.path==='/cards')await renderCards(number);
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
@@ -329,9 +340,9 @@ async function renderRoute(options={}){
       // The 互动反馈 section is gone. Its old links, with or without a tab, land on the comments in 互动消息 and keep the work they were about.
       const params=new URLSearchParams({filter:'comment'});if(r.params.get('work'))params.set('work',r.params.get('work'));location.replace('#/notifications?'+params);
     }
-    else if(r.path.startsWith('/cards/covers/')){const owner=me.id;await renderCardCoverUpdates(decodeURIComponent(r.path.split('/')[3]),{api,owner,esc,safeCover,root:main,isCurrent:()=>number===routeNumber&&me?.id===owner,render:html=>applyHTML(html,number),onSaved:card=>go('/card/'+encodeURIComponent(card.id)+'?saved=1')});}
+    else if(r.path.startsWith('/cards/covers/'))location.replace('#/cards/me?editCard='+encodeURIComponent(decodeURIComponent(r.path.split('/')[3]||'')));
     else if(r.path.startsWith('/cards/templates/'))renderTemplateExperience(r,number);
-    else if(r.path.startsWith('/cards/me'))await renderBuilder(r,number);
+    else if(['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path))await renderBuilder(r,number);
     else if(r.path.startsWith('/card/'))await renderCard(r,number,!visitRecorded);
     else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
   }catch(error){if(number===routeNumber){opening.cancel();applyHTML(pageError(error),number);}}
@@ -359,20 +370,13 @@ async function renderCards(number){
   try{card=(await api('/api/cards/me')).card;}catch(error){if(error.status!==404)throw error;}
   if(number!==routeNumber||me?.id!==owner)return;
   applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,hasDraft:hasCardDraft(cardDraft,preview,card),shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}</div>`,number);
+  cardFacePreview=mountCardFacePreview(main,card);
 }
 function renderTemplateExperience(r,number){
-  const id=r.path.split('/')[3],template=NEW_CARD_TEMPLATE;
+  const id=r.path.split('/')[3];
   if(!CARD_TEMPLATES.some(item=>item.id===id)||r.path!=='/cards/templates/'+id)throw new ApiError(t('这个名片模板不存在。'),404,'TEMPLATE_NOT_FOUND');
-  const owner=me.id,current=()=>number===routeNumber&&me?.id===owner&&draftOwner===owner;
-  if(!current())return;
-  // Links to the five earlier layouts still arrive; they lead to the one card that can be made now.
-  if(id!==template.id){location.replace('#/cards/templates/'+template.id);return;}
-  if(!applyHTML('<div class="page card-template-experience-page"></div>',number))return;
-  templateExperiencePanel=mountTemplateExperience($('.card-template-experience-page'),{template,user:me,onUse:()=>{
-    if(!current())return;
-    cardDraft={...cardDraft,template:template.id};preview=null;write(storage.preview,null);cardError='';cardKey=uid();saveCardDraft();
-    notify(t('模板已选好，继续制作你的名片。'));go(cardDraft.ids.length?'/cards/me/template':'/cards/me');
-  }});
+  if(number!==routeNumber||!me||me.id!==draftOwner)return;
+  location.replace('#/cards');
 }
 
 async function renderFollowing(r,number){
@@ -773,11 +777,15 @@ async function renderPublished(r,number){
 }
 const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("资料与形象"),t("生成名片")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
 async function renderBuilder(r,number){
+  if(r.params.get('restoreDraft')==='1'&&cardDraft.previousDraft){
+    if(number!==routeNumber||me?.id!==draftOwner)return;
+    const previous=cardDraft.previousDraft;cardDraft=previous.draft;preview=previous.preview;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,preview);location.replace('#/cards/me');return;
+  }
   if(r.params.has('addWork')||r.params.has('editCard')){
     const owner=draftOwner;
     return renderCardDraftStart(r,{api,readMine,owner,current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner,getDraft:()=>cardDraft,getPreview:()=>preview,
       commit:draft=>{cardDraft=draft;preview=null;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,null);},
-      render:html=>applyHTML(html,number),esc,notify,go});
+      render:html=>applyHTML(html,number),esc,notify,go,replace:path=>location.replace('#'+path)});
   }
   if(r.params.has('templateFrom'))return renderCardRemix(r,number);
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
@@ -808,7 +816,7 @@ async function renderBuilder(r,number){
     $('#selection-order').addEventListener('click',event=>{const button=event.target.closest('[data-reorder]');if(!button)return;const from=cardDraft.ids.indexOf(button.dataset.reorder),to=from+Number(button.dataset.direction);if(to<0||to>=cardDraft.ids.length)return;[cardDraft.ids[from],cardDraft.ids[to]]=[cardDraft.ids[to],cardDraft.ids[from]];invalidatePreview();refresh();});$('#to-template').addEventListener('click',()=>go('/cards/me/template'));return;
   }
   if(step===1){
-    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t("资料与形象"),t("这些资料会印在你的灯城名片上。"))}<form id="card-profile">${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>${cardStatsMarkup()}`,'mine'),number))return;
+    if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(1)}${head(t(cardDraft.editingCardId?"更新名片":"资料与形象"),t(cardDraft.editingCardId?"已有作品、签名和形象已载入，可直接修改。":"这些资料会印在你的名片上。"))}<form id="card-profile">${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<small>${t('名片会自动使用你的最新个人资料。')}</small></div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("生成预览 →")}</button></div></form>${cardStatsMarkup()}`,'mine'),number))return;
     const form=$('#card-profile'),owner=me.id;
     const faceStep=cardFaceStep=mountCardFaceStep({root:form,user:me,english:getLocale()==='en',isCurrent:current,notify,
       api:(path,options)=>{if(me?.id!==owner||draftOwner!==owner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');return api(path,options);},
@@ -823,22 +831,18 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t(cardDraft.editingCardId?"保存后更新当前名片，已分享的旧链接仍可访问。":"保存会生成新链接，旧名片链接与作品快照保持不变。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t(cardDraft.editingCardId?"保存更新":"保存为新名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("这份预览来自旧版，请重新生成后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
   mountCard(preview,'/cards/me/preview');mountLiveCardStats(preview,number);$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
-  const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
-  const id=r.params.get('templateFrom');
-  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id||''))throw new ApiError(t('这张名片暂时无法用于同款制作。'),404,'CARD_NOT_FOUND');
-  // Whatever the source card was saved with, the new card is the one made now; an earlier layout is named so that is no surprise.
-  const {card}=await api('/api/cards/'+encodeURIComponent(id)),style=remixStyle(card),template=CARD_TEMPLATES.find(item=>item.id===style.template),earlier=earlierTemplateNotice(card);
-  if(!current())return;
-  const hasDraft=cardDraft.ids.length>0||Boolean(preview)||Boolean(cardDraft.signature);
-  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/card/${encodeURIComponent(id)}">← ${t('返回名片')}</a>${head(t(earlier?'制作我的名片':'用同款制作'))}<section class="remix-confirmation"><h2>${esc(t(template.name))}</h2><p>${esc(t(template.description))}</p>${earlier?`<p>${esc(earlier)}</p>`:''}<p>${t(earlier?'选择你自己的作品即可开始。':'沿用这张名片的模板，选择你自己的作品。')}</p>${hasDraft?`<p class="remix-draft-notice">${t('你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。')}</p>`:''}<div class="form-footer">${hasDraft?`<a class="button quiet" href="#/cards/me">${t('继续原草稿')}</a>`:''}<button type="button" class="button primary" id="apply-card-remix">${t('使用这个模板')}</button></div></section></div>`,number))return;
-  $('#apply-card-remix').addEventListener('click',()=>{if(!current())return;cardDraft=createRemixDraft(card,me);preview=null;cardError='';saveCardDraft();write(storage.preview,null);notify(t('模板已选好，先选择自己的作品。'));go('/cards/me');});
+  if(number!==routeNumber||!me||me.id!==draftOwner)return;
+  // There is one design. Old reuse links lead to the owner's cards without
+  // loading another creator's card or replacing an unfinished draft.
+  location.replace('#/cards');
 }
+
 function cardMarkup(card,from,cardId=''){
-  if(['fold','collection','city'].includes(card.template))return `<div class="card-preview"><iframe id="gallery-frame" class="gallery-frame" src="/${card.template==='city'?'lit-city':card.template==='collection'?'collection':'gallery'}/?lang=${getLocale()}" title="${card.template==='city'?t("灯城名片"):card.template==='collection'?t("点亮收藏"):t("卡中展厅")}" loading="eager"></iframe></div>`;
+  if(['fold','collection','city'].includes(card.template))return `<div class="card-preview"><iframe id="gallery-frame" class="gallery-frame" src="/${card.template==='city'?'lit-city':card.template==='collection'?'collection':'gallery'}/?lang=${getLocale()}" title="${card.template==='city'?t("名片"):card.template==='collection'?t("点亮收藏"):t("卡中展厅")}" loading="eager"></iframe></div>`;
   const profile=cardProfile(card);
   if(['editorial','filmstrip'].includes(card.template))return renderPortfolioCard(card,{profile,safeCover,workHref,from,cardId});
   return `<div class="card-preview"><article class="white-card"><header>${card.avatarUrl?avatarMarkup(card,{className:"card-profile-avatar"}):""}<h2>${esc(card.name)}</h2>${profile.headline?`<p class="card-headline">${esc(profile.headline)}</p>`:''}${card.bio?`<p class="bio">${esc(card.bio)}</p>`:''}${profile.website?`<a class="profile-website" href="${esc(profile.website)}" target="_blank" rel="noopener noreferrer">${esc(new URL(profile.website).hostname)} ↗</a>`:''}</header><div class="work-grid">${card.works.map(w=>workTile(w,{from,creator:false,cardId})).join('')}</div>${profile.signature?`<footer class="card-signature">${esc(profile.signature)}</footer>`:''}</article></div>`;
@@ -908,13 +912,13 @@ async function saveCard(){
     if(cardPending===operation){
       cardPending=false;
       // A newer preview may have been opened while this save was in flight.
-      const activeButton=$('#save-card');if(activeButton){activeButton.disabled=false;activeButton.textContent=t(!isPinnedPreview(preview)?'重新生成预览':cardError?'重试保存':'保存为新名片');}
+      const activeButton=$('#save-card');if(activeButton){activeButton.disabled=false;activeButton.textContent=t(!isPinnedPreview(preview)?'重新生成预览':cardError?'重试保存':cardDraft.editingCardId?'保存更新':'保存为新名片');}
     }
   }
 }
 async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?cardStatsMarkup():''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a><a class="text-link" href="#/cards/covers/${encodeURIComponent(card.id)}">${t("更新名片封面")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?cardStatsMarkup():''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   mountCard(card,r.raw);if(card.template==='city')mountLiveCardStats(card,number);if(countView){postAction('card_view',{cardId:card.id});visitRecorded=true;}
 }
@@ -1087,6 +1091,7 @@ document.addEventListener('click',async event=>{
   const creation=$('.creation-menu');if(creation&&(!creation.contains(event.target)||event.target.closest('a')))creation.open=false;
   const edit=event.target.closest('[data-edit-profile]');if(edit&&!edit.closest('.creator-home-page'))editProfile();
   const outbound=event.target.closest('[data-outbound]');if(outbound)postAction('outbound_click',{workId:outbound.dataset.outbound,versionId:outbound.dataset.version});
+  if(event.target.closest('[data-action="reload-document"]')){location.reload();return;}
   const button=event.target.closest('[data-action="reload"]');if(button){authChecked=false;clearDiscovery();renderRoute();}
   const like=event.target.closest('[data-like]');if(like)toggleLike(like.dataset.like);
   const share=event.target.closest('[data-share-url]');if(share)shareLink(share.dataset.shareTitle,share.dataset.shareUrl,share.dataset.shareText);

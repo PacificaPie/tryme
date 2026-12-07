@@ -41,7 +41,7 @@ Agent 写的作品名和介绍，算你自己填的文字，不是灰色的建�
 - `POST /api/agent/handoffs/<id>/claim`：页面载入后调用，一次只有一个页面能成功，成功后服务器上的两份文件会被删掉。
 - 功能关着时，除了 capabilities，其余都返回 503 `AGENT_PUBLISH_DISABLED`。
 
-数据库只存码的 SHA-256，原文只在生成时出现一次，不进日志，不进网址。上传后的内容保留 24 小时，记录保留 7 天，由定时任务清理。迁移是 `drizzle/0033_agent_handoffs.sql`。
+数据库只存码的 SHA-256，原文只在生成时出现一次，不进日志，不进网址。上传后的内容保留 24 小时，记录保留 7 天，由定时任务清理。迁移是 `drizzle/0034_agent_handoffs.sql`。
 
 ## 验证
 

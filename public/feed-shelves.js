@@ -2,14 +2,15 @@ import { t, registerMessages } from './i18n.js';
 import { WORK_CATEGORIES } from './work-categories.js';
 import { mountFeedImpressions } from './feed-impressions.js';
 import { mountBannerDots } from './feed-dots.js';
+import { loadingMark } from './empty-state.js';
 
-registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next' });
+registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
 
 // The Feed's front page: the most liked works turn one at a time under 本周最受欢迎, then one
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
 // this (no category, recommended order, no search, not following, not 看全部).
 const ORDER = ['game', 'website'];
-const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 6000;
+const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 4000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
 
@@ -24,42 +25,70 @@ const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path 
 
 export function mountFeedShelves(host, { api, guest, userId, workTile, workHero, syncSocial, esc, onCategory, onReady = () => {}, impressions = mountFeedImpressions, dotMatrix = mountBannerDots }) {
   let disposed = false, controller = null, version = 0, stopCarousel = () => {}, stopRows = () => {}, undoDots = () => {};
-  let observers = [];
+  const observers=new Map();
+  let slowTimer, deadline, slow=false, failures=false, renderQueued=false;
+  const sections=new Map();let renderedState=null,availableData=null,reading=new Set();
   // Taken off once: hiding the page and then drawing it again must not undo the same decoration twice.
   const stopDots = () => { const undo = undoDots; undoDots = () => {}; undo(); };
   const base = guest ? '/api/public/discover?' : '/api/discover?';
   const key = guest ? 'guest' : 'member:' + userId;
   const tile = work => workTile(work, { social: !guest, feed: true });
-  const stopImpressions = () => { observers.forEach(observer => observer.dispose()); observers = []; };
+  const stopImpressions = () => { observers.forEach(observer => observer.dispose()); observers.clear(); };
   const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
+  function placeholder(kind){
+    return kind==='featured'?'<section class="feed-hero feed-hero-placeholder" aria-hidden="true"><div class="feed-hero-frame"><div class="feed-hero-slide"><div class="feed-hero-copy"><i class="loading-line"></i><i class="loading-line loading-line-title"></i><i class="loading-line"></i></div></div></div></section>':`<section class="feed-shelf feed-shelf--${kind} feed-shelf-placeholder" aria-hidden="true"><div class="feed-shelf-head"><i class="loading-line"></i></div><div class="feed-grid feed-shelf-row">${Array.from({length:5},()=>'<div class="skeleton-work"><div></div><span></span><span></span></div>').join('')}</div></section>`;
+  }
   function render(data) {
     if (disposed) return;
-    stopImpressions(); stopCarousel(); stopRows(); stopDots();
-    const slides = data.featured.slice(0, FEATURED);
+    const state=JSON.stringify([data,slow,failures,[...reading]]);if(state===renderedState)return;renderedState=state;
+    const slides = (data.featured||[]).slice(0, FEATURED);
     const dots = slides.length > 1 ? `<div class="feed-hero-dots" role="group" aria-label="${esc(t('本周最受欢迎'))}">${slides.map((work, index) => `<button type="button" data-hero-dot="${index}" aria-label="${esc(t('第 {index} 件，共 {total} 件', { index: index + 1, total: slides.length }))}" aria-current="${index === 0}"></button>`).join('')}</div>` : '';
     // The name of the list sits on the banner itself, above the words of whichever work is showing.
     const featured = slides.length >= MIN_HERO ? `<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label">${t('本周最受欢迎')}</h2>${dots}${slides.length > 1 ? `<div class="feed-hero-thumbs" role="group" aria-label="${esc(t('本周最受欢迎'))}"></div>` : ''}<div class="feed-hero-track" data-feed-sort="likes">${slides.map((work, index) => workHero(work, index)).join('')}</div></div></section>` : '';
-    const rows = ORDER.map(id => {
+    const rowHTML = {};
+    ORDER.forEach(id => {
       const works = data.rows[id] || [];
-      if (works.length < MIN_ROW) return '';
+      if (works.length < MIN_ROW) return rowHTML[id]=data.rows[id]===null?placeholder(id):'';
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
       const steps = `<button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="${esc(t('上一组'))}" disabled>${chevron(-1)}</button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="${esc(t('下一组'))}">${chevron(1)}</button>`;
-      return `<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}"><span id="shelf-${id}">${esc(label)}</span>${outward}</button></h2><div class="feed-shelf-tools">${steps}</div></div><div class="feed-grid feed-shelf-row is-start" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
-    }).join('');
-    const ready = Boolean(featured || rows);
-    host.innerHTML = ready ? `${featured}${rows}` : '';
+      return rowHTML[id]=`<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}"><span id="shelf-${id}">${esc(label)}</span>${outward}</button></h2><div class="feed-shelf-tools">${steps}</div></div><div class="feed-grid feed-shelf-row is-start" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
+    });
+    const ready = Boolean(featured || ORDER.some(id=>(data.rows[id]||[]).length>=MIN_ROW));
+    const pending = reading.size>0;
+    const next={featured:featured||(data.featured===null?placeholder('featured'):''),...rowHTML};
+    const heroChanged=sections.get('featured')!==next.featured;
+    const rowsChanged=ORDER.some(id=>sections.get(id)!==next[id]);
+    if(heroChanged||rowsChanged)stopDots();
+    if(heroChanged)stopCarousel();
+    if(rowsChanged)stopRows();
+    // Replace only the section that finished. A later row must not restart the
+    // banner, move its focus, or interrupt a work already available to open.
+    if(host.querySelector?.('[data-feed-slot]')){
+      for(const [id,html] of Object.entries(next))if(sections.get(id)!==html)host.querySelector(`[data-feed-slot="${id}"]`).innerHTML=html;
+    }else host.innerHTML=(ready||pending)?Object.entries(next).map(([id,html])=>`<div data-feed-slot="${id}">${html}</div>`).join('')+'<div class="feed-home-loading" role="status" aria-live="polite"></div>':'';
+    for(const [id,html] of Object.entries(next))sections.set(id,html);
+    const status=host.querySelector?.('.feed-home-loading');
+    if(status){
+      const focused=status.contains?.(globalThis.document?.activeElement);
+      status.hidden=!pending&&!failures;status.innerHTML=`${pending?loadingMark():''}<span>${t(failures?'部分作品暂时无法加载。':slow?'还在加载，请稍候或重试。':'正在加载作品…')}</span>${slow||failures?`<button type="button" class="button quiet small" data-shelves-retry>${t('重试')}</button>`:''}`;
+      if(focused){const target=status.hidden?host.querySelector('.feed-hero-play,.work-entry'):status.querySelector('button')||status;if(target===status)status.setAttribute('tabindex','-1');target?.focus({preventScroll:true});}
+    }
+    host.setAttribute?.('aria-busy',String(pending));
     host.querySelectorAll('.work-tile').forEach(item => item.setAttribute('role', 'listitem'));
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
     // A slide counts once it is half on screen, like a tile; slides scrolled aside are not.
-    if (!guest && userId && !host.hidden) observers = [...host.querySelectorAll('[data-feed-sort]')].map(list => impressions(list, { api, userId, sort: list.dataset.feedSort, host }));
-    thumbs(host.querySelector?.('.feed-hero'));
-    stopCarousel = carousel(host.querySelector?.('.feed-hero'));
-    stopRows = steppers([...(host.querySelectorAll?.('.feed-shelf') || [])]);
-    onReady(ready);
+    if ((heroChanged||rowsChanged) && !guest && userId && !host.hidden){
+      const lists=new Set(host.querySelectorAll('[data-feed-sort]'));
+      for(const [list,observer] of observers)if(!lists.has(list)){observer.dispose();observers.delete(list);}
+      for(const list of lists)if(!observers.has(list))observers.set(list,impressions(list,{api,userId,sort:list.dataset.feedSort,host}));
+    }
+    if(heroChanged){thumbs(host.querySelector?.('.feed-hero'));stopCarousel = carousel(host.querySelector?.('.feed-hero'));}
+    if(rowsChanged)stopRows = steppers([...(host.querySelectorAll?.('.feed-shelf') || [])]);
+    onReady(ready,{pending});
     // The banner's dots (feed-dots.js) last, and never in the way: if they cannot be drawn the page is the same page.
-    try { undoDots = ready ? dotMatrix(host) : () => {}; } catch { undoDots = () => {}; }
+    try { if(heroChanged||rowsChanged)undoDots = ready ? dotMatrix(host) : () => {}; } catch { undoDots = () => {}; }
   }
 
   // On wide screens the other works wait as small covers in the corner (on phones, dots); either one picks a slide.
@@ -164,19 +193,32 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
   async function load() {
     const requestedAt = performance.now(), current = ++version;
     controller?.abort(); controller = new AbortController();
-    const read = params => api(base + new URLSearchParams({ ...params, type: 'works' }), { signal: controller.signal }).then(data => (data.items || data.works || []).filter(work => work.type !== 'card'));
-    try {
-      const [featured, ...rows] = await Promise.all([read({ sort: 'likes', limit: String(FEATURED) }), ...ORDER.map(category => read({ category, sort: 'recommended', limit: String(ROW) }))]);
-      if (disposed || current !== version) return;
-      const data = { featured, rows: Object.fromEntries(ORDER.map((id, index) => [id, rows[index]])) };
-      if (!guest) [...featured, ...rows.flat()].forEach(work => syncSocial(work, requestedAt));
-      // Re-render only when something changed, so a returning visit does not rebuild tiles under the pointer.
-      const same = JSON.stringify(cache.get(key)) === JSON.stringify(data);
-      cache.set(key, data); if (!same) render(data);
-    } catch { if (!disposed && current === version && !cache.has(key)) { stopImpressions(); stopCarousel(); stopRows(); stopDots(); host.innerHTML = ''; onReady(false); } }
+    clearTimeout(slowTimer);clearTimeout(deadline);slow=false;failures=false;
+    const prior=availableData||cache.get(key),data={featured:prior?.featured??null,rows:{game:prior?.rows.game??null,website:prior?.rows.website??null}};
+    availableData=data;reading=new Set(['featured',...ORDER]);
+    const active=()=>!disposed&&current===version;
+    const draw=()=>{if(!active()||renderQueued)return;renderQueued=true;queueMicrotask(()=>{renderQueued=false;if(active())render(data);});};
+    // Only reveal animation for a sustained wait; layout is reserved immediately.
+    render(data);
+    slowTimer=setTimeout(()=>{if(active()){slow=true;render(data);}},6500);
+    deadline=setTimeout(()=>{if(active())controller.abort();},15000);
+    const read=async(id,params)=>{
+      let works;
+      try{const response=await api(base+new URLSearchParams({...params,type:'works'}),{signal:controller.signal});works=(response.items||response.works||[]).filter(work=>work.type!=='card');}
+      catch{if(!active())return;failures=true;works=id==='featured'?(prior?.featured||[]):(prior?.rows[id]||[]);}
+      if(!active())return;
+      if(!guest)works.forEach(work=>syncSocial(work,requestedAt));
+      if(id==='featured')data.featured=works;else data.rows[id]=works;
+      reading.delete(id);draw();
+    };
+    await Promise.all([read('featured',{sort:'likes',limit:String(FEATURED)}),...ORDER.map(category=>read(category,{category,sort:'recommended',limit:String(ROW)}))]);
+    if(!active())return;
+    clearTimeout(slowTimer);clearTimeout(deadline);
+    if(!failures)cache.set(key,data);
   }
 
   const click = event => {
+    if(event.target.closest('[data-shelves-retry]')){void load();return;}
     const more = event.target.closest('[data-shelf-category]');
     if (more) { onCategory(more.dataset.shelfCategory); return; }
     const step = event.target.closest('[data-shelf-step]');
@@ -189,10 +231,10 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     update(query) {
       const show = isShelfView(query);
       host.hidden = !show;
-      if (!show) { controller?.abort(); version++; stopImpressions(); stopCarousel(); stopRows(); stopDots(); onReady(false); return; }
+      if (!show) { controller?.abort(); version++;clearTimeout(slowTimer);clearTimeout(deadline);renderedState=null;sections.clear(); stopImpressions(); stopCarousel(); stopRows(); stopDots(); onReady(false); return; }
       if (cache.has(key)) render(cache.get(key));
       void load();
     },
-    dispose() { disposed = true; version++; controller?.abort(); stopImpressions(); stopCarousel(); stopRows(); stopDots(); host.removeEventListener('click', click); },
+    dispose() { disposed = true; version++; controller?.abort();clearTimeout(slowTimer);clearTimeout(deadline);renderedState=null;sections.clear(); stopImpressions(); stopCarousel(); stopRows(); stopDots(); host.removeEventListener('click', click); },
   };
 }

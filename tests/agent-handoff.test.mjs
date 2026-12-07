@@ -10,7 +10,7 @@ const create=f=>f.api('/api/agent/handoffs',{method:'POST',body:{}});
 
 test('migration is journaled', () => {
   const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
-  assert(journal.some(entry=>entry.idx===33&&entry.tag==='0033_agent_handoffs'));
+  assert(journal.some(entry=>entry.idx===34&&entry.tag==='0034_agent_handoffs'));
 });
 
 test('capabilities follow the flag', async t => {

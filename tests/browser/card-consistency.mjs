@@ -1,0 +1,122 @@
+// Real local router/SQLite/UI. Synthetic creator, no production or model writes.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const out = process.env.CARD_CONSISTENCY_EVIDENCE || '.preview/card-consistency';
+await mkdir(out, { recursive: true });
+const server = spawn(process.execPath, ['diagnostics/feed-card-stats-preview.mjs'], { stdio: ['ignore', 'pipe', 'pipe'] });
+let browser;
+const results = [], errors = [];
+try {
+  const base = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Fixture timeout')), 15000);
+    server.once('error', reject);
+    server.stdout.on('data', data => { const match = String(data).match(/Owner: (http:\/\/127\.0\.0\.1:\d+)/); if (match) { clearTimeout(timer); resolve(match[1]); } });
+    server.stderr.on('data', data => process.stderr.write(data));
+  });
+  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const owner = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  await owner.request.get(base + '/__qa/owner');
+  const state = await (await owner.request.get(base + '/__qa/state')).json();
+  const post = async (path, data) => {
+    const r = await owner.request.post(base + path, { headers: { 'X-Funtrack-CSRF': '1' }, data });
+    assert(r.ok(), await r.text()); return r.json();
+  };
+  await post('/api/me/profile', { name: '林间', latinName: 'LIN JIAN', headline: '独立创作者 · 设计与开发', bio: '把生活里的小想法，做成可以体验的作品。' });
+  const portrait = await owner.request.post(base + '/api/me/portrait', { headers: { 'X-Funtrack-CSRF': '1' }, multipart: { portrait: { name: 'portrait.jpg', mimeType: 'image/jpeg', buffer: await readFile('public/opening/img/portrait.jpg') } } });
+  assert(portrait.ok(), await portrait.text());
+  await owner.addInitScript(() => { localStorage.setItem('funtrack.locale', 'zh-CN'); localStorage.setItem('tryme.opening.seen.v1', '1'); });
+  await owner.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const page = await owner.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message));
+  // Select the already saved card's exact works through the supported edit flow.
+  await page.goto(base + '/site.html#/cards/me?editCard=' + state.cardId);
+  await page.waitForURL(/#\/cards\/me\/template$/);
+  assert.equal(await page.locator('[data-add-source]').count(), 0);
+  await page.locator('[data-face-canvas]').waitFor();
+  await page.locator('#card-signature').fill('作品比简历诚实。');
+  await page.screenshot({ path: out + '/creation-desktop.png', fullPage: true });
+  await page.locator('#card-profile button[type=submit]').click();
+  await page.locator('#gallery-frame[data-gallery-handshake=rendered]').waitFor();
+  let frame = page.frames().find(f => f.url().includes('/lit-city/'));
+  assert.match(await frame.locator('#flip').innerText(), /看作品/);
+  assert.equal(await frame.locator('#edition').innerText(), '');
+  await page.locator('#save-card').click();
+  await page.waitForURL(/#\/card\/.+saved=1/);
+  const current = (await (await owner.request.get(base + '/api/cards/me')).json()).card;
+  assert.equal(current.template, 'city'); assert.equal(current.backStyle, 'ink');
+  assert.equal(current.signature, '作品比简历诚实。');
+  assert.equal(current.portraitUrl, (await portrait.json()).user.portraitUrl);
+  results.push('Creation → preview → save retains portrait, signature, one default design and works');
+  await page.locator('#gallery-frame[data-gallery-handshake=rendered]').waitFor();
+  await page.screenshot({ path: out + '/saved-desktop.png', fullPage: true });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    for (const [name, route] of [['profile', '/author/' + state.user.id], ['workspace', '/cards']]) {
+      await page.goto(base + '/site.html#' + route);
+      await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
+      assert(!/灯城名片|Lit city/.test(await page.locator('main').innerText()));
+      assert.equal(await page.locator('.creator-card-object-art').count(), 0);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+      assert.equal(overflow, false, name + ' overflow at ' + width);
+      await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
+      if(name === 'profile' && width === 1440) await page.locator('.creator-home-card').screenshot({path: out + '/profile-card-desktop.png'});
+      results.push(`${name} ${width}px: portrait front, no old work-cover miniature, no overflow`);
+    }
+  }
+  // Decode the actual rendered QR, then follow it anonymously through the real redirect.
+  await page.addScriptTag({ path: 'node_modules/jsqr/dist/jsQR.js' });
+  const qr = await page.evaluate(() => { const c = document.querySelector('[data-card-face-preview]'); const image = c.getContext('2d').getImageData(0, 0, c.width, c.height); return window.jsQR(image.data, c.width, c.height)?.data; });
+  assert.equal(qr, base + current.profileUrl);
+  const exportedQR = await page.evaluate(async card => {
+    const { renderCardPoster } = await import('/card-export.js');
+    const c = document.createElement('canvas');
+    await renderCardPoster({card, url: location.origin + '/c/' + card.id, canvas: c});
+    const image = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    return window.jsQR(image.data, c.width, c.height)?.data;
+  }, current);
+  assert.equal(exportedQR, qr);
+  results.push('Exported PNG QR and miniature QR decode to the same stable account works entry');
+  const visitor = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const publicPage = await visitor.newPage(); publicPage.on('pageerror', e => errors.push(e.message));
+  await publicPage.goto(qr);
+  assert.equal(new URL(publicPage.url()).pathname, '/c/' + current.id);
+  assert.equal(new URL(publicPage.url()).searchParams.get('view'), 'works');
+  await publicPage.locator('#public-gallery-frame[data-gallery-handshake=rendered]').waitFor();
+  frame = publicPage.frames().find(f => f.url().includes('/lit-city/'));
+  assert.match(await frame.locator('#flip').innerText(), /回到正面/);
+  assert.equal(await frame.locator('#details').isVisible(), true);
+  assert.equal(await publicPage.locator('.public-card-remix').count(), 0);
+  await publicPage.screenshot({ path: out + '/qr-works-mobile.png', fullPage: true });
+  assert.equal(await frame.locator('#details').getAttribute('open'), '');
+  await frame.locator('#works button').first().click();
+  await publicPage.locator('.public-work-dialog[open]').waitFor();
+  assert.match(await publicPage.locator('#public-work-title').innerText(), /像素果园|Orbit Playground/);
+  results.push('Actual QR decoded; anonymous scan opens settled works directly and a selected work opens');
+  await publicPage.goto(base + '/c/' + current.id);
+  await publicPage.locator('#public-gallery-frame[data-gallery-handshake=rendered]').waitFor();
+  frame = publicPage.frames().find(f => f.url().includes('/lit-city/'));
+  assert.match(await frame.locator('#flip').innerText(), /看作品/);
+  results.push('Ordinary card links still open the portrait front');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(base + '/site.html#/cards');
+  await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
+  const before = await page.locator('[data-card-face-preview]').evaluate(c => c.toDataURL());
+  await post('/api/me/profile', { name: '林间的新名字', bio: '' });
+  await page.reload();
+  await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
+  assert.notEqual(await page.locator('[data-card-face-preview]').evaluate(c => c.toDataURL()), before);
+  assert.match(await page.locator('#card-workspace-current-title').innerText(), /新名字/);
+  const updated = (await (await owner.request.get(base + '/api/cards/' + current.id)).json()).card;
+  assert.deepEqual(updated.works.map(w => [w.id, w.versionId]), current.works.map(w => [w.id, w.versionId]));
+  results.push('Profile changes refresh the same saved card face without changing saved work versions');
+  await page.locator('#locale-toggle').click();
+  await page.waitForFunction(() => document.querySelector('.card-workspace-heading h1')?.textContent === 'Cards');
+  await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
+  assert.match(await page.locator('.card-workspace-heading').innerText(), /Cards/);
+  assert(!/Lit city/.test(await page.locator('main').innerText()));
+  results.push('English workspace uses the same face and neutral card labels');
+  assert.deepEqual(errors, []);
+  await writeFile(out + '/report.json', JSON.stringify({ results, errors, localFixture: true, realDevice: false, realAI: false }, null, 2));
+  console.log(JSON.stringify({ results, errors }, null, 2));
+} finally { await browser?.close(); server.kill('SIGTERM'); }

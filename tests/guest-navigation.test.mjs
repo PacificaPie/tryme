@@ -22,14 +22,14 @@ function routeFixture(path,{authFailure=false}={}){
   const context=vm.createContext({
     me:null,authChecked:false,routeNumber:0,location:{hash:'#'+path,replace(){throw Error('Unexpected redirect');}},legacyPublicCardPath:()=>null,visitRecorded:false,
     route:()=>r,siteFrame:null,discussionPanel:null,publishUploadDraft:null,publishWizard:null,publishDesc:null,publishedExternalCover:null,publishedAutoCover:null,publishedAutoPreview:null,publishedVideos:null,publishAvailability:null,analyticsPanel:null,discoveryPanel:null,creatorPanel:null,templateExperiencePanel:null,
-    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,opening:{resolve(){},cancel(){}},
+    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,cardFacePreview:null,opening:{resolve(){},cancel(){}},
     publishedCardPrompt:createPublishedCardPrompt(),
     currentRoute:'',currentGallery:null,scrolls:new Map(),finishRouteLoading:null,main:{},
     stopBuildPolling(){},disposeVersioning(){},disposeWorkEdit(){},disposePublicationControls(){},endSession(){},$$:()=>[],syncNavigation(){},identity(){},
     beginRouteLoading:()=>()=>{},pageSkeleton:()=>'',t:x=>x,ApiError:class extends Error{constructor(message,status){super(message);this.status=status;}},
     loadMe:async()=>{if(authFailure)throw Object.assign(Error('Auth service unavailable'),{status:503});context.authChecked=true;},
     applyHTML:html=>rendered.push(html),pageError:error=>'error:'+error.status,
-    renderDiscover:async()=>discovered.push(r),
+    loadRouteTools:async()=>{},renderDiscover:async()=>discovered.push(r),
     renderWork:()=>{throw Error('Private work must not be read by a guest');},renderPublish:()=>{throw Error('Publishing must stay gated');},renderCards:()=>{throw Error('Card workspace must stay gated');},
   });
   vm.runInContext(declaration('renderRoute'),context);return {context,rendered,discovered};
@@ -44,4 +44,14 @@ test('signed-out Feed renders while publishing, cards, work play and followed Fe
 test('an auth outage does not block public Feed, and does not open private pages',async()=>{
   const feed=routeFixture('/feed',{authFailure:true});await feed.context.renderRoute();assert.equal(feed.discovered.length,1);
   const privatePage=routeFixture('/publish',{authFailure:true});await privatePage.context.renderRoute();assert.deepEqual(privatePage.rendered,['error:503']);
+});
+
+test('leaving while route resources load prevents the departed page from mounting',async()=>{
+  const f=routeFixture('/feed');let release;
+  f.context.loadRouteTools=()=>new Promise(resolve=>{release=resolve;});
+  const pending=f.context.renderRoute();
+  for(let i=0;i<4;i++)await Promise.resolve();
+  assert.equal(typeof release,'function');
+  f.context.routeNumber++;release();await pending;
+  assert.deepEqual(f.discovered,[]);assert.deepEqual(f.rendered,[]);
 });

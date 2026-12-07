@@ -56,3 +56,15 @@ export function workMaterial(html) {
   };
 }
 export const materialIsEmpty = material => !['title', 'description', 'text', 'code'].some(key => material?.[key]);
+
+// Too little to describe: once the page's own name and its loading words are taken out, its description, words and
+// code have fewer than THIN_LETTERS letters (a CJK character is one letter). A site drawn by an outside script often
+// shows only its title and "载入中" before it runs; a sentence written from that only repeats it.
+export const THIN_LETTERS = 6;
+const LOADING = /(?:载入中|加载中|读取中|正在加载|正在载入|请稍候|loading|please wait)[.。…]*/gi;
+export function materialIsThin(material) {
+  const title = squeeze(String(material?.title ?? ''));
+  let rest = ['description', 'text', 'code'].map(key => String(material?.[key] ?? '')).join(' ');
+  for (const name of [title, ...title.split(' ')].filter(part => Array.from(part).length >= 2)) rest = rest.split(name).join(' ');
+  return (rest.replace(LOADING, ' ').match(/\p{L}/gu) || []).length < THIN_LETTERS;
+}

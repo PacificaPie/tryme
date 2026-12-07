@@ -6,7 +6,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 
 function fixture(t, play) {
   clearFeedShelves();
-  const timers = new Map(), moved = [];
+  const timers = new Map(), moved = [], props = new Map();
   let nextTimer = 0;
   t.mock.method(globalThis, 'setTimeout', (callback, delay) => { timers.set(++nextTimer, {callback, delay}); return nextTimer; });
   t.mock.method(globalThis, 'clearTimeout', id => timers.delete(id));
@@ -27,6 +27,7 @@ function fixture(t, play) {
   const section = Object.assign(new EventTarget(), {
     querySelector: selector => selector === '.feed-hero-track' ? track : null,
     querySelectorAll: () => [], contains: () => false,
+    style: {setProperty: (name, value) => props.set(name, value)},
   });
   const host = Object.assign(new EventTarget(), {
     hidden: false, innerHTML: '', querySelector: () => section, querySelectorAll: () => [],
@@ -40,16 +41,17 @@ function fixture(t, play) {
     for (const [key, descriptor] of saved) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; }
   });
   panel.update({category: 'all', sort: 'recommended'});
-  return {panel, video, track, section, document, timers, moved, classes};
+  return {panel, video, track, section, document, timers, moved, classes, props};
 }
 
-test('rejected autoplay retains the cover and rotates to the next work after six seconds', async t => {
+test('rejected autoplay retains the cover and rotates to the next work after four seconds', async t => {
   const f = fixture(t, () => Promise.reject(new DOMException('Autoplay blocked', 'NotAllowedError')));
   await settle();
   assert.equal(f.classes.has('is-playing'), false);
   assert.equal(f.timers.size, 1);
   const [id, timer] = [...f.timers][0];
-  assert.equal(timer.delay, 6000);
+  assert.equal(timer.delay, 4000);
+  assert.equal(f.props.get('--turn'), '4000ms', 'The line under the small cover fills in the same four seconds');
   f.timers.delete(id); timer.callback();
   assert.deepEqual(f.moved, [800]);
 });

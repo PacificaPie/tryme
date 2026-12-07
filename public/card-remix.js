@@ -25,11 +25,11 @@ export function createRemixDraft(card, user) {
   };
 }
 
-// "Same style" is only true of a card saved with the layout new cards use.
-export function remixActionLabel(card) {
-  return card?.template === NEW_CARD_STYLE.template ? '用同款制作' : '制作我的名片';
+// With one design, visitors enter their own card workspace.
+export function remixActionLabel() {
+  return '制作我的名片';
 }
 
-export function cardRemixPath(cardId) {
-  return '/cards/me?templateFrom=' + encodeURIComponent(String(cardId));
+export function cardRemixPath() {
+  return '/cards';
 }

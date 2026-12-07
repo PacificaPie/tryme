@@ -22,7 +22,7 @@ test('same-template creation starts the one offered design with the maker’s si
   assert.deepEqual(remixStyle({template:'<script>',backStyle:'url(evil)'}),{template:'city',backStyle:'ink'});
   assert.equal(createRemixDraft(card,{}).signature,'');
   assert.equal(createRemixDraft(card,{signature:'s'.repeat(100)}).signature.length,80);
-  assert.equal(cardRemixPath('a/b?c'),'/cards/me?templateFrom=a%2Fb%3Fc');
+  assert.equal(cardRemixPath('a/b?c'),'/cards');
 });
 
 test('every saved template selects its own miniature while retaining a single accessible card link', () => {
@@ -39,13 +39,20 @@ test('every saved template selects its own miniature while retaining a single ac
 test('the visitor card caption offers direct template reuse while owner management and empty profiles stay distinct', () => {
   // "Same style" is promised only for the layout new cards use; an earlier layout offers making one's own card.
   const visitor=creatorHomeMarkup({creator,card:{...card,template:'city'},me:{id:'visitor'}});
-  assert(visitor.includes('creator-card-visitor-actions'));assert(visitor.includes(`href="#${cardRemixPath(card.id)}">用同款制作</a>`));
+  assert(visitor.includes('creator-card-visitor-actions'));assert(visitor.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));
   assert(visitor.indexOf('creator-card-visitor-actions')>visitor.indexOf('creator-card-caption'));
   const earlier=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
   assert(earlier.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));assert(!earlier.includes('用同款制作'));
   for(const html of [creatorHomeMarkup({creator,card,me:{id:creator.id}}),creatorHomeMarkup({creator,card:null,me:{id:'visitor'}})])assert(!html.includes('templateFrom='));
   const encoded=creatorHomeMarkup({creator,card:{...card,id:'a/b?c'},me:{id:'visitor'}});
-  assert(encoded.includes('href="#/cards/me?templateFrom=a%2Fb%3Fc"'));
+  assert(encoded.includes('href="#/cards"'));
+});
+
+test('the owner updates the displayed saved card and its ID is encoded',()=>{
+  const html=creatorHomeMarkup({creator,card,me:{id:creator.id}});
+  assert(html.includes(`href="#/cards/me?editCard=${card.id}">更新名片</a>`));assert(!html.includes('重新制作'));
+  const escaped=creatorHomeMarkup({creator,card:{...card,id:'a/b?c'},me:{id:creator.id}});
+  assert(escaped.includes('href="#/cards/me?editCard=a%2Fb%3Fc"'));
 });
 
 test('homepage card actions avoid the legacy hover-only card action class', () => {
@@ -90,7 +97,7 @@ test('profile and card controls translate without translating creator content', 
     const html=creatorHomeMarkup({creator:{...creator,name:'创作者'},card,me:{id:'visitor'},profileURL:'https://funtrack.test/'});
     assert(html.includes('<h1>创作者</h1>'));assert(html.includes('View card'));assert(html.includes('Share profile'));assert(html.includes('Following'));assert(html.includes('Card cover'));assert(html.includes('Create my card'));assert(!html.includes('用同款制作'));assert(!html.includes('制作我的名片'));
     const city=creatorHomeMarkup({creator,card:{...card,template:'city'},me:{id:'visitor'}});
-    assert(city.includes('Use this template'));assert(!city.includes('用同款制作'));
+    assert(city.includes('Create my card'));assert(!city.includes('用同款制作'));
   } finally {setLocale('zh-CN');}
 });
 

@@ -1,10 +1,9 @@
 import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
 import { openShareDialog, cardShareText } from './sharing.js';
 import {t,getLocale,setLocale,registerMessages} from './i18n.js';
-import {CARD_TEMPLATES,renderPortfolioCard,mountPortfolioCard} from './card-templates.js';
+import {renderPortfolioCard,mountPortfolioCard} from './card-templates.js';
 import {createGalleryBridge} from './gallery/embed.js';
-import {remixActionLabel} from './card-remix.js';
-import {publicCardId,publicCoverPath,publicPlaySignInPath,publicCardRemixSignInPath,isCardId,isPublicWorkId} from './public-card-links.js';
+import {publicCardId,publicCoverPath,publicPlaySignInPath,isCardId,isPublicWorkId} from './public-card-links.js';
 
 registerMessages({
   '正在加载名片…':'Loading card…', '名片暂时无法打开':'This card is unavailable',
@@ -31,7 +30,7 @@ export function renderPublicCard(card, origin = globalThis.location?.origin) {
   const safeCover=value=>{const work=card.works.find(item=>item.coverUrl===value);return work?publicCoverPath(value,card.id,work.id,origin):'';};
   const workHref=work=>'#work='+encodeURIComponent(work.id);
   if (['fold','collection','city'].includes(card.template)) {
-    return `<section class="card-preview public-gallery"><div class="gallery-load-status" role="status" aria-live="polite">${spinner()}<span>${t('正在加载 3D 名片…')}</span></div><iframe id="public-gallery-frame" class="gallery-frame" src="/${card.template==='city'?'lit-city':card.template==='collection'?'collection':'gallery'}/?lang=${getLocale()}" title="${t(card.template==='city'?'灯城名片':card.template==='collection'?'点亮收藏':'卡中展厅')}" loading="eager" aria-busy="true"></iframe></section>`;
+    return `<section class="card-preview public-gallery"><div class="gallery-load-status" role="status" aria-live="polite">${spinner()}<span>${t('正在加载 3D 名片…')}</span></div><iframe id="public-gallery-frame" class="gallery-frame" src="/${card.template==='city'?'lit-city':card.template==='collection'?'collection':'gallery'}/?lang=${getLocale()}" title="${t(card.template==='city'?'名片':card.template==='collection'?'点亮收藏':'卡中展厅')}" loading="eager" aria-busy="true"></iframe></section>`;
   }
   if (['editorial','filmstrip'].includes(card.template)) return renderPortfolioCard(card,{profile,safeCover,workHref,from:'/card/'+card.id,cardId:card.id});
   return `<div class="card-preview"><article class="white-card"><header>${card.avatarUrl?avatarMarkup(card,{className:'card-profile-avatar'}):''}<h2>${escape(card.name)}</h2>${profile.headline?`<p class="card-headline">${escape(profile.headline)}</p>`:''}${card.bio?`<p class="bio">${escape(card.bio)}</p>`:''}${profile.website?`<a class="profile-website" href="${escape(profile.website)}" target="_blank" rel="noopener noreferrer">${escape(new URL(profile.website).hostname)} ↗</a>`:''}</header><div class="work-grid">${card.works.map(work=>{
@@ -49,9 +48,13 @@ export async function fetchPublicCard(id,{fetchImpl=globalThis.fetch,signal}={})
   return data.card;
 }
 
+export function publicCardInitialView(search = '') {
+  return new URLSearchParams(search).get('view') === 'works' ? { face: 'front', open: true } : {};
+}
+
 function mountPublicPage(root) {
   const id=publicCardId(location.pathname),localeButton=document.querySelector('#public-card-locale');
-  let card=null,bridge=null,statsPanel=null,fetchController=null,selectedWork=null,lastFocused=null,view={};
+  let card=null,bridge=null,statsPanel=null,fetchController=null,selectedWork=null,lastFocused=null,view=publicCardInitialView(location.search);
   const syncLocale=()=>{
     document.documentElement.lang=getLocale();
     if(localeButton){localeButton.textContent=getLocale()==='en'?'中文':'EN';localeButton.setAttribute('aria-label',getLocale()==='en'?'切换到中文':'Switch to English');}
@@ -70,8 +73,7 @@ function mountPublicPage(root) {
     latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:card.stats||null},works:card.works.map(work=>({id:work.id,name:work.name,desc:work.desc,cover:publicCoverPath(work.coverUrl,card.id,work.id),kind:work.source==='url'?'外链作品':'网页游戏',version:work.version})),...view});
   function render() {
     statsPanel?.dispose();statsPanel=null;bridge?.dispose();bridge=null;syncLocale();document.title=card.name+' · TryMe';
-    const template=CARD_TEMPLATES.find(item=>item.id===card.template)||CARD_TEMPLATES[0];
-    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}${card.template==='city'?cardStatsMarkup():''}<section class="public-card-remix"><div><h2>${escape(t(template.name))}</h2><p>${escape(t(template.description))}</p></div><a class="button" href="${escape(publicCardRemixSignInPath(card.id))}">${t(remixActionLabel(card))} ↗</a></section><footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
+    root.innerHTML=`<h1 class="public-card-title">${escape(card.name)}</h1>${renderPublicCard(card)}${card.template==='city'?cardStatsMarkup():''}<footer class="public-card-footer"><button class="button" data-public-card-share>${t('分享名片')}</button><a href="${joinPath}">${t('加入 TryMe')} <span aria-hidden="true">↗</span></a></footer><dialog class="public-work-dialog" aria-labelledby="public-work-title"></dialog>`;
     root.querySelector('[data-public-card-share]').addEventListener('click',event=>openShareDialog({url:location.origin+'/c/'+card.id,title:card.name,text:cardShareText(card,false),returnFocus:event.currentTarget}));
     const modal=dialog();modal.addEventListener('cancel',event=>{event.preventDefault();closeWork();});modal.addEventListener('click',event=>{if(event.target!==modal)return;const rect=modal.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeWork();});
     const frame=root.querySelector('#public-gallery-frame');
