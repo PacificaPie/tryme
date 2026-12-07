@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountAgentPanel,receiveHandoff,agentPendingMarkup,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
+import {mountAgentPanel,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -40,8 +40,9 @@ function fakeTimers(){
 const memory=(entries={})=>{const map=new Map(Object.entries(entries));return {map,getItem:key=>map.has(key)?map.get(key):null,setItem:(key,value)=>{map.set(key,String(value));},removeItem:key=>{map.delete(key);}};};
 // The server side of the panel: codes are numbered, each handoff answers with its status.
 function server(){
-  const s={count:0,statuses:{},create:null,read:null};
+  const s={count:0,statuses:{},create:null,read:null,list:null,waiting:null};
   s.handler=(path,options={})=>{
+    if(path==='/api/agent/handoffs'&&!options.method){if(s.list)return s.list();return {pending:null,waiting:s.waiting?handoff(s.waiting,'waiting',s.waitingUntil?{codeExpiresAt:s.waitingUntil}:{}):null};}
     if(path==='/api/agent/handoffs'&&options.method==='POST'){if(s.create)return s.create();s.count++;const id='h'+s.count;s.statuses[id]='waiting';return {handoff:handoff(id),code:codeOf(s.count)};}
     const match=/^\/api\/agent\/handoffs\/([\w-]+)$/.exec(path);
     if(match&&!options.method){if(s.read)return s.read(match[1]);return {handoff:handoff(match[1],s.statuses[match[1]]??'waiting')};}
@@ -54,7 +55,9 @@ async function setup({srv=server(),stored,visible=true,now=NOW}={}){
   const ctx={...block,srv,timers,calls,uploaded,written,visible,now,board:{writeText:async value=>{written.push(value);}},
     session:memory(stored===undefined?{}:{[KEY]:typeof stored==='string'?stored:JSON.stringify(stored)}),events:{listeners,addEventListener:(type,handler)=>{listeners[type]=handler;},removeEventListener:(type,handler)=>{if(listeners[type]===handler)delete listeners[type];}}};
   ctx.api=async(path,options={})=>{calls.push([options.method||'GET',path,options.body]);return srv.handler(path,options);};
-  ctx.gets=()=>calls.filter(call=>call[0]==='GET').map(call=>call[1]);
+  // gets(): the questions about one handoff. lists(): the questions about what is waiting.
+  ctx.gets=()=>calls.filter(call=>call[0]==='GET'&&call[1]!=='/api/agent/handoffs').map(call=>call[1]);
+  ctx.lists=()=>calls.filter(call=>call[0]==='GET'&&call[1]==='/api/agent/handoffs').length;
   ctx.posts=()=>calls.filter(call=>call[0]==='POST').length;
   ctx.text=()=>[ctx.node('[data-agent-state]').textContent,ctx.node('[data-agent-left]').textContent];
   ctx.visibility=async()=>{await listeners.visibilitychange?.();await settle();};
@@ -78,7 +81,8 @@ test('the creator\'s choice between 自己上传 and 交给 Agent is remembered'
 
 test('a fresh panel creates one code and shows the prompt with it',async()=>{
   const p=await setup();
-  assert.deepEqual(p.calls,[['POST','/api/agent/handoffs',{}]]);
+  // It first asks whether a code is still waiting; none is, so it makes one.
+  assert.deepEqual(p.calls,[['GET','/api/agent/handoffs',undefined],['POST','/api/agent/handoffs',{}]]);
   assert.match(codeOf(1),AGENT_CODE_PATTERN);
   assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
   assert.equal(p.node('[data-agent-code]').hidden,false);
@@ -98,7 +102,7 @@ test('a fresh panel creates one code and shows the prompt with it',async()=>{
 
 test('a stored code that has not expired is reused',async()=>{
   const stored={id:'h7',code:codeOf(7),codeExpiresAt:iso(NOW+60*MINUTE)},p=await setup({stored});
-  assert.equal(p.posts(),0);assert.deepEqual(p.gets(),['/api/agent/handoffs/h7']);
+  assert.equal(p.posts(),0);assert.equal(p.lists(),0);assert.deepEqual(p.gets(),['/api/agent/handoffs/h7']);
   assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(7),origin:ORIGIN}));
   assert.equal(p.node('[data-agent-state]').textContent,'等 Agent 上传…');assert.equal(p.timers.polls(),1);
   // A hidden page waits until it is shown before it asks.
@@ -112,7 +116,63 @@ test('a stored code that has not expired is reused',async()=>{
   // The entry belongs to one account.
   const other=memory({'tryme.agent.handoff:user-2':JSON.stringify(stored)}),block=fakeRoot(),calls=[];
   mountAgentPanel(block.root,{api:async(path,options={})=>{calls.push(options.method||'GET');return server().handler(path,options);},owner:'user-1',origin:ORIGIN,session:other,timers:fakeTimers(),visible:()=>true,events:{addEventListener(){},removeEventListener(){}},now:()=>NOW});
-  await settle();assert.deepEqual(calls,['POST']);
+  await settle();assert.deepEqual(calls,['GET','POST']);
+});
+
+test('a new page picks up the code still waiting instead of making one',async()=>{
+  const waitingServer=()=>{const srv=server();srv.waiting='h5';srv.waitingUntil=iso(NOW+30*MINUTE);return srv;};
+  const p=await setup({srv:waitingServer()});
+  // The Agent may hold that code, so no new one is made. Only the page that made it knew the code, so there is nothing to copy.
+  assert.equal(p.posts(),0);assert.equal(p.lists(),1);
+  assert.equal(p.node('[data-agent-code]').hidden,true);assert.equal(p.node('[data-agent-prompt]').value,'');
+  assert.equal(p.node('[data-agent-intro]').hidden,true);
+  const note=p.node('[data-agent-elsewhere]');assert.equal(note.hidden,false);
+  assert.equal(note.textContent,'已经有一个码在等 Agent 上传，是在之前打开的页面里生成的。Agent 传上来后，这里会自动载入。想重新复制提示词，就点「换一个码」，旧码会作废。');
+  assert.deepEqual(p.text(),['等 Agent 上传…','还剩 30 分']);assert.equal(p.node('[data-agent-renew]').hidden,false);
+  assert.equal(p.session.getItem(KEY),null);
+  // It is asked about like a code of the page's own, and its upload is handed over.
+  assert.deepEqual(p.gets(),[]);assert.equal(p.timers.polls(),1);
+  await p.timers.fire();assert.deepEqual(p.gets(),['/api/agent/handoffs/h5']);assert.equal(note.hidden,false);
+  p.srv.statuses.h5='uploaded';await p.timers.fire();
+  assert.equal(p.uploaded.length,1);assert.equal(p.uploaded[0].id,'h5');
+  assert.equal(note.hidden,true);assert.deepEqual(p.text(),['正在载入 Agent 传来的作品…','']);
+  // The copy buttons are hidden with the prompt; a click on them copies nothing.
+  const c=await setup({srv:waitingServer()});await c.click(c.node('[data-agent-copy-prompt]'));await c.click(c.node('[data-agent-copy-renewal]'));
+  assert.deepEqual(c.written,[]);assert.equal(c.node('[data-agent-copy-status]').textContent,'');
+  // 换一个码 from it: a new code with its prompt, and the short paste for the Agent that holds the old one.
+  const q=await setup({srv:waitingServer()});await q.click(q.node('[data-agent-renew]'));
+  assert.equal(q.posts(),1);assert.equal(q.node('[data-agent-code]').hidden,false);
+  assert.equal(q.node('[data-agent-intro]').hidden,false);assert.equal(q.node('[data-agent-elsewhere]').hidden,true);
+  assert.equal(q.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
+  assert.equal(q.node('[data-agent-renewal]').hidden,false);assert.equal(q.node('[data-agent-renewal-text]').value,'上传请改用这个新码：'+codeOf(1)+'（2 小时内有效）');
+  assert.equal(JSON.parse(q.session.getItem(KEY)).id,'h1');
+  await q.timers.fire();assert.equal(q.gets().at(-1),'/api/agent/handoffs/h1');
+  // Replaced or expired meanwhile: the note goes, the state says so, and a new code is one click away.
+  for(const [status,copy] of [['replaced','这个码已经换成新码了。'],['expired','这个码已经过期了。']]){
+    const r=await setup({srv:waitingServer()});r.srv.statuses.h5=status;await r.timers.fire();
+    assert.deepEqual(r.text(),[copy,''],status);assert.equal(r.node('[data-agent-elsewhere]').hidden,true,status);assert.equal(r.node('[data-agent-renew]').hidden,false,status);
+  }
+  // A handoff the server no longer knows: its message, and the note goes too.
+  const lost=await setup({srv:waitingServer()});lost.srv.read=()=>{throw apiError(404,'HANDOFF_NOT_FOUND','找不到这次交接，请用生成码的账号登录。');};await lost.timers.fire();
+  assert.equal(lost.node('[data-agent-state]').textContent,'找不到这次交接，请用生成码的账号登录。');assert.equal(lost.node('[data-agent-elsewhere]').hidden,true);
+});
+
+test('when the question about a waiting code fails, no code is made behind the Agent\'s back',async()=>{
+  for(const [error,state,renew] of [[apiError(401,'AUTH_REQUIRED','请先登录。'),'登录已过期，',false],[apiError(503,'AGENT_PUBLISH_DISABLED','交给 Agent 暂未开放，请自己上传。'),'交给 Agent 暂未开放，请自己上传。',false],[apiError(0,'NETWORK','连接暂时中断，请重试。'),'连接暂时中断，请重试。',true]]){
+    const srv=server();srv.list=()=>{throw error;};const f=await setup({srv});
+    assert.equal(f.posts(),0,error.code);assert.equal(f.node('[data-agent-state]').textContent,state,error.code);
+    assert.equal(f.node('[data-agent-renew]').hidden,!renew,error.code);assert.equal(f.timers.polls(),0,error.code);
+    assert.equal(f.node('[data-agent-code]').hidden,true,error.code);assert.equal(f.node('[data-agent-elsewhere]').hidden,true,error.code);
+    // The creator can still ask for a new code.
+    if(renew){srv.list=null;await f.click(f.node('[data-agent-renew]'));assert.equal(f.posts(),1);assert.equal(f.node('[data-agent-code]').hidden,false);}
+  }
+  // Disposed before the answer: nothing more happens.
+  const slow=server();let release;slow.list=()=>new Promise(resolve=>{release=resolve;});
+  const d=await setup({srv:slow});d.panel.dispose();release({pending:null,waiting:null});await settle();
+  assert.equal(d.posts(),0);assert.equal(d.timers.polls(),0);
+  const late=server();let answer;late.list=()=>new Promise(resolve=>{answer=resolve;});
+  const e=await setup({srv:late});e.panel.dispose();answer({pending:null,waiting:handoff('h5')});await settle();
+  assert.equal(e.node('[data-agent-elsewhere]').hidden,true);assert.equal(e.timers.polls(),0);
 });
 
 test('copy writes the prompt, and without a clipboard opens and selects it',async()=>{
@@ -239,7 +299,7 @@ test('换一个码 makes a new code, a short paste for it, and polls the new han
 
 test('the countdown shows the time left on the code, never below zero',async()=>{
   const srv=server(),base=srv.handler;
-  srv.handler=(path,options)=>{const result=base(path,options);result.handoff.codeExpiresAt=iso(NOW+119*MINUTE);return result;};
+  srv.handler=(path,options)=>{const result=base(path,options);if(result.handoff)result.handoff.codeExpiresAt=iso(NOW+119*MINUTE);return result;};
   const p=await setup({srv});
   assert.equal(p.node('[data-agent-left]').textContent,'还剩 1 小时 59 分');
   p.now=NOW+89*MINUTE;await p.timers.fire();assert.equal(p.node('[data-agent-left]').textContent,'还剩 30 分');
@@ -297,7 +357,11 @@ test('forgetHandoff drops the code of a loaded upload, and only that one',async(
   // The next 交给 Agent in that tab makes a new code instead of asking about the used one.
   const used=memory({[KEY]:entry('h1')}),calls=[];forgetHandoff('user-1','h1',used);
   mountAgentPanel(fakeRoot().root,{api:async(path,options={})=>{calls.push(options.method||'GET');return server().handler(path,options);},owner:'user-1',origin:ORIGIN,session:used,timers:fakeTimers(),visible:()=>true,events:{addEventListener(){},removeEventListener(){}},now:()=>NOW});
-  await settle();assert.deepEqual(calls,['POST']);
+  await settle();assert.deepEqual(calls,['GET','POST']);
+});
+
+test('agentLoadingMarkup says the work is loading, as a status',()=>{
+  assert.match(agentLoadingMarkup(),/<p [^>]*role="status"[^>]*>正在载入 Agent 传来的作品…<\/p>/);
 });
 
 test('agentPendingMarkup shows the Agent\'s name as text',()=>{
@@ -332,6 +396,7 @@ test('English: no Chinese is shown anywhere in the panel',async()=>{
     await p.click(p.node('[data-agent-renew]'));look(p);
     await p.click(p.node('[data-agent-copy-renewal]'));look(p);
     p.now=NOW+90*MINUTE;await p.timers.fire();look(p);
+    const resumed=server();resumed.waiting='h5';look(await setup({srv:resumed}));
     const arrived=await setup();arrived.srv.statuses.h1='uploaded';await arrived.timers.fire();look(arrived);
     assert.deepEqual(arrived.atUpload,['Loading the work your Agent sent…','']);
     for(const status of ['replaced','locked','claimed']){const s=await setup();s.srv.statuses.h1=status;await s.timers.fire();look(s);}
@@ -343,6 +408,7 @@ test('English: no Chinese is shown anywhere in the panel',async()=>{
     const leaked=seen.filter(text=>chinese.test(text));
     assert.deepEqual(leaked,[]);
     assert(!chinese.test(agentPendingMarkup(handoff('h1','uploaded',{name:'Gatecrash'}),esc)));
+    assert(!chinese.test(agentLoadingMarkup()));
     for(const message of ['已经在另一个页面载入了。','Agent 传来的作品已经过期了，请重新生成码。','找不到这次交接，请用生成码的账号登录。'])assert(!chinese.test(t(message)),message);
   }finally{setLocale('zh-CN');}
 });
@@ -350,7 +416,7 @@ test('English: no Chinese is shown anywhere in the panel',async()=>{
 test('the publish page loads the Agent\'s work as the creator\'s own, and offers 先玩一下 on the details step',async()=>{
   const {readFileSync}=await import('node:fs');
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  const start=site.indexOf('const loadAgentWork=async id=>{');assert(start>0,'loadAgentWork lives in renderPublish');
+  const start=site.indexOf('const loadAgentWork=async(id,{panel=false}={})=>{');assert(start>0,'loadAgentWork lives in renderPublish');
   const load=site.slice(start,site.indexOf('\n  };\n',start));
   // Downloaded and claimed before the draft changes; then the paths a chosen file and an uploaded cover take.
   assert.match(load,/await receiveHandoff\(\{api,download:[\w]+,id\}\);[\s\S]*await selectGameFile\(file\);/);
@@ -380,10 +446,27 @@ test('the waiting panel is not mounted while an Agent upload is loading',async()
   // Mounting makes a code; during the jump to step 1 that code would be thrown away.
   assert.match(site,/if\(agent&&!agentPanel&&!agentLoading\)agentPanel=mountAgentPanel\(/);
   // A failed load ends the guard, and the page refreshes once so the panel can mount if the creator is still in agent mode.
-  assert.match(site,/\}finally\{agentLoading=false;refreshPublishState\(\);\}/);
+  assert.match(site,/\}finally\{agentLoading=false;agentNotice=false;refreshPublishState\(\);\}/);
   // The id is handled on the same turn, before the capabilities answer can arrive.
-  const start=site.indexOf('const loadAgentWork=async id=>{');
+  const start=site.indexOf('const loadAgentWork=async(id,{panel=false}={})=>{');
   assert.match(site.slice(start,start+200),/if\(agentLoading\|\|publishPending\)return;\s*const owner=draftOwner;agentLoading=true;/);
+});
+
+test('the page says the work is loading when the confirm link or 去确认 starts it',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const start=site.indexOf('const loadAgentWork=async(id,{panel=false}={})=>{');assert(start>0);
+  const load=site.slice(start,site.indexOf('\n  };\n',start));
+  // From the first moment, before any download, unless the panel that handed it over already says so.
+  assert.match(load,/agentLoading=true;agentNotice=!panel;refreshPublishState\(\);[\s\S]*await receiveHandoff/);
+  assert.match(site,/onUploaded:handoff=>void loadAgentWork\(handoff\.id,\{panel:true\}\)/);
+  assert.match(site,/void loadAgentWork\(agentPending\.id\)/);assert.match(site,/void loadAgentWork\(agentId\)/);
+  // On step 0 in place of the waiting notice; on step 1 in the box that later says the Agent filled it in.
+  assert.match(site,/const loading=agentLoading&&agentNotice,/);
+  assert.match(site,/markup=loading\?agentLoadingMarkup\(\):pending\?agentPendingMarkup\(pending,esc\):''/);
+  assert.match(site,/ready\.hidden=!\(loading\|\|publishDraft\.fromAgent&&publishFile\)/);
+  assert.match(site,/\$\('p',ready\)\.textContent=t\(loading\?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。'\)/);
+  assert.match(site,/play\.hidden=loading;/);
 });
 
 test('the agent panel can take focus from the wizard',async()=>{

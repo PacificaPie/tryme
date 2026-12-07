@@ -19,7 +19,7 @@ import { folderFieldMarkup, mountFolderUpload } from './folder-upload.js';
 import { createFolderCheck } from './folder-ai-check.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import { publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES } from './publish-prompts.js';
-import { mountAgentPanel, receiveHandoff, agentPendingMarkup, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
+import { mountAgentPanel, receiveHandoff, agentPendingMarkup, agentLoadingMarkup, rememberVia, forgetHandoff, draftVia } from './publish-agent.js';
 import { publishAiCoverMarkup, mountPublishAi } from './publish-ai.js';
 import { mountDescSuggestion, SUGGESTED_CLASS } from './publish-desc.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
@@ -564,7 +564,7 @@ function renderPublish(number,r){
   const form=$('#publish-form');
   // 交给 Agent appears once the server says it is on. Until then, and whenever it is off, the page is the form it always was.
   publishDraft.via=draftVia(publishDraft);
-  let agentEnabled=false,agentPanel=null,agentPending=null,agentLoading=false,pendingShown='';
+  let agentEnabled=false,agentPanel=null,agentPending=null,agentLoading=false,agentNotice=false,pendingShown='';
   publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
@@ -667,9 +667,10 @@ function renderPublish(number,r){
   // 交给 Agent (publish-agent.js). What the Agent uploaded is downloaded and claimed before anything here changes, then takes
   // the paths a chosen file, typed text and an uploaded cover take. Its words are the creator's own, so nothing suggests over them.
   const checkPending=()=>api('/api/agent/handoffs').then(({pending})=>{if($('#publish-form')!==form)return;agentPending=pending||null;refreshPublishState();},()=>{});
-  const loadAgentWork=async id=>{
+  // panel: the waiting panel handed it over and already says it is loading; otherwise the page says so.
+  const loadAgentWork=async(id,{panel=false}={})=>{
     if(agentLoading||publishPending)return;
-    const owner=draftOwner;agentLoading=true;
+    const owner=draftOwner;agentLoading=true;agentNotice=!panel;refreshPublishState();
     try{
       // Claimed once this resolves, so its code is used up: 交给 Agent must not bring it back in this tab.
       const {handoff,file,cover}=await receiveHandoff({api,download:agentDownload,id});
@@ -685,7 +686,7 @@ function renderPublish(number,r){
       // This page loaded it already; a second try only finds it claimed.
       if(error.code==='HANDOFF_CLAIMED'&&publishDraft.fromAgent?.id===id)return;
       publishError=error.message;refreshPublishState();if(agentEnabled)void checkPending();
-    }finally{agentLoading=false;refreshPublishState();}
+    }finally{agentLoading=false;agentNotice=false;refreshPublishState();}
   };
   // The panel stands in for everything that picks a source; leaving 交给 Agent gives them back.
   const syncAgent=()=>{
@@ -695,13 +696,21 @@ function renderPublish(number,r){
     if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
     else{$('.source-picker',form).hidden=false;$('#publish-prompts',form).hidden=!PROMPT_SOURCES.includes(publishDraft.source);}
     panelRoot.hidden=!agent;
-    if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id)});
+    if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id,{panel:true})});
     else if(!agent&&agentPanel){agentPanel.dispose();agentPanel=null;}
-    // An upload still waiting from an earlier code, unless it is the one in the form or one is loading.
-    const pending=agentEnabled&&!agentLoading&&agentPending&&agentPending.id!==publishDraft.fromAgent?.id?agentPending:null,markup=pending?agentPendingMarkup(pending,esc):'';
+    // A load the page started (the confirm link, 去确认) is said on whichever step shows: on step 0 in place of
+    // the notice below, on step 1 in the box that says the Agent filled it in. The link can come before the page
+    // knows 交给 Agent is on, so this does not wait for agentEnabled.
+    const loading=agentLoading&&agentNotice,
+      // An upload still waiting from an earlier code, unless it is the one in the form or one is loading.
+      pending=agentEnabled&&!agentLoading&&agentPending&&agentPending.id!==publishDraft.fromAgent?.id?agentPending:null,
+      markup=loading?agentLoadingMarkup():pending?agentPendingMarkup(pending,esc):'';
     if(markup!==pendingShown){pendingShown=markup;pendingRoot.innerHTML=markup;}
     pendingRoot.hidden=!markup;
-    const ready=$('#agent-ready',form);ready.hidden=!(publishDraft.fromAgent&&publishFile);$('[data-agent-play]',ready).disabled=publishPending||githubPending;
+    const ready=$('#agent-ready',form),play=$('[data-agent-play]',ready);
+    ready.hidden=!(loading||publishDraft.fromAgent&&publishFile);
+    $('p',ready).textContent=t(loading?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
+    play.hidden=loading;play.disabled=publishPending||githubPending;
   };
   $('#publish-via',form).addEventListener('change',event=>{const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
   $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});

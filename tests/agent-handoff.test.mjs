@@ -77,6 +77,27 @@ test('pending is the newest unexpired upload', async t => {
   assert.equal((await f.api('/api/agent/handoffs/'+b.handoff.id)).handoff.status,'expired');
 });
 
+test('the list also names the code still waiting, never the code itself', async t => {
+  const f=on(t);
+  assert.equal((await f.api('/api/agent/handoffs')).waiting,null);
+  const a=await create(f);
+  let list=await f.api('/api/agent/handoffs');
+  assert.deepEqual([list.waiting.id,list.waiting.status,list.waiting.codeExpiresAt],[a.handoff.id,'waiting',a.handoff.codeExpiresAt]);
+  assert(!JSON.stringify(list).includes(a.code));assert(!('code' in list)&&!('code' in list.waiting));
+  // Another account never sees it.
+  assert.equal((await f.api('/api/agent/handoffs',{owner:OTHER})).waiting,null);
+  // A new code replaces it; only the newest is named.
+  const b=await create(f);
+  assert.equal((await f.api('/api/agent/handoffs')).waiting.id,b.handoff.id);
+  // Past its time, or uploaded, it is no longer waiting.
+  f.database.prepare("UPDATE ft_agent_handoffs SET code_expires_at='2020-01-01T00:00:00.000Z' WHERE id=?").run(b.handoff.id);
+  assert.equal((await f.api('/api/agent/handoffs')).waiting,null);
+  const c=await create(f);
+  assert.equal((await upload(c.code)).status,201);
+  list=await f.api('/api/agent/handoffs');
+  assert.equal(list.waiting,null);assert.equal(list.pending.id,c.handoff.id);
+});
+
 test('create without the same-site header is refused', async t => {
   const f=on(t);
   const response=await handleAPI(f.request('/api/agent/handoffs',{method:'POST',body:{},extraHeaders:{Origin:'https://evil.test'}}));

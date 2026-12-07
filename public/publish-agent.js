@@ -10,6 +10,7 @@ registerMessages({
   '把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。': 'Copy the text below to the Agent on your computer (Claude Code, Cursor, Codex and others). It packs your work into one web page file and uploads it here for you to confirm.',
   '这段话里的码 {hours} 小时内有效，只能用一次，只能把作品传到这里等你确认，不能直接发布。': 'The code in this text works for {hours} hours and only once. It can only upload a work here for you to confirm; it cannot publish.',
   '等 Agent 上传…': 'Waiting for the Agent to upload…',
+  '已经有一个码在等 Agent 上传，是在之前打开的页面里生成的。Agent 传上来后，这里会自动载入。想重新复制提示词，就点「换一个码」，旧码会作废。': 'A code is already waiting for your Agent to upload. It was made in a page you opened earlier. When the Agent uploads, the work loads here. To copy the prompt again, click Get a new code; the old code will stop working.',
   '正在载入 Agent 传来的作品…': 'Loading the work your Agent sent…',
   '还剩 {h} 小时 {m} 分': '{h} h {m} min left', '还剩 {m} 分': '{m} min left',
   '换一个码': 'Get a new code', '复制': 'Copy', '给 Agent 的新码': 'New code for your Agent',
@@ -64,7 +65,8 @@ function timeLeft(expiresAt, at) {
 
 // Static markup only: the prompt, the code and every server text reach the panel as values or textContent.
 function panelMarkup() {
-  return `<div class="publish-agent" data-agent-panel><p class="publish-agent-intro">${t('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。')}</p>`
+  return `<div class="publish-agent" data-agent-panel><p class="publish-agent-intro" data-agent-intro>${t('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。')}</p>`
+    + `<p class="publish-agent-intro" data-agent-elsewhere hidden>${t('已经有一个码在等 Agent 上传，是在之前打开的页面里生成的。Agent 传上来后，这里会自动载入。想重新复制提示词，就点「换一个码」，旧码会作废。')}</p>`
     + `<div class="publish-agent-code" data-agent-code hidden><details class="publish-prompts-text"><summary>${t('查看提示词')}</summary><textarea data-agent-prompt readonly rows="12" spellcheck="false" aria-label="${t('给 AI 的提示词')}"></textarea></details>`
     + `<div class="publish-agent-actions"><button type="button" class="button small" data-agent-copy-prompt>${t('复制提示词')}</button></div>`
     + `<p class="publish-agent-note">${t('这段话里的码 {hours} 小时内有效，只能用一次，只能把作品传到这里等你确认，不能直接发布。', { hours: AGENT_HANDOFF.codeHours })}</p>`
@@ -82,7 +84,7 @@ export function mountAgentPanel(root, {
   let current = null, waiting = false, epoch = 0, asking = -1, timer, copyTimer;
   root.innerHTML = panelMarkup();
   const q = selector => root.querySelector(selector);
-  const panel = q('[data-agent-panel]'), stateText = q('[data-agent-state]'), left = q('[data-agent-left]'), signin = q('[data-agent-signin]'), renew = q('[data-agent-renew]');
+  const panel = q('[data-agent-panel]'), intro = q('[data-agent-intro]'), elsewhere = q('[data-agent-elsewhere]'), stateText = q('[data-agent-state]'), left = q('[data-agent-left]'), signin = q('[data-agent-signin]'), renew = q('[data-agent-renew]');
   const copies = {
     prompt: { button: q('[data-agent-copy-prompt]'), area: q('[data-agent-prompt]'), label: '复制提示词', manual: '没能自动复制。提示词已展开并选中，请手动复制。', text: () => agentPublishPrompt({ code: current.code, origin }) },
     renewal: { button: q('[data-agent-copy-renewal]'), area: q('[data-agent-renewal-text]'), label: '复制', manual: '没能自动复制。这句话已选中，请手动复制。', text: () => renewalText(current.code) },
@@ -109,8 +111,11 @@ export function mountAgentPanel(root, {
   function tick() { timer = undefined; if (waiting && visible()) poll(); }
   function onVisibility() { if (waiting && visible() && asking !== epoch) { timers.clearTimeout(timer); timer = undefined; poll(); } }
 
+  // A code picked up from another page: the page knows its handoff but never its code.
+  const pickedUp = () => Boolean(current && !current.code);
   function answer(handoff) {
     const status = handoff?.status;
+    elsewhere.hidden = !(status === 'waiting' && pickedUp());
     if (status === 'waiting') { show(t('等 Agent 上传…'), { remaining: timeLeft(handoff.codeExpiresAt ?? current.codeExpiresAt, now()), canRenew: true, busy: true }); wait(); return; }
     if (status === 'uploaded') { halt(); forget(); show(t('正在载入 Agent 传来的作品…'), { busy: true }); onUploaded?.(handoff); return; }
     if (ENDED[status]) { halt(); forget(); show(t(ENDED[status][0]), { canRenew: ENDED[status][1] }); return; }
@@ -120,7 +125,7 @@ export function mountAgentPanel(root, {
     const status = error?.status, disabled = error?.code === 'AGENT_PUBLISH_DISABLED';
     // A poll that meets network or server trouble asks again; only the server's answers change the state.
     if (!creating && !disabled && !(status >= 400 && status < 500)) { wait(); return; }
-    halt();
+    halt(); elsewhere.hidden = true;
     if (status === 401) show(t('登录已过期，'), { signedOut: true });
     else if (creating && status === 429) show(t(LIMIT));
     else if (disabled) show(t(error.message));
@@ -139,12 +144,26 @@ export function mountAgentPanel(root, {
       const { handoff, code } = await api('/api/agent/handoffs', { method: 'POST', body: {} });
       if (mine !== epoch) return;
       current = { id: handoff.id, code, codeExpiresAt: handoff.codeExpiresAt }; remember(current);
+      intro.hidden = false;
       // Whatever was copied before carried the old code.
       labels(); q('[data-agent-copy-status]').textContent = '';
       q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text();
       // The short paste points the same Agent from a code it already has to the new one.
       if (previous) { q('[data-agent-renewal]').hidden = false; copies.renewal.area.value = copies.renewal.text(); }
       answer(handoff);
+    } catch (error) { if (mine === epoch) refused(error, true); }
+  }
+  // Without a code of its own, the page first asks whether one is still waiting: the creator may have given
+  // it to the Agent from another tab or a page since closed, and a new code would void it. A failed question
+  // makes no code by itself; 换一个码 stays at hand.
+  async function pickUp() {
+    halt(); const mine = epoch;
+    try {
+      const { waiting } = await api('/api/agent/handoffs');
+      if (mine !== epoch) return;
+      if (waiting?.status !== 'waiting' || typeof waiting.id !== 'string') { create(); return; }
+      current = { id: waiting.id, code: null, codeExpiresAt: waiting.codeExpiresAt };
+      intro.hidden = true; answer(waiting);
     } catch (error) { if (mine === epoch) refused(error, true); }
   }
 
@@ -168,14 +187,14 @@ export function mountAgentPanel(root, {
   const click = event => {
     const target = event.target;
     if (target?.closest?.('[data-agent-renew]')) return renew.disabled ? undefined : create();
-    for (const kind of Object.keys(copies)) if (target?.closest?.(`[data-agent-copy-${kind}]`)) return copies[kind].button.disabled || !current ? undefined : copyText(kind);
+    for (const kind of Object.keys(copies)) if (target?.closest?.(`[data-agent-copy-${kind}]`)) return copies[kind].button.disabled || !current?.code ? undefined : copyText(kind);
   };
 
   root.addEventListener('click', click);
   events?.addEventListener?.('visibilitychange', onVisibility);
   const stored = recall();
   if (stored) { current = stored; q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text(); waiting = true; tick(); }
-  else create();
+  else pickUp();
   return {
     dispose() {
       halt(); labels();
@@ -206,6 +225,11 @@ export async function receiveHandoff({ api, download, id }) {
 export function forgetHandoff(owner, id, session = globalThis.sessionStorage) {
   const key = HANDOFF_KEY + owner;
   try { if (JSON.parse(session?.getItem(key) ?? 'null')?.id === id) session.removeItem(key); } catch { /* An unreadable or refused entry is left as it is. */ }
+}
+
+// What the page shows while it loads an upload that the panel did not hand over (the confirm link, 去确认).
+export function agentLoadingMarkup() {
+  return `<p class="publish-agent-loading" role="status">${t('正在载入 Agent 传来的作品…')}</p>`;
 }
 
 // Step 0's notice of an upload that is still waiting to be loaded.
