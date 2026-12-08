@@ -35,6 +35,14 @@
 .an-request-status{font-size:12px;color:var(--an-muted);line-height:1.5}
 .an-request-status:empty{display:none}
 .an-request-status:not(:empty){margin-bottom:15px}
+/* The card's own three numbers, above the period's: one quiet line, read like the card (number, then what it counts). */
+.an-card-totals{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 26px;margin:0 0 14px;padding:13px 20px;border:1px solid var(--an-line);border-radius:12px;background:var(--surface,#fff)}
+.analytics .an-card-totals h2{margin:0;font-size:12px;font-weight:500;color:var(--an-muted);white-space:nowrap}
+.an-card-totals dl{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0}
+.an-card-totals dl>div{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.an-card-totals dd{margin:0;font-size:19px;font-weight:550;letter-spacing:-.3px;color:var(--an-ink);font-variant-numeric:tabular-nums}
+.an-card-totals dt{font-size:12px;color:var(--an-muted)}
+.an-card-totals-scope{margin-left:auto;font-size:11px;color:var(--text-tertiary,#9ca7b0);white-space:nowrap}
 .an-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--an-line);border-radius:12px;overflow:hidden}
 .analytics .an-metric{position:relative;text-align:left;display:flex;flex-direction:column;gap:17px;border:0;border-right:1px solid var(--an-line);border-radius:0;padding:23px 20px 20px;background:var(--surface,#fff);min-width:0;min-height:150px;transition:background .15s}
 .analytics .an-metric:last-child{border-right:0}

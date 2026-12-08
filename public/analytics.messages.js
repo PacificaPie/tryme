@@ -2,6 +2,8 @@ import { registerMessages } from './i18n.js';
 
 registerMessages({
   '数据概览': 'Overview', '筛选': 'Filters', '不计入我的活动': 'Exclude my activity',
+  '名片上的数字': 'On your card', '件作品': 'works', '人看过': 'viewers', '次试玩': 'plays', '累计': 'All time',
+  '和名片上印的是同一组数字，都是累计，不随所选期间和「不计入我的活动」变化，包含你自己的访问。「人看过」是访问人数：打开过你任意一件作品详情页的登录账号数，同一个人只算一次。「次试玩」是作品被打开体验的次数：站内作品每打开一次试玩或浏览算一次（即「打开试玩」），外链作品每点开一次算一次（即「外链点击」）。「件作品」是目前公开展示的作品数。名片每次打开都读取最新的数字。': 'The same three numbers your card prints. They are all-time totals: the period and "Exclude my activity" above do not change them, and your own visits are included. Viewers is the number of signed-in accounts that have opened any of your work pages, each counted once. Plays is how many times a work was opened to be played or browsed: once per opening of a hosted work (Opened play), once per click through to a linked work (Outbound clicks). Works is how many of your works are listed now. A card reads the latest numbers every time it is opened.',
   '只过滤你的访问、试玩和互动，作品仍保留。': 'Exclude your own visits, plays and interactions. Your works remain included.',
   '作品比较': 'Compare works', '站内作品': 'Hosted works', '外链未接入': 'External data unavailable',
   '{count} 局样本': '{count} samples', '时长待采集': 'No duration samples',
