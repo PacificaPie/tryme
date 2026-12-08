@@ -20,6 +20,12 @@ const play=async(f,work,owner)=>{
   const sent=await f.api('/api/sessions/'+session.id+'/events',{method:'POST',owner,body:{token:session.token,events:[{id:randomUUID(),type:'play_start',seq:1}]}});assert.equal(sent.status,200,JSON.stringify(sent));
   return {session,event:sent};
 };
+// Someone opens a work's page; someone clicks through to a linked work.
+const send=async(f,type,work,owner)=>{const sent=await f.api('/api/events',{method:'POST',owner,body:{eventId:randomUUID(),type,workId:work.id}});assert.equal(sent.status,200,JSON.stringify(sent));return sent;};
+const look=(f,work,owner)=>send(f,'work_view',work,owner);
+const clickThrough=(f,work,owner)=>send(f,'outbound_click',work,owner);
+// Opening a hosted work to play or browse it: the session alone, before anything is done inside it.
+const open=async(f,work,owner)=>{const session=await f.api('/api/sessions',{method:'POST',owner,body:{workId:work.id,versionId:work.versionId}});assert.equal(session.status,201,JSON.stringify(session));return session;};
 const archive=async(f,id,action='archive')=>{const {work}=await f.get(id),result=await f.api('/api/works/'+id+'/archive',{method:'POST',body:{action,expectedRevision:work.revision}});assert.equal(result.status,200,JSON.stringify(result));};
 const stats=async(f,card,owner=OWNER)=>(await f.api('/api/cards/'+card.id,{owner})).card.stats;
 const anonymous=async path=>{const response=await handleAPI(new Request('https://site.test'+path));return {status:response.status,headers:response.headers,body:response.headers.get('content-type')?.includes('json')?await response.json():await response.arrayBuffer()};};
@@ -49,7 +55,8 @@ test('migration 0026 is additive and backfills public codes, creator numbers and
   assert.deepEqual([row(f,OTHER).serial,row(f,OWNER).serial,row(f,REVIEWER).serial],[1,2,null],'Numbered in the order of each first saved card');
   assert.equal(row(f,OTHER).joined_at,first.card.createdAt);assert.equal(row(f,REVIEWER).joined_at,'');
   assert.deepEqual(f.database.prepare('SELECT owner_id,plays FROM ft_creator_stats ORDER BY owner_id').all().map(item=>({...item})),[{owner_id:OTHER,plays:1},{owner_id:OWNER,plays:2}].sort((a,b)=>a.owner_id<b.owner_id?-1:1),'Own plays are not counted');
-  assert.deepEqual(await stats(f,second.card),{works:1,plays:2,favorites:0});
+  // The card's numbers are read from the counters migration 0035 adds; until it has run the card opens without them.
+  assert.equal(await stats(f,second.card),undefined);
   const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
   assert(journal.some(entry=>entry.idx===26&&entry.tag==='0026_creator_card_face'));
   assert.deepEqual(readdirSync('drizzle').filter(file=>file.startsWith('0026')),['0026_creator_card_face.sql'],'One migration owns number 0026');
@@ -95,36 +102,106 @@ test('the creator number is taken once, at the first saved card, in saving order
   assert.throws(()=>f.database.prepare('UPDATE ft_profiles SET serial=1 WHERE id=?').run(OTHER),/UNIQUE/);
 });
 
-test('the three numbers follow publishing, other people playing and distinct people bookmarking',async t=>{
+test('migration 0035 is additive and counts what has already happened: people who looked, and every time a work was opened',async t=>{
+  const f=fixture(t,{through:34}),{work}=await f.publish({cover:true}),theirs=(await f.publish({owner:OTHER,bytes:html('theirs')})).work;
+  const linked=(await f.publish({source:'url',url:'https://example.com/a-site',name:'A linked site'})).work;
+  // OWNER's works: looked at by OTHER (twice), REVIEWER and OWNER; opened by OTHER (twice), REVIEWER and OWNER; the linked one clicked through by OTHER and OWNER.
+  await look(f,work,OTHER);await look(f,work,OTHER);await look(f,linked,OTHER);await look(f,work,REVIEWER);await look(f,work,OWNER);
+  await play(f,work,OTHER);await open(f,work,OTHER);await open(f,work,REVIEWER);await play(f,work,OWNER);
+  await clickThrough(f,linked,OTHER);await clickThrough(f,linked,OWNER);
+  // OTHER's work: looked at and opened by OWNER only. REVIEWER has works of nobody's to count.
+  await look(f,theirs,OWNER);await open(f,theirs,OWNER);
+  const {card}=await save(f,work);assert.equal(await stats(f,card),undefined,'No numbers before the counters exist; the card still opens');
+  const objects=type=>f.database.prepare("SELECT name FROM sqlite_master WHERE type=? AND name NOT LIKE 'sqlite_%' ORDER BY name").all(type).map(item=>item.name);
+  const tables=objects('table'),columns=name=>f.database.prepare(`PRAGMA table_info("${name}")`).all().map(column=>column.name);
+  const shape=Object.fromEntries(tables.map(name=>[name,columns(name)]));
+  const rows=()=>tables.map(name=>f.database.prepare(`SELECT ${shape[name].map(column=>`"${column}"`).join(',')} FROM "${name}" ORDER BY 1`).all());
+  const before=rows(),triggers=objects('trigger'),hadRows=f.database.prepare('SELECT owner_id FROM ft_creator_stats ORDER BY owner_id').all().map(item=>item.owner_id);
+  f.database.exec(readFileSync('drizzle/0035_creator_card_counts.sql','utf8'));
+  // Additive: one table, three columns, four triggers. Every value that was there is as it was, apart from
+  // the rows this adds to the counter table for creators who had none.
+  assert.deepEqual(objects('table').filter(name=>!tables.includes(name)),['ft_creator_viewers']);
+  assert.deepEqual(columns('ft_creator_stats').filter(name=>!shape.ft_creator_stats.includes(name)),['viewers','opens','own_opens']);
+  assert.deepEqual(objects('trigger').filter(name=>!triggers.includes(name)),['ft_count_creator_open','ft_count_creator_outbound','ft_count_creator_viewer','ft_note_creator_viewer']);
+  assert(triggers.includes('ft_count_creator_play'),'The first counter and its trigger are left alone');
+  const after=rows(),at=tables.indexOf('ft_creator_stats');
+  for(const [index,name] of tables.entries())if(index!==at)assert.deepEqual(after[index],before[index],name+' is unchanged');
+  assert.deepEqual(after[at].filter(item=>hadRows.includes(item.owner_id)),before[at],'The counters that existed keep their values');
+  // The counts, for what had already happened.
+  const counters=Object.fromEntries(f.database.prepare('SELECT owner_id,viewers,opens,own_opens,plays FROM ft_creator_stats').all().map(item=>[item.owner_id,{viewers:item.viewers,opens:item.opens,own:item.own_opens,plays:item.plays}]));
+  assert.deepEqual(counters[OWNER],{viewers:3,opens:6,own:2,plays:1},'Three people looked (a second look is the same person); four sessions and two clicks through, two of the six the creator’s own');
+  assert.deepEqual(counters[OTHER],{viewers:1,opens:1,own:0,plays:0});assert.equal(counters[REVIEWER],undefined,'Nothing to count for someone with no works');
+  assert.deepEqual(f.database.prepare('SELECT owner_id,actor_id FROM ft_creator_viewers ORDER BY owner_id,actor_id').all().map(item=>item.owner_id+' < '+item.actor_id).sort(),
+    [OWNER+' < '+OTHER,OWNER+' < '+OWNER,OWNER+' < '+REVIEWER,OTHER+' < '+OWNER].sort());
+  assert.equal(f.database.prepare('SELECT first_at FROM ft_creator_viewers WHERE owner_id=? AND actor_id=?').get(OWNER,OTHER).first_at,
+    f.database.prepare("SELECT MIN(received_at) at FROM ft_events WHERE event_type='work_view' AND actor_id=?").get(OTHER).at,'Dated by the first look');
+  assert.deepEqual(await stats(f,card),{works:2,viewers:3,plays:6},'And the card prints them');
+  // And it keeps counting from there.
+  await look(f,work,OTHER);await look(f,linked,REVIEWER);assert.equal((await stats(f,card)).viewers,3,'People who had already looked');
+  await open(f,work,REVIEWER);await clickThrough(f,linked,REVIEWER);assert.equal((await stats(f,card)).plays,8);
+  const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
+  assert.equal(journal.find(entry=>entry.idx===35)?.tag,'0035_creator_card_counts');
+  assert.deepEqual(readdirSync('drizzle').filter(file=>file.startsWith('0035')),['0035_creator_card_counts.sql'],'One migration owns number 0035');
+  // Every migration file has its own number: a number already taken on main is never used again.
+  const numbers=readdirSync('drizzle').filter(file=>file.endsWith('.sql')).map(file=>file.slice(0,4));
+  assert.equal(new Set(numbers).size,numbers.length,'No two migrations share a number');
+});
+
+test('the three numbers: works listed, people who have looked at them, and times one was opened to be played or browsed',async t=>{
   const f=fixture(t),{work}=await f.publish(),second=(await f.publish({bytes:html('second')})).work,{card}=await save(f,work);
-  assert.deepEqual(await stats(f,card),{works:2,plays:0,favorites:0});
-  await play(f,work,OTHER);await play(f,second,OTHER);await play(f,work,REVIEWER);
-  await play(f,work,OWNER);
-  assert.deepEqual(await stats(f,card),{works:2,plays:3,favorites:0},'The creator playing their own work is not a play');
-  // The same event sent twice is one play.
-  const session=await f.api('/api/sessions',{method:'POST',owner:OTHER,body:{workId:work.id,versionId:work.versionId}}),event={id:randomUUID(),type:'play_start',seq:1};
+  assert.deepEqual(await stats(f,card),{works:2,viewers:0,plays:0});
+  // People who have looked: each account once, whichever of the creator's works and however many times.
+  await look(f,work,OTHER);assert.equal((await stats(f,card)).viewers,1);
+  await look(f,work,OTHER);await look(f,second,OTHER);assert.equal((await stats(f,card)).viewers,1,'The same person again, and on another work');
+  await look(f,second,REVIEWER);assert.equal((await stats(f,card)).viewers,2);
+  await look(f,work,OWNER);assert.equal((await stats(f,card)).viewers,3,'The creator’s own look counts, as on the data page');
+  // The same view sent twice is one view, and no new person either way.
+  const again={eventId:randomUUID(),type:'work_view',workId:work.id};
+  for(let i=0;i<2;i++)assert.equal((await f.api('/api/events',{method:'POST',owner:REVIEWER,body:again})).status,200);
+  assert.equal((await stats(f,card)).viewers,3);assert.equal((await stats(f,card)).plays,0,'Looking is not opening');
+  // Times opened: every session, whether or not anything was done inside it, the creator’s own included.
+  await open(f,work,OTHER);assert.equal((await stats(f,card)).plays,1,'Opened is enough; no first move is needed');
+  await play(f,work,OTHER);await play(f,second,REVIEWER);assert.equal((await stats(f,card)).plays,3,'The same person opening again is another time');
+  await play(f,work,OWNER);assert.equal((await stats(f,card)).plays,4,'The creator opening their own work counts');
+  // What happens inside a session adds nothing: one opening is one, however many events follow.
+  const session=await open(f,work,OTHER),event={id:randomUUID(),type:'play_start',seq:1};
   for(let i=0;i<2;i++)assert.equal((await f.api('/api/sessions/'+session.id+'/events',{method:'POST',owner:OTHER,body:{token:session.token,events:[event]}})).status,200);
-  assert.equal((await stats(f,card)).plays,4);
-  await favorite(f,work.id,true,OTHER);await favorite(f,second.id,true,OTHER);await favorite(f,work.id,true,OWNER);
-  assert.equal((await stats(f,card)).favorites,1,'One person, two works, own bookmark ignored');
-  await favorite(f,work.id,true,REVIEWER);assert.equal((await stats(f,card)).favorites,2);
-  await favorite(f,work.id,false,OTHER);assert.equal((await stats(f,card)).favorites,2,'Still bookmarks the other work');
-  await favorite(f,second.id,false,OTHER);assert.equal((await stats(f,card)).favorites,1);
-  await archive(f,second.id);assert.equal((await stats(f,card)).works,1);assert.equal((await stats(f,card)).plays,4,'Plays are cumulative');
-  await archive(f,second.id,'restore');assert.equal((await stats(f,card)).works,1,'A restored work stays hidden until it is listed again');
-  assert.equal((await f.discovery(second.id,'restore')).status,200);assert.equal((await stats(f,card)).works,2);
+  assert.equal((await stats(f,card)).plays,5);
+  // A linked work has no session: clicking through to it is its opening.
+  const linked=(await f.publish({source:'url',url:'https://example.com/a-site',name:'A linked site'})).work;
+  assert.equal((await stats(f,card)).works,3);
+  await clickThrough(f,linked,OTHER);await clickThrough(f,linked,OWNER);assert.equal((await stats(f,card)).plays,7);
+  const click={eventId:randomUUID(),type:'outbound_click',workId:linked.id};
+  for(let i=0;i<2;i++)assert.equal((await f.api('/api/events',{method:'POST',owner:REVIEWER,body:click})).status,200);
+  assert.equal((await stats(f,card)).plays,8,'The same click sent twice is one');
+  // Somebody else’s works are somebody else’s numbers.
+  const theirs=(await f.publish({owner:OTHER,bytes:html('theirs')})).work,{card:theirCard}=await save(f,theirs,{owner:OTHER});
+  await look(f,theirs,OWNER);await open(f,theirs,OWNER);
+  assert.deepEqual(await stats(f,theirCard,OTHER),{works:1,viewers:1,plays:1});assert.deepEqual(await stats(f,card),{works:3,viewers:3,plays:8});
+  // Bookmarks are no longer one of the numbers.
+  await favorite(f,work.id,true,OTHER);await favorite(f,work.id,true,REVIEWER);
+  assert.deepEqual(Object.keys(await stats(f,card)),['works','viewers','plays']);assert.deepEqual(await stats(f,card),{works:3,viewers:3,plays:8});
+  // Works follow what is listed now; the other two are cumulative.
+  await archive(f,second.id);assert.deepEqual(await stats(f,card),{works:2,viewers:3,plays:8});
+  await archive(f,second.id,'restore');assert.equal((await stats(f,card)).works,2,'A restored work stays hidden until it is listed again');
+  assert.equal((await f.discovery(second.id,'restore')).status,200);assert.equal((await stats(f,card)).works,3);
+  // The creator’s own share is kept apart, so "other people only" could be shown without counting again.
+  assert.deepEqual({...f.database.prepare('SELECT viewers,opens,own_opens FROM ft_creator_stats WHERE owner_id=?').get(OWNER)},{viewers:3,opens:8,own_opens:2});
+  assert.equal(f.database.prepare('SELECT COUNT(*) n FROM ft_creator_viewers WHERE owner_id=? AND actor_id=?').get(OWNER,OWNER).n,1);
   // Everyone who opens the card reads the same totals, signed in or not.
   assert.deepEqual(await stats(f,card,OTHER),await stats(f,card));
   assert.deepEqual((await anonymous('/api/public/cards/'+card.id)).body.card.stats,await stats(f,card));
   assert.equal((await f.api('/api/cards')).cards[0].stats,undefined,'Lists carry no live numbers');
-  // The totals are read for the opened card itself, not again for each of its cover images or for the page shell.
+  // The totals are read for the opened card itself, not again for each of its cover images or for the page shell,
+  // and reading them never touches the event log or the bookmarks.
   const covered=(await f.publish({cover:true,bytes:html('covered')})).work,{card:withCover}=await save(f,covered);
   const queries=[],prepare=f.db.prepare;f.db.prepare=function(query){queries.push(query);return prepare.call(this,query);};
   assert.equal((await anonymous('/api/public/cards/'+withCover.id+'/works/'+covered.id+'/cover')).status,200);
   assert.equal((await sharing(f).page(new Request('https://site.test/c/'+withCover.id),withCover.id)).status,200);
   assert(queries.length>1);assert(!queries.some(query=>/ft_creator_stats|ft_work_favorites/.test(query)),'No totals for a cover or the page shell');
   queries.length=0;assert.equal((await anonymous('/api/public/cards/'+withCover.id)).status,200);f.db.prepare=prepare;
-  assert.equal(queries.filter(query=>/ft_creator_stats/.test(query)).length,1);
+  const totals=queries.filter(query=>/ft_creator_stats/.test(query));assert.equal(totals.length,1);
+  assert(!queries.some(query=>/ft_events|ft_play_sessions|ft_work_favorites|ft_creator_viewers/.test(query)),'Counters only: no event, session, bookmark or viewer row is read to open a card');
 });
 
 test('the account address lands on the current card works and never says whether a code exists',async t=>{
@@ -187,11 +264,12 @@ test('a portrait is an uploaded picture of its own, readable without signing in,
   assert.equal(safePortraitURL('/avatars/sun.svg'),'','An illustration preset is not a portrait');assert.equal(safePortraitURL('https://evil.test/x.png'),'');
 });
 
-test('the portrait face adds no account id, address or bookmark list to what anyone can read',async t=>{
+test('the portrait face adds no account id, address, viewer list or bookmark list to what anyone can read',async t=>{
   const f=fixture(t),{work}=await f.publish({cover:true}),{card}=await save(f,work);
-  await profile(f,{latinName:'A CHENG'});await picture(f,'portrait');await play(f,work,OTHER);await favorite(f,work.id,true,OTHER);await favorite(f,work.id,true,REVIEWER);
-  const open=(await anonymous('/api/public/cards/'+card.id)).body.card,raw=JSON.stringify(open);
-  assert.deepEqual(open.stats,{works:1,plays:1,favorites:2});assert.deepEqual(Object.keys(open.stats),['works','plays','favorites']);
-  for(const hidden of [OWNER,OTHER,REVIEWER,'authorId','actor','email','public_code','owner_id'])assert(!raw.includes(hidden),hidden);
-  assert.equal(open.profileUrl,'/u/'+row(f,OWNER).public_code);
+  await profile(f,{latinName:'A CHENG'});await picture(f,'portrait');await look(f,work,OTHER);await look(f,work,REVIEWER);await play(f,work,OTHER);await favorite(f,work.id,true,OTHER);await favorite(f,work.id,true,REVIEWER);
+  const opened=(await anonymous('/api/public/cards/'+card.id)).body.card,raw=JSON.stringify(opened);
+  // Two people looked and one opened it: totals only. Who they were, and who bookmarked, is in nothing anyone can read.
+  assert.deepEqual(opened.stats,{works:1,viewers:2,plays:1});assert.deepEqual(Object.keys(opened.stats),['works','viewers','plays']);
+  for(const hidden of [OWNER,OTHER,REVIEWER,'authorId','actor','email','public_code','owner_id','favorit'])assert(!raw.includes(hidden),hidden);
+  assert.equal(opened.profileUrl,'/u/'+row(f,OWNER).public_code);
 });

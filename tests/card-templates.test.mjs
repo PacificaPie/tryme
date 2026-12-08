@@ -24,8 +24,12 @@ test('all templates save pinned snapshots and preserve every earlier card after 
     assert.equal(saved.status,201,JSON.stringify(saved));assert.equal(saved.card.template,template);assert.equal(saved.card.works[0].versionId,work.versionId);cards.push(saved.card);
   }
   const updated=await f.version(work.id);assert.equal(updated.status,201,JSON.stringify(updated));
-  for(const card of cards){
-    assert.deepEqual((await f.api('/api/cards/'+card.id)).card,card);
+  // A saved card keeps its content; the three numbers on it are the creator's live totals. Opening a work to
+  // play it counts whoever opens it, its creator included, so the count has moved on by one for each card read here.
+  const content=({stats,...rest})=>rest;
+  for(const [index,card] of cards.entries()){
+    const read=(await f.api('/api/cards/'+card.id)).card;
+    assert.deepEqual(content(read),content(card));assert.deepEqual(read.stats,{works:1,viewers:0,plays:index});
     const pinned=await f.api('/api/sessions',{method:'POST',body:{workId:card.works[0].id,versionId:card.works[0].versionId}});
     assert.equal(pinned.status,201,JSON.stringify(pinned));assert.equal(pinned.gameUrl,'/game/'+work.versionId);
   }

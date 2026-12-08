@@ -56,9 +56,10 @@ export function formatCount(value,english=false){
 export function faceProfile(author={},english=false){
   const serial=Number.isInteger(author.serial)&&author.serial>0?String(author.serial).padStart(4,'0'):'';
   const stats=author.stats&&typeof author.stats==='object'?[
+    // How many works, how many people have looked at them, how many times one was opened to be played.
     [formatCount(author.stats.works,english),english?'WORKS':'件作品'],
+    [formatCount(author.stats.viewers,english),english?'VIEWERS':'人看过'],
     [formatCount(author.stats.plays,english),english?'PLAYS':'次试玩'],
-    [formatCount(author.stats.favorites,english),english?'SAVES':'人收藏'],
   ]:[];
   return {
     name:String(author.name||'').trim()||(english?'Creator':'创作者'),

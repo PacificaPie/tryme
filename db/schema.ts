@@ -11,10 +11,18 @@ export const profiles = sqliteTable('ft_profiles', {
   latinName: text('latin_name').notNull().default(''), portraitUrl: text('portrait_url').notNull().default(''),
   publicCode: text('public_code'), serial: integer('serial'), joinedAt: text('joined_at').notNull().default(''),
 }, t => [uniqueIndex('ft_profiles_public_code').on(t.publicCode), uniqueIndex('ft_profiles_serial').on(t.serial)]);
-// Plays of a creator's works by other people; maintained by a trigger on ft_events.
+// A creator card's counters, kept by triggers (migrations 0026 and 0035). viewers: distinct accounts that
+// have looked at any of the creator's works. opens: times one was opened to be played or browsed (a play
+// session, or an outbound click on a linked work); ownOpens is the creator's own share of those. plays
+// (starts by other people) is the first version of the card's number and is no longer read.
 export const creatorStats = sqliteTable('ft_creator_stats', {
   ownerId: text('owner_id').primaryKey(), plays: integer('plays').notNull().default(0), updatedAt: text('updated_at').notNull(),
+  viewers: integer('viewers').notNull().default(0), opens: integer('opens').notNull().default(0), ownOpens: integer('own_opens').notNull().default(0),
 });
+// One row the first time an account looks at any work of a creator; what viewers counts.
+export const creatorViewers = sqliteTable('ft_creator_viewers', {
+  ownerId: text('owner_id').notNull(), actorId: text('actor_id').notNull(), firstAt: text('first_at').notNull(),
+}, t=>[primaryKey({columns:[t.ownerId,t.actorId]})]);
 export const onboardingRollout = sqliteTable('ft_onboarding_rollout', {
   id: integer('id').primaryKey(), startedAt: integer('started_at').notNull(),
 }, t=>[check('ft_onboarding_rollout_singleton',sql`${t.id} = 1`)]);

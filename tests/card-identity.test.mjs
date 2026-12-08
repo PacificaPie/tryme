@@ -38,9 +38,9 @@ test('preview fingerprint follows identity and card contents, not save bookkeepi
 });
 
 test('fresh preview counts replace old counts without changing save identity; null clears unavailable totals',()=>{
-  const initial=withCardIdentity({...card,id:'preview'}, {...profile,stats:{works:1,plays:0,favorites:0}});
-  const updated=withCardIdentity(initial,{...profile,stats:{works:2,plays:3,favorites:1}});
-  assert.deepEqual(updated.stats,{works:2,plays:3,favorites:1});assert.equal(updated.saveKey,initial.saveKey);
+  const initial=withCardIdentity({...card,id:'preview'}, {...profile,stats:{works:1,viewers:0,plays:0}});
+  const updated=withCardIdentity(initial,{...profile,stats:{works:2,viewers:1,plays:3}});
+  assert.deepEqual(updated.stats,{works:2,viewers:1,plays:3});assert.equal(updated.saveKey,initial.saveKey);
   assert.equal(cardPreviewFingerprint(updated),cardPreviewFingerprint(initial));
   assert.equal(withCardIdentity(updated,{...profile,stats:null}).stats,null);
   assert.deepEqual(withCardIdentity(updated,profile).stats,updated.stats);

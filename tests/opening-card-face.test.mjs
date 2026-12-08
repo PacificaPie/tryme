@@ -34,6 +34,8 @@ test('the last card of the film is the creator face: dot portrait, name, numbers
     const { PROFILE, QR } = face.LC;
     for (const words of ['CREATOR CARD', '作品就是名片', PROFILE.name, PROFILE.latin, PROFILE.role, PROFILE.quote, PROFILE.scan, 'N°' + PROFILE.no]) assert(face.text.includes(words), words);
     for (const [number, label] of PROFILE.stats) { assert(face.drawn.text.includes(number), number); assert(face.text.includes(label), label); }
+    // The sample card of the film prints the same three numbers, in the same order, as a real card does.
+    assert.equal(PROFILE.stats.map(([, label]) => label).join(' '), '件作品 人看过 次试玩');
     // The two lines of introduction only fit the wide layout; the phone layout leaves them out by design.
     assert.equal(face.text.includes(PROFILE.bio[0]), !compact);
     // One square per dark module, and the portrait adds its own dots on top of the plain card.
