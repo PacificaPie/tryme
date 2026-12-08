@@ -57,8 +57,9 @@ export function publishAiCoverMarkup(){
   return `<div id="publish-ai-cover" class="publish-ai" hidden><p>${t('没有选好的封面时，我们会先为你画一张。喜欢再采用，也可以上传自己的图片或跳过。')}</p><button type="button" class="button small" data-ai-run>${t('AI 做一张封面')}</button><div class="publish-ai-result" hidden><img data-ai-image alt="${t('AI 画的封面')}"><div class="publish-ai-actions"><button type="button" class="button small primary" data-ai-use>${t('用这张')}</button><button type="button" class="button small" data-ai-again>${t('再来一张')}</button><button type="button" class="button small quiet" data-ai-drop>${t('不用了')}</button></div></div><p class="publish-ai-status" role="status" aria-live="polite"></p></div>`;
 }
 
-// The first picture uses a screenshot; after that each one is drawn the other way from the one before.
-export const nextCoverMode=previousBasis=>previousBasis==='screenshot'?'description':'screenshot';
+// The first picture is drawn from the work's text; the next shows a screenshot of it, and after that each one is
+// drawn the other way from the one before.
+export const nextCoverMode=previousBasis=>previousBasis==='description'?'screenshot':'description';
 
 // api: the page's signed-in request helper. getFile: the chosen HTML file, if any.
 // getCoverSource: a screenshot of the work (a Blob) or null, asked for only when a draw uses it.

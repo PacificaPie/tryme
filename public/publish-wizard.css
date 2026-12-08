@@ -114,6 +114,12 @@
 .capture-shutter:disabled{opacity:.35;cursor:default}
 .capture-actions{justify-self:end;display:flex;gap:10px;align-items:center}
 .capture-window[data-mode="server"] .capture-actions{grid-column:3}
+.capture-site-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px 22px 0}
+.capture-live{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;background:#0d0d0c}
+.capture-guide{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:28px;text-align:center;font-size:14px;line-height:1.6;color:rgba(245,244,239,.88)}
+.capture-guide p{margin:0;max-width:34em}
+.capture-guide .capture-guide-hint{font-size:12.5px;color:rgba(245,244,239,.6)}
+.capture-stage.drag{outline:2px dashed rgba(245,244,239,.75);outline-offset:-8px}
 @media(max-width:639px){
   .capture-window{width:100vw;height:100vh;height:100dvh;margin:0}
   .capture-window-panel{width:100%;height:100%;max-height:none;border:0;border-radius:0}

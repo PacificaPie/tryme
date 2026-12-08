@@ -520,7 +520,7 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   assert.match(load,/if\(error\.code==='HANDOFF_CLAIMED'&&publishDraft\.fromAgent\?\.id===id\)return;/);
   // 先玩一下 opens the cover slot's capture window over the Agent's file, under its own title.
   assert.match(site,/\$\('#agent-ready',form\)\.addEventListener\('click',[^\n]*openCapture\(\{mode:'frame',file:publishFile,title:'先玩一下'\}\)/);
-  assert.match(site,/openCaptureWindow\(\{mode,file,title,server:/);
+  assert.match(site,/openCaptureWindow\(\{mode,file,link,title,server:/);
   // Off, or not answered yet: the page is the form it always was.
   assert.match(site,/via:agentEnabled\?publishDraft\.via:'self'/);
   // The confirm link from the Agent opens this page with the handoff, which is loaded and then dropped from the address.

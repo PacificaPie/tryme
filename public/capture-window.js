@@ -2,15 +2,33 @@ import {t,registerMessages} from './i18n.js';
 import {gameDocument,gameCspMeta} from './game-document.js';
 import {CAPTURE_AGENT_SOURCE,CAPTURE_SIZE} from './cover-capture-agent.js';
 import {COVER_MAX_BYTES} from './cover-limits.js';
+import {createTabShare,workLink,coverCrop,pastedImage} from './tab-capture.js';
 
 export const CAPTURE_MESSAGES={
   '从作品里截一张':'Capture from your work','先玩一下':'Try it first','关闭':'Close','截取当前画面':'Capture this frame','第 {n} 张':'Shot {n}',
   '取消':'Cancel','用这张':'Use this one','重新截图':'Retake screenshot','正在截第一屏…':'Capturing the first screen…',
   '这一刻没截到，换个画面再试':'That moment did not come through. Try another view.',
   '现在截不了，稍后再试，或者上传一张图片':'Capture is not available right now. Try again later, or upload an image.',
+  '打开作品':'Open work','共享标签页':'Share the tab','换一个标签页':'Share another tab','让服务器截第一屏':'Capture the first screen for me',
+  '先打开作品，再把那个标签页共享到这里。在作品里玩到想要的画面，回到这里按快门。':'Open your work, then share its tab here. Play to the moment you want, come back and press the shutter.',
+  '也可以自己截图，按 ⌘V 粘贴或拖到这里。':'Or take a screenshot yourself and paste it with ⌘V, or drop it here.',
+  '也可以自己截图，按 Ctrl+V 粘贴或拖到这里。':'Or take a screenshot yourself and paste it with Ctrl+V, or drop it here.',
+  '在浏览器弹出的窗口里，选择作品所在的标签页。':'In the window your browser opens, choose the tab your work is in.',
+  '正在共享。去作品里玩到想要的画面，回到这里按快门。':'Sharing. Play your work to the moment you want, then come back and press the shutter.',
+  '没有共享画面。可以再试一次，或者自己截图后粘贴到这里。':'Nothing was shared. Try again, or paste a screenshot you took yourself.',
+  '共享没有成功。可以再试一次，或者自己截图后粘贴到这里。':'Sharing did not work. Try again, or paste a screenshot you took yourself.',
+  '已停止共享。可以再共享一次，或者用已经截好的画面。':'Sharing stopped. Share again, or use a shot you already took.',
+  '这个浏览器不能共享标签页。可以自己截图后粘贴到这里，或者让服务器截第一屏。':'This browser cannot share a tab. Paste a screenshot you took yourself, or let us capture the first screen.',
+  '这张图片用不了，换一张试试。':'This picture cannot be used. Try another one.',
+  '最多留 4 张。':'You can keep up to 4 shots.',
 };
 registerMessages(CAPTURE_MESSAGES);
 const BLANK='这一刻没截到，换个画面再试',UNAVAILABLE='现在截不了，稍后再试，或者上传一张图片',RUNNING='正在截第一屏…';
+const BAD_PICTURE='这张图片用不了，换一张试试。',FULL='最多留 4 张。';
+// What the window says while a tab is (or is not) shared with it.
+const SHARE_STATUS={asking:'在浏览器弹出的窗口里，选择作品所在的标签页。',sharing:'正在共享。去作品里玩到想要的画面，回到这里按快门。',
+  denied:'没有共享画面。可以再试一次，或者自己截图后粘贴到这里。',failed:'共享没有成功。可以再试一次，或者自己截图后粘贴到这里。',
+  ended:'已停止共享。可以再共享一次，或者用已经截好的画面。',unsupported:'这个浏览器不能共享标签页。可以自己截图后粘贴到这里，或者让服务器截第一屏。'};
 const MAX_SHOTS=4,SHOT_WAIT_MS=8000,QUALITIES=[0.86,0.78,0.7,0.6,0.5];
 // Generous for a 1200×750 PNG (about 3.6 MB of pixels before compression), small enough to decode safely.
 export const SHOT_MAX_CHARS=24*1024*1024;
@@ -113,11 +131,24 @@ async function shotToFile(dataURL){
   return toCoverFile(quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?.type==='image/jpeg'?resolve(blob):reject(new Error('ENCODE_FAILED')),'image/jpeg',quality)));
 }
 
+// Any picture (the shared tab's video, a pasted screenshot) as a cover: its middle at 16:10, re-encoded as a JPEG.
+async function pictureToFile(source,width,height){
+  const crop=coverCrop(width,height);if(!crop)throw new Error('NO_PICTURE');
+  const canvas=document.createElement('canvas');canvas.width=CAPTURE_SIZE.width;canvas.height=CAPTURE_SIZE.height;
+  const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(source,crop.x,crop.y,crop.width,crop.height,0,0,canvas.width,canvas.height);
+  return toCoverFile(quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?.type==='image/jpeg'?resolve(blob):reject(new Error('ENCODE_FAILED')),'image/jpeg',quality)));
+}
+
 // mode 'frame': the creator's own work runs here and they choose the moment. mode 'server': the server shoots the first screen.
+// mode 'site': a work at an address. The creator opens it in a tab and shares that tab here, or pastes a screenshot of
+// their own; the server's first screen is there when they ask for it.
 // `title` names the window and its frame: 「先玩一下」 opens this same window to play the work before publishing.
-export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从作品里截一张'}){
+export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,title='从作品里截一张'}){
   const urls=new Set(),track=url=>{urls.add(url);return url;};
   let closed=false,docURL='',frame=null,inFlight=null,shots=[],picked=-1,capture=null,resize=null;
+  const site=mode==='site',address=site?workLink(link):null;
+  let share=null,video=null,grabbing=false,serverShot=null,note='';
   const titleId='capture-window-title-'+Math.random().toString(36).slice(2);
   const dialog=el('dialog','capture-window');dialog.setAttribute('aria-labelledby',titleId);dialog.dataset.mode=mode;
   const panel=el('div','capture-window-panel'),head=el('header','capture-window-head'),heading=el('h2','',t(title));heading.id=titleId;
@@ -133,6 +164,13 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从
   if(mode==='server')actions.append(retake);actions.append(cancel,use);
   foot.append(strip,shutter,actions);panel.append(head,wrap,status,foot);dialog.append(panel);
   const say=key=>{status.textContent=key?t(key):'';};
+  const tools=el('div','capture-site-tools'),openWork=button('button quiet small',t('打开作品')),shareTab=button('button small',t('共享标签页')),firstScreen=button('button quiet small',t('让服务器截第一屏'));
+  const guide=el('div','capture-guide');
+  if(site){
+    const mac=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'');
+    guide.append(el('p','',t('先打开作品，再把那个标签页共享到这里。在作品里玩到想要的画面，回到这里按快门。')),el('p','capture-guide-hint',t(mac?'也可以自己截图，按 ⌘V 粘贴或拖到这里。':'也可以自己截图，按 Ctrl+V 粘贴或拖到这里。')));
+    if(address)tools.append(openWork);tools.append(shareTab,firstScreen);panel.insertBefore(tools,status);
+  }
 
   function renderFrame(){
     if(strip.children.length!==shots.length)strip.replaceChildren(...shots.map((shot,i)=>{
@@ -140,8 +178,68 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从
       const img=el('img');img.alt='';img.src=shot.url;b.append(img);b.onclick=()=>{picked=i;renderFrame();};return b;
     }));
     [...strip.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===picked)));
-    shutter.disabled=!frame?.dataset.ready||Boolean(inFlight)||shots.length>=MAX_SHOTS;
+    const live=site?Boolean(share?.state.stream&&video?.videoWidth)&&!grabbing:Boolean(frame?.dataset.ready)&&!inFlight;
+    shutter.disabled=!live||shots.length>=MAX_SHOTS;
     use.disabled=picked<0;
+    if(site)renderSite();
+  }
+  // One more shot in the strip, picked. origin: 'capture' for the creator's own, 'server' for the first screen.
+  function addShot(file,origin){
+    if(shots.length>=MAX_SHOTS){note=FULL;renderFrame();return;}
+    shots.push({file,origin,url:track(URL.createObjectURL(file))});picked=shots.length-1;renderFrame();
+  }
+  // The stage shows the shared tab while it is shared, else the shot picked, else how to begin.
+  function renderSite(){
+    if(closed)return;
+    const state=share.state,stream=state.stream;
+    if(stream){
+      if(!video){
+        video=el('video','capture-live');video.muted=true;video.playsInline=true;video.setAttribute('playsinline','');
+        video.addEventListener('loadedmetadata',renderFrame);video.addEventListener('resize',renderFrame);
+      }
+      if(video.srcObject!==stream){video.srcObject=stream;void video.play?.()?.catch?.(()=>{});}
+      if(view.firstChild!==video)view.replaceChildren(video);
+    }else{
+      if(video?.srcObject)video.srcObject=null;
+      const shot=shots[picked];
+      if(shot){if(view.firstChild?.dataset?.url!==shot.url){const img=el('img','capture-result');img.alt='';img.src=shot.url;img.dataset.url=shot.url;view.replaceChildren(img);}}
+      else if(view.firstChild!==guide)view.replaceChildren(guide);
+    }
+    shareTab.hidden=state.status==='unsupported';shareTab.disabled=state.status==='asking';
+    shareTab.textContent=t(stream?'换一个标签页':'共享标签页');
+    const first=capture?.state.status;firstScreen.disabled=first==='preparing'||first==='running'||first==='limit';
+    say(note||SHARE_STATUS[state.status]||'');
+  }
+  async function grab(){
+    if(closed||grabbing||!video?.videoWidth||shots.length>=MAX_SHOTS)return;
+    grabbing=true;note='';renderFrame();
+    flash.classList.remove('go');void flash.offsetWidth;flash.classList.add('go');
+    try{const shot=await pictureToFile(video,video.videoWidth,video.videoHeight);if(!closed)addShot(shot,'capture');}
+    catch{if(!closed)note=UNAVAILABLE;}
+    finally{grabbing=false;if(!closed)renderFrame();}
+  }
+  async function takePicture(picture){
+    let bitmap=null;
+    try{bitmap=await createImageBitmap(picture);const shot=await pictureToFile(bitmap,bitmap.width,bitmap.height);if(!closed){note='';addShot(shot,'capture');}}
+    catch{if(!closed){note=BAD_PICTURE;renderFrame();}}
+    finally{bitmap?.close?.();}
+  }
+  // A screenshot pasted or dropped while the window is open. Text pastes are left alone.
+  function receive(data,event){
+    if(closed||!data)return;
+    const hasFile=[...(data.files||[])].length>0||[...(data.items||[])].some(item=>item?.kind==='file');
+    if(!hasFile)return;
+    event.preventDefault();
+    const picture=pastedImage(data);
+    if(picture)void takePicture(picture);else{note=BAD_PICTURE;renderFrame();}
+  }
+  const onPaste=event=>receive(event.clipboardData,event);
+  function onServerShot(state){
+    if(closed)return;
+    if(state.status==='preparing'||state.status==='running')note=RUNNING;
+    else if(state.status==='ready'){note='';if(state.file&&state.file!==serverShot){serverShot=state.file;addShot(state.file,'server');return;}}
+    else note=UNAVAILABLE;
+    renderFrame();
   }
   function settle(key){
     if(!inFlight)return;clearTimeout(inFlight.timer);inFlight=null;say(key);renderFrame();
@@ -151,7 +249,7 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从
     try{
       const shot=await shotToFile(dataURL);
       if(closed||inFlight?.id!==id)return;
-      shots.push({file:shot,url:track(URL.createObjectURL(shot))});picked=shots.length-1;settle('');
+      shots.push({file:shot,origin:'capture',url:track(URL.createObjectURL(shot))});picked=shots.length-1;settle('');
     }catch{if(!closed&&inFlight?.id===id)settle(UNAVAILABLE);}
   }
   function onMessage(event){
@@ -198,6 +296,7 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从
     window.removeEventListener('message',onMessage);
     if(inFlight)clearTimeout(inFlight.timer);inFlight=null;
     capture?.dispose();resize?.disconnect?.();window.removeEventListener('resize',fit);
+    share?.dispose();if(video){video.srcObject=null;video=null;}dialog.removeEventListener('paste',onPaste);
     frame?.remove();frame=null;
     for(const url of urls)URL.revokeObjectURL(url);urls.clear();shots=[];
     dialog.remove();
@@ -206,19 +305,30 @@ export function openCaptureWindow({mode,file,server,onUse,returnFocus,title='从
   const dismiss=()=>{if(dialog.open)dialog.close();else finish();};
   dialog.addEventListener('close',finish);
   close.onclick=dismiss;cancel.onclick=dismiss;
-  shutter.onclick=shoot;
+  shutter.onclick=()=>{if(site)void grab();else shoot();};
   retake.onclick=()=>capture?.retake();
   use.onclick=()=>{
-    const chosen=mode==='server'?(capture?.state.status==='ready'?capture.state.file:null):shots[picked]?.file;
-    if(!chosen||closed)return;
-    dismiss();onUse(chosen,mode==='server'?'server':'capture');
+    const chosen=mode==='server'?(capture?.state.status==='ready'?{file:capture.state.file,origin:'server'}:null):shots[picked];
+    if(!chosen?.file||closed)return;
+    dismiss();onUse(chosen.file,chosen.origin||'capture');
   };
+  if(site){
+    openWork.onclick=()=>{if(address)window.open(address,'_blank','noopener,noreferrer');};
+    shareTab.onclick=()=>void share?.share();
+    firstScreen.onclick=()=>{if(!capture)capture=createServerCapture({...server,onChange:onServerShot});capture.start();};
+    dialog.addEventListener('paste',onPaste);
+    stage.addEventListener('dragover',event=>{if([...(event.dataTransfer?.items||[])].some(item=>item.kind==='file')){event.preventDefault();stage.classList.add('drag');}});
+    stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
+    stage.addEventListener('drop',event=>{stage.classList.remove('drag');receive(event.dataTransfer,event);});
+  }
 
   document.body.append(dialog);dialog.showModal();close.focus();
   if(typeof ResizeObserver==='function'){resize=new ResizeObserver(fit);resize.observe(stage);}else window.addEventListener('resize',fit);
   if(mode==='server'){
     shutter.hidden=true;
     capture=createServerCapture({...server,onChange:renderServer});renderServer(capture.state);capture.start();
+  }else if(site){
+    share=createTabShare({onChange:()=>{note='';renderFrame();}});renderFrame();
   }else{
     window.addEventListener('message',onMessage);void openFrame();
   }

@@ -56,6 +56,9 @@ test('the publish page wires the slot to the cover file, the capture window and 
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/mountCoverSlot\(/);
   assert.match(site,/openCaptureWindow\(/);
+  // A work at an address opens the window where the creator shares its tab; the background shot stays the server's.
+  assert.match(site,/openCapture\(\{mode:source\.source==='url'\?'site':mode,file:source\.file,link:source\.url\}\)/);
+  assert.match(site,/openCaptureWindow\(\{mode,file,link,title,server:/);
   assert.match(site,/const useCoverFile=async\(file,input=null,origin='upload'\)=>/);
   assert.match(site,/publishDraft\.coverOrigin=origin/);
   assert.match(site,/useCoverFile\(file,null,origin\)/);
@@ -171,7 +174,7 @@ test('the suggestion says how it was drawn',()=>{
 test('the publish page shoots the current work once and forgets it when the work changes',async()=>{
   const {readFileSync}=await import('node:fs');
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  const shoot=/const shootWork=async\(\)=>\{[^\n]*\n(?:[^\n]*\n){0,8}?\s*\};/.exec(site)?.[0]||'';
+  const shoot=/const shootWork=async\(\)=>\{[^\n]*\n(?:[^\n]*\n){0,12}?\s*\};/.exec(site)?.[0]||'';
   assert(shoot,'The publish page has one place that takes the work shot');
   assert.match(shoot,/captureMode\(source\)/);assert.match(shoot,/shootInFrame\(source\.file\)/);assert.match(shoot,/shootOnServer\(\{api,draft:\(\)=>publishUploadDraft\?\.state,fetchImage\}\)/);
   assert.match(shoot,/workShot\.file===publishFile&&workShot\.key===key/,'A kept shot is reused only for the same file and source');

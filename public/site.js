@@ -59,14 +59,14 @@ import {setUploadCapabilities,uploadSizeHint} from './import-status.js';
 // the route-number check below prevents a late import from mounting a departed page.
 let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES,
   mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia,
-  publishAiCoverMarkup, mountPublishAi, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
+  publishAiCoverMarkup, mountPublishAi, fitCoverFile, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
   mountAnalytics, renderVersioning, renderWorkEdit;
 let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
 async function loadRouteTools(path){
   try{
     if(path==='/publish'){
       const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-agent.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
-      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
     }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
     else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
     else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
@@ -613,24 +613,30 @@ function renderPublish(number,r){
     coverFile=file;delete publishDraft.coverSourceURL;publishDraft.coverOrigin=origin;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();await fileStore('put','cover',file);
   };
   $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;const done=useCoverFile(file,event.target);focusCoverSlot();return done;});
-  publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
-    remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form});
   // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
   // On this page a cover is drawn only when asked, and the drawing is shown in the cover slot.
   let aiCover=null,refreshCoverSlot=()=>{};
   const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
   const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
-  // The AI cover's screenshot of the work: taken out of sight when a draw uses it, kept for this work only, never shown.
-  let workShot={file:null,key:'',blob:null};
+  // The screenshot of the work used by the AI cover and, for a work that says too little to be read, by the one-line
+  // description: taken out of sight when one of them uses it, kept for this work only, never shown.
+  let workShot={file:null,key:'',blob:null},shooting=null;
   const shootWork=async()=>{
     const source=publishSource(),key=sourceKey(),mode=captureMode(source),file=publishFile;
     // A server shot counts against the work's daily captures, so one that failed is not asked for again for this work.
     if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
-    const blob=mode==='frame'?await shootInFrame(source.file):mode==='server'?await shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):null;
+    // The description and the AI cover may both ask while a shot is being taken: they share it.
+    if(shooting&&shooting.file===file&&shooting.key===key)return shooting.promise;
+    const promise=mode==='frame'?shootInFrame(source.file):mode==='server'?shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):Promise.resolve(null);
+    shooting={file,key,promise};const blob=await promise.finally(()=>{if(shooting?.promise===promise)shooting=null;});
     if(publishFile!==file||sourceKey()!==key)return null;
     if(blob||mode==='server')workShot={file,key,blob};
     return blob;
   };
+  // The description's copy is made small enough for the server (4 MiB) when a file's PNG is larger; it never changes the cover's.
+  const describeShot=async()=>{const blob=await shootWork();if(!blob)return null;try{return await fitCoverFile(blob);}catch{return null;}};
+  publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
+    remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot});
   const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
@@ -649,9 +655,9 @@ function renderPublish(number,r){
   let captureWindow=null;
   // The cover slot's capture and 「先玩一下」 open the same window over the work.
   // A shot is only used for the work the window was opened for, and never while publishing.
-  const openCapture=({mode,file,title})=>{
+  const openCapture=({mode,file,link,title})=>{
     const opened=sourceKey(),work=publishFile;
-    captureWindow=openCaptureWindow({mode,file,title,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
+    captureWindow=openCaptureWindow({mode,file,link,title,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
       returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
       onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
   };
@@ -664,7 +670,8 @@ function renderPublish(number,r){
     onAiDiscard:()=>{publishAi.cover?.discard();focusCoverSlot('ai');},
     onCapture:()=>{
       const source=publishSource(),mode=captureMode(source);if(!mode||publishPending||githubPending)return;
-      openCapture({mode,file:source.file});
+      // A work at an address is opened and shared by the creator (or pasted); the server's first screen is there on request.
+      openCapture({mode:source.source==='url'?'site':mode,file:source.file,link:source.url});
     }});
   let coverSlotShown=JSON.stringify(coverSlotState());
   refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
