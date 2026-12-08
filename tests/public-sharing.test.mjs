@@ -21,7 +21,7 @@ test('anonymous reads project each saved template without exposing account, mode
     assert.deepEqual(Object.keys(card).sort(),['id','template','name','bio','headline','signature','website','backStyle','createdAt','avatarUrl','works','latin','serial','since','portraitUrl','profileUrl','stats'].sort());
     // The portrait face: a public code instead of the account id, a creator number, and totals only.
     assert.match(card.profileUrl,/^\/u\/[0-9a-f]{10}$/);assert.equal(card.serial,1);assert.match(card.since,/^\d{4}\.\d{2}$/);assert.equal(card.latin,'');assert.equal(card.portraitUrl,'');
-    assert.deepEqual(card.stats,{works:1,plays:0,favorites:0});
+    assert.deepEqual(card.stats,{works:1,viewers:0,plays:0});
     assert.equal(card.template,template);assert.equal(card.name,'Creator');assert.equal(card.signature,'Keep making');
     assert.deepEqual(Object.keys(card.works[0]).sort(),['id','name','desc','authorName','authorAvatarUrl','source','version','versionId','coverUrl'].sort());
     assert.equal(card.works[0].versionId,work.versionId);assert.equal(card.works[0].coverUrl,path+'/works/'+work.id+'/cover');

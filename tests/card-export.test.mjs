@@ -71,7 +71,7 @@ test('the default card shares its own front: the portrait face with the account 
   const make = () => { const c = context(); return { width: 0, height: 0, getContext: () => c }; };
   const canvas = make(), faces = [];
   const card = { id, name: '林间', headline: '设计师', bio: '简介', signature: '一句话', template: 'city', backStyle: 'ink', avatarUrl: '/avatars/sun.svg',
-    latin: 'LIN JIAN', serial: 37, since: '2026.11', stats: { works: 3, plays: 45, favorites: 12 }, portraitUrl: '/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11', profileUrl: '/u/7f3a09c2be',
+    latin: 'LIN JIAN', serial: 37, since: '2026.11', stats: { works: 3, viewers: 12, plays: 45 }, portraitUrl: '/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11', profileUrl: '/u/7f3a09c2be',
     works: [{ id: 'work-one', name: 'Not printed on the front', coverUrl: `/api/public/cards/${id}/works/work-one/cover` }] };
   await renderCardPoster({ card, url: 'https://trymecard.com/c/' + id, canvas, createCanvas: () => { const c = make(); faces.push(c); return c; } });
   assert.deepEqual([canvas.width, canvas.height], [FACE_POSTER.width, FACE_POSTER.height]);
@@ -81,7 +81,10 @@ test('the default card shares its own front: the portrait face with the account 
   assert.equal(requests[0].options.credentials, 'omit'); assert.equal(requests[0].options.redirect, 'error'); assert.equal(closed, 1);
   const text = texts.join('');
   for (const words of ['林间', 'LIN JIAN', 'N°0037', '设计师', '“一句话”', '扫码看作品']) assert(text.includes(words), words);
-  for (const number of ['3', '45', '12']) assert(texts.includes(number), number);
+  // Works, people who have looked at them, times one was opened to play: in that order, each under its own words.
+  for (const number of ['3', '12', '45']) assert(texts.includes(number), number);
+  assert(texts.indexOf('3') < texts.indexOf('12') && texts.indexOf('12') < texts.indexOf('45'), 'The three numbers are printed in the card\u2019s order');
+  for (const words of ['件作品', '人看过', '次试玩']) assert(text.replace(/\s/g, '').includes(words), words); assert(!text.replace(/\s/g, '').includes('人收藏'));
   assert(!text.includes('Not printed on the front'));
   assert(images.some(image => image.source === faces[0] && image.x === FACE_POSTER.margin && image.y === FACE_POSTER.margin), 'The face sits inside an ink margin');
   // The code is the account address, which outlives this card. Without one it falls back to the card link.

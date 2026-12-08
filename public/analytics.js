@@ -158,6 +158,15 @@ function graphGeometry(series, metric, width, height = 254) {
   return { width, height, left, top, plotWidth, plotHeight, upper, values, segments, x, y, baseline: top + plotHeight };
 }
 
+// The three numbers printed on the creator's card, in the card's order and under the card's words: works,
+// people who have looked at them, times one was opened to play. Empty when the server sent none (an older
+// deployment, or before the counters exist).
+export function analyticsCardTotals(card) {
+  if (!card || typeof card !== 'object') return [];
+  const whole = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0;
+  return [['works', '件作品'], ['viewers', '人看过'], ['plays', '次试玩']].map(([key, label]) => ({ key, label, value: whole(card[key]) }));
+}
+
 /** Mount in a studio container. onQuery updates the URL only; dispose on route exit. */
 export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = () => {}, works = null, timers = globalThis, signinURL = () => '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash) } = {}) {
   const id = `analytics-${++instanceId}`, state = normalizeAnalyticsQuery(initial), owned = new Map();
@@ -209,6 +218,13 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     const definition = METRICS[metric], value = data.summary?.[metric], change = analyticsChange(value, data.previous?.[metric]);
     return `<button type="button" class="an-metric ${state.metric === metric ? 'is-selected' : ''}" data-an-metric="${metric}" aria-pressed="${state.metric === metric}"><span class="an-metric-label">${t(definition.label)}${definition.short ? `<span>${definition.short}</span>` : ''}</span><strong class="${definition.duration ? 'an-duration-value' : ''}">${valueLabel(metric, value)}</strong><span class="an-metric-foot"><span class="an-change an-change-${change.direction}" aria-label="${esc(t('较前期{change}', { change: change.label }))}">${change.label}</span>${definition.duration ? `<span class="an-metric-context">${selectedExternal() || data.funnel?.supported === false ? t('外链未接入') : data.coverage?.durationSamples > 0 ? t('{count} 局样本', { count: formatAnalyticsNumber(data.coverage.durationSamples) }) : t('时长待采集')}</span>` : ''}</span></button>`;
   }
+  // The three numbers printed on the creator's card, here so the two can be read side by side. They are the
+  // creator's own all-time totals, so they are shown for all works together and not for one work.
+  function cardTotals() {
+    const items = state.work ? [] : analyticsCardTotals(data.card);
+    if (!items.length) return '';
+    return `<section class="an-card-totals" aria-labelledby="${id}-card-title"><h2 id="${id}-card-title">${t('名片上的数字')}</h2><dl>${items.map(item => `<div><dd>${formatAnalyticsNumber(item.value)}</dd><dt>${t(item.label)}</dt></div>`).join('')}</dl><span class="an-card-totals-scope">${t('累计')}</span></section>`;
+  }
   function drawData() {
     if (!alive() || !data) return;
     const opened = ['.an-secondary', '.an-methods', '.an-series-data'].filter(selector => $(selector)?.open);
@@ -219,7 +235,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     if (!metrics.trend.includes(state.metric)) { state.metric = 'outboundClicks'; emit(); }
     if (!metrics.sortable.includes(state.sort)) { state.sort = 'uv'; emit(); }
     $('.an-content').innerHTML = `
-      <div class="an-metrics">${metrics.primary.map(metricCard).join('')}</div>
+      ${cardTotals()}<div class="an-metrics">${metrics.primary.map(metricCard).join('')}</div>
       <p class="an-comparison">${esc(t('对比 {range}', { range: dateRange(data.meta.previousFrom, data.meta.previousTo) }))}</p>
       <section class="an-chart-section" aria-labelledby="${id}-trend-title">
         <div class="an-section-head"><h2 id="${id}-trend-title">${t('趋势')}</h2>
@@ -307,7 +323,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     ].filter(([, metrics]) => !externalScope() || !metrics.every(metric => PLAY_METRICS.has(metric))).map(([title, metrics]) => `<section class="an-detail-section"><h3>${t(title)}</h3><dl class="an-detail-metrics">${metrics.map(metric => `<div><dt>${t(METRICS[metric].label)}</dt><dd>${valueLabel(metric, data.summary?.[metric])}</dd></div>`).join('')}</dl></section>`).join('');
   }
   function methodology() {
-    return `<details class="an-methods"><summary>${t('统计口径')}</summary><dl><div><dt>${t('Feed 曝光')}</dt><dd>${t('卡片在前台至少一半可见并持续 1 秒才记曝光。同一账号、作品、UTC 日期只计一次；触达人数在所选期间跨作品去重。仅从本次上线开始采集，不补算历史；曝光没有版本归属，按版本筛选显示 —。它不表示点击、试玩或经过认证的真人数。')}</dd></div><div><dt>${t('访问')}</dt><dd>${t('PV 是作品详情访问次数；UV 按登录账号去重。同一账号浏览多件作品，整体 UV 只计一次。它不等于设备数或经过认证的真人数。')}</dd></div><div><dt>${t('试玩')}</dt><dd>${t('打开试玩统计创建的会话；收到首次操作才计为开始试玩。试玩人数按账号去重，期间回访指所选期间内至少两个 UTC 日期有试玩，不是次日留存。')}</dd></div><div><dt>${t('时长')}</dt><dd>${t('从首次操作后累计页面可见时间，仅统计已结束且包含新版时长样本的试玩。它不是持续操作时间；未结束和历史无样本会话不补算。没有样本显示 —，真实零时长显示 0 秒。')}</dd></div><div><dt>${t('完成与互动')}</dt><dd>${t('完成上报是游戏客户端报告完成，不表示验证过的通关或胜率。评论包含回复；点赞统计期间新增且目前仍保留的点赞。评论和点赞没有版本归属，按版本筛选时显示 —。')}</dd></div><div><dt>${t('访客与试玩')}</dt><dd>${t('三项仅统计站内作品，按同一期间、同一作品上的账号交集计算，再跨作品去重。它表示期间重叠人群，不承诺访问与试玩的先后或因果关系。外链作品没有站内试玩数据。')}</dd></div><div><dt>${t('时间与对比')}</dt><dd>${t('日期采用 UTC，起止日均包含；对比紧邻的等长前期。今天尚未结束时，当前期间数据仍会增加。周从周一开始，边界周只含选中日期；周与整体 UV 重新去重，不是每日 UV 相加。')}</dd></div></dl></details>`;
+    return `<details class="an-methods"><summary>${t('统计口径')}</summary><dl><div><dt>${t('名片上的数字')}</dt><dd>${t('和名片上印的是同一组数字，都是累计，不随所选期间和「不计入我的活动」变化，包含你自己的访问。「人看过」是访问人数：打开过你任意一件作品详情页的登录账号数，同一个人只算一次。「次试玩」是作品被打开体验的次数：站内作品每打开一次试玩或浏览算一次（即「打开试玩」），外链作品每点开一次算一次（即「外链点击」）。「件作品」是目前公开展示的作品数。名片每次打开都读取最新的数字。')}</dd></div><div><dt>${t('Feed 曝光')}</dt><dd>${t('卡片在前台至少一半可见并持续 1 秒才记曝光。同一账号、作品、UTC 日期只计一次；触达人数在所选期间跨作品去重。仅从本次上线开始采集，不补算历史；曝光没有版本归属，按版本筛选显示 —。它不表示点击、试玩或经过认证的真人数。')}</dd></div><div><dt>${t('访问')}</dt><dd>${t('PV 是作品详情访问次数；UV 按登录账号去重。同一账号浏览多件作品，整体 UV 只计一次。它不等于设备数或经过认证的真人数。')}</dd></div><div><dt>${t('试玩')}</dt><dd>${t('打开试玩统计创建的会话；收到首次操作才计为开始试玩。试玩人数按账号去重，期间回访指所选期间内至少两个 UTC 日期有试玩，不是次日留存。')}</dd></div><div><dt>${t('时长')}</dt><dd>${t('从首次操作后累计页面可见时间，仅统计已结束且包含新版时长样本的试玩。它不是持续操作时间；未结束和历史无样本会话不补算。没有样本显示 —，真实零时长显示 0 秒。')}</dd></div><div><dt>${t('完成与互动')}</dt><dd>${t('完成上报是游戏客户端报告完成，不表示验证过的通关或胜率。评论包含回复；点赞统计期间新增且目前仍保留的点赞。评论和点赞没有版本归属，按版本筛选时显示 —。')}</dd></div><div><dt>${t('访客与试玩')}</dt><dd>${t('三项仅统计站内作品，按同一期间、同一作品上的账号交集计算，再跨作品去重。它表示期间重叠人群，不承诺访问与试玩的先后或因果关系。外链作品没有站内试玩数据。')}</dd></div><div><dt>${t('时间与对比')}</dt><dd>${t('日期采用 UTC，起止日均包含；对比紧邻的等长前期。今天尚未结束时，当前期间数据仍会增加。周从周一开始，边界周只含选中日期；周与整体 UV 重新去重，不是每日 UV 相加。')}</dd></div></dl></details>`;
   }
   async function load() {
     if (!alive()) return;

@@ -116,3 +116,41 @@ test('Feed exposure analytics use daily dedup facts and period-distinct viewers 
     await assert.rejects(f.query({work:'work-foreign'}),error=>error.code==='NOT_OWNER');
   }finally{f.sqlite.close();}
 });
+
+test('the response carries the card\'s three numbers: all time, the same whatever period, work or self filter is asked for',async()=>{
+  const f=fixture();try{
+    // Counted here straight from the facts, not from the counters the card reads.
+    const one=query=>f.sqlite.prepare(query).get(owner).n;
+    const viewers=one("SELECT COUNT(DISTINCT e.actor_id) n FROM ft_events e JOIN ft_works w ON w.id=e.work_id WHERE w.author_id=? AND e.event_type='work_view'");
+    const sessions=one('SELECT COUNT(*) n FROM ft_play_sessions s JOIN ft_works w ON w.id=s.work_id WHERE w.author_id=?');
+    const clicks=one("SELECT COUNT(*) n FROM ft_events e JOIN ft_works w ON w.id=e.work_id WHERE w.author_id=? AND e.event_type='outbound_click'");
+    assert(viewers>2&&sessions>3&&clicks>0,'The fixture has people, sessions and clicks through to count');
+    const week=await f.query();
+    assert.deepEqual(Object.keys(week.card),['works','viewers','plays']);assert.equal(week.card.viewers,viewers);assert.equal(week.card.plays,sessions+clicks);
+    // Someone else's work in the same database adds nothing to these.
+    assert(one("SELECT COUNT(*) n FROM ft_events e JOIN ft_works w ON w.id=e.work_id WHERE w.author_id<>? AND e.event_type='work_view'")>0);
+    for(const extra of [{excludeSelf:'1'},{work:'work-a'},{work:'work-a',version:'work-a-v1'},{granularity:'week'},{from:'2026-11-15',to:'2026-11-15'}])
+      assert.deepEqual((await f.query(extra)).card,week.card,JSON.stringify(extra));
+    // Over a period that holds everything, the page's own 访问人数 and 打开试玩 + 外链点击 are those same two numbers.
+    const everything=await f.query({from:'2026-08-19',to:'2026-11-16'});
+    assert.equal(everything.summary.uv,everything.card.viewers,'People who looked');
+    assert.equal(everything.summary.opens+everything.summary.outboundClicks,everything.card.plays,'Times a work was opened');
+    assert(week.summary.uv<=week.card.viewers&&week.summary.opens+week.summary.outboundClicks<=week.card.plays,'A week is part of all time');
+    // New activity moves them at once: the card is never a day behind.
+    f.event('work-a','someone-new','work_view','2026-11-16');f.session('work-b','someone-new','2026-11-16',{start:false});f.event('work-link','someone-new','outbound_click','2026-11-16');
+    assert.deepEqual((await f.query()).card,{works:week.card.works,viewers:viewers+1,plays:sessions+clicks+2});
+  }finally{f.sqlite.close();}
+});
+test('without the counters the page still answers; it only has no card numbers to show',async()=>{
+  const f=fixture();try{
+    const sqlite=f.sqlite,calls=[];
+    const db=broken=>({prepare(query){return {query,args:[],bind(...args){this.args=args;return this;},async first(){calls.push(query);if(/ft_creator_stats/.test(query))throw new Error(broken);return sqlite.prepare(query).get(...this.args)||null;}};},async batch(statements){return statements.map(s=>({results:sqlite.prepare(s.query).all(...s.args)}));}});
+    const read=broken=>readAnalytics(new URL('https://site.test/api/analytics?from=2026-11-09&to=2026-11-15'),{id:owner},db(broken),{now:NOW});
+    // Code deployed ahead of migration 0035, and a failure nobody expected: either way the period's numbers are whole.
+    const whole=await f.query();
+    for(const broken of ['D1_ERROR: no such column: viewers: SQLITE_ERROR','D1_ERROR: something else went wrong']){
+      const answer=await read(broken);assert.equal(answer.card,null,broken);assert.deepEqual(answer.summary,whole.summary);assert.deepEqual(answer.byWork,whole.byWork);
+    }
+    assert.equal(calls.filter(query=>/ft_creator_stats/.test(query)).length,2,'One reading of the counters per answer');
+  }finally{f.sqlite.close();}
+});

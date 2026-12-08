@@ -22,15 +22,20 @@ function recorder(width=2048,height=1297){
   const make=(w=0,h=0)=>{const c=context();return {width:w,height:h,getContext:()=>c};};
   return {canvas:make(width,height),createCanvas:()=>make(),drawn,line:y=>drawn.text.filter(item=>Math.abs(item.y-y)<0.5).map(item=>item.text).join(''),all:()=>drawn.text.map(item=>item.text).join('')};
 }
-const author=(extra={})=>({name:'林间',headline:'设计师 · 网页游戏',bio:'把日常的小小灵感，做成可以亲手探索的世界。',signature:'作品比简历诚实。',...cleanCardFace({latin:'lin jian',serial:37,since:'2026.11',stats:{works:56,plays:12408,favorites:386},portraitUrl:'/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11',profileUrl:'/u/7f3a09c2be'},origin),...extra});
+const author=(extra={})=>({name:'林间',headline:'设计师 · 网页游戏',bio:'把日常的小小灵感，做成可以亲手探索的世界。',signature:'作品比简历诚实。',...cleanCardFace({latin:'lin jian',serial:37,since:'2026.11',stats:{works:56,viewers:386,plays:12408},portraitUrl:'/api/public/avatars/0b0c3a0e-6f0b-4d6e-9d0e-0e5b0a8c7d11',profileUrl:'/u/7f3a09c2be'},origin),...extra});
 const paint=(data,{compact=false,english=false,portrait={naturalWidth:800,naturalHeight:800},qr=true}={})=>{const r=recorder();drawPortraitFace(r.canvas,faceProfile(data,english),{portrait,qr:qr?qrRows(data.profileUrl):null,compact,createCanvas:r.createCanvas});return r;};
 const right=(item,track=0)=>item.x+item.size*0.6+track;
 
 test('the face prints the creator: dotted portrait, name, role, line, three numbers, introduction and the account code',()=>{
   for(const compact of [false,true]){
     const face=paint(author(),{compact}),bare=paint(author(),{compact,portrait:null,qr:false}),text=face.all();
-    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码看作品','件作品','次试玩','人收藏'])assert(text.includes(words),words+' '+compact);
-    for(const number of ['56','12,408','386'])assert(face.drawn.text.some(item=>item.text===number&&/Big Shoulders/.test(item.font)),number);
+    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码看作品','件作品','人看过','次试玩'])assert(text.includes(words),words+' '+compact);
+    assert(!text.includes('人收藏'),'The card no longer prints how many people bookmarked');
+    // Works, then people who have looked at them, then times one was opened to play: each number over its own words.
+    const numbers=face.drawn.text.filter(item=>/Big Shoulders/.test(item.font)),place=compact?(a,b)=>a.y-b.y:(a,b)=>a.x-b.x;
+    assert.deepEqual(numbers.map(item=>item.text),['56','386','12,408'],'Drawn in the card\u2019s order');
+    assert.deepEqual([...numbers].sort(place).map(item=>item.text),['56','386','12,408'],compact?'and read down the narrow card in that order':'and read across the card in that order');
+    assert(text.indexOf('件作品')<text.indexOf('人看过')&&text.indexOf('人看过')<text.indexOf('次试玩'));
     // The two lines of introduction only fit the wide layout; the phone layout leaves them out by design.
     assert.equal(text.includes('把日常的小小灵感'),!compact);
     assert.equal(face.drawn.discs,1,'One vermilion sun');
@@ -61,7 +66,7 @@ test('long names, roles and lines shrink, then end with an ellipsis; nothing is 
   const name=short.drawn.text.find(item=>item.text==='阿'),latin=short.drawn.text.find(item=>item.text==='A'&&item.y===name.y);
   assert(latin&&latin.x>name.x,'A short name keeps the latin name beside it');assert.equal(name.size,196);
   // Three large numbers still share one row.
-  const big=paint(author({stats:{works:98765,plays:99999999,favorites:12345678}}));
+  const big=paint(author({stats:{works:98765,viewers:12345678,plays:99999999}}));
   const numbers=big.drawn.text.filter(item=>/Big Shoulders/.test(item.font));assert.equal(numbers.length,3);
   assert(numbers.every(item=>item.size<122&&item.size>=64));assert(numbers.at(-1).x+numbers.at(-1).text.length*numbers.at(-1).size*0.6<=2048-88);
 });
@@ -78,8 +83,9 @@ test('an empty profile still makes a whole card: no stray quote marks, bars, num
   assert(text.includes('创作者'));assert(text.includes('CREATOR'));
   for(const absent of ['“','”','N°','件作品','扫码看作品','undefined','null'])assert(!text.includes(absent),absent);
   const english=paint(author(),{english:true}).all();
-  for(const words of ['THE WORK IS THE CARD','SCAN FOR WORKS','WORKS','PLAYS','SAVES'])assert(english.includes(words),words);
-  assert(!/[件次人]作品|试玩|收藏|扫码/.test(english));
+  for(const words of ['THE WORK IS THE CARD','SCAN FOR WORKS','WORKS','VIEWERS','PLAYS'])assert(english.includes(words),words);
+  assert(!english.includes('SAVES'));assert(english.indexOf('VIEWERS')<english.indexOf('PLAYS'),'People who looked, then times played');
+  assert(!/[件次人]作品|试玩|看过|收藏|扫码/.test(english));
 });
 
 test('numbers stay readable: grouped below a hundred thousand, shortened above',()=>{
@@ -106,8 +112,8 @@ test('a creator with no picture gets the first character of the name as the figu
 });
 
 test('the card document lets the face fields through only as this site’s own values',()=>{
-  const clean=cleanCardFace({latin:'  A Cheng  ',serial:37,since:'2026.11',stats:{works:'3',plays:45.9,favorites:-2,secret:1},portraitUrl:'/api/public/avatars/x',profileUrl:'/u/7f3a09c2be'},origin);
-  assert.deepEqual(clean,{latin:'A Cheng',serial:37,since:'2026.11',stats:{works:3,plays:45,favorites:0},portraitUrl:origin+'/api/public/avatars/x',profileUrl:origin+'/u/7f3a09c2be'});
+  const clean=cleanCardFace({latin:'  A Cheng  ',serial:37,since:'2026.11',stats:{works:'3',viewers:-2,plays:45.9,favorites:7,secret:1},portraitUrl:'/api/public/avatars/x',profileUrl:'/u/7f3a09c2be'},origin);
+  assert.deepEqual(clean,{latin:'A Cheng',serial:37,since:'2026.11',stats:{works:3,viewers:0,plays:45},portraitUrl:origin+'/api/public/avatars/x',profileUrl:origin+'/u/7f3a09c2be'});
   for(const profileUrl of ['https://evil.test/u/7f3a09c2be','//evil.test/u/7f3a09c2be','/u/7F3A09C2BE','/u/short','/c/7f3a09c2be','javascript:alert(1)',null,7])assert.equal(cleanCardFace({profileUrl},origin).profileUrl,'',String(profileUrl));
   for(const portraitUrl of ['https://evil.test/a.png','//evil.test/a.png','data:image/png;base64,AAAA'])assert.equal(cleanCardFace({portraitUrl},origin).portraitUrl,'',portraitUrl);
   assert.deepEqual(cleanCardFace({serial:'37',since:'2026-11',stats:'many'},origin),{latin:'',serial:null,since:'',stats:null,portraitUrl:'',profileUrl:''});
@@ -171,13 +177,13 @@ test('a photo becomes a grey figure on pure black, and a busy picture keeps all 
 });
 
 test('the maker previews this account’s own face, and a preview keeps up with a changed picture or latin name',()=>{
-  const user={id:'me',name:'林间',headline:'设计师',bio:'简介',avatarUrl:'/avatars/sun.svg',latinName:'lin jian',portraitUrl:'/api/public/avatars/p',profileUrl:'/u/7f3a09c2be',serial:3,since:'2026.12',stats:{works:1,plays:2,favorites:3}};
-  assert.deepEqual(previewAuthor(user,'一句话',origin),{name:'林间',headline:'设计师',bio:'简介',signature:'一句话',avatarUrl:'/avatars/sun.svg',latin:'lin jian',serial:3,since:'2026.12',stats:{works:1,plays:2,favorites:3},portraitUrl:origin+'/api/public/avatars/p',profileUrl:origin+'/u/7f3a09c2be'});
+  const user={id:'me',name:'林间',headline:'设计师',bio:'简介',avatarUrl:'/avatars/sun.svg',latinName:'lin jian',portraitUrl:'/api/public/avatars/p',profileUrl:'/u/7f3a09c2be',serial:3,since:'2026.12',stats:{works:1,viewers:3,plays:2}};
+  assert.deepEqual(previewAuthor(user,'一句话',origin),{name:'林间',headline:'设计师',bio:'简介',signature:'一句话',avatarUrl:'/avatars/sun.svg',latin:'lin jian',serial:3,since:'2026.12',stats:{works:1,viewers:3,plays:2},portraitUrl:origin+'/api/public/avatars/p',profileUrl:origin+'/u/7f3a09c2be'});
   const card=withCardIdentity({id:'preview',authorId:'me',template:'city',works:[]},user);
   assert.deepEqual([card.latin,card.portraitUrl,card.profileUrl,card.serial,card.since,card.stats],['lin jian','/api/public/avatars/p','/u/7f3a09c2be',3,'2026.12',user.stats]);
   assert.notEqual(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,portraitUrl:''})));
   assert.notEqual(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,latinName:'L J'})));
-  assert.equal(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,stats:{works:9,plays:9,favorites:9}})),'Live numbers never make a preview stale');
+  assert.equal(cardPreviewFingerprint(card),cardPreviewFingerprint(withCardIdentity(card,{...user,stats:{works:9,viewers:9,plays:9}})),'Live numbers never make a preview stale');
   assert.equal(withCardIdentity({id:'x',authorId:'someone-else',latin:'THEIRS'},user).latin,'THEIRS','Never projected onto another person’s card');
 });
 

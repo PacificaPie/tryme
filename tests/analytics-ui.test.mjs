@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatAnalyticsNumber,formatAnalyticsDuration,analyticsChange,validateAnalyticsDates,normalizeAnalyticsQuery,analyticsQuery,sortAnalyticsWorks,analyticsMetricSet} from '../public/analytics.js';
+import {readFileSync} from 'node:fs';
+import {formatAnalyticsNumber,formatAnalyticsDuration,analyticsChange,validateAnalyticsDates,normalizeAnalyticsQuery,analyticsQuery,sortAnalyticsWorks,analyticsMetricSet,analyticsCardTotals} from '../public/analytics.js';
 
 test('unknown duration stays unknown and known zero is not replaced by a missing value',()=>{
   assert.equal(formatAnalyticsDuration(null),'—');
@@ -49,4 +50,26 @@ test('overview prioritizes visits and separates hosted engagement from external 
  assert(analyticsMetricSet(false).primary.includes('avgActiveMs'));
  for(const key of ['players','avgActiveMs','totalActiveMs','opens','starts','completions'])assert(!analyticsMetricSet(true).trend.includes(key));
  assert.equal(analyticsMetricSet(false,true).sortable.length,5);
+});
+
+test('the data page shows the card\'s three numbers as the card prints them: same order, same words, all time',async()=>{
+  assert.deepEqual(analyticsCardTotals({works:8,viewers:12,plays:57}),[{key:'works',label:'件作品',value:8},{key:'viewers',label:'人看过',value:12},{key:'plays',label:'次试玩',value:57}]);
+  // Whatever else the server sends is not a number of the card's; a missing or odd value reads as 0.
+  assert.deepEqual(analyticsCardTotals({works:'3',viewers:-1,plays:4.9,favorites:9}).map(item=>item.value),[3,0,4]);
+  // No numbers from the server (an older deployment, or the counters not there yet): nothing is shown.
+  for(const none of [null,undefined,'',0])assert.deepEqual(analyticsCardTotals(none),[]);
+  // The card face prints the same three, in the same order and under the same words.
+  const face=readFileSync(new URL('../public/lit-city/portrait-face.js',import.meta.url),'utf8');
+  const printed=[...face.slice(face.indexOf('const stats='),face.indexOf('return {',face.indexOf('const stats='))).matchAll(/author\.stats\.(\w+),english\),english\?'[A-Z]+':'([^']+)'/g)].map(match=>[match[1],match[2]]);
+  assert.deepEqual(printed,analyticsCardTotals({}).map(item=>[item.key,item.label]));
+  const page=readFileSync(new URL('../public/analytics.js',import.meta.url),'utf8'),messages=readFileSync(new URL('../public/analytics.messages.js',import.meta.url),'utf8');
+  // They are the creator's totals, so they are shown with all works and not inside one work; and the page says they are all time.
+  assert.match(page,/const items = state\.work \? \[\] : analyticsCardTotals\(data\.card\);/);
+  assert.match(page,/<section class="an-card-totals" [^>]*><h2 [^>]*>\$\{t\('名片上的数字'\)\}<\/h2>/);assert.match(page,/<span class="an-card-totals-scope">\$\{t\('累计'\)\}<\/span>/);
+  assert.match(page,/\$\{cardTotals\(\)\}<div class="an-metrics">/,'Above the period\'s own numbers');
+  // How they are counted is written where the page explains its numbers, in both languages.
+  const method=page.slice(page.indexOf("<dt>${t('名片上的数字')}</dt>"));
+  for(const words of ['同一组数字','累计','包含你自己的访问','同一个人只算一次','打开试玩','外链点击','每次打开都读取最新的数字'])assert(method.slice(0,900).includes(words),words);
+  for(const key of ['名片上的数字','件作品','人看过','次试玩','累计'])assert(messages.includes(`'${key}': '`),key);
+  assert(messages.includes("'On your card'")&&messages.includes("'viewers'")&&messages.includes("'All time'"));
 });

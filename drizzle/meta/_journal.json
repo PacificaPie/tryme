@@ -239,6 +239,13 @@
       "when": 1796590800034,
       "tag": "0034_agent_handoffs",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796763600035,
+      "tag": "0035_creator_card_counts",
+      "breakpoints": true
     }
   ]
 }

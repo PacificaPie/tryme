@@ -6,7 +6,7 @@ const total=value=>Number.isFinite(Number(value))&&Number(value)>0?Math.floor(Nu
 // address inside the QR are this site's own, never a link someone supplied.
 export function cleanCardFace(a,origin){
   return {latin:text(a.latin,24),serial:Number.isInteger(a.serial)&&a.serial>0?a.serial:null,since:/^\d{4}\.\d{2}$/.test(a.since||'')?a.since:'',
-    stats:a.stats&&typeof a.stats==='object'?{works:total(a.stats.works),plays:total(a.stats.plays),favorites:total(a.stats.favorites)}:null,
+    stats:a.stats&&typeof a.stats==='object'?{works:total(a.stats.works),viewers:total(a.stats.viewers),plays:total(a.stats.plays)}:null,
     portraitUrl:a.portraitUrl?localMedia(a.portraitUrl,origin):'',profileUrl:typeof a.profileUrl==='string'&&/^\/u\/[0-9a-f]{10}$/.test(a.profileUrl)?origin+a.profileUrl:''};
 }
 export function cleanCityCard(payload,origin){

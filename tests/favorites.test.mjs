@@ -148,7 +148,7 @@ test('every signed-in work DTO carries favoritedByMe and the list returns exactl
   assert.equal(listed.coverUrl,'/media/'+a.metadataId);assert.equal(listed.versionId,a.versionId);
 });
 
-test('favourites reach public and frozen DTOs only as one total on an opened card, never who',async t=>{
+test('favourites reach no public or frozen DTO: not who, and since 2026-12-08 not how many either',async t=>{
   const f=fixture(t),{work}=await f.publish({cover:true});
   await favorite(f,work.id,true,OWNER);await favorite(f,work.id,true,OTHER);
   const saved=await f.api('/api/cards',{method:'POST',body:{name:'Creator',bio:'',template:'editorial',workIds:[work.id]}});assert.equal(saved.status,201);
@@ -161,22 +161,20 @@ test('favourites reach public and frozen DTOs only as one total on an opened car
     ['public card',await anonymous('/api/public/cards/'+saved.card.id)],['saved card',saved],['read card',await f.api('/api/cards/'+saved.card.id,{owner:OTHER})],['publication receipt',published],
   ]){
     assert.equal(value.status<300,true,name+' '+JSON.stringify(value));
-    // Decided 2026-12-03: an opened card prints how many people bookmarked its creator's works.
-    // That one number is the only trace; lists, the Feed and receipts still carry none.
-    const total=value.card?.stats?.favorites;
-    if(['public card','saved card','read card'].includes(name))assert.equal(total,1,name+': the creator\u2019s own bookmark is not counted');
-    else assert.equal(total,undefined,name);
-    const rest=JSON.parse(JSON.stringify(value),(key,item)=>key==='stats'&&item&&typeof item==='object'?{works:item.works,plays:item.plays}:item);
-    assert(!/favorit/i.test(JSON.stringify(rest)),name);
+    // From 2026-12-03 an opened card printed how many people had bookmarked its creator's works. On 2026-12-08
+    // the product owner replaced that number with people who have looked at the works, so bookmarks leave no
+    // trace in anything anyone else reads: cards, lists, the Feed and receipts alike.
+    assert.equal(value.card?.stats?.favorites,undefined,name);
+    if(['public card','saved card','read card'].includes(name))assert.deepEqual(Object.keys(value.card.stats),['works','viewers','plays'],name);
+    assert(!/favorit/i.test(JSON.stringify(value)),name);
   }
   // Public Feed reads never touch the favourites table, with or without identity headers.
   const queries=[],prepare=f.db.prepare;f.db.prepare=function(query){queries.push(query);return prepare.call(this,query);};
   const feed=await anonymous('/api/public/discover');await anonymous('/api/public/discover?type=all',{headers:signedHeaders});
   assert(queries.length>2);assert(!queries.some(query=>/ft_work_favorites/.test(query)),'Anonymous Feed responses are built without reading any favourite');
-  // An opened card reads it once, and only to count distinct people.
+  // Neither does an opened card, now that it no longer counts them.
   queries.length=0;const opened=await anonymous('/api/public/cards/'+saved.card.id);f.db.prepare=prepare;
-  const counting=queries.filter(query=>/ft_work_favorites/.test(query));assert.equal(counting.length,1);
-  assert.match(counting[0],/COUNT\(DISTINCT f\.actor_id\)/);assert.equal(counting[0].split('ft_work_favorites').length,2,'One aggregate, no second read');
+  assert(queries.length>0);assert(!queries.some(query=>/ft_work_favorites/.test(query)),'An opened card is built without reading any favourite');
   assert(!JSON.stringify(opened).includes(OTHER),'The card never says who');
   assert.equal(feed.works.length,2);
   assert.deepEqual(Object.keys(feed.works.find(item=>item.id===work.id)).sort(),['id','name','desc','source','category','authorName','authorAvatarUrl','coverUrl','likesCount','commentsCount','viewsCount'].sort());

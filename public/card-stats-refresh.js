@@ -6,7 +6,7 @@ registerMessages({
   '数字已更新。':'Counts updated.',
   '数字暂不可用。':'Counts are temporarily unavailable.',
   '数字更新失败，当前显示上次读取的结果。':'Counts could not be updated. Showing the last result.',
-  '{works} 件作品 · {plays} 次试玩 · {favorites} 人收藏':'{works} works · {plays} plays · {favorites} people saved',
+  '{works} 件作品 · {viewers} 人看过 · {plays} 次试玩':'{works} works · {viewers} viewers · {plays} plays',
 });
 export function cardStatsMarkup(){return `<section class="card-stats-refresh" data-card-stats><p class="tiny muted" data-card-stats-summary></p><button type="button" class="button small quiet" data-refresh-card-stats>${t('刷新数字')}</button><p class="tiny muted">${t('页面打开时每分钟自动更新，也可手动刷新。')}</p><p class="tiny muted" data-card-stats-status role="status" aria-live="polite"></p></section>`;}
 
@@ -16,7 +16,9 @@ export function mountCardStats(root,{read,initialStats,onStats,isCurrent=()=>tru
   const button=root.querySelector('[data-refresh-card-stats]'),summary=root.querySelector('[data-card-stats-summary]'),status=root.querySelector('[data-card-stats-status]');
   let stats=initialStats??null,lastRead=now(),disposed=false,pending=false,controller=null,timer,deadline;
   const alive=()=>!disposed&&root.isConnected&&isCurrent();
-  const describe=()=>{summary.textContent=stats?t('{works} 件作品 · {plays} 次试玩 · {favorites} 人收藏',stats):t('数字暂不可用。');};
+  // A number the server did not send (an older deployment answering a newer page) reads as 0, not as a blank.
+  const whole=value=>Number.isFinite(Number(value))&&Number(value)>0?Math.floor(Number(value)):0;
+  const describe=()=>{summary.textContent=stats?t('{works} 件作品 · {viewers} 人看过 · {plays} 次试玩',{works:whole(stats.works),viewers:whole(stats.viewers),plays:whole(stats.plays)}):t('数字暂不可用。');};
   function schedule(){timers.clearTimeout(timer);if(alive()&&!visibility.hidden)timer=timers.setTimeout(()=>{if(!visibility.hidden)void refresh();},Math.max(0,interval-(now()-lastRead)));}
   async function refresh(){
     if(!alive()||pending)return;
