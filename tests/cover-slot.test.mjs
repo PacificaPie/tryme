@@ -56,6 +56,8 @@ test('the publish page wires the slot to the cover file, the capture window and 
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/mountCoverSlot\(/);
   assert.match(site,/openCaptureWindow\(/);
+  // A work at an address opens the window where the creator shares its tab; the background shot stays the server's.
+  assert.match(site,/openCaptureWindow\(\{mode:source\.source==='url'\?'site':mode,file:source\.file,link:source\.url,/);
   assert.match(site,/const useCoverFile=async\(file,input=null,origin='upload'\)=>/);
   assert.match(site,/publishDraft\.coverOrigin=origin/);
   assert.match(site,/useCoverFile\(file,null,origin\)/);

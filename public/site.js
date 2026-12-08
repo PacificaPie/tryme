@@ -639,7 +639,8 @@ function renderPublish(number){
       const source=publishSource(),mode=captureMode(source);if(!mode||publishPending||githubPending)return;
       // A shot is only used for the work the window was opened for, and never while publishing.
       const opened=sourceKey(),work=publishFile;
-      captureWindow=openCaptureWindow({mode,file:source.file,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
+      // A work at an address is opened and shared by the creator (or pasted); the server's first screen is there on request.
+      captureWindow=openCaptureWindow({mode:source.source==='url'?'site':mode,file:source.file,link:source.url,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
         returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
         onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
     }});
