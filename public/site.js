@@ -36,7 +36,7 @@ import { avatarMarkup } from './avatars.js';
 import { openProfileEditor } from './profile-editor.js';
 import { mountCreatorHome } from './creator-home.js';
 import { mountCreatorDirectory } from './creator-directory.js';
-import { mountCardFacePreview } from './card-face-preview.js';
+import { mountLiveCardFace } from './card-face-preview.js';
 import { renderCardWorkspace } from './card-workspace.js';
 import { hasCardDraft } from './card-addition.js';
 import { creatorWorkspace, publishResumeMarkup } from './creator-workspace.js';
@@ -370,7 +370,8 @@ async function renderCards(number){
   try{card=(await api('/api/cards/me')).card;}catch(error){if(error.status!==404)throw error;}
   if(number!==routeNumber||me?.id!==owner)return;
   applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,hasDraft:hasCardDraft(cardDraft,preview,card),shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}</div>`,number);
-  cardFacePreview=mountCardFacePreview(main,card);
+  // The numbers on the face are live totals: read again when this page comes back into view, and hourly while it stays open.
+  cardFacePreview=mountLiveCardFace(main,card,{read:async()=>number===routeNumber&&me?.id===owner?(await api('/api/cards/me',{cache:'no-store'})).card:null});
 }
 function renderTemplateExperience(r,number){
   const id=r.path.split('/')[3];
