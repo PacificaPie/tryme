@@ -51,12 +51,14 @@ test('a cover is redrawn from the work’s own picture and only becomes the cove
   const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverSource:async()=>source,applyCover:file=>f.applied.push(file)});await settle();
   source=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
   await f.cover.parts['[data-ai-run]'].click();await settle();
-  const sent=f.calls.find(call=>call.path==='/api/ai/cover').options.body;
-  assert.equal(sent.get('image').type,'image/png');assert.equal(sent.get('name'),'小小宇宙');assert.equal(sent.get('desc'),'草稿');
+  const first=f.calls.find(call=>call.path==='/api/ai/cover').options.body;
+  assert.equal(first.get('mode'),'text');assert(!first.has('image'));assert.equal(first.get('name'),'小小宇宙');assert.equal(first.get('desc'),'草稿');
   assert.equal(f.cover.parts['[data-ai-image]'].src,'blob:cover-1');assert.equal(made[0].name,'ai-cover.jpg');assert.equal(made[0].type,'image/jpeg');assert.deepEqual(f.applied,[]);
   assert.equal(f.composed[0].name,'小小宇宙','The picture shown carries the work’s name');
   // Another one replaces the candidate and frees the first.
   await f.cover.parts['[data-ai-again]'].click();await settle();assert.deepEqual(revoked,['blob:cover-1']);assert.equal(f.cover.parts['[data-ai-image]'].src,'blob:cover-2');
+  const second=f.calls.filter(call=>call.path==='/api/ai/cover')[1].options.body;
+  assert.equal(second.get('image').type,'image/png');assert(!second.has('mode'));assert.equal(second.get('name'),'小小宇宙');assert.equal(second.get('desc'),'草稿');
   f.cover.parts['[data-ai-use]'].click();await settle();assert.equal(f.applied.length,1);assert.equal(f.applied[0].name,'ai-cover.jpg');assert.equal(await f.applied[0].text(),'小小宇宙');
   f.cover.parts['[data-ai-use]'].click();await settle();assert.equal(f.applied.length,1,'Accepted once');
   helper.dispose();assert(revoked.includes('blob:cover-2'));
@@ -111,7 +113,7 @@ test('on the publish page the cover helper stays hidden, draws only when asked a
  assert.deepEqual({...views.at(-1),status:undefined},{offer:true,canDraw:true,busy:false,interactive:true,file:null,basis:'',status:undefined});
  await helper.cover.draw();await settle();
  assert.equal(f.calls.filter(c=>c.path==='/api/ai/cover').length,1);
- assert.equal(views.at(-1).file,'blob:slot-1');assert.equal(views.at(-1).basis,'screenshot');assert.equal(f.cover.hidden,true);assert.deepEqual(f.applied,[]);
+ assert.equal(views.at(-1).file,'blob:slot-1');assert.equal(views.at(-1).basis,'description');assert.equal(f.cover.hidden,true);assert.deepEqual(f.applied,[]);
  helper.cover.use();await settle();assert.equal(f.applied.length,1);assert.equal(f.applied[0].name,'ai-cover.jpg');
  helper.cover.discard();assert.equal(views.at(-1).file,null);
  // Without the AI service the slot offers no button.
@@ -128,29 +130,33 @@ const manual={key:'upload-1',draftId:'draft-1',active:true,manualOnly:true};
 const shot=()=>new Blob(['shot'],{type:'image/png'});
 const workFile=()=>new File(['<title>星空连线</title><p>把星星连起来</p>'],'game.html',{type:'text/html'});
 
-test('nextCoverMode alternates and starts with a screenshot',()=>{
-  assert.equal(nextCoverMode(''),'screenshot');assert.equal(nextCoverMode(undefined),'screenshot');
-  assert.equal(nextCoverMode('screenshot'),'description');assert.equal(nextCoverMode('description'),'screenshot');
+test('nextCoverMode alternates and starts with the work’s text',()=>{
+  assert.equal(nextCoverMode(''),'description');assert.equal(nextCoverMode(undefined),'description');
+  assert.equal(nextCoverMode('description'),'screenshot');assert.equal(nextCoverMode('screenshot'),'description');
 });
 
-test('the first draw sends a screenshot, the next sends material, the third a screenshot again',async()=>{
-  const f=page({answers:PNG_ANSWER});let shots=0;
-  const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverContext:()=>manual,getFile:workFile,getCoverSource:async()=>{shots++;return shot();},onCover(){}});await settle();
-  for(let i=0;i<3;i++){await helper.cover.draw();await settle();}
+test('the first draw sends material, the next a screenshot, the third material again',async()=>{
+  const f=page({answers:PNG_ANSWER});let shots=0;const views=[];
+  const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverContext:()=>manual,getFile:workFile,getCoverSource:async()=>{shots++;return shot();},onCover:view=>views.push(view)});await settle();
+  await helper.cover.draw();await settle();
+  assert.equal(shots,0,'The first draw takes no screenshot');assert.equal(views.at(-1).basis,'description');
+  for(let i=0;i<2;i++){await helper.cover.draw();await settle();}
   const [one,two,three]=coverCalls(f);
-  assert(one.has('image'));assert(!one.has('mode'));
-  assert(!two.has('image'));assert.equal(two.get('mode'),'text');assert.equal(two.get('category'),'game');assert(!two.has('url'));
-  const material=JSON.parse(two.get('material'));assert.equal(material.title,'星空连线');assert.match(material.text,/把星星连起来/);
-  assert(three.has('image'));assert.equal(shots,2,'The screenshot is asked for only when it is used');
+  assert(!one.has('image'));assert.equal(one.get('mode'),'text');assert.equal(one.get('category'),'game');assert(!one.has('url'));
+  const material=JSON.parse(one.get('material'));assert.equal(material.title,'星空连线');assert.match(material.text,/把星星连起来/);
+  assert(two.has('image'));assert(!two.has('mode'));
+  assert(!three.has('image'));assert.equal(three.get('mode'),'text');
+  assert.equal(shots,1,'The screenshot is asked for only when it is used');
   helper.dispose();
 });
 
 test('with no screenshot the draw falls back to text, and with no text to a screenshot',async()=>{
-  // No screenshot: the first draw is text.
+  // No screenshot: the second draw, due to use one, is text too.
   const a=page({answers:PNG_ANSWER});
   const one=mountPublishAi(a.form,{api:a.api,compose:a.compose,getCoverContext:()=>manual,getFile:workFile,getCoverSource:async()=>null,onCover(){}});await settle();
-  await one.cover.draw();await settle();assert.equal(coverCalls(a)[0].get('mode'),'text');one.dispose();
-  // No description, no file, no link: the draw due to be text uses the screenshot.
+  await one.cover.draw();await settle();await one.cover.draw();await settle();
+  assert.deepEqual(coverCalls(a).map(body=>body.get('mode')),['text','text']);one.dispose();
+  // No description, no file, no link: the first draw, due to be text, uses the screenshot.
   const b=page({answers:PNG_ANSWER});b.desc.value='';
   const two=mountPublishAi(b.form,{api:b.api,compose:b.compose,getCoverContext:()=>manual,getCoverSource:async()=>shot(),onCover(){}});await settle();
   await two.cover.draw();await settle();await two.cover.draw();await settle();
@@ -178,7 +184,7 @@ test('the slot shows the titled picture and follows a later name change',async t
   const f=page({answers:PNG_ANSWER}),views=[],stored=[];
   const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverContext:()=>manual,getCoverSource:async()=>shot(),applyCover:file=>f.applied.push(file),onCover:view=>views.push(view),persistCovers:(value,candidate)=>{if(candidate)stored.push(candidate.file);}});await settle();
   await helper.cover.draw();await settle();
-  assert.equal(views.at(-1).file,'blob:title-1');assert.equal(views.at(-1).basis,'screenshot');assert.equal(f.composed.at(-1).name,'小小宇宙');
+  assert.equal(views.at(-1).file,'blob:title-1');assert.equal(views.at(-1).basis,'description');assert.equal(f.composed.at(-1).name,'小小宇宙');
   const background=f.composed.at(-1).background;
   assert.equal(stored.length,1);assert.equal(stored[0],background,'What is kept is the picture without its title');
   f.form.elements.name.value='新名字';f.form.elements.name.listeners.input();

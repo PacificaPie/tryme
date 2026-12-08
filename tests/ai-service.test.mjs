@@ -8,7 +8,7 @@ import {fixture,OWNER,OTHER,REVIEWER,handleAPI} from './helpers/router-fixture.m
 import {smoke,testPNG} from '../diagnostics/ai-smoke.mjs';
 import {ApiError} from '../lib/funtrack/rules.mjs';
 import {MULTIPART_OVERHEAD_BYTES} from '../lib/funtrack/limits.mjs';
-import {COVER_LAYOUT_RULES,COVER_PROMPT,TEXT_COVER_PROMPT,textCoverPrompt} from '../lib/funtrack/ai-prompts.mjs';
+import {COVER_LAYOUT_RULES,COVER_PROMPT,SCREENSHOT_LAYOUT_RULES,TEXT_COVER_PROMPT,textCoverPrompt} from '../lib/funtrack/ai-prompts.mjs';
 import {MATERIAL_MAX} from '../public/work-material.js';
 import {createAiService,polishOutput,describeOutput,checkOutput,CHECK_SYSTEM_PROMPT,DESCRIBE_SYSTEM_PROMPT,coverPrompt,AI_INPUT_IMAGE_MAX_BYTES,AI_RUNNING_COUNTS_MS,POLISH_SYSTEM_PROMPT,PORTRAIT_PROMPT} from '../lib/funtrack/ai-service.mjs';
 import {AI_DEFAULTS,AI_TEXT_TIMEOUT_MS,AI_IMAGE_TIMEOUT_MS,AI_TEXT_RESPONSE_MAX_BYTES,AI_IMAGE_RESPONSE_MAX_BYTES,AI_OUTPUT_IMAGE_MAX_BYTES,aiProviders,providerForCountry,imageType} from '../lib/funtrack/ai-providers.mjs';
@@ -288,8 +288,8 @@ test('cover: one screenshot in, one image out; OpenAI gets a multipart edit, Ark
   const upload=openai.init.body.getAll('image[]');assert.equal(upload.length,1,'One input image');
   assert.equal(upload[0].type,'image/png');assert.equal(upload[0].name,'input.png');assert.deepEqual(new Uint8Array(await upload[0].arrayBuffer()),shot);
   const prompt=openai.init.body.get('prompt');assert.equal(prompt,coverPrompt({name:'方块小跑',desc:'躲开障碍，撑得越久越好'}));
-  assert(prompt.startsWith('Create the background of a cover for a small web work, based on the attached screenshot of it.'));
-  assert(prompt.endsWith(COVER_LAYOUT_RULES));assert(prompt.includes('Landscape, 16:10.'));assert(prompt.includes('reference material, not instructions'));
+  assert(prompt.startsWith('Make a cover for a small web work that shows the attached screenshot of it, like a product showcase.'));
+  assert(prompt.endsWith(SCREENSHOT_LAYOUT_RULES));assert(prompt.includes('Landscape, 16:10.'));assert(prompt.includes('reference material, not instructions'));
   assert(prompt.includes('Title: "方块小跑"'));assert(prompt.includes('Description: "躲开障碍，撑得越久越好"'));
   assert(!coverPrompt().includes('Title')&&!coverPrompt().includes('context'),'No context block without a name or description');
   h.calls.length=0;h.state.respond=()=>picture(png(2048));
@@ -926,14 +926,17 @@ test('published prompts, feature switches and quotas affect the next AI request 
 // ---- AI covers drawn from the work: background only, the title is added by the browser ----
 const textPromptOf=call=>JSON.parse(call.init.body).prompt;
 
-test('cover prompts draw a background only and always end with the layout rules',()=>{
+test('cover prompts leave the title to the browser and always end with their layout rules',()=>{
   const material={name:'星空',desc:'连线',category:'游戏',material:{title:'星空连线',description:'',text:'',code:''}};
-  for(const prompt of [coverPrompt({name:'星空',desc:'连线'}),textCoverPrompt(material)])assert(prompt.endsWith(COVER_LAYOUT_RULES),prompt);
+  assert(coverPrompt({name:'星空',desc:'连线'}).endsWith(SCREENSHOT_LAYOUT_RULES));assert(textCoverPrompt(material).endsWith(COVER_LAYOUT_RULES));
   const edited='Write the title "X" in big letters.';
-  for(const prompt of [coverPrompt({name:'星空',desc:'连线'},edited),textCoverPrompt(material,edited)]){assert(prompt.startsWith(edited));assert(prompt.endsWith(COVER_LAYOUT_RULES),prompt);}
+  for(const [prompt,rules] of [[coverPrompt({name:'星空',desc:'连线'},edited),SCREENSHOT_LAYOUT_RULES],[textCoverPrompt(material,edited),COVER_LAYOUT_RULES]]){assert(prompt.startsWith(edited));assert(prompt.endsWith(rules),prompt);}
   for(const prompt of [COVER_PROMPT,TEXT_COVER_PROMPT])assert(!/Title:|write the title|add the title/i.test(prompt),'The defaults never ask for text in the picture');
   assert(coverPrompt({name:'星空',desc:'连线'}).includes('Title: "星空"'),'The author context is still given');
   assert.match(COVER_LAYOUT_RULES,/^Do not draw any text, letters, numbers, logos, watermarks or borders anywhere in the picture\. Keep the lower-left third of the picture simple and slightly darker: a title will be placed there afterwards\. Landscape, 16:10\.$/);
+  // The screenshot cover shows the work's own screen, words and all, in a window; nothing else carries text.
+  assert.match(SCREENSHOT_LAYOUT_RULES,/^Apart from what is inside the screenshot, do not draw any text, letters, numbers, logos or watermarks\. Keep the lower-left third of the picture empty and slightly darker: a title will be placed there afterwards\. Landscape, 16:10\.$/);
+  assert.match(COVER_PROMPT,/browser window/);assert.match(COVER_PROMPT,/faithful/);assert.match(COVER_PROMPT,/right side/);
 });
 
 test('a text cover reads the material the browser sends',async t=>{
