@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture,OWNER,OTHER,REVIEWER,handleAPI} from './helpers/router-fixture.mjs';
 import {readRuntimeAI} from '../lib/funtrack/runtime-config-service.mjs';
+import {DESCRIBE_SHOT_SYSTEM_PROMPT} from '../lib/funtrack/ai-prompts.mjs';
 const setup=(t,bindings={})=>fixture(t,{bindings:{FUNTRACK_ADMIN_IDS:REVIEWER,...bindings}});
 const inspect=(f,key='prompt.polish',before='')=>f.api('/api/operations/config/'+key+before,{owner:REVIEWER});
 const publish=(f,key,value,expectedRevision=0,extra={})=>f.api('/api/operations/config/'+key,{owner:REVIEWER,method:'POST',body:{value,expectedRevision,reason:'Local verified configuration change'},...extra});
@@ -10,7 +11,7 @@ const prompt='请以简洁、自然的中文解释作品的用途，只根据作
 
 test('configuration inherits deployment defaults and exposes no credentials; only administrators can read or publish',async t=>{
   const f=setup(t,{FUNTRACK_AI_POLISH_DAILY:'7',OPENAI_API_KEY:'test-sensitive-secret',FUNTRACK_AI_DISABLED:'cover'});
-  const data=await f.api('/api/operations/config',{owner:REVIEWER});assert.equal(data.status,200);assert.equal(data.configs.length,18);
+  const data=await f.api('/api/operations/config',{owner:REVIEWER});assert.equal(data.status,200);assert.equal(data.configs.length,20);
   assert(!JSON.stringify(data).includes('test-sensitive-secret'));assert(!data.configs.some(c=>/ADMIN|API_KEY/.test(c.key)));
   assert.equal(data.configs.find(c=>c.key==='limit.polish').effective,7);
   assert.equal(data.configs.find(c=>c.key==='enabled.cover').effective,false);
@@ -70,7 +71,7 @@ test('deployment kill switch wins and unexpected storage errors or invalid store
 test('0031 migration preserves existing works and controls, begins with no overrides',async t=>{
   const f=fixture(t,{through:30}),work=f.seed(),before=f.readWork(work.id);f.migrate();
   assert.deepEqual(f.readWork(work.id),before);assert.equal(f.count('ft_runtime_config'),0);assert.equal(f.count('ft_runtime_config_revisions'),0);
-  assert.equal((await readRuntimeAI(()=>f.db)).length,18);
+  assert.equal((await readRuntimeAI(()=>f.db)).length,20);
 });
 
 test('a deployment can switch off only the one-line description',async()=>{
@@ -92,4 +93,18 @@ test('describe configuration reuses deployment defaults, immutable history and a
   assert.equal((await publish(f,'prompt.describe','too short')).status,422);
   const saved=await publish(f,'prompt.describe',prompt);assert.equal(saved.config.revision,1);
   assert.equal((await inspect(f,'prompt.describe')).history[0].actorId,REVIEWER);
+});
+
+test('the screenshot description has its own prompt and switch; the description\'s deployment switch turns it off too',async t=>{
+  const f=setup(t,{FUNTRACK_AI_DISABLED:'describe'});
+  const data=await f.api('/api/operations/config',{owner:REVIEWER}),keys=data.configs.map(c=>c.key);
+  const shot=data.configs.find(c=>c.key==='enabled.describeShot'),prompt=data.configs.find(c=>c.key==='prompt.describeShot');
+  assert.equal(shot.type,'boolean');assert.equal(shot.default,true);assert.equal(shot.effective,false);assert.equal(shot.blockedByDeployment,true);
+  assert.equal(prompt.default,DESCRIBE_SHOT_SYSTEM_PROMPT);assert.equal(prompt.effective,DESCRIBE_SHOT_SYSTEM_PROMPT);
+  assert.equal(keys.indexOf('prompt.describeShot'),keys.indexOf('prompt.describe')+1,'Listed beside the description it belongs to');
+  assert.equal(keys.indexOf('enabled.describeShot'),keys.indexOf('enabled.describe')+1);
+  const open=setup(t);
+  assert.equal((await inspect(open,'enabled.describeShot')).config.effective,true);
+  const off=await publish(open,'enabled.describeShot',false);assert.equal(off.status,200);assert.equal(off.config.effective,false);
+  assert.equal((await inspect(open,'enabled.describe')).config.effective,true,'Turning the screenshot off leaves the description on');
 });
