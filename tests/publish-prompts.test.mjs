@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PROMPT_FACTS} from '../public/publish-prompts.js';
+import {agentPublishPrompt,publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PROMPT_FACTS} from '../public/publish-prompts.js';
 import {HTML_MAX_BYTES,setUploadCapabilities} from '../public/import-status.js';
 import {ASSET_TYPES} from '../public/folder-pack.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -10,6 +10,11 @@ import {SAVE_MAX_BYTES} from '../public/game-save-rules.js';
 import {HTML_MAX_BYTES as SERVER_HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
 import {REPOSITORY_LIMITS} from '../scripts/build-toolkit/limits.mjs';
 import {LIMITS} from '../scripts/repo-builder.mjs';
+import {NAME_MAX} from '../public/publication-fields.js';
+import {AGENT_HANDOFF} from '../public/agent-handoff-rules.js';
+import {COVER_MAX_BYTES} from '../public/cover-limits.js';
+import {CAPTURE_SIZE} from '../public/cover-capture-agent.js';
+import {PICKABLE_CATEGORIES} from '../public/work-categories.js';
 
 const MiB=1024*1024,chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
 const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
@@ -169,4 +174,49 @@ test('live capabilities change HTML/folder prompts but never GitHub build or dir
   setUploadCapabilities({enabled:false,maxBytes:100000000});mounted.refresh();assert.match(b.nodes.area.value,/不能超过 16 MB/);assert.doesNotMatch(b.nodes.area.value,/100 MB/);
   setUploadCapabilities({enabled:true,maxBytes:100000000});return b.press().then(()=>{assert.match(written[0],/100 MB/);mounted.dispose();});
  }finally{setUploadCapabilities(null);}
+});
+
+test('the Agent prompt packs like the HTML prompt and uploads with one safe curl command',()=>{
+  const code='tma_'+'A'.repeat(43),origin='https://trymecard.com';
+  const between=(text,from,to)=>text.slice(text.indexOf(from),text.indexOf(to));
+  try{
+    setUploadCapabilities({enabled:true,maxBytes:100000000});
+    for(const locale of ['zh-CN','en']){
+      const zh=locale==='zh-CN',text=agentPublishPrompt({code,origin},locale),html=publishPrompt('html',locale);
+      // Packing rules, sandbox and self-check are the HTML prompt's own, word for word.
+      for(const [from,to] of zh?[['一、先检查','二、只交付'],['三、沙箱里的限制','四、体验'],['五、交付前自检','做完后请告诉我']]:[['1. Check first','2. Deliver'],['3. Limits of the sandbox','4. Experience'],['5. Check before you deliver','When you finish']]){
+        const part=between(html,from,to).trim();assert(part.length>200,from);assert(text.includes(part.replace(/100 MB/g,'16 MB')),from);
+      }
+      // 16 MB is the server's limit; the larger live cap must not leak in.
+      assert(text.includes('16 MB')&&!text.includes('100 MB'),locale);
+      assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{|MiB/);
+      assert.equal(chinese.test(text),zh,locale);
+      for(const line of zh?['封面由我手动上传或用 AI 制作']:['I will upload a cover or create one with AI'])assert(!text.includes(line),line);
+      assert(text.includes(zh?'封面按第六步处理。':'Handle the cover as step 6 says.'));
+      assert(text.includes(zh?'请把这个项目发布到 TryMe（trymecard.com）。':'Publish this project to TryMe (trymecard.com).'));
+      assert(text.includes(zh?'第一步问完我再动手':'Ask me what step 1 asks before you change anything'));
+      // The command is one line and never lets curl read a text value as a file.
+      const lines=text.split('\n').filter(line=>line.startsWith('curl -sS')),command=lines[0];
+      assert.equal(lines.length,1);
+      assert(command.startsWith('curl -sS https://trymecard.com/api/agent/upload -H "Authorization: Bearer '+code+'"'));
+      assert(command.includes('-F "file=@index.html;type=text/html"'));
+      for(const key of ['name','desc','category'])assert(command.includes('--form-string "'+key+'='),key);
+      assert(command.includes('-F "cover=@cover.png;type=image/png"'));
+      assert.doesNotMatch(command,/-F "(?:name|desc|category)=/);
+      for(const word of ['image/jpeg','image/webp','curl.exe','--form-string'])assert(text.includes(word),word);
+      assert(text.includes('"ok":true'));
+      // The placeholders go, brackets and all; the Agent reads the English line of an error.
+      assert(text.includes(zh?'把方括号连同里面的内容一起换掉':'Replace each [placeholder], brackets included'),locale);
+      assert(!text.includes(zh?'把方括号里的内容换掉':'Replace everything in square brackets'),locale);
+      assert(text.includes(zh?'按 message 改好再传':'fix what its messageEn says'),locale);
+      // Every number comes from its constant.
+      for(const fact of [`${NAME_MAX} `,Math.floor(COVER_MAX_BYTES/1e6)+' MB',CAPTURE_SIZE.width+'×'+CAPTURE_SIZE.height,AGENT_HANDOFF.codeHours+(zh?' 小时':' hours'),...PICKABLE_CATEGORIES.map(c=>c.id)])assert(text.includes(fact),fact);
+      assert.equal(NAME_MAX,80);assert.equal(AGENT_HANDOFF.codeHours,2);assert.deepEqual(PICKABLE_CATEGORIES.map(c=>c.id).sort(),['game','website']);
+      assert(text.includes(zh?'内嵌了哪些资源，以及上传返回的结果':'the result the upload returned'));
+      assert(text.includes(zh?'不要把它写进项目文件或提交到仓库':'Do not write it into project files or commit it to a repository'));
+    }
+  }finally{setUploadCapabilities(null);}
+  assert.equal(agentPublishPrompt({code,origin}),agentPublishPrompt({code,origin},'zh-CN'));
+  // The existing prompts keep their cover line.
+  assert.match(publishPrompt('html','zh-CN'),/封面由我手动上传或用 AI 制作。/);assert.match(publishPrompt('html','en'),/I will upload a cover or create one with AI\./);
 });

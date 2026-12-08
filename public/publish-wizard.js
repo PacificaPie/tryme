@@ -9,7 +9,7 @@ registerMessages({
  '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
  '外链封面已保存，可以查看作品的展示效果。':'Your website cover is saved. Review how your work appears.',
  '请先选择作品文件。':'Choose your work file first.','请先完成仓库导入。':'Finish importing the repository first.',
- '请先选择作品文件夹。':'Choose your work folder first.','请填写完整的作品网址。':'Enter a complete work URL.','请填写作品名称。':'Enter a work name.','请填写一句介绍。':'Add a short description.','请选择作品类型。':'Choose a work type.',
+ '请先选择作品文件夹。':'Choose your work folder first.','等 Agent 传上来，或者改成自己上传。':'Wait for your Agent to upload it, or switch to uploading it yourself.','请填写完整的作品网址。':'Enter a complete work URL.','请填写作品名称。':'Enter a work name.','请填写一句介绍。':'Add a short description.','请选择作品类型。':'Choose a work type.',
 });
 // A work comes from a file, a folder packed into one file, a GitHub project, or
 // a link to a site that is already live somewhere else.
@@ -26,9 +26,11 @@ export function normalizePublishDraft(draft){
 }
 // A link needs a complete address, a GitHub import a finished import, and every
 // other source a selected file, so a source this page does not know can never
-// pass as "nothing to check".
-export function publishStepIssue(step,{source,file,ready,url,name,desc,category}){
+// pass as "nothing to check". With 交给 Agent the first step waits for the Agent's upload,
+// which the page loads and leaves as a file upload.
+export function publishStepIssue(step,{via,source,file,ready,url,name,desc,category}){
  if(step===0){
+  if(via==='agent')return {field:'agent-panel',message:'等 Agent 传上来，或者改成自己上传。'};
   if(source==='github'){if(!ready)return {field:'github-url',message:'请先完成仓库导入。'};}
   else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
   else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
@@ -50,8 +52,8 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const panels=Array.from({length:last+1},(_,i)=>{const p=document.createElement('section');p.className='publish-panel';p.dataset.step=i;p.setAttribute('aria-label',t(labels[i]));stage.append(p);return p;});
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
- move(0,[form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
- move(1,[field('publish-name'),field('publish-desc'),field('publish-category')]);
+ move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
+ move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category')]);
  const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
  // The cover slot itself is mounted by the page into the body of this section; the upload input,
@@ -72,10 +74,13 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(last,step+1));}
  const previous=()=>{if(!getState().pending){onError('');show(Math.max(0,step-1));}};
  const enter=event=>{if(step<last){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(let index=0;index<=last;index++)if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
- function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);submit.textContent=t(state.pending?'正在发布…':'确认并发布');}
+ // 交给 Agent has nothing to go on with on the first step: the page moves on by itself once the work arrives.
+ function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);next.hidden=step===last||step===0&&state.via==='agent';submit.textContent=t(state.pending?'正在发布…':'确认并发布');}
+ // A step chosen by the page rather than by 下一步, landing on the first earlier step that is not done.
+ function goTo(target){const state=getState();let index=Math.max(0,Math.min(last,Number(target)||0));for(let i=0;i<index;i++)if(publishStepIssue(i,state)){index=i;break;}show(index);}
  back.addEventListener('click',previous);next.addEventListener('click',advance);form.addEventListener('submit',enter,true);
  // A saved later step is only restored if its earlier requirements still hold.
  for(let i=0;i<step;i++)if(publishStepIssue(i,getState())){step=i;break;}
  show(step,false);
- return {refresh,dispose(){disposed=true;back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
+ return {refresh,goTo,dispose(){disposed=true;back.removeEventListener('click',previous);next.removeEventListener('click',advance);form.removeEventListener('submit',enter,true);}};
 }

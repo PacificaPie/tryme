@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureDocument,acceptResult,toCoverFile,createServerCapture,shotDataURL,loadFrame,CAPTURE_MESSAGES,SHOT_MAX_CHARS} from '../public/capture-window.js';
+import {captureDocument,acceptResult,toCoverFile,createServerCapture,shotDataURL,loadFrame,openCaptureWindow,CAPTURE_MESSAGES,SHOT_MAX_CHARS} from '../public/capture-window.js';
 import {t,setLocale,getLocale} from '../public/i18n.js';
 
 const png=(w=1200,h=750)=>{const b=new Uint8Array(33);b.set([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);new DataView(b.buffer).setUint32(16,w);new DataView(b.buffer).setUint32(20,h);return 'data:image/png;base64,'+Buffer.from(b).toString('base64');};
@@ -173,4 +173,43 @@ test('every string of the capture window has an English translation',()=>{
     for(const key of keys)assert.doesNotMatch(t(key),/[　-〿㐀-鿿＀-￯]/,key);
     assert.equal(t('正在截第一屏…'),'Capturing the first screen…');
   }finally{setLocale(previous);}
+});
+
+// Enough of a page for the window to build itself and load the work into its frame.
+function fakePage(){
+  class El{
+    constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.parentNode=null;this.attrs={};this.dataset={};this.style={};this.hidden=false;this.textContent='';this.listeners={};this.className='';}
+    setAttribute(name,value){this.attrs[name]=String(value);}
+    append(...nodes){for(const node of nodes){node.remove();node.parentNode=this;this.children.push(node);}}
+    replaceChildren(...nodes){[...this.children].forEach(node=>node.remove());this.append(...nodes);}
+    remove(){if(this.parentNode)this.parentNode.children.splice(this.parentNode.children.indexOf(this),1);this.parentNode=null;}
+    addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
+    removeEventListener(type,fn){this.listeners[type]=(this.listeners[type]||[]).filter(item=>item!==fn);}
+    focus(){}showModal(){this.open=true;}close(){this.open=false;(this.listeners.close||[]).forEach(fn=>fn());}
+  }
+  const saved={document:globalThis.document,window:globalThis.window,location:globalThis.location},body=new El('body');
+  Object.assign(globalThis,{document:{body,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},window:{addEventListener(){},removeEventListener(){}},location:{origin:'https://trymecard.com'}});
+  const find=(node,test)=>test(node)?node:node.children.map(child=>find(child,test)).find(Boolean)||null;
+  return {body,find,restore(){Object.assign(globalThis,saved);}};
+}
+test('先玩一下 opens the same window over the work under its own title, shutter included',async()=>{
+  const page=fakePage(),previous=getLocale();
+  try{
+    const file=new File(['<!doctype html><canvas></canvas>'],'game.html',{type:'text/html'});
+    const opened=async options=>{const view=openCaptureWindow({mode:'frame',file,onUse(){},...options});await new Promise(resolve=>setImmediate(resolve));
+      return {view,heading:page.find(view.dialog,node=>node.tagName==='H2'),frame:page.find(view.dialog,node=>node.tagName==='IFRAME'),shutter:page.find(view.dialog,node=>node.className==='capture-shutter')};};
+    const play=await opened({title:'先玩一下'});
+    assert.equal(play.heading.textContent,'先玩一下');assert.equal(play.frame.title,'先玩一下');
+    assert.ok(play.shutter);assert.equal(play.shutter.hidden,false);
+    play.view.close();assert.equal(page.body.children.length,0);
+    // Without a title it is still 从作品里截一张.
+    const capture=await opened({});
+    assert.equal(capture.heading.textContent,'从作品里截一张');assert.equal(capture.frame.title,'从作品里截一张');
+    capture.view.close();
+    setLocale('en');
+    assert.equal(t('先玩一下'),'Try it first');
+    const english=await opened({title:'先玩一下'});
+    assert.equal(english.heading.textContent,'Try it first');assert.equal(english.frame.title,'Try it first');
+    english.view.close();
+  }finally{setLocale(previous);page.restore();}
 });

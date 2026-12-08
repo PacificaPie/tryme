@@ -8,6 +8,11 @@
 import { t, getLocale, registerMessages } from './i18n.js';
 import { HTML_MAX_BYTES, uploadMaxBytes } from './import-status.js';
 import { SAVE_MAX_BYTES } from './game-save-rules.js';
+import { NAME_MAX } from './publication-fields.js';
+import { AGENT_HANDOFF } from './agent-handoff-rules.js';
+import { COVER_MAX_BYTES } from './cover-limits.js';
+import { CAPTURE_SIZE } from './cover-capture-agent.js';
+import { PICKABLE_CATEGORIES } from './work-categories.js';
 
 const MiB = 1024 * 1024;
 export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
@@ -84,10 +89,10 @@ const quality = {
 
 const experience = {
   'zh-CN': f => `- 电脑和手机都要能用：在 1280×800 的电脑窗口和 390×844 的手机竖屏里都能完整显示、正常操作，支持触摸。
-- 打开后的第一屏就要有内容，并且有明确的开始方式。封面由我手动上传或用 AI 制作。
+- 打开后的第一屏就要有内容，并且有明确的开始方式。${f.cover??'封面由我手动上传或用 AI 制作。'}
 - （可选）一局结束时调用一次 window.funtrack?.complete({ score: 分数, label: "一句话结果" })，TryMe 会记录这次结果并显示分数。在本地直接打开时没有这个对象，所以要用 ?. 。`,
   en: f => `- It must work on desktop and phone: fully visible and usable in a 1280×800 desktop window and on a 390×844 portrait phone screen, with touch support.
-- The first screen must show content and a clear way to start. I will upload a cover or create one with AI.
+- The first screen must show content and a clear way to start. ${f.cover??'I will upload a cover or create one with AI.'}
 - Optional: when a round ends, call window.funtrack?.complete({ score: number, label: "one-line result" }) once. TryMe records the result and shows the score. The object does not exist when the file is opened locally, hence the ?. .`,
 };
 
@@ -164,6 +169,73 @@ ${experience.en(f)}
 ${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'Read the file\'s actual size in bytes.'})}
 
 ${report.en('which assets you embedded')}`,
+  },
+  // The creator copies this one into an Agent on their own computer; it packs the work as the html prompt does and uploads it with curl.
+  agent: {
+    'zh-CN': f => `请把这个项目发布到 TryMe（${f.host}）。先按一到五整理成一个 HTML 文件，再按六上传。第一步问完我再动手，交付前逐项自检。
+
+${check['zh-CN'](f)}
+
+二、只交付一个文件
+- 所有 CSS 写进 <style>，所有 JavaScript 写进页面里的 <script>，图片、字体、音频、视频都转成 data: 地址（base64）内嵌。
+- 不要引用任何其他文件、外部网址、CDN 或在线字体。
+- 文件用 UTF-8 编码，以 <!doctype html> 开头，文件名用 index.html。
+- 最终 HTML 文件不能超过 ${f.limit}。${f.units}
+${quality['zh-CN']}
+
+三、沙箱里的限制
+${sandbox['zh-CN'](f)}
+
+四、体验
+${experience['zh-CN']({...f,cover:'封面按第六步处理。'})}
+
+五、交付前自检
+${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML 文件。',measure:'看文件的实际字节数，'})}
+
+六、上传到 TryMe
+- 准备三项文字：作品名（不超过 ${f.nameMax} 字）、一句话介绍（一句话，${f.descWords} 字以内，说清楚这是什么、怎么玩）、分类（${f.categories.map(id=>`${id === 'game' ? '游戏' : '网站'}填 ${id}`).join('，')}）。
+- 可选：截一张 ${f.cover_size} 的封面图（PNG、JPEG 或 WebP，不超过 ${f.coverLimit}）。做不到就跳过，我会在网页上选封面。
+- 运行下面这一行命令上传（Windows 请把 curl 换成 curl.exe）：
+
+${f.command}
+
+把方括号连同里面的内容一起换掉；没有封面就删掉最后一个 -F。封面是 JPEG 或 WebP 时，把 cover.png 和 type 一起改成 cover.jpg、image/jpeg 或 cover.webp、image/webp；type 要和图片的真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
+- 返回 "ok":true 就是传好了，把结果告诉我。返回 error 时按 message 改好再传，同一个码可以再试。
+- 这个码 ${f.codeHours} 小时内有效，传成功一次就失效。不要把它写进项目文件或提交到仓库。
+
+${report['zh-CN']('内嵌了哪些资源，以及上传返回的结果')}`,
+    en: f => `Publish this project to TryMe (${f.host}). First turn it into one HTML file following steps 1 to 5, then upload it as step 6 says. Ask me what step 1 asks before you change anything, and run every check before you deliver.
+
+${check.en(f)}
+
+2. Deliver a single file
+- Put all CSS in <style>, all JavaScript in <script> elements inside the page, and embed images, fonts, audio and video as data: URLs (base64).
+- Do not refer to any other file, external URL, CDN or web font.
+- Encode the file as UTF-8, begin it with <!doctype html>, and name it index.html.
+- The final HTML file must not exceed ${f.limit}. ${f.units}
+${quality.en}
+
+3. Limits of the sandbox
+${sandbox.en(f)}
+
+4. Experience
+${experience.en({...f,cover:'Handle the cover as step 6 says.'})}
+
+5. Check before you deliver
+${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'Read the file\'s actual size in bytes.'})}
+
+6. Upload to TryMe
+- Prepare three texts: the work's name (at most ${f.nameMax} characters), a one-sentence description (one sentence, within ${f.descWords} characters, saying what it is and how to play), and the category (${f.categories.map(id=>`${id === 'game' ? 'a game' : 'a website'}: ${id}`).join('; ')}).
+- Optional: capture a ${f.cover_size} cover image (PNG, JPEG or WebP, at most ${f.coverLimit}). Skip it if you cannot; I will choose a cover on the web page.
+- Run this single command to upload (on Windows, replace curl with curl.exe):
+
+${f.command}
+
+Replace each [placeholder], brackets included; if there is no cover, delete the last -F. For a JPEG or WebP cover, change cover.png and the type together to cover.jpg and image/jpeg, or cover.webp and image/webp; the type must match the real format of the image. Text goes in with --form-string, so a value starting with @ or < is never read as a file.
+- "ok":true means it is uploaded; tell me the result. If it returns an error, fix what its messageEn says and upload again; the same code can be tried again.
+- This code is valid for ${f.codeHours} hours and stops working after one successful upload. Do not write it into project files or commit it to a repository.
+
+${report.en('which assets you embedded, and the result the upload returned')}`,
   },
   folder: {
     'zh-CN': f => `请把这个项目整理成一个可以上传到 TryMe 的静态文件夹。我会在 TryMe 的发布页选择这个文件夹，浏览器会自动把里面的文件合并成一个 HTML，再放进不能联网的沙箱里运行。请按下面的顺序做：第一步问完我再动手，交付前逐项自检。
@@ -306,6 +378,22 @@ export function publishPrompt(source, locale = getLocale()) {
   const limit=`${Math.floor(bytes/1000000)} MB`;
   const units=locale==='en'?'1 MB is 1,000,000 bytes.':'1 MB 按 1,000,000 字节算。';
   return (set[locale] || set['zh-CN'])({...PROMPT_FACTS,limit,units});
+}
+
+// The prompt an Agent runs on the creator's computer: the packing rules of the
+// HTML prompt plus one curl command that uploads to this site with a one-time code.
+// The limit is the server's own 16 MB, never the larger live upload cap.
+export function agentPublishPrompt({ code, origin }, locale = getLocale()) {
+  const base = new URL(origin), en = locale === 'en';
+  const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`, '-F "file=@index.html;type=text/html"',
+    ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', '[game or website]']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', '[game 或 website]']])
+      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "cover=@cover.png;type=image/png"'].join(' ');
+  return (prompts.agent[en ? 'en' : 'zh-CN'])({
+    ...PROMPT_FACTS, host: base.host, command, nameMax: NAME_MAX, descWords: 40, codeHours: AGENT_HANDOFF.codeHours,
+    limit: `${Math.floor(HTML_MAX_BYTES / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,
+    cover_size: `${CAPTURE_SIZE.width}×${CAPTURE_SIZE.height}`, categories: PICKABLE_CATEGORIES.map(category => category.id),
+    units: en ? '1 MB is 1,000,000 bytes.' : '1 MB 按 1,000,000 字节算。',
+  });
 }
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

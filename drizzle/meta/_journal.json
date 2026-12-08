@@ -232,6 +232,13 @@
       "when": 1796590800033,
       "tag": "0033_work_view_index",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796590800034,
+      "tag": "0034_agent_handoffs",
+      "breakpoints": true
     }
   ]
 }

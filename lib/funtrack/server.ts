@@ -7,10 +7,11 @@ import { createCardFeedService } from './card-feed-service.mjs';
 import { createMixedFeedService } from './mixed-feed-service.mjs';
 import { createOnboardingService } from './onboarding-service.mjs';
 import { createPublishDraftService, publicationChoices } from './publish-draft-service.mjs';
+import { createAgentHandoffService } from './agent-handoff-service.mjs';
 import { captureVideoPreview } from './video-preview-capture.mjs';
 import { createNotificationService } from './notification-service.mjs';
 import { env } from 'cloudflare:workers';
-import { PUBLICATION_MAX_BYTES } from './limits.mjs';
+import { PUBLICATION_MAX_BYTES, NAME_MAX, DESC_MAX } from './limits.mjs';
 import { createCoverDraftService } from './cover-draft-service.mjs';
 import { captureExternalCover } from './external-cover-capture.mjs';
 import { createEmbedCheck } from './external-embed.mjs';
@@ -45,7 +46,7 @@ type Row = Record<string, any>;
 type User = { id: string; name: string; email: string };
 const iso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
-const bindings = () => env as unknown as { DB?: D1Database; BUCKET?: R2Bucket; BROWSER?: Fetcher; FUNTRACK_AUTO_COVER_ENABLED?: string; FUNTRACK_VIDEO_PREVIEW_ENABLED?: string; FUNTRACK_COVER_REVIEW_ENABLED?: string; FUNTRACK_PREPUBLISH_MEDIA_REQUIRED?: string };
+const bindings = () => env as unknown as { DB?: D1Database; BUCKET?: R2Bucket; BROWSER?: Fetcher; FUNTRACK_AUTO_COVER_ENABLED?: string; FUNTRACK_VIDEO_PREVIEW_ENABLED?: string; FUNTRACK_COVER_REVIEW_ENABLED?: string; FUNTRACK_PREPUBLISH_MEDIA_REQUIRED?: string; FUNTRACK_AGENT_PUBLISH_ENABLED?: string; APP_ORIGIN?: string };
 function db(): D1Database { const d=bindings().DB; if(!d)throw new ApiError(503,'STORAGE_UNAVAILABLE','数据库暂不可用'); return d; }
 function bucket(): R2Bucket { const b=bindings().BUCKET; if(!b)throw new ApiError(503,'STORAGE_UNAVAILABLE','文件存储暂不可用'); return b; }
 const sql=(query:string,...values:any[])=>db().prepare(query).bind(...values);
@@ -205,6 +206,9 @@ const publishDrafts=createPublishDraftService({db,bucket,putObject:storageBudget
  configured:(kind:string='')=>typeof bindings().BROWSER?.fetch==='function'&&(kind==='cover'?bindings().FUNTRACK_COVER_REVIEW_ENABLED:bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED)==='1',
  captureCover:(content:string,options:{source:string;waitMs:number})=>options.source==='html'?captureHostedHTML(bindings().BROWSER,content,{settleMs:options.waitMs}):captureExternalCover(bindings().BROWSER,content,options),
  captureVideo:(content:string)=>captureVideoPreview(bindings().BROWSER,content)});
+const agentHandoffs=createAgentHandoffService({db,bucket,putObject:storageBudget.put,readForm:readPublicationForm,hash,
+ enabled:()=>bindings().FUNTRACK_AGENT_PUBLISH_ENABLED==='1',
+ origin:(request:Request)=>bindings().APP_ORIGIN||new URL(request.url).origin});
 const duplicates=createDuplicateService({db});
 const recommendations=createRecommendationService({db,bodyJSON});
 const handleDiscoveryAPI=createDiscoveryService({db,ownWork,getWork,workJSON,bodyJSON});
@@ -223,7 +227,7 @@ const handleVersionAPI=createVersionService({db,bucket,putObject:storageBudget.p
 async function publish(request:Request,user:User) {
   const key=eventId(request.headers.get('idempotency-key'));
   const form=await readPublicationForm(request);
-  const name=requiredText(form.get('name'),'作品名',80),description=requiredText(form.get('desc'),'作品简介',500);
+  const name=requiredText(form.get('name'),'作品名',NAME_MAX),description=requiredText(form.get('desc'),'作品简介',DESC_MAX);
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
   const category=form.has('category')?workCategory(form.get('category')):'other';
   const url=source==='url'?safeURL(form.get('url')):null;
@@ -507,12 +511,15 @@ export async function handleAPI(request:Request) {
     // Sites keeps its platform-owned sign-in; no secret is exposed here.
     if(request.method==='GET'&&new URL(request.url).pathname==='/api/auth/config')return json({provider:'sites',configured:true,signInPath:'/signin-with-chatgpt',signOutPath:'/signout-with-chatgpt'});
     const workerResponse=await handleBuildWorker(request);if(workerResponse)return workerResponse;
+    // The one-time code is its own credential, like the build worker's secret: no login or same-site check.
+    const agentUploadResponse=await agentHandoffs.upload(request);if(agentUploadResponse)return agentUploadResponse;
     const publicResponse=await publicSharing.api(request);if(publicResponse)return publicResponse;
     const feedResponse=await publicFeedAPI(request);if(feedResponse)return feedResponse;
     const avatarResponse=await creators.publicAvatar(request);if(avatarResponse)return avatarResponse;
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
+    const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     const operationsResponse=await operations.handle(request,user);if(operationsResponse)return operationsResponse;
     const cardFeedResponse=await cardFeed.handle(request,user);if(cardFeedResponse)return cardFeedResponse;
     const cardCoverResponse=await cardCovers.handle(request,user);if(cardCoverResponse)return cardCoverResponse;

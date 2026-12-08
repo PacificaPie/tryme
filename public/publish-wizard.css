@@ -47,6 +47,24 @@
 .publish-prompts-text{margin-top:10px;font-size:13px;color:var(--text-secondary)}.publish-prompts-text summary{padding:6px 0;cursor:pointer}
 .publish-prompts-text textarea{display:block;box-sizing:border-box;width:100%;min-height:220px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
 @media(max-width:540px){.publish-prompts-head{flex-direction:column;align-items:stretch}.publish-prompts-head .button,.folder-panel-actions .button,.folder-choice .button{min-height:44px}.folder-choice select{flex-basis:100%;min-height:44px}}
+/* 交给 Agent (publish-agent.js): the prompt block's frame, with the code's state on the last line. */
+.publish-agent{margin:4px 0 24px;padding:16px;border:1px solid var(--border);border-radius:12px}
+.publish-agent-intro,.publish-agent-note{margin:0;font-size:13px;line-height:1.7;color:var(--text-secondary)}.publish-agent-note{margin-top:10px}
+.publish-agent-actions{display:flex;justify-content:flex-end;margin-top:10px}.publish-agent-actions .button,.publish-agent-renewal .button{flex:none;min-height:36px;white-space:nowrap}
+.publish-agent-renewal{display:flex;gap:10px;align-items:flex-start;margin-top:12px}
+/* Touch screens force textareas to 16px (interaction.css), so the short paste grows to fit where it can. */
+.publish-agent-renewal textarea{flex:1;min-width:0;min-height:0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--text);font:12px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;field-sizing:content}
+.publish-agent-state{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:14px 0 0;font-size:13px;line-height:1.6;color:var(--text)}
+.publish-agent-left{color:var(--text-secondary)}.publish-agent-left:empty{display:none}.publish-agent-state .button{margin-left:auto}
+.publish-agent[data-state="waiting"] [data-agent-state]:before,.publish-agent-loading:before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:currentColor;vertical-align:1px;animation:publish-pulse 1.4s ease-in-out infinite}
+.publish-agent-loading{margin:0;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--soft);font-size:13px;line-height:1.6}
+.publish-agent-pending,.publish-agent-ready{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--soft);font-size:13px;line-height:1.6}
+.publish-agent-pending p,.publish-agent-ready p{margin:0;min-width:0;overflow-wrap:anywhere}.publish-agent-pending .button,.publish-agent-ready .button{flex:none;white-space:nowrap}
+/* On the page (site.js): the choice above the sources, named for screen readers only; the waiting upload's note above it; the details step's note. */
+.publish-via{border:0;padding:0;min-width:0}.publish-via legend{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#agent-pending{margin:0 0 20px}.publish-agent-ready{margin:0 0 24px}
+@media(max-width:540px){.publish-agent-actions .button,.publish-agent-renewal .button,.publish-agent-state .button,.publish-agent-pending .button,.publish-agent-ready .button{min-height:44px}.publish-agent-actions .button{flex:1}.publish-agent-renewal,.publish-agent-pending,.publish-agent-ready{flex-direction:column;align-items:stretch}}
+@media(prefers-reduced-motion:reduce){.publish-agent [data-agent-state]:before,.publish-agent-loading:before{animation:none!important}}
 
 /* The one-line description the site wrote from the work (publish-desc.js): grey until the creator is in the field.
    It is real text, so it is sent as it is if they publish without touching it. */

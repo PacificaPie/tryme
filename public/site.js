@@ -57,15 +57,16 @@ import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL,
 import {setUploadCapabilities,uploadSizeHint} from './import-status.js';
 // Keep authoring tools out of the browsing module graph. Load only the route's tools;
 // the route-number check below prevents a late import from mounting a departed page.
-let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts,
+let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES,
+  mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia,
   publishAiCoverMarkup, mountPublishAi, fitCoverFile, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
   mountAnalytics, renderVersioning, renderWorkEdit;
 let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
 async function loadRouteTools(path){
   try{
     if(path==='/publish'){
-      const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
-      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+      const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-agent.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
+      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
     }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
     else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
     else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
@@ -126,6 +127,15 @@ async function api(path, options={}) {
   if(path==='/api/me'&&response.ok){assertAuthAccount(data.user?.id);if(data.user)data.user.canOperate=Boolean(data.canOperate);}
   if(!response.ok){const error=new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);for(const field of ['current','existingWork','existingVersion'])if(data.error?.[field])error[field]=data.error[field];throw error;}
   return data;
+}
+// 交给 Agent: the work and its cover come back as files, asked for as this account like every other request.
+// A refusal is JSON, as from api().
+async function agentDownload(path){
+  const owner=draftOwner,headers={...await authHeaders(owner)};if(owner)headers['X-Funtrack-Expected-User']=owner;
+  let response;try{response=await fetch(path,{headers,credentials:'same-origin',cache:'no-store'});}catch(error){throw transportError(error);}
+  if(response.ok){try{return await response.blob();}catch(error){throw transportError(error);}}
+  let data;try{data=await response.json();}catch{throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
+  throw new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);
 }
 const notificationCenter=createNotificationCenter({header:$('#notification-entry'),api,esc,notify,onSessionChanged:()=>{me=null;authChecked=false;identity();}});
 const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner});
@@ -316,7 +326,7 @@ async function renderRoute(options={}){
     else if(r.path==='/favorites')renderFavorites(number);
     else if(r.path==='/cards')await renderCards(number);
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
-    else if(r.path==='/publish')renderPublish(number);
+    else if(r.path==='/publish')renderPublish(number,r);
     else if(r.path.startsWith('/published/'))await renderPublished(r,number);
     else if(/^\/studio\/works\/[^/]+\/discovery$/.test(r.path))await renderDiscoverySettings(r,publicationHelpers(number));
     else if(/^\/studio\/works\/[^/]+\/edit$/.test(r.path))await renderWorkEdit(r,{api,esc,owner:me.id,fileStore,signinURL,notify,go,isCurrent:()=>number===routeNumber,render:html=>applyHTML(html,number),onChanged:()=>clearDiscovery()});
@@ -508,6 +518,7 @@ function refreshPublishState(){
   $('#publish-error').textContent=t(publishError||(d.source==='github'&&build?.status==='failed'?importErrorText(build):''));
   const related=$('#publish-related');if(related){let repository='';try{const u=new URL(d.githubURL);if(u.hostname==='github.com')repository=u.pathname.replace(/^\/|\/$/g,'').replace(/\.git$/i,'').toLowerCase();}catch{}const matches=d.source==='github'&&repository?publishRelatedWorks.filter(w=>w.source==='html'&&w.build?.repository?.toLowerCase()===repository):[];related.hidden=!matches.length;related.innerHTML=matches.length?`<summary>${t('已有同源作品')}</summary><div>${matches.slice(0,5).map(w=>`<a class="text-link" href="#/studio/works/${encodeURIComponent(w.id)}/update">${esc(t('更新 {name}',{name:w.name}))}</a>`).join('')}</div>`:'';}
   const actions=$('#publish-recovery');if(actions){actions.innerHTML=publishFailure&&publishError===publicationFailureMessage(publishFailure)?publicationFailureActions(publishFailure,{esc}):'';actions.hidden=!actions.innerHTML;}
+  // Last, so 交给 Agent (renderPublish) can stand in for the source blocks set above.
   publishWizard?.refresh();
 }
 async function pollGithubBuild(){
@@ -527,16 +538,20 @@ async function cancelGithubBuild(){
   catch(error){if(owner===draftOwner)publishError=error.message;}
   finally{buildCancelPending=false;refreshPublishState();}
 }
-function renderPublish(number){
+function renderPublish(number,r){
   const d=publishDraft;
   if(d.media&&!d.upload)d.key=uid(); // Media choices changed; keep the upload ID, renew the publication request.
   // Retire source-bound automatic cover files from old drafts; keep manually chosen files.
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
   if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works">${t("← 我的作品")}</a>${head(t("发布作品"))}
     <form id="publish-form" class="form">
+      <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required${d.autoDesc&&d.desc===d.autoDesc?` class="${SUGGESTED_CLASS}"`:''}>${esc(d.desc)}</textarea><p id="publish-desc-status" class="publish-desc-status" role="status" aria-live="polite"></p></div>
       <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
+      <div id="agent-pending" hidden></div>
+      <fieldset id="publish-via" class="field publish-via" hidden><legend>${t('上传方式')}</legend><div class="segmented">${[['self',t('自己上传')],['agent',t('交给 Agent')]].map(([value,label])=>`<label><input type="radio" name="via" value="${value}">${label}</label>`).join('')}</div></fieldset>
+      <section id="agent-panel" tabindex="-1" hidden></section>
       <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除文件")}" hidden>${t("移除")}</button></div></div>
@@ -551,10 +566,13 @@ function renderPublish(number){
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
+  // 交给 Agent appears once the server says it is on. Until then, and whenever it is off, the page is the form it always was.
+  publishDraft.via=draftVia(publishDraft);
+  let agentEnabled=false,agentPanel=null,agentPending=null,agentLoading=false,agentNotice=false,pendingShown='';
   publishUploadDraft=mountPublishDraft($('#publish-upload-status'),{api,signinURL,saved:publishDraft.upload||publishDraft.media,onPersist:value=>{publishDraft.upload=value;delete publishDraft.media;savePublish();},onChange:()=>refreshPublishState()});
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
-  const selectGameFile=async(file,pack=null)=>{publishDesc?.invalidate();githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
+  const selectGameFile=async(file,pack=null)=>{publishDesc?.invalidate();githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;delete publishDraft.fromAgent;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
@@ -566,6 +584,7 @@ function renderPublish(number){
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
     if(event.target.name==='url'&&publishDraft.coverSourceURL){coverFile=null;delete publishDraft.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');}
     if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
+    if(event.target.name==='source')delete publishDraft.fromAgent;
     publishDraft[event.target.name]=event.target.value;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();if(event.target.name==='source'){pollGithubBuild();if(event.target.value==='github')publishAvailability?.refresh();}
   });
   $('#game-file').addEventListener('change',async event=>{
@@ -576,11 +595,11 @@ function renderPublish(number){
   $('#publish-url').addEventListener('change',()=>void suggestTitle());
   $('#publish-url').addEventListener('change',suggestDescFromLink);
   $('#game-file-remove').addEventListener('click',async()=>{
-    if(publishPending||githubPending)return;publishDesc?.invalidate();githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
+    if(publishPending||githubPending)return;publishDesc?.invalidate();githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;delete publishDraft.fromAgent;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();
   });
   // The cover slot's 「换一张」 clears the cover.
   const removeCover=async()=>{
-    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file').value='';refreshCoverPreview();savePublish();refreshPublishState();await fileStore('delete','cover');
+    if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file',form).value='';refreshCoverPreview();savePublish();refreshPublishState();await fileStore('delete','cover');
   };
   $('#github-read').addEventListener('click',importGithub);$('#build-cancel').addEventListener('click',cancelGithubBuild);pollGithubBuild();
   $('#publish-import-availability').addEventListener('click',event=>{
@@ -624,7 +643,7 @@ function renderPublish(number){
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
     getCoverSource:shootWork});
-  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
   const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending,ai:aiCover});
@@ -634,6 +653,14 @@ function renderPublish(number){
   // A drawing takes about half a minute; focus only returns to the slot if the creator has not moved on.
   const focusIfStill=fallback=>{const active=document.activeElement;if(!active||active===document.body||slotRoot.contains(active))focusCoverSlot(fallback);};
   let captureWindow=null;
+  // The cover slot's capture and 「先玩一下」 open the same window over the work.
+  // A shot is only used for the work the window was opened for, and never while publishing.
+  const openCapture=({mode,file,link,title})=>{
+    const opened=sourceKey(),work=publishFile;
+    captureWindow=openCaptureWindow({mode,file,link,title,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
+      returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
+      onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
+  };
   const coverSlot=mountCoverSlot(slotRoot,{getState:coverSlotState,
     onUpload:()=>$('#cover-file').click(),
     onDropFile:file=>{void useCoverFile(file);focusCoverSlot();},
@@ -643,19 +670,72 @@ function renderPublish(number){
     onAiDiscard:()=>{publishAi.cover?.discard();focusCoverSlot('ai');},
     onCapture:()=>{
       const source=publishSource(),mode=captureMode(source);if(!mode||publishPending||githubPending)return;
-      // A shot is only used for the work the window was opened for, and never while publishing.
-      const opened=sourceKey(),work=publishFile;
       // A work at an address is opened and shared by the creator (or pasted); the server's first screen is there on request.
-      captureWindow=openCaptureWindow({mode:source.source==='url'?'site':mode,file:source.file,link:source.url,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
-        returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
-        onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
+      openCapture({mode:source.source==='url'?'site':mode,file:source.file,link:source.url});
     }});
   let coverSlotShown=JSON.stringify(coverSlotState());
   refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
-  // The source step also holds the folder and prompt blocks, so one handle
+  // 交给 Agent (publish-agent.js). What the Agent uploaded is downloaded and claimed before anything here changes, then takes
+  // the paths a chosen file, typed text and an uploaded cover take. Its words are the creator's own, so nothing suggests over them.
+  const checkPending=()=>api('/api/agent/handoffs').then(({pending})=>{if($('#publish-form')!==form)return;agentPending=pending||null;refreshPublishState();},()=>{});
+  // panel: the waiting panel handed it over and already says it is loading; otherwise the page says so.
+  const loadAgentWork=async(id,{panel=false}={})=>{
+    if(agentLoading||publishPending)return;
+    const owner=draftOwner;agentLoading=true;agentNotice=!panel;refreshPublishState();
+    // Only this page and account. One the creator has left (another route, a newer publish page, another
+    // account) claims nothing, and never writes the shared draft or shows its error on the page now open.
+    const here=()=>$('#publish-form')===form&&owner===draftOwner;
+    try{
+      // null: the creator left before the claim. Otherwise claimed, so its code is used up: 交给 Agent must not bring it back in this tab.
+      const received=await receiveHandoff({api,download:agentDownload,id,still:here});
+      if(!received)return;
+      const {handoff,file,cover}=received;
+      forgetHandoff(owner,id);
+      if(!here())return;
+      const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
+      await selectGameFile(file);if(!here())return;
+      for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category',handoff.category]]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
+      delete publishDraft.autoName;delete publishDraft.autoDesc;
+      if(cover)await useCoverFile(cover,null,'upload');else await removeCover();
+      if(!here())return;
+      publishDraft.via='self';publishDraft.fromAgent={id};savePublish();refreshPublishState();wizard.goTo(1);
+    }catch(error){
+      if(!here())return;
+      // This page loaded it already; a second try only finds it claimed.
+      if(error.code==='HANDOFF_CLAIMED'&&publishDraft.fromAgent?.id===id)return;
+      publishError=error.message;refreshPublishState();if(agentEnabled)void checkPending();
+    }finally{agentLoading=false;agentNotice=false;refreshPublishState();}
+  };
+  // The panel stands in for everything that picks a source; leaving 交给 Agent gives them back.
+  const syncAgent=()=>{
+    const agent=agentEnabled&&publishDraft.via==='agent',panelRoot=$('#agent-panel',form),pendingRoot=$('#agent-pending',form);
+    $('#publish-via',form).hidden=!agentEnabled;
+    for(const input of $$('input[name="via"]',form))input.checked=input.value===(agent?'agent':'self');
+    if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
+    else{$('.source-picker',form).hidden=false;$('#publish-prompts',form).hidden=!PROMPT_SOURCES.includes(publishDraft.source);}
+    panelRoot.hidden=!agent;
+    if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id,{panel:true})});
+    else if(!agent&&agentPanel){agentPanel.dispose();agentPanel=null;}
+    // Step 0: a load the page started, or an upload still waiting. Step 1: that load, or the Agent's work in the form.
+    const notices=agentNotices({loading:agentLoading,notice:agentNotice,enabled:agentEnabled,pending:agentPending,loadedId:publishDraft.fromAgent?.id,filled:Boolean(publishDraft.fromAgent&&publishFile)},esc),markup=notices.step0;
+    if(markup!==pendingShown){pendingShown=markup;pendingRoot.innerHTML=markup;}
+    pendingRoot.hidden=!markup;
+    const ready=$('#agent-ready',form),play=$('[data-agent-play]',ready);
+    ready.hidden=!notices.ready;
+    $('p',ready).textContent=t(notices.ready==='loading'?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
+    play.hidden=notices.ready==='loading';play.disabled=publishPending||githubPending;
+  };
+  $('#publish-via',form).addEventListener('change',event=>{const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
+  $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});
+  $('#agent-ready',form).addEventListener('click',event=>{if(!event.target.closest('[data-agent-play]')||!publishFile||publishPending||githubPending)return;openCapture({mode:'frame',file:publishFile,title:'先玩一下'});});
+  // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
+  api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
+  // The link the Agent was given (confirmUrl) opens this page with its handoff.
+  const agentId=r?.params.get('agent');
+  if(agentId){void loadAgentWork(agentId);history.replaceState(null,'','#/publish');currentRoute='/publish';}
   form.addEventListener('submit',event=>{event.preventDefault();submitPublish(form);});
 }
 async function importGithub(){

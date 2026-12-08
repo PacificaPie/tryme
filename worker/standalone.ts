@@ -11,6 +11,7 @@ import { createAutoCoverService } from '../lib/funtrack/auto-cover-service.mjs';
 import { captureHostedHTML } from '../lib/funtrack/auto-cover-capture.mjs';
 import { createVideoPreviewService } from '../lib/funtrack/video-preview-service.mjs';
 import { captureVideoPreview } from '../lib/funtrack/video-preview-capture.mjs';
+import { createAgentHandoffService } from '../lib/funtrack/agent-handoff-service.mjs';
 import { retainPublishCapture } from '../lib/funtrack/publish-capture-lifetime.mjs';
 
 // This entry is selected only by the standalone build. The Sites Worker remains
@@ -27,6 +28,8 @@ export default {
     try { await drafts.cleanup(); } catch { console.warn('Draft cover cleanup deferred.'); }
     const mediaDrafts=createPublishDraftService({db:()=>bindings.DB,bucket:()=>bindings.BUCKET} as any);
     try { await mediaDrafts.cleanup(); } catch { console.warn('Private media cleanup deferred.'); }
+    const agentHandoffs=createAgentHandoffService({db:()=>bindings.DB,bucket:()=>bindings.BUCKET,enabled:()=>true} as any);
+    try { await agentHandoffs.cleanup(); } catch { console.warn('Agent handoff cleanup deferred.'); }
     const covers=createAutoCoverService({db:()=>bindings.DB,bucket:()=>bindings.BUCKET,putObject:storageBudget.put,configured:()=>bindings.FUNTRACK_COVER_REVIEW_ENABLED!=='1'&&bindings.FUNTRACK_AUTO_COVER_ENABLED==='1'&&typeof bindings.BROWSER?.fetch==='function',capture:(html:string)=>captureHostedHTML(bindings.BROWSER,html)});
     try { await covers.processPending(); } catch { console.warn('Automatic cover job unavailable; publication remains available.'); }
     const external=createCoverReviewService({db:()=>bindings.DB,bucket:()=>bindings.BUCKET,putObject:storageBudget.put,configured:()=>bindings.FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings.BROWSER?.fetch==='function',capture:(content:string,options:{source:string;waitMs:number})=>options.source==='html'?captureHostedHTML(bindings.BROWSER,content,{settleMs:options.waitMs}):captureExternalCover(bindings.BROWSER,content,options)});
