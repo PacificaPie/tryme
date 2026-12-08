@@ -6,6 +6,8 @@
 
 上传整合新增 `prompt.describe`、`enabled.describe`、`limit.describe`（环境默认 `FUNTRACK_AI_DESCRIBE_DAILY`，未设置时 20）。复用当前配置和不可变版本历史，不需要新迁移。`describe` 与 `polish` 共用 `limit.siteText`；部署 `FUNTRACK_AI_DISABLED=describe` 仅关闭自动介绍。自动介绍在所有地区只使用明确启用且有密钥的 DeepSeek，不回退到其他提供方。后台开关不能绕过提供方名单或部署停用项。
 
+看截图写一句话介绍（2026-12-08）新增 `prompt.describeShot`、`enabled.describeShot`（默认开）。不加新额度，算在 `limit.describe` 里。关掉 `enabled.describeShot` 只停掉截图这条路。关掉 `enabled.describe` 或部署 `FUNTRACK_AI_DISABLED=describe` 时，截图这条路也不走；后一种情况配置页把 `enabled.describeShot` 显示为被部署层关闭。见 [看截图写一句话介绍](describe-from-screenshot-2026-12-08.md)。
+
 ## 数据与生效
 
 - 迁移 `0031_runtime_config.sql` 新增当前配置表、版本表和不可修改的审计触发器，并为作品分类筛选增加索引，不改作品数据。
