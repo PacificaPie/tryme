@@ -216,8 +216,10 @@ export function mountAgentPanel(root, {
 }
 
 // Fetches what the Agent uploaded and claims it. The claim comes last, after both
-// downloads, so a failed download leaves the upload for another try.
-export async function receiveHandoff({ api, download, id }) {
+// downloads, so a failed download leaves the upload for another try. `still` is asked
+// right before the claim: a page the creator has left returns null and claims nothing,
+// so the upload stays for 去确认.
+export async function receiveHandoff({ api, download, id, still = () => true }) {
   const path = handoffPath(id), { handoff } = await api(path);
   if (handoff?.status !== 'uploaded') {
     const claimed = handoff?.status === 'claimed';
@@ -227,8 +229,14 @@ export async function receiveHandoff({ api, download, id }) {
   const picture = handoff.hasCover ? await download(path + '/cover') : null;
   const file = new File([work], handoff.filename || 'work.html', { type: 'text/html' });
   const cover = picture ? new File([picture], 'cover', { type: handoff.coverMime }) : null;
-  const result = await api(path + '/claim', { method: 'POST' });
-  return { handoff: result?.handoff ?? handoff, file, cover };
+  if (!still()) return null;
+  let claimed = handoff;
+  try { claimed = (await api(path + '/claim', { method: 'POST' }))?.handoff ?? handoff; } catch (error) {
+    // A refusal stands (loaded in another page, signed out, expired). With no answer the claim may have
+    // gone through, and then the server has deleted its copy: the work already in hand is used.
+    if (error?.status >= 400 && error?.status < 500) throw error;
+  }
+  return { handoff: claimed, file, cover };
 }
 
 // Once an upload is loaded its code is used up. Dropping the panel's stored entry for it

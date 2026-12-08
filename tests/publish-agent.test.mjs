@@ -376,6 +376,32 @@ test('receiveHandoff downloads the work and its cover, then claims it',async()=>
   }
 });
 
+test('receiveHandoff keeps the downloaded work when the claim gets no answer, and claims nothing for a page that has left',async()=>{
+  const uploaded=handoff('h1','uploaded',{name:'弧线投篮',filename:'arc.html',hasCover:false});
+  const run=async({claim=()=>({handoff:{...uploaded,status:'claimed'}}),still}={})=>{
+    const calls=[];
+    const api=async(path,options={})=>{calls.push(options.method||'GET');return path.endsWith('/claim')?claim():{handoff:uploaded};};
+    const download=async()=>{calls.push('DOWNLOAD');return new Blob(['<!doctype html><p>arc</p>']);};
+    const options=still?{still:()=>{calls.push('STILL');return still();}}:{};
+    try{return {calls,result:await receiveHandoff({api,download,id:'h1',...options})};}catch(error){return {calls,error};}
+  };
+  // No answer to the claim: it may have gone through and the server deleted its copy, so the work in hand is used.
+  for(const failure of [apiError(0,'NETWORK','连接暂时中断，请重试。'),apiError(500,'INTERNAL_ERROR','服务暂不可用，请保留内容后重试'),apiError(502,'BAD_RESPONSE','服务暂时不可用，请稍后重试。')]){
+    const {result,error}=await run({claim:()=>{throw failure;}});
+    assert.equal(error,undefined,failure.code);
+    assert.equal(await result.file.text(),'<!doctype html><p>arc</p>',failure.code);assert.equal(result.file.name,'arc.html',failure.code);assert.equal(result.handoff.name,'弧线投篮',failure.code);
+  }
+  // A refusal stands: loaded in another page, signed out, expired.
+  for(const failure of [apiError(409,'HANDOFF_CLAIMED','已经在另一个页面载入了。'),apiError(401,'AUTH_REQUIRED','请先登录。'),apiError(410,'HANDOFF_EXPIRED','Agent 传来的作品已经过期了，请重新生成码。')]){
+    const {error}=await run({claim:()=>{throw failure;}});assert.equal(error?.code,failure.code);
+  }
+  // The page is asked right before the claim, after the downloads. One that has left claims nothing, so the upload stays for 去确认.
+  const gone=await run({still:()=>false});
+  assert.equal(gone.result,null);assert.deepEqual(gone.calls,['GET','DOWNLOAD','STILL']);
+  const here=await run({still:()=>true});
+  assert.deepEqual(here.calls,['GET','DOWNLOAD','STILL','POST']);assert.equal(here.result.handoff.status,'claimed');
+});
+
 test('forgetHandoff drops the code of a loaded upload, and only that one',async()=>{
   const entry=id=>JSON.stringify({id,code:codeOf(1),codeExpiresAt:iso(NOW+2*3600000)});
   // The loaded upload's code goes; another account's entry and the remembered choice stay.
@@ -473,9 +499,17 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   const start=site.indexOf('const loadAgentWork=async(id,{panel=false}={})=>{');assert(start>0,'loadAgentWork lives in renderPublish');
   const load=site.slice(start,site.indexOf('\n  };\n',start));
   // Downloaded and claimed before the draft changes; then the paths a chosen file and an uploaded cover take.
-  assert.match(load,/await receiveHandoff\(\{api,download:[\w]+,id\}\);[\s\S]*await selectGameFile\(file\);/);
+  assert.match(load,/await receiveHandoff\(\{api,download:agentDownload,id,still:here\}\);[\s\S]*await selectGameFile\(file\);/);
   // Once claimed, the code is used: the panel must not bring it back, whichever way the load started.
-  assert.match(load,/await receiveHandoff\(\{api,download:[\w]+,id\}\);\s*forgetHandoff\(owner,id\);/);
+  assert.match(load,/const received=await receiveHandoff\(\{api,download:agentDownload,id,still:here\}\);\s*if\(!received\)return;\s*const \{handoff,file,cover\}=received;\s*forgetHandoff\(owner,id\);/);
+  // Only this page and account: a page the creator left claims nothing (receiveHandoff asks `still`) and never writes
+  // the shared draft, before or after any await, nor shows its error on the page the creator is on now.
+  assert.match(load,/const here=\(\)=>\$\('#publish-form'\)===form&&owner===draftOwner;/);
+  assert.match(load,/forgetHandoff\(owner,id\);\s*if\(!here\(\)\)return;/);
+  assert.match(load,/await selectGameFile\(file\);if\(!here\(\)\)return;/);
+  assert.match(load,/else await removeCover\(\);\s*if\(!here\(\)\)return;/);
+  assert.match(load,/\}catch\(error\)\{\s*if\(!here\(\)\)return;/);
+  assert.doesNotMatch(load,/if\(owner!==draftOwner\)return;/);
   // The Agent's words are the creator's: set as values, with no suggestion left to replace them and none asked for.
   assert.match(load,/input\.value=value\|\|'';/);
   assert.match(load,/delete publishDraft\.autoName;delete publishDraft\.autoDesc;/);

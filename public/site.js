@@ -675,18 +675,25 @@ function renderPublish(number,r){
   const loadAgentWork=async(id,{panel=false}={})=>{
     if(agentLoading||publishPending)return;
     const owner=draftOwner;agentLoading=true;agentNotice=!panel;refreshPublishState();
+    // Only this page and account. One the creator has left (another route, a newer publish page, another
+    // account) claims nothing, and never writes the shared draft or shows its error on the page now open.
+    const here=()=>$('#publish-form')===form&&owner===draftOwner;
     try{
-      // Claimed once this resolves, so its code is used up: 交给 Agent must not bring it back in this tab.
-      const {handoff,file,cover}=await receiveHandoff({api,download:agentDownload,id});
+      // null: the creator left before the claim. Otherwise claimed, so its code is used up: 交给 Agent must not bring it back in this tab.
+      const received=await receiveHandoff({api,download:agentDownload,id,still:here});
+      if(!received)return;
+      const {handoff,file,cover}=received;
       forgetHandoff(owner,id);
-      if(owner!==draftOwner)return;
+      if(!here())return;
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
-      await selectGameFile(file);
+      await selectGameFile(file);if(!here())return;
       for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category',handoff.category]]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
       delete publishDraft.autoName;delete publishDraft.autoDesc;
       if(cover)await useCoverFile(cover,null,'upload');else await removeCover();
+      if(!here())return;
       publishDraft.via='self';publishDraft.fromAgent={id};savePublish();refreshPublishState();wizard.goTo(1);
     }catch(error){
+      if(!here())return;
       // This page loaded it already; a second try only finds it claimed.
       if(error.code==='HANDOFF_CLAIMED'&&publishDraft.fromAgent?.id===id)return;
       publishError=error.message;refreshPublishState();if(agentEnabled)void checkPending();
