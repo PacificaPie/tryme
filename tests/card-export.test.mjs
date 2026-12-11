@@ -65,7 +65,7 @@ test('the default card shares its own front: the portrait face with the account 
   let closed = 0; const requests = [], texts = [], rects = [], images = [];
   globalThis.createImageBitmap = async () => ({ width: 768, height: 768, close() { closed++; } });
   globalThis.fetch = async (url, options) => { requests.push({ url, options }); return new Response(new Uint8Array([1]), { headers: { 'Content-Type': 'image/png' } }); };
-  const context = () => ({ fillStyle: '', globalAlpha: 1, font: '', setTransform() {}, beginPath() {}, arc() {}, fill() {},
+  const context = () => ({ fillStyle: '', globalAlpha: 1, font: '', setTransform() {}, beginPath() {}, arc() {}, fill() {}, save() {}, restore() {}, translate() {}, scale() {}, moveTo() {}, lineTo() {}, arcTo() {}, closePath() {}, stroke() {},
     fillRect(x, y, w, h) { rects.push({ w, h, style: this.fillStyle }); }, fillText: text => texts.push(text), measureText: text => ({ width: Array.from(text).length * 12 }),
     drawImage(source, x, y) { images.push({ source, x, y }); }, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(180) }) });
   const make = () => { const c = context(); return { width: 0, height: 0, getContext: () => c }; };

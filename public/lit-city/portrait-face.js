@@ -66,7 +66,7 @@ export function faceProfile(author={},english=false){
     latin:String(author.latin||'').trim().toUpperCase(),
     meta:[serial&&'N°'+serial,String(author.since||'')].filter(Boolean),
     role:String(author.headline||'').trim(),quote:String(author.signature||'').trim(),bio:String(author.bio||'').trim(),
-    stats,title:'CREATOR CARD',tagline:english?'THE WORK IS THE CARD':'作品就是名片',scan:english?'SCAN FOR WORKS':'扫码看作品',
+    stats,title:'CREATOR CARD',scan:english?'SCAN FOR WORKS':'扫码看作品',
   };
 }
 
@@ -121,6 +121,21 @@ function code(g,qr,xr,yb,size){
   g.fillStyle=BONE;return qs;
 }
 
+// The paths of /assets/tryme-logo.svg, drawn in the card's bone ink. Keeping the
+// mark vector-based makes the preview, WebGL texture and exported PNG identical,
+// without an image request that could finish after the card has been exported.
+function brandMark(g,right,top,size){
+  g.save();g.translate(right-size,top);g.scale(size/64,size/64);
+  g.fillStyle=BONE;g.strokeStyle=BONE;g.lineWidth=4.5;g.lineCap='round';
+  g.beginPath();g.moveTo(7,40);g.lineTo(7,15);g.arcTo(7,10,12,10,5);g.lineTo(47,10);g.stroke();
+  g.beginPath();g.moveTo(18,20);g.lineTo(52,20);g.arcTo(58,20,58,26,6);
+  g.lineTo(58,48);g.arcTo(58,54,52,54,6);g.lineTo(18,54);g.arcTo(12,54,12,48,6);
+  g.lineTo(12,26);g.arcTo(12,20,18,20,6);g.closePath();
+  g.moveTo(18,28);g.arcTo(17,28,17,29,1);g.lineTo(17,48);g.arcTo(17,49,18,49,1);
+  g.lineTo(52,49);g.arcTo(53,49,53,48,1);g.lineTo(53,29);g.arcTo(53,28,52,28,1);g.closePath();
+  g.fill('evenodd');g.fillRect(31,26,8,18);g.restore();
+}
+
 // Draws the face onto `canvas` at its own size (card proportion 12 : 7.6).
 // portrait: any drawable, ideally a greyscale figure on black. qr: qrRows() or null.
 // compact: the layout for a card shown small (a phone held upright): larger type,
@@ -136,7 +151,7 @@ export function drawPortraitFace(canvas,profile,{portrait=null,qr=null,compact=f
     for(let i=0;i<900;i++){const cz=(r()<0.10?4:r()<0.42?3:2)*c;g.globalAlpha=0.14+0.62*r()*r();g.fillRect(Math.round(r()*W),Math.round(r()*H),cz,cz);}
     g.globalAlpha=1;
     g.font=mono(26*c);spaced(g,P.title,cm,80*c,3*c);
-    g.font=serif(900,30*c);const ctw=spaced(g,P.tagline,null,0,3*c);spaced(g,P.tagline,W-cm-ctw,81*c,3*c);
+    brandMark(g,W-cm,30*c,64*c);
     g.fillRect(cm,100*c,W-2*cm,2*c);
     const CPS=560*c,cx0=cm-12*c,cy0=138*c;
     dither(g,portrait,cx0,cy0,CPS,cs,1*c,createCanvas);
@@ -175,7 +190,7 @@ export function drawPortraitFace(canvas,profile,{portrait=null,qr=null,compact=f
   for(let i=0;i<1700;i++){const sz=(r()<0.10?5:r()<0.42?3:2)*k;g.globalAlpha=0.14+0.62*r()*r();g.fillRect(Math.round(r()*W),Math.round(r()*H),sz,sz);}
   g.globalAlpha=1;
   g.font=mono(26*k);spaced(g,P.title,m,104*k,3.2*k);
-  g.font=serif(900,30*k);const tw=spaced(g,P.tagline,null,0,4*k);spaced(g,P.tagline,W-m-tw,105*k,4*k);
+  brandMark(g,W-m,42*k,76*k);
   g.fillRect(m,130*k,W-2*m,2*k);
 
   const s=7*k,PS=1008*k,px0=m-34*k,py0=188*k;
