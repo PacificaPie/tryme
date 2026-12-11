@@ -97,9 +97,9 @@ test('the visible play summary distinguishes no visitors, missing duration and u
   const panel=await mountAnalytics(root,{works:[work],esc,api:async()=>data});
   const html=node('.an-content').innerHTML;
   assert.match(html,/访客与试玩/);
-  assert.match(html,/0 \/ 3 局已结束试玩/);
+  assert.match(html,/3 局已结束试玩中，0 局有时长记录/);
   assert.match(html,/另有 2 局尚未结束/);
-  assert.match(html,/时长待采集/);
+  assert.match(html,/暂无时长记录/);
   assert.doesNotMatch(html,/% 的访客/); // A zero denominator does not become a claimed conversion rate.
   assert.match(html,/<strong class="an-duration-value">—<\/strong>/);
   panel.dispose();
@@ -112,8 +112,8 @@ test('a recorded zero play duration remains a measured sample, not missing durat
   const panel=await mountAnalytics(root,{works:[work],esc,api:async()=>data});
   const html=node('.an-content').innerHTML;
   assert.match(html,/<strong class="an-duration-value">0 秒<\/strong>/);
-  assert.match(html,/1 局样本/);assert.match(html,/1 \/ 1 局已结束试玩/);
-  assert.doesNotMatch(html,/时长待采集/);
+  assert.match(html,/已记录 1 局/);assert.match(html,/1 局已结束试玩中，1 局有时长记录/);
+  assert.doesNotMatch(html,/暂无时长记录/);
   panel.dispose();
 });
 test('external-only portfolios show outbound clicks without a fabricated play funnel',async()=>{
@@ -122,8 +122,8 @@ test('external-only portfolios show outbound clicks without a fabricated play fu
   data.funnel={supported:false,visitors:0,opened:0,started:0};
   const panel=await mountAnalytics(root,{works:[{...work,source:'url'}],esc,api:async()=>data});
   const html=node('.an-content').innerHTML;
-  assert.match(html,/an-external-summary/);assert.match(html,/外链试玩数据未接入/);
-  assert.doesNotMatch(html,/class="an-funnel"/);assert.doesNotMatch(html,/时长待采集/);
+  assert.match(html,/an-external-summary/);assert.match(html,/外链作品可查看访问和点击数据/);
+  assert.doesNotMatch(html,/class="an-funnel"/);assert.doesNotMatch(html,/暂无时长记录/);
   panel.dispose();
 });
 test('a hanging initial request can be disposed before its response and leaves no slow-loading timer',async()=>{

@@ -65,11 +65,11 @@ test('the data page shows the card\'s three numbers as the card prints them: sam
   const page=readFileSync(new URL('../public/analytics.js',import.meta.url),'utf8'),messages=readFileSync(new URL('../public/analytics.messages.js',import.meta.url),'utf8');
   // They are the creator's totals, so they are shown with all works and not inside one work; and the page says they are all time.
   assert.match(page,/const items = state\.work \? \[\] : analyticsCardTotals\(data\.card\);/);
-  assert.match(page,/<section class="an-card-totals" [^>]*><h2 [^>]*>\$\{t\('名片上的数字'\)\}<\/h2>/);assert.match(page,/<span class="an-card-totals-scope">\$\{t\('累计'\)\}<\/span>/);
+  assert.match(page,/<section class="an-card-totals" [^>]*><h2 [^>]*>\$\{t\('名片上的数字'\)\}<\/h2>/);assert.match(page,/<span class="an-card-totals-scope">\$\{t\('累计 · 含本人'\)\}<\/span>/);
   assert.match(page,/\$\{cardTotals\(\)\}<div class="an-metrics">/,'Above the period\'s own numbers');
   // How they are counted is written where the page explains its numbers, in both languages.
-  const method=page.slice(page.indexOf("<dt>${t('名片上的数字')}</dt>"));
-  for(const words of ['同一组数字','累计','包含你自己的访问','同一个人只算一次','打开试玩','外链点击','每次打开都读取最新的数字'])assert(method.slice(0,900).includes(words),words);
-  for(const key of ['名片上的数字','件作品','人看过','次试玩','累计'])assert(messages.includes(`'${key}': '`),key);
-  assert(messages.includes("'On your card'")&&messages.includes("'viewers'")&&messages.includes("'All time'"));
+  const method=page.slice(page.indexOf("function methodology()"),page.indexOf("async function load()"));
+  for(const words of ['当前公开作品数','登录账号去重','打开试玩','外链点击','包含自己的活动','不受日期和筛选影响'])assert(method.slice(0,900).includes(words),words);
+  for(const key of ['名片上的数字','件作品','人看过','次试玩','累计 · 含本人'])assert(messages.includes(`'${key}': '`),key);
+  assert(messages.includes("'On your card'")&&messages.includes("'viewers'")&&messages.includes("'All time · includes you'"));
 });
