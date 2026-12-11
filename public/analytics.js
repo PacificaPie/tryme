@@ -3,8 +3,8 @@ import './analytics.messages.js';
 import { isArchived } from './archive-controls.js';
 
 const METRICS = {
-  feedImpressions: { label: 'Feed 曝光', unit: '次' },
-  feedViewers: { label: 'Feed 触达人数', unit: '人' },
+  feedImpressions: { label: '作品曝光', unit: '次' },
+  feedViewers: { label: '曝光人数', unit: '人' },
   pv: { label: '访问次数', short: 'PV', unit: '次' },
   uv: { label: '访问人数', short: 'UV', unit: '人' },
   players: { label: '试玩人数', unit: '人' },
@@ -12,8 +12,8 @@ const METRICS = {
   totalActiveMs: { label: '总试玩时长', duration: true },
   opens: { label: '打开试玩', unit: '次' },
   starts: { label: '开始试玩次数', unit: '局' },
-  completions: { label: '完成上报', unit: '次' },
-  returningPlayers: { label: '期间回访试玩人数', unit: '人' },
+  completions: { label: '完成次数', unit: '次' },
+  returningPlayers: { label: '再次试玩人数', unit: '人' },
   comments: { label: '评论', unit: '条' },
   likes: { label: '点赞次数', unit: '次' },
   outboundClicks: { label: '外链点击', unit: '次' },
@@ -61,9 +61,9 @@ const ERROR_KEYS = {
   AUTH_REQUIRED: '请重新登录。', NOT_OWNER: '只能访问自己的作品数据', WORK_NOT_FOUND: '作品不存在',
   INVALID_VERSION: '版本不属于该作品', WORK_REQUIRED: '请先选择作品，再筛选版本',
   INVALID_DATE_RANGE: '请选择有效的 UTC 日期范围，结束日期不能晚于今天', INVALID_DAYS: '统计天数须为 1–90 天',
-  INVALID_GRANULARITY: '请选择按日或按周查看', INVALID_SELF_FILTER: '排除本人参数无效',
-  INVALID_FILTER: '作品或版本标识无效', INTERNAL_ERROR: '服务暂不可用，请保留内容后重试',
-  INCOMPLETE_ANALYTICS: '暂时没有收到完整的统计数据。',
+  INVALID_GRANULARITY: '请选择按日或按周查看', INVALID_SELF_FILTER: '请重新设置「不计入我的活动」。',
+  INVALID_FILTER: '请重新选择作品或版本。', INTERNAL_ERROR: '数据暂时无法加载，请稍后重试。',
+  INCOMPLETE_ANALYTICS: '数据加载不完整，请重试。',
 };
 export function analyticsErrorMessage(error) {
   return t(ERROR_KEYS[error?.code] || (error?.status === 401 ? '请重新登录。' : '请稍后重试。'));
@@ -181,7 +181,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
   const dispose = () => { if (disposed) return; disposed = true; revision++; clearSlowTimer(); controller?.abort(); resizeObserver?.disconnect(); root.removeEventListener('click', handleClick); root.removeEventListener('change', handleChange); root.removeEventListener('submit', handleSubmit); root.removeEventListener('keydown', handleKeydown); };
 
   root.classList.add('analytics');
-  root.innerHTML = `<header class="an-header"><div class="an-heading"><button type="button" class="an-back" data-an-back hidden>${t('← 全部作品')}</button><h1>${t('数据概览')}</h1><p class="an-intro">${t('先看访问，再看参与和反馈。')}</p><p class="an-range" data-an-range></p></div><div class="an-period" aria-label="${t('统计期间')}">${[7, 30, 90].map(days => `<button type="button" data-an-days="${days}">${t('{days} 天', { days: localeNumber(days) })}</button>`).join('')}<details class="an-calendar"><summary>${t('自定义')}</summary><form class="an-date-form"><label>${t('开始日期')}<input type="date" name="from" required min="1970-01-01" max="${todayUTC()}"></label><span aria-hidden="true">—</span><label>${t('结束日期')}<input type="date" name="to" required min="1970-01-01" max="${todayUTC()}"></label><p class="an-date-error" role="alert"></p><button class="an-apply" type="submit">${t('应用日期')}</button></form></details></div></header><div class="an-filters"><label class="an-select"><span class="an-sr-only">${t('作品')}</span><select data-an-work><option value="">${t('全部作品')}</option></select></label><details class="an-advanced"><summary>${t('筛选')}<span data-an-filter-count></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="an-advanced-panel"><label class="an-select an-version-select" hidden><span>${t('版本')}</span><select data-an-version><option value="">${t('所有版本')}</option></select></label><label class="an-self"><input type="checkbox" data-an-self><span>${t('不计入我的活动')}</span></label><p>${t('只过滤你的访问、试玩和互动，作品仍保留。')}</p></div></details><button type="button" class="an-refresh" data-an-refresh aria-label="${t('刷新数据')}" title="${t('刷新数据')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8A8 8 0 1 0 20 14M19 3v5h-5"/></svg></button></div><div class="an-request-status" role="status" aria-live="polite"></div><div class="an-content" aria-busy="true"></div>`;
+  root.innerHTML = `<header class="an-header"><div class="an-heading"><button type="button" class="an-back" data-an-back hidden>${t('← 全部作品')}</button><h1>${t('数据概览')}</h1><p class="an-intro">${t('查看作品的访问、试玩和互动表现。')}</p><p class="an-range" data-an-range></p></div><div class="an-period" aria-label="${t('统计期间')}">${[7, 30, 90].map(days => `<button type="button" data-an-days="${days}">${t('{days} 天', { days: localeNumber(days) })}</button>`).join('')}<details class="an-calendar"><summary>${t('自定义')}</summary><form class="an-date-form"><label>${t('开始日期')}<input type="date" name="from" required min="1970-01-01" max="${todayUTC()}"></label><span aria-hidden="true">—</span><label>${t('结束日期')}<input type="date" name="to" required min="1970-01-01" max="${todayUTC()}"></label><p class="an-date-error" role="alert"></p><button class="an-apply" type="submit">${t('应用日期')}</button></form></details></div></header><div class="an-filters"><label class="an-select"><span class="an-sr-only">${t('作品')}</span><select data-an-work><option value="">${t('全部作品')}</option></select></label><details class="an-advanced"><summary>${t('筛选')}<span data-an-filter-count></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="an-advanced-panel"><label class="an-select an-version-select" hidden><span>${t('版本')}</span><select data-an-version><option value="">${t('所有版本')}</option></select></label><label class="an-self"><input type="checkbox" data-an-self><span>${t('不计入我的活动')}</span></label><p>${t('查看其他人的访问、试玩和互动。')}</p></div></details><button type="button" class="an-refresh" data-an-refresh aria-label="${t('刷新数据')}" title="${t('刷新数据')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8A8 8 0 1 0 20 14M19 3v5h-5"/></svg></button></div><div class="an-request-status" role="status" aria-live="polite"></div><div class="an-content" aria-busy="true"></div>`;
 
   function drawControls() {
     root.querySelectorAll('[data-an-days]').forEach(button => { const selected = Number(button.dataset.anDays) === state.days; button.classList.toggle('is-active', selected); button.setAttribute('aria-pressed', String(selected)); });
@@ -199,7 +199,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     $('[data-an-back]').hidden = !state.work;
     $('h1').textContent = state.work ? (owned.get(state.work)?.name || t('作品数据')) + (isArchived(owned.get(state.work))?' · '+t('已归档'):'') : t('数据概览');
     const meta = data?.meta;
-    $('[data-an-range]').textContent = meta ? `${dateRange(meta.from, meta.to)} · UTC${meta.partialToday ? ' · ' + t('今日未结束') : ''}` : state.days === 'custom' ? `${dateRange(state.from, state.to)} · UTC` : `${state.days === 1 ? t('最近 1 天') : t('最近 {days} 天', { days: localeNumber(state.days) })} · UTC`;
+    $('[data-an-range]').textContent = meta ? `${dateRange(meta.from, meta.to)} · UTC${meta.partialToday ? ' · ' + t('今日持续更新') : ''}` : state.days === 'custom' ? `${dateRange(state.from, state.to)} · UTC` : `${state.days === 1 ? t('最近 1 天') : t('最近 {days} 天', { days: localeNumber(state.days) })} · UTC`;
     $('input[name="from"]').value = state.days === 'custom' ? state.from : meta?.from || addDays(todayUTC(), -(Number(state.days) - 1));
     $('input[name="to"]').value = state.days === 'custom' ? state.to : meta?.to || todayUTC();
   }
@@ -216,14 +216,14 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
   }
   function metricCard(metric) {
     const definition = METRICS[metric], value = data.summary?.[metric], change = analyticsChange(value, data.previous?.[metric]);
-    return `<button type="button" class="an-metric ${state.metric === metric ? 'is-selected' : ''}" data-an-metric="${metric}" aria-pressed="${state.metric === metric}"><span class="an-metric-label">${t(definition.label)}${definition.short ? `<span>${definition.short}</span>` : ''}</span><strong class="${definition.duration ? 'an-duration-value' : ''}">${valueLabel(metric, value)}</strong><span class="an-metric-foot"><span class="an-change an-change-${change.direction}" aria-label="${esc(t('较前期{change}', { change: change.label }))}">${change.label}</span>${definition.duration ? `<span class="an-metric-context">${selectedExternal() || data.funnel?.supported === false ? t('外链未接入') : data.coverage?.durationSamples > 0 ? t('{count} 局样本', { count: formatAnalyticsNumber(data.coverage.durationSamples) }) : t('时长待采集')}</span>` : ''}</span></button>`;
+    return `<button type="button" class="an-metric ${state.metric === metric ? 'is-selected' : ''}" data-an-metric="${metric}" aria-pressed="${state.metric === metric}"><span class="an-metric-label">${t(definition.label)}${definition.short ? `<span>${definition.short}</span>` : ''}</span><strong class="${definition.duration ? 'an-duration-value' : ''}">${valueLabel(metric, value)}</strong><span class="an-metric-foot"><span class="an-change an-change-${change.direction}" aria-label="${esc(t('较前期{change}', { change: change.label }))}">${change.label}</span>${definition.duration ? `<span class="an-metric-context">${selectedExternal() || data.funnel?.supported === false ? t('外链作品') : data.coverage?.durationSamples > 0 ? t('已记录 {count} 局', { count: formatAnalyticsNumber(data.coverage.durationSamples) }) : t('暂无时长记录')}</span>` : ''}</span></button>`;
   }
   // The three numbers printed on the creator's card, here so the two can be read side by side. They are the
   // creator's own all-time totals, so they are shown for all works together and not for one work.
   function cardTotals() {
     const items = state.work ? [] : analyticsCardTotals(data.card);
     if (!items.length) return '';
-    return `<section class="an-card-totals" aria-labelledby="${id}-card-title"><h2 id="${id}-card-title">${t('名片上的数字')}</h2><dl>${items.map(item => `<div><dd>${formatAnalyticsNumber(item.value)}</dd><dt>${t(item.label)}</dt></div>`).join('')}</dl><span class="an-card-totals-scope">${t('累计')}</span></section>`;
+    return `<section class="an-card-totals" aria-labelledby="${id}-card-title"><h2 id="${id}-card-title">${t('名片上的数字')}</h2><dl>${items.map(item => `<div><dd>${formatAnalyticsNumber(item.value)}</dd><dt>${t(item.label)}</dt></div>`).join('')}</dl><span class="an-card-totals-scope">${t('累计 · 含本人')}</span></section>`;
   }
   function drawData() {
     if (!alive() || !data) return;
@@ -259,21 +259,21 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     if (pendingFocus) { $(pendingFocus)?.focus({ preventScroll: true }); pendingFocus = null; }
   }
   function engagementSummary() {
-    if (selectedExternal() || data.funnel?.supported === false) return `<section class="an-external-summary"><span>${t('外链点击')}</span><strong>${valueLabel('outboundClicks', data.summary?.outboundClicks)}</strong><p>${t('外链试玩数据未接入')}</p></section>`;
+    if (selectedExternal() || data.funnel?.supported === false) return `<section class="an-external-summary"><span>${t('外链点击')}</span><strong>${valueLabel('outboundClicks', data.summary?.outboundClicks)}</strong><p>${t('外链作品可查看访问和点击数据。')}</p></section>`;
     const funnel = data.funnel;
     if (!funnel || funnel.supported === false) return '';
     const denominator = funnel.visitors, coverage = data.coverage || {};
     const durationLabel = coverage.endedStarts > 0
-      ? t('{samples} / {ended} 局已结束试玩', { samples: formatAnalyticsNumber(coverage.durationSamples), ended: formatAnalyticsNumber(coverage.endedStarts) })
-      : t('尚无可用的试玩时长样本');
+      ? t('{ended} 局已结束试玩中，{samples} 局有时长记录', { samples: formatAnalyticsNumber(coverage.durationSamples), ended: formatAnalyticsNumber(coverage.endedStarts) })
+      : t('暂无试玩时长记录');
     return `<div class="an-engagement-grid">
       <section class="an-funnel" aria-labelledby="${id}-funnel-title"><div class="an-section-head"><h2 id="${id}-funnel-title">${t('访客与试玩')}</h2><span class="an-scope-note">${t('站内作品')}</span></div>
-        <ol>${[['visitors', '访问人数'], ['opened', '打开人数'], ['started', '操作人数']].map(([key, label]) => {
+        <ol>${[['visitors', '访问人数'], ['opened', '打开人数'], ['started', '开始试玩人数']].map(([key, label]) => {
           const value = funnel[key], ratio = validNumber(value) && denominator > 0 ? Math.min(1, value / denominator) : 0;
           return `<li><span>${t(label)}</span><strong>${formatAnalyticsNumber(value)}</strong><div class="an-funnel-bar" aria-hidden="true"><i style="width:${ratio * 100}%"></i></div><small>${denominator > 0 && validNumber(value) ? t('{percent}% 的访客', { percent: localeNumber(ratio * 100, { maximumFractionDigits: 1 }) }) : '—'}</small></li>`;
         }).join('')}</ol>
       </section>
-      <section class="an-duration-summary" aria-labelledby="${id}-duration-title"><h2 id="${id}-duration-title">${t('时长样本')}</h2><strong>${formatAnalyticsNumber(coverage.durationSamples)}</strong><p>${durationLabel}</p>
+      <section class="an-duration-summary" aria-labelledby="${id}-duration-title"><h2 id="${id}-duration-title">${t('时长记录')}</h2><strong>${formatAnalyticsNumber(coverage.durationSamples)}</strong><p>${durationLabel}</p>
         ${validNumber(coverage.durationCoverage) ? `<div class="an-coverage-bar" aria-hidden="true"><i style="width:${Math.min(1, coverage.durationCoverage) * 100}%"></i></div>` : ''}
         ${coverage.unendedStarts > 0 ? `<small>${t('另有 {count} 局尚未结束', { count: formatAnalyticsNumber(coverage.unendedStarts) })}</small>` : ''}
       </section>
@@ -283,7 +283,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     const host = $('.an-chart-host'); if (!host || !data) return;
     const series = data.series || [], values = series.map(row => row[state.metric]).filter(validNumber);
     if (!values.length) {
-      const text = selectedExternal() && ['players', 'starts', 'opens', 'completions', 'avgActiveMs', 'totalActiveMs', 'returningPlayers'].includes(state.metric) ? t('外链试玩数据未接入') : METRICS[state.metric].duration ? t('尚无可用的试玩时长样本') : t('暂无可用数据');
+      const text = selectedExternal() && ['players', 'starts', 'opens', 'completions', 'avgActiveMs', 'totalActiveMs', 'returningPlayers'].includes(state.metric) ? t('外链作品可查看访问和点击数据。') : METRICS[state.metric].duration ? t('暂无试玩时长记录') : t('暂无可用数据');
       host.innerHTML = `<div class="an-chart-empty"><span aria-hidden="true">—</span><p>${text}</p></div>`; geometry = null; return;
     }
     const width = Math.max(280, Math.round(host.clientWidth || 800)); geometry = graphGeometry(series, state.metric, width);
@@ -323,7 +323,17 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     ].filter(([, metrics]) => !externalScope() || !metrics.every(metric => PLAY_METRICS.has(metric))).map(([title, metrics]) => `<section class="an-detail-section"><h3>${t(title)}</h3><dl class="an-detail-metrics">${metrics.map(metric => `<div><dt>${t(METRICS[metric].label)}</dt><dd>${valueLabel(metric, data.summary?.[metric])}</dd></div>`).join('')}</dl></section>`).join('');
   }
   function methodology() {
-    return `<details class="an-methods"><summary>${t('统计口径')}</summary><dl><div><dt>${t('名片上的数字')}</dt><dd>${t('和名片上印的是同一组数字，都是累计，不随所选期间和「不计入我的活动」变化，包含你自己的访问。「人看过」是访问人数：打开过你任意一件作品详情页的登录账号数，同一个人只算一次。「次试玩」是作品被打开体验的次数：站内作品每打开一次试玩或浏览算一次（即「打开试玩」），外链作品每点开一次算一次（即「外链点击」）。「件作品」是目前公开展示的作品数。名片每次打开都读取最新的数字。')}</dd></div><div><dt>${t('Feed 曝光')}</dt><dd>${t('卡片在前台至少一半可见并持续 1 秒才记曝光。同一账号、作品、UTC 日期只计一次；触达人数在所选期间跨作品去重。仅从本次上线开始采集，不补算历史；曝光没有版本归属，按版本筛选显示 —。它不表示点击、试玩或经过认证的真人数。')}</dd></div><div><dt>${t('访问')}</dt><dd>${t('PV 是作品详情访问次数；UV 按登录账号去重。同一账号浏览多件作品，整体 UV 只计一次。它不等于设备数或经过认证的真人数。')}</dd></div><div><dt>${t('试玩')}</dt><dd>${t('打开试玩统计创建的会话；收到首次操作才计为开始试玩。试玩人数按账号去重，期间回访指所选期间内至少两个 UTC 日期有试玩，不是次日留存。')}</dd></div><div><dt>${t('时长')}</dt><dd>${t('从首次操作后累计页面可见时间，仅统计已结束且包含新版时长样本的试玩。它不是持续操作时间；未结束和历史无样本会话不补算。没有样本显示 —，真实零时长显示 0 秒。')}</dd></div><div><dt>${t('完成与互动')}</dt><dd>${t('完成上报是游戏客户端报告完成，不表示验证过的通关或胜率。评论包含回复；点赞统计期间新增且目前仍保留的点赞。评论和点赞没有版本归属，按版本筛选时显示 —。')}</dd></div><div><dt>${t('访客与试玩')}</dt><dd>${t('三项仅统计站内作品，按同一期间、同一作品上的账号交集计算，再跨作品去重。它表示期间重叠人群，不承诺访问与试玩的先后或因果关系。外链作品没有站内试玩数据。')}</dd></div><div><dt>${t('时间与对比')}</dt><dd>${t('日期采用 UTC，起止日均包含；对比紧邻的等长前期。今天尚未结束时，当前期间数据仍会增加。周从周一开始，边界周只含选中日期；周与整体 UV 重新去重，不是每日 UV 相加。')}</dd></div></dl></details>`;
+    const definitions = [
+      ["名片上的数字", "作品数为当前公开作品数；看过人数按访问作品详情的登录账号去重；试玩次数为「打开试玩」与「外链点击」之和。累计数据包含自己的活动，不受日期和筛选影响。"],
+      ["作品曝光", "作品卡片在当前页面至少一半可见、持续 1 秒，记为一次曝光。同一账号对同一作品每天计一次；曝光人数按账号去重。"],
+      ["访问", "访问次数是作品详情页被打开的次数；访问人数按登录账号去重，同一账号浏览多件作品也只计一人。"],
+      ["试玩", "打开试玩记录每次打开站内作品。首次操作后计入开始试玩；试玩人数按账号去重。再次试玩人数指所选期间内至少在两个不同日期试玩的人数。"],
+      ["时长", "从首次操作起累计页面可见的时间，在试玩结束后计入。平均时长按有时长记录的试玩计算；暂无记录时显示 —。"],
+      ["完成与互动", "完成次数由作品报告。评论包括回复；点赞为所选期间新增且目前保留的点赞。曝光、评论和点赞按作品统计，选择「所有版本」可查看。"],
+      ["访客与试玩", "统计站内作品的访客中，在所选期间也打开或开始试玩过同一作品的人数；同一账号跨作品只计一次。"],
+      ["时间与对比", "日期采用 UTC，包含起止日；对比上一段等长期间。周一为每周起点，边界周只统计选中日期；每周和整个期间的人数分别去重。"],
+    ];
+    return `<details class="an-methods"><summary>${t('指标说明')}</summary><dl>${definitions.map(([title, description]) => `<div><dt>${t(title)}</dt><dd>${t(description)}</dd></div>`).join('')}</dl></details>`;
   }
   async function load() {
     if (!alive()) return;
@@ -346,7 +356,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     try {
       const response = await api('/api/analytics?' + new URLSearchParams(analyticsQuery(state)), { signal: controller.signal });
       if (!alive() || ownRevision !== revision) return;
-      if (!response?.meta || !response.summary || !Array.isArray(response.series) || !Array.isArray(response.byWork)) throw Object.assign(new Error('暂时没有收到完整的统计数据。'), { code: 'INCOMPLETE_ANALYTICS' });
+      if (!response?.meta || !response.summary || !Array.isArray(response.series) || !Array.isArray(response.byWork)) throw Object.assign(new Error('数据加载不完整，请重试。'), { code: 'INCOMPLETE_ANALYTICS' });
       clearSlowTimer(); data = response;
       if (!state.work) owned.clear();
       for (const work of data.byWork) owned.set(work.workId, { id: work.workId, name: work.name, source: work.source, archivedAt: work.archivedAt });
