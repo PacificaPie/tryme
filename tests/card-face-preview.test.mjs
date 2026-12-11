@@ -88,7 +88,7 @@ test('the drawn face takes new numbers in place: the same canvas, the picture it
   const original={location:globalThis.location,document:globalThis.document,Image:globalThis.Image,ResizeObserver:globalThis.ResizeObserver,requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame};
   t.after(()=>{for(const [key,value] of Object.entries(original)){if(value===undefined)delete globalThis[key];else Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});}});
   const set=(key,value)=>Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
-  const text=[],context=()=>({fillStyle:'',globalAlpha:1,font:'',textBaseline:'',textAlign:'',imageSmoothingQuality:'',setTransform(){},beginPath(){},fill(){},arc(){},drawImage(){},fillRect(){},
+  const text=[],context=()=>({fillStyle:'',globalAlpha:1,font:'',textBaseline:'',textAlign:'',imageSmoothingQuality:'',setTransform(){},beginPath(){},fill(){},arc(){},drawImage(){},fillRect(){},save(){},restore(){},translate(){},scale(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},stroke(){},
     fillText(value){text.push(value);},measureText(value){const size=Number(/(\d+(?:\.\d+)?)px/.exec(this.font)?.[1])||10;return {width:Array.from(value).length*size*0.6};},
     getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4).fill(160)};}});
   const make=(w=0,h=0)=>{const c=context();return {width:w,height:h,getContext:()=>c};};

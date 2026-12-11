@@ -108,7 +108,7 @@ test('the builder has no layout or back choice: step two is profile and portrait
       assert.match(page,/<canvas data-face-canvas /);assert.match(page,/data-portrait-upload/);assert.doesNotMatch(page,/<details class="personalization">|type="color"/);
       assert.equal(f.mounts.length,1);assert.equal(f.mounts[0].user.id,'mine');assert.equal(f.mounts[0].english,locale==='en');
       assert.match(page,new RegExp('<h1>'+t('资料与形象').replace('&','&amp;')+'</h1>'));assert.equal((page.match(/aria-current="step"/g)||[]).length,1);
-      for(const label of ['选作品','资料与形象','生成名片'])assert(page.includes(t(label)),label);
+      for(const label of ['选作品','资料与形象','预览保存'])assert(page.includes(t(label)),label);
       assert.doesNotMatch(page,/选模板|Choose a layout|Choose template/);
       if(locale==='en')assert.doesNotMatch(page,/[\u3400-\u9fff]/);
       assert.deepEqual(plain(f.context.cardDraft),{ids:['work-a','work-b'],template:'city',signature:'A line',backStyle:'ink'});
@@ -134,7 +134,7 @@ test('a preview generated with an earlier layout or back is made again and can n
 test('the first step leads to profile and portrait, not to a layout choice',async()=>{
   const f=builderFixture({path:'/cards/me',draft:{ids:['work-a'],template:'city',signature:'',backStyle:'ink'}});await f.render();
   assert.match(f.html.at(-1),/id="to-template"[^>]*>下一步 →<\/button>/);assert.doesNotMatch(f.html.at(-1),/选择模板|选模板/);
-  for(const label of ['选作品','资料与形象','生成名片'])assert(f.html.at(-1).includes(label),label);
+  for(const label of ['选作品','资料与形象','预览保存'])assert(f.html.at(-1).includes(label),label);
   f.nodes.get('#to-template').listeners.click();assert.deepEqual(f.navigations,['/cards/me/template']);
 });
 
@@ -282,7 +282,7 @@ test('the pages that hold the city card give it a dark stage in either site them
 });
 
 test('every new visible string has an English entry',()=>{
-  const keys=['恢复之前的草稿','已有作品、签名和形象已载入，可直接修改。','保存更新','保存后更新当前名片，已分享的旧链接仍可访问。','资料与形象','这些资料会印在你的名片上。','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
+  const keys=['恢复之前的草稿','预览保存','预览名片 →','保存名片','保存后会生成新的名片链接。','资料与形象','下一步 →','← 返回资料与形象','制作我的名片','沿用这张名片的模板，选择你自己的作品。','选择你自己的作品即可开始。',
     '你有一份未完成的名片草稿。使用这个模板会开始新的草稿，已保存的名片不受影响。','模板已选好，先选择自己的作品。','选几件自己的作品，制作一张名片。保存后，你的名片就会出现在这里。'];
   const previous=getLocale();setLocale('en');
   try{

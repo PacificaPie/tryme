@@ -64,7 +64,7 @@ try{
   await page.locator('.card-workspace-draft a').click();await ready('.select-work');
   assert(await page.locator(`.select-work input[value="${workId}"]`).isChecked());
   await page.locator('#to-template').click();await ready('#card-profile');await page.locator('.personalization summary').click();await ready('#card-signature');assert.equal(await page.locator('#card-signature').inputValue(),'保留这份名片草稿');
-  await page.getByRole('button',{name:'生成预览 →',exact:true}).click();await ready('#save-card');
+  await page.getByRole('button',{name:'预览名片 →',exact:true}).click();await ready('#save-card');
   await page.locator('#save-card').click();await ready('.saved-label');
   const newCardId=new URL(page.url()).hash.split('/card/')[1].split('?')[0];assert.notEqual(newCardId,before.card);
   await page.setViewportSize({width:390,height:844});await ready('.card-view-top');await page.locator('#notice').waitFor({state:'hidden'});await page.screenshot({path:out+'/mobile-saved-card.png',fullPage:true});await noOverflow();await page.setViewportSize({width:1440,height:1050});

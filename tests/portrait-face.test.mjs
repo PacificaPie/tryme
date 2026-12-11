@@ -12,7 +12,7 @@ const origin='https://trymecard.test';
 // A canvas that only records what is drawn. Every glyph is `size * 0.6` wide, so fitting is exact arithmetic.
 function recorder(width=2048,height=1297){
   const drawn={text:[],rects:[],discs:0,images:0};
-  const context=()=>({fillStyle:'',globalAlpha:1,font:'',textBaseline:'',textAlign:'',imageSmoothingQuality:'',setTransform(){},beginPath(){},fill(){},
+  const context=()=>({fillStyle:'',globalAlpha:1,font:'',textBaseline:'',textAlign:'',imageSmoothingQuality:'',setTransform(){},beginPath(){},fill(){},save(){},restore(){},translate(){},scale(){},moveTo(){},lineTo(){},arcTo(){},closePath(){},stroke(){},
     arc(){drawn.discs++;},drawImage(){drawn.images++;},
     fillRect(x,y,w,h){drawn.rects.push({x,y,w,h,style:this.fillStyle});},
     fillText(text,x,y){drawn.text.push({text,x,y,font:this.font,size:Number(/(\d+(?:\.\d+)?)px/.exec(this.font)?.[1])});},
@@ -29,7 +29,7 @@ const right=(item,track=0)=>item.x+item.size*0.6+track;
 test('the face prints the creator: dotted portrait, name, role, line, three numbers, introduction and the account code',()=>{
   for(const compact of [false,true]){
     const face=paint(author(),{compact}),bare=paint(author(),{compact,portrait:null,qr:false}),text=face.all();
-    for(const words of ['CREATOR CARD','作品就是名片','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码看作品','件作品','人看过','次试玩'])assert(text.includes(words),words+' '+compact);
+    for(const words of ['CREATOR CARD','N°0037','2026.11','林间','LIN JIAN','设计师 · 网页游戏','“作品比简历诚实。”','扫码看作品','件作品','人看过','次试玩'])assert(text.includes(words),words+' '+compact);
     assert(!text.includes('人收藏'),'The card no longer prints how many people bookmarked');
     // Works, then people who have looked at them, then times one was opened to play: each number over its own words.
     const numbers=face.drawn.text.filter(item=>/Big Shoulders/.test(item.font)),place=compact?(a,b)=>a.y-b.y:(a,b)=>a.x-b.x;
@@ -83,7 +83,7 @@ test('an empty profile still makes a whole card: no stray quote marks, bars, num
   assert(text.includes('创作者'));assert(text.includes('CREATOR'));
   for(const absent of ['“','”','N°','件作品','扫码看作品','undefined','null'])assert(!text.includes(absent),absent);
   const english=paint(author(),{english:true}).all();
-  for(const words of ['THE WORK IS THE CARD','SCAN FOR WORKS','WORKS','VIEWERS','PLAYS'])assert(english.includes(words),words);
+  for(const words of ['SCAN FOR WORKS','WORKS','VIEWERS','PLAYS'])assert(english.includes(words),words);
   assert(!english.includes('SAVES'));assert(english.indexOf('VIEWERS')<english.indexOf('PLAYS'),'People who looked, then times played');
   assert(!/[件次人]作品|试玩|看过|收藏|扫码/.test(english));
 });
@@ -201,7 +201,8 @@ test('the portrait form names both choices honestly and provides labelled tone c
   const markup=cardFaceStepMarkup();
   assert.match(markup,/data-portrait-ai disabled/);
   assert.match(markup,/AI 卡通暂不可用|正在检查 AI 可用状态/);
-  assert.match(markup,/不会把照片重绘成卡通/);
+  assert.match(markup,/data-portrait-ai disabled>AI 卡通/);
+  assert.match(markup,/data-portrait-local disabled>黑白照片/);
   for(const id of ['portrait-brightness','portrait-contrast']){
     assert(markup.includes('for="'+id+'"'));
     assert(markup.includes('id="'+id+'"'));

@@ -92,7 +92,7 @@ test('start route is read-only until confirmation and ignores callbacks after ac
       render: value => { html = value; return true; }, esc: String, notify() {}, go() {},
     });
     assert.equal(commits.length, 0); assert.deepEqual({ card, draft, preview }, before);
-    assert.match(html, /保存会生成新链接/); assert.match(html, /选择其他起点会替换当前未保存草稿/);
+    assert.match(html, /选择其他起点会替换当前未保存草稿/);
     if (stale) active = false; handler();
     assert.equal(commits.length, stale ? 0 : 1);
     if (!stale) assert.deepEqual(commits[0].ids, ['work-old', 'work-new']);
