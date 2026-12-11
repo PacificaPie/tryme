@@ -81,7 +81,7 @@ test('analytics switches duration, comparison and errors without changing unknow
     assert.deepEqual(analyticsChange(5,5),{label:'No change',direction:'flat'});
     assert.equal(analyticsErrorMessage({code:'NOT_OWNER'}),'You can only access your own works.');
     assert.equal(analyticsErrorMessage({status:401}),'Please sign in again.');
-    assert.equal(analyticsErrorMessage({code:'INCOMPLETE_ANALYTICS'}),'The analytics response is incomplete. Please retry.');
+    assert.equal(analyticsErrorMessage({code:'INCOMPLETE_ANALYTICS'}),'Some analytics could not load. Please retry.');
     assert.equal(analyticsErrorMessage({message:'user content or an unknown server error'}),'Please try again shortly.');
     assert.equal(validateAnalyticsDates('2026-11-17','2026-11-17','2026-11-16'),'The end date cannot be later than today (UTC).');
   } finally { setLocale('zh-CN'); }
