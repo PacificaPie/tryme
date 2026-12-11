@@ -155,7 +155,7 @@ try {
   await page.locator('.published-card-later a').click(); await ready('.card-start-options');
   await page.locator('[data-add-source="card"]').click(); await ready('.select-work');
   await page.locator('#to-template').click(); await ready('#card-profile');
-  await page.getByRole('button', { name: /^(生成预览 →|Generate preview →)$/ }).click(); await ready('#save-card');
+  await page.getByRole('button', { name: /^(预览名片 →|Preview card →)$/ }).click(); await ready('#save-card');
   assert.deepEqual((await state(context)).cards, before.cards);
   await page.locator('#save-card').click(); await ready('.saved-label');
   const after = await state(context);

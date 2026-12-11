@@ -201,7 +201,8 @@ test('the portrait form names both choices honestly and provides labelled tone c
   const markup=cardFaceStepMarkup();
   assert.match(markup,/data-portrait-ai disabled/);
   assert.match(markup,/AI 卡通暂不可用|正在检查 AI 可用状态/);
-  assert.match(markup,/不会把照片重绘成卡通/);
+  assert.match(markup,/data-portrait-ai disabled>AI 卡通/);
+  assert.match(markup,/data-portrait-local disabled>黑白照片/);
   for(const id of ['portrait-brightness','portrait-contrast']){
     assert(markup.includes('for="'+id+'"'));
     assert(markup.includes('id="'+id+'"'));
