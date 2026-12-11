@@ -39,3 +39,13 @@
 按现有 main CI 发布流程上线。必须先记录 D1 恢复点，再应用新增的 `0029_work_operations.sql`，然后部署 Worker。保留现有远端 Clerk/OpenAI 密钥和配额，不改其他开发者的工作区。部署后核对 `/deployment.json` 的主线提交、公开 Feed 和匿名访问保护，再把真实上线结果记入原文档。
 
 管理员名单必须由已确认邮箱映射到可信 `clerk:user_…` 身份；不根据名字或仓库权限推断。第 11 项不在本次发布范围。
+
+## 第 3 项后续：真实联网验证（2026-12-03，未部署）
+
+前述本地静态 fetch 内嵌已随 #76 上线，记录保留。本次独立工作目录基于已部署主线 `8707d3c7`，没有修改生产 CSP。
+
+真实 Chrome 实验验证：指定公共 JSON/CDN 可加载；两个独立访客可通过 WSS 双向通信；独立作品源可动态 fetch、Request、XHR 读取多文件资源。主站 DOM/token/存储无法读取，主站 API/CDN/beacon/重定向及独立源自导航探针收到 0 个请求。opaque origin 的请求携带 `Origin: null`，不被普通来源白名单接受；CSP 不能保证 GET-only、omit 凭据或严格路径权限。
+
+建议原生托管联网走独立注册域下的每作品源与连接清单；已有后端的作品可先用外链发布。新域名/托管预算、首批允许的目的域，以及是否需要无 CORS 受限代理，均待决策。没有部署开放代理、下发平台密钥或改动 AI provider/额度。原报错作品仍未获得，不能据此宣称修好。
+
+参见 [具体方案与实测边界](game-network-feasibility-2026-12-03.md) 和 [可重跑 demo](../tests/integration/game-network/README.md)。管理员开通和第 11 项继续 hold。
