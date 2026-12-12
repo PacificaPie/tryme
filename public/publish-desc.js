@@ -65,7 +65,7 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
   });
   paint();
 
-  // source: {file, current} or {url, current}; current() says whether it is still the chosen work.
+  // source: {file, current}, {url, current} or {buildId, current}; current() identifies the chosen work.
   async function suggest(source) {
     if (!alive() || !source.current()) return;
     invalidate();
@@ -92,11 +92,12 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
         thin = materialIsThin(material);
         if (thin && !canShoot) throw Error('AI_CONTEXT_REQUIRED');
         body.material = material;
-      } else body.url = source.url;
+      } else if(source.buildId) body.buildId = source.buildId;
+      else body.url = source.url;
       if (stale() || !ours() || signal.aborted) return;
       if (!thin) {
         try { answer = await api('/api/ai/describe', { method: 'POST', body, signal }); }
-        catch (error) { if (source.file || error?.code !== 'AI_CONTEXT_REQUIRED' || !canShoot) throw error; thin = true; }
+        catch (error) { if (source.file || source.buildId || error?.code !== 'AI_CONTEXT_REQUIRED' || !canShoot) throw error; thin = true; }
         if (stale() || !ours()) return;
       }
       if (thin) {

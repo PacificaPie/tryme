@@ -122,14 +122,36 @@ test('typing before capabilities return avoids the paid request, even if the cre
   assert.deepEqual(calls,['/api/ai/capabilities']);assert.equal(desc.value,'');assert.equal(status.textContent,'');
 });
 
-test('the publish page asks after a file, a folder, a GitHub file and a live link, and not for a whole GitHub project',()=>{
+test('the publish page asks for files, live links and the selected GitHub build',()=>{
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);suggestDesc\(file\);/);
   assert.match(site,/suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/);
   assert.match(site,/await fileStore\('put','game',publishFile\);suggestDesc\(publishFile\);\n    \}else\{\n      const \{build\}/,'Only the single-file GitHub import');
   assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',suggestDescFromLink\);/);
+  assert.match(site,/suggestDescFromBuild\(build.id\)/);
+  assert.match(site,/matchingBuild\(\)\?\.id===buildId/);
   assert.match(site,/publishFile===file&&publishDraft.source===source&&publishSource\(\).file===file/);
   assert.match(site,/<textarea id="publish-desc" name="desc" maxlength="500" required\$\{d\.autoDesc&&d\.desc===d\.autoDesc\?` class="\$\{SUGGESTED_CLASS\}"`:''\}>\$\{esc\(d\.desc\)\}<\/textarea><p id="publish-desc-status"/,'A restored draft comes back grey');
+});
+
+test('a repository uses its build ID; missing README does not capture a different work',async()=>{
+  const f=setup({capabilities:{describe:{enabled:true,remaining:5,shot:true}},getShot:()=>{throw Error('repository must not use a stale file screenshot');}});
+  await f.helper.suggest({buildId:'build-one',current:()=>true});
+  assert.equal(f.calls.find(c=>c.path==='/api/ai/describe').options.body.buildId,'build-one');
+  assert.equal(f.desc.value,'把星星两两连起来，拼出完整的星座。');
+  let captureCalls=0;
+  const missing=setup({capabilities:{describe:{enabled:true,remaining:5,shot:true}},answer:Object.assign(new Error('empty'),{code:'AI_CONTEXT_REQUIRED'}),getShot:()=>{captureCalls++;}});
+  await missing.helper.suggest({buildId:'build-two',current:()=>true});
+  assert.equal(captureCalls,0);assert.equal(missing.desc.value,'');assert.equal(missing.status.textContent,'');
+});
+
+test('changing the chosen repository drops the previous README suggestion',async()=>{
+  let release,current=true;
+  const f=setup({answer:()=>new Promise(resolve=>{release=resolve;})});
+  const pending=f.helper.suggest({buildId:'first-build',current:()=>current});
+  while(!release)await new Promise(resolve=>setTimeout(resolve,1));
+  current=false;f.helper.invalidate();release({desc:'旧仓库介绍'});await pending;
+  assert.equal(f.desc.value,'');assert.equal(f.d.autoDesc,'');
 });
 
 test('a sentence about a file is dropped when the creator switches source while it is being written',async()=>{

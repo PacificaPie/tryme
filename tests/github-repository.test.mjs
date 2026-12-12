@@ -1,12 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveGithubRepository} from '../lib/funtrack/github-repository.mjs';
+import {resolveGithubRepository,readGithubReadme} from '../lib/funtrack/github-repository.mjs';
 import {ApiError} from '../lib/funtrack/rules.mjs';
 
 const sha='1234567890abcdef1234567890abcdef12345678';
 const root='https://api.github.com/repos/example/game';
 const metadata={full_name:'example/game',html_url:'https://github.com/example/game',private:false,visibility:'public',disabled:false,default_branch:'main',size:1,description:'A real game',license:{spdx_id:'MIT',name:'MIT License'}};
 const errorCode=code=>error=>error instanceof ApiError&&error.code===code;
+
+test('README is read anonymously at the pinned commit without following embedded links',async()=>{
+  const calls=[],content='# Stars\nConnect stars to make constellations.\n![picture](https://elsewhere.test/image)';
+  const text=await readGithubReadme({repository:'example/game',commitSha:sha},{fetchImpl:async(url,options)=>{calls.push({url,options});return new Response(content);}});
+  assert.equal(text,content);assert.equal(calls.length,1);
+  assert.equal(calls[0].url,root+'/readme?ref='+sha);
+  assert.equal(calls[0].options.headers.Accept,'application/vnd.github.raw+json');
+  assert.equal(calls[0].options.credentials,'omit');assert.equal(calls[0].options.redirect,'manual');
+  assert.equal(new Headers(calls[0].options.headers).get('authorization'),null);
+});
+
+test('README rejects unpinned sources, redirects, missing files and oversized streams',async()=>{
+  for(const source of [{repository:'example/game',commitSha:'main'},{repository:'example/../secret',commitSha:sha}]){
+    await assert.rejects(readGithubReadme(source,{fetchImpl:()=>{throw Error('must not fetch');}}),errorCode('INVALID_GITHUB_REPOSITORY'));
+  }
+  for(const [response,code] of [[()=>new Response('',{status:302,headers:{Location:'https://elsewhere.test'}}),'GITHUB_REDIRECT'],[()=>new Response('',{status:404}),'GITHUB_NOT_FOUND'],[()=>new Response('x'.repeat(65537)),'GITHUB_RESPONSE_TOO_LARGE'],[()=>new Response(new Uint8Array([255])),'GITHUB_RESPONSE_INVALID']]){
+    await assert.rejects(readGithubReadme({repository:'example/game',commitSha:sha},{fetchImpl:response}),errorCode(code));
+  }
+});
 function fixture({repo={},commit=sha,override}={}){
   const calls=[];
   const fetchImpl=async(url,options)=>{

@@ -255,8 +255,7 @@ async function suggestTitle(){
   const url=chosenLink();if(!url)return;
   try{const {title}=await api('/api/imports/title',{method:'POST',body:{url}});if(publishDraft.source==='url'&&publishDraft.url?.trim()===url)suggestName(title);}catch{}
 }
-// The one-line description, written from the work's own content (publish-desc.js). A whole GitHub project is built
-// elsewhere and is not here to read, so it gets none.
+// Files are read here; a whole GitHub project's README is read by the server at the build's pinned commit.
 function suggestDesc(file){
   const source=publishDraft.source,githubURL=publishDraft.githubURL;
   void publishDesc?.suggest({file,current:()=>publishFile===file&&publishDraft.source===source&&publishSource().file===file&&(source!=='github'||publishDraft.githubURL===githubURL)});
@@ -264,6 +263,10 @@ function suggestDesc(file){
 function suggestDescFromLink(){
   const url=chosenLink();if(!url)return;
   void publishDesc?.suggest({url,current:()=>chosenLink()===url});
+}
+function suggestDescFromBuild(buildId){
+  const owner=draftOwner,url=publishDraft.githubURL;
+  void publishDesc?.suggest({buildId,current:()=>draftOwner===owner&&publishDraft.source==='github'&&publishDraft.githubURL===url&&matchingBuild()?.id===buildId});
 }
 function saveFeedback(){write(storage.feedback,feedbackDrafts);}
 function contentKey(){return JSON.stringify({ids:cardDraft.ids,template:cardDraft.template,signature:cardDraft.signature,backStyle:cardDraft.backStyle});}
@@ -759,6 +762,7 @@ async function importGithub(){
       const {build}=await api('/api/builds',{method:'POST',headers:{'Idempotency-Key':requestKey},body:{url}});
       if(owner!==draftOwner||publishDraft.githubRequest?.key!==requestKey||publishDraft.githubURL?.trim()!==url)return;
       publishDraft.githubBuild={...build,inputURL:url};if(job===githubJob&&publishDraft.source==='github'&&!publishPending)publishDraft.key=uid();savePublish();pollGithubBuild();
+      if(job===githubJob&&publishDraft.source==='github')suggestDescFromBuild(build.id);
     }
   }catch(error){if(owner===draftOwner&&job===githubJob&&publishDraft.githubURL?.trim()===url){publishError=importErrorText(error);if(['BUILD_RUNNER_OFFLINE','BUILD_RUNNER_UNCONFIGURED'].includes(error.code))publishAvailability?.markUnavailable(error.code);}}
   finally{if(job===githubJob){githubPending=false;refreshPublishState();}}
