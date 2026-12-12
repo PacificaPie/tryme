@@ -1,0 +1,46 @@
+{
+  "passed": true,
+  "transport": "Playwright virtual HTTPS hosts; real browser security and production handlers; public API/CDN fetched live",
+  "browser": "158.0.8127.108",
+  "checks": [
+    "folder packaging through public wizard",
+    "isolated preview",
+    "dynamic fetch Request and XHR",
+    "live public JSON and CDN script",
+    "CORS denial",
+    "platform CSP and parent DOM/cookie/storage isolation",
+    "publish and play",
+    "save, iframe/page reload, relative HTML and hash navigation",
+    "connected version update and preview",
+    "account-scoped origins",
+    "navigation escape denied",
+    "document.domain downgrade denied",
+    "wrong source/nonce save rejected"
+  ],
+  "preview": {
+    "local": {
+      "level": 7
+    },
+    "xhr": {
+      "level": 7
+    },
+    "public": {
+      "userId": 1,
+      "id": 1,
+      "title": "delectus aut autem",
+      "completed": false
+    },
+    "cors": "blocked",
+    "platform": "blocked",
+    "parent": "blocked",
+    "domainReduced": false,
+    "cookie": "",
+    "storage": null,
+    "initial": null,
+    "sdk": "function",
+    "cdn": "function"
+  },
+  "requests": 508,
+  "errors": [],
+  "corsRejections": 15
+}

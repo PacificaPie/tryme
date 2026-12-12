@@ -1,3 +1,4 @@
+import {runtimeUploadMarkup} from '../public/runtime-upload.js';
 import {UPLOAD_REQUEST_TIMEOUT_MS} from '../public/request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from '../public/cover-rules.js';
 import test from 'node:test';
@@ -33,7 +34,7 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
   setLocale(locale);
   try{
     let html='';
-    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,publishPromptsMarkup,publishAiCoverMarkup,SUGGESTED_CLASS,publishDraft:draft,coverFile:null,coverPreview:'',
+    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,runtimeUploadMarkup,publishPromptsMarkup,publishAiCoverMarkup,SUGGESTED_CLASS,publishDraft:draft,coverFile:null,coverPreview:'',
       refreshCoverPreview(){},fileStore:async()=>{},savePublish(){},applyHTML:markup=>{html=markup;return false;}});
     vm.runInContext(production('head','renderPublish'),context);context.renderPublish(1);
     return html;
@@ -41,6 +42,8 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
 }
 test('the publish form offers a single HTML file, a folder, a GitHub project or a live website',()=>{
   const zh=publishForm('zh-CN');
+  assert.match(zh,/data-runtime-option hidden/);
+  assert.match(zh,/id="runtime-field"/);
   const sources=[...zh.matchAll(/<label><input type="radio" name="source" value="([^"]+)" ([^>]*)>([^<]+)<\/label>/g)].map(match=>[match[1],match[3],match[2].trim()]);
   assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','已有网站','']]);
   for(const id of ['html-field','folder-field','github-field','url-field','game-file','folder-input','github-url','publish-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
@@ -57,19 +60,19 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
   assert(link.includes('value="https://my-site.vercel.app/?a=1&amp;b=&quot;2&quot;"'));
   // Every label of the form has an English version.
   const en=publishForm('en');
-  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project'],['url','Live website']]);
+  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project'],['url','Live website'],['runtime','Connected work']]);
   assert.doesNotMatch(en,chinese);assert(en.includes(esc(publishPrompt('html','en'))));
 });
 
 test('a file source sends the hosted HTML file, a GitHub import its build, a link only its address',async()=>{
   const file=new File(['<!doctype html><html></html>'],'site.html',{type:'text/html'}),state={build:null,ready:false};
-  const context=vm.createContext({publishDraft:{},publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
+  const context=vm.createContext({publishDraft:{},publishUploadDraft:null,publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
   vm.runInContext(production('publishSource'),context);
   const keys=[];
-  for(const source of ['html','folder',undefined,'zip']){
+  for(const source of ['html','folder','runtime',undefined,'zip']){
     context.publishDraft={source,url:'https://my-site.vercel.app/',name:'x'};
     const input=context.publishSource();
-    assert.deepEqual({...input},{source:'html',buildId:null,file});assert.equal('url' in input,false);
+    assert.deepEqual({...input},{source:'html',manualMediaOnly:source==='runtime',buildId:null,file});assert.equal('url' in input,false);
     const form=sourceForm(input);
     assert.equal(form.get('source'),'html');assert.equal(form.has('url'),false);assert.equal(form.get('file').name,'site.html');
     keys.push(await publishSourceKey(input));
@@ -84,10 +87,10 @@ test('a file source sends the hosted HTML file, a GitHub import its build, a lin
   assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);assert.equal(sent.has('buildId'),false);
   assert.match(await publishSourceKey(link),/^url:/);assert.notEqual(await publishSourceKey(link),keys[0]);
   context.publishDraft={source:'github',url:'https://my-site.vercel.app/'};state.build={status:'ready',id:'build-1'};state.ready=true;
-  assert.deepEqual({...context.publishSource()},{source:'github',buildId:'build-1',file:null});
+  assert.deepEqual({...context.publishSource()},{source:'github',manualMediaOnly:false,buildId:'build-1',file:null});
   assert.equal(sourceForm(context.publishSource()).get('buildId'),'build-1');assert.equal(sourceForm(context.publishSource()).has('url'),false);
-  state.build=null;assert.deepEqual({...context.publishSource()},{source:'github',buildId:null,file});
-  state.ready=false;assert.deepEqual({...context.publishSource()},{source:'github',buildId:null,file:null});
+  state.build=null;assert.deepEqual({...context.publishSource()},{source:'github',manualMediaOnly:false,buildId:null,file});
+  state.ready=false;assert.deepEqual({...context.publishSource()},{source:'github',manualMediaOnly:false,buildId:null,file:null});
 });
 
 function submission(draft,file){

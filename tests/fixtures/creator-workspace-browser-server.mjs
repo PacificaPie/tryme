@@ -11,7 +11,9 @@ import {fixture,OWNER,handleAPI} from '../helpers/router-fixture.mjs';
 // Explicitly opt in to a stand-in provider. Even the disabled case carries a
 // fake key, to check that the kill switch prevents provider calls.
 const mockPortrait=process.env.CARD_PORTRAIT_MOCK_AI==='1',mockReadme=process.env.GITHUB_README_MOCK_AI==='1',portraitCalls=[],readmeCalls=[],describeCalls=[],builds=new Map();
+const mockRuntime=process.env.GAME_RUNTIME_MOCK==='1';
 const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{prepublish:true,bindings:{
+  ...(mockRuntime?{APP_ORIGIN:'https://site.test',FUNTRACK_GAME_RUNTIME_ENABLED:'1',GAME_CONTENT_DOMAIN:'tryme-content.test',GAME_CONTENT_DOMAIN_APPROVED:'1',GAME_NETWORK_ORIGINS:'{}',FUNTRACK_GAME_RUNTIME:{launch:async()=>{throw Error('TLS runtime playback is outside this local form fixture');}}}:{}),
   OPENAI_API_KEY:'stand-in-portrait-browser-key',FUNTRACK_AI_DISABLED:mockPortrait||mockReadme?'':'all',FUNTRACK_AI_PORTRAIT_DAILY:'20',
   ...(mockReadme?{DEEPSEEK_API_KEY:'stand-in-readme-key',FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'}:{}),
 }});

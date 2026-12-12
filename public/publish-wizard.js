@@ -13,7 +13,7 @@ registerMessages({
 });
 // A work comes from a file, a folder packed into one file, a GitHub project, or
 // a link to a site that is already live somewhere else.
-export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url']);
+export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url','runtime']);
 // A stored draft with a source this page does not know becomes a file upload
 // from the first step. Its text is kept; media prepared for it is not reused.
 // A category that is no longer offered is cleared, so the creator picks one of the current ones.
@@ -52,7 +52,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const panels=Array.from({length:last+1},(_,i)=>{const p=document.createElement('section');p.className='publish-panel';p.dataset.step=i;p.setAttribute('aria-label',t(labels[i]));stage.append(p);return p;});
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
- move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
+ move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),form.querySelector('#runtime-field'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
  move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category')]);
  const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});

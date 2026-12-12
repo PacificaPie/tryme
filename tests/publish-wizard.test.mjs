@@ -7,7 +7,7 @@ import {t,setLocale} from '../public/i18n.js';
 import '../public/site.messages.js';
 const chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
 test('source step cannot pass until an upload, a packed folder, a completed build or a website address is present',()=>{
- assert.deepEqual([...PUBLISH_SOURCES],['html','folder','github','url']);
+ assert.deepEqual([...PUBLISH_SOURCES],['html','folder','github','url','runtime']);
  assert.equal(publishStepIssue(0,{source:'html'}).field,'game-file');
  assert.equal(publishStepIssue(0,{source:'html',file:{name:'game.html'}}),null);
  assert.equal(publishStepIssue(0,{source:'folder'}).field,'folder-input');

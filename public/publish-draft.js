@@ -50,7 +50,7 @@ export function createPublishDraftController({api,saved,onChange=()=>{},onPersis
    }
    if(!current(g))return;if(result.id!==state.id)throw Error('Invalid draft');
    if(result.uploadId)state.uploadId=result.uploadId;
-   state.status='ready';state.expiresAt=result.expiresAt;state.progress='';
+   state.status='ready';state.manualMediaOnly=result.manualMediaOnly===true;state.expiresAt=result.expiresAt;state.progress='';
    timers.clearTimeout(expiryTimer);expiryTimer=timers.setTimeout(()=>{if(current(g)){state.status='expired';emit();}},Math.max(0,Date.parse(result.expiresAt)-Date.now()));
    emit();
   }catch(error){if(current(g)){state.status=['DRAFT_EXPIRED','UPLOAD_EXPIRED','UPLOAD_RETRY_EXHAUSTED'].includes(error.code)?'expired':'failed';state.errorCode=error.status===401?'AUTH_REQUIRED':error.code;state.progress=error.status===401?'登录已过期，请重新登录后继续；请保留源文件和封面。':error.message||t('上传中断，重试会继续已完成的部分。');emit();}}

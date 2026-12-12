@@ -1,3 +1,5 @@
+import {normalizeSave} from './game-save-rules.js';
+import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
 import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
 import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {createSaveOutbox} from './game-save-outbox.js';
@@ -490,11 +492,11 @@ const githubFileLink=isGithubHTMLURL;
 function githubReady(){return matchingBuild()?.status==='ready'||Boolean(publishFile&&publishDraft.githubImport?.url&&publishDraft.githubImport?.commitSha&&publishDraft.githubImport.url===publishDraft.githubURL?.trim());}
 function stopBuildPolling(){clearTimeout(buildPollTimer);buildPollRevision++;}
 // A packed folder is a local HTML file from here on. A link sends only its address.
-function publishSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
+function publishSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',manualMediaOnly:d.source==='runtime'||publishUploadDraft?.state?.manualMediaOnly===true,buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
 function refreshPublishState(){
   const form=$('#publish-form');if(!form)return;
   const d=publishDraft,build=matchingBuild(),building=activeBuild(build),ready=githubReady(),isFile=githubFileLink(d.githubURL),availability=publishAvailability?.state||{status:'checking'},blocked=repositoryImportBlocked(availability,d.githubURL);
-  for(const source of ['html','folder','github','url'])$('#'+source+'-field').hidden=d.source!==source;
+  for(const source of ['html','folder','github','url','runtime'])$('#'+source+'-field').hidden=d.source!==source;
   $$('input,textarea,select',form).forEach(input=>input.disabled=publishPending);
   $('#github-url').disabled=publishPending||d.source!=='github'||building;
   $('#publish-url').disabled=publishPending||d.source!=='url';
@@ -556,10 +558,10 @@ function renderPublish(number,r){
       <div id="agent-pending" hidden></div>
       <fieldset id="publish-via" class="field publish-via" hidden><legend>${t('上传方式')}</legend><div class="segmented">${[['self',t('自己上传')],['agent',t('交给 Agent')]].map(([value,label])=>`<label><input type="radio" name="via" value="${value}">${label}</label>`).join('')}</div></fieldset>
       <section id="agent-panel" tabindex="-1" hidden></section>
-      <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")]].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
+      <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")],['runtime',t('联网作品')]].map(([value,label])=>`<label${value==='runtime'?' data-runtime-option hidden':''}><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}</label>`).join('')}</div></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除文件")}" hidden>${t("移除")}</button></div></div>
-      ${folderFieldMarkup()}
+      ${folderFieldMarkup()}${runtimeUploadMarkup()}
       <div class="field" id="github-field"><label for="github-url">${t("GitHub 链接")}</label><div class="github-input"><input id="github-url" name="githubURL" type="url" placeholder="${t("https://github.com/作者/仓库")}" value="${esc(d.githubURL||'')}"><button id="github-read" class="button" type="button">${t("导入并构建")}</button></div><p id="github-status" class="file-selected" role="status"></p><section id="github-build-panel" class="build-panel" hidden><progress id="build-progress" max="5" aria-label="${t("构建进度")}"></progress><div class="build-actions"><a id="build-preview" class="button small" target="_blank" rel="noopener">${t("预览试玩 ↗")}</a><button id="build-cancel" class="button quiet small" type="button">${t("取消构建")}</button></div><details class="build-details"><summary>${t("构建记录")}</summary><p id="build-source"></p><pre id="build-logs"></pre></details><p id="build-poll-error" class="error" role="status"></p></section></div>
       <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small>${t("已部署的网站（含 GitHub Pages），将在新窗口打开。")}</small></div>
       <section id="publish-upload-status" class="publish-upload-status" hidden></section>
@@ -577,6 +579,7 @@ function renderPublish(number,r){
   // A local HTML file and a packed folder are stored and published the same way;
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{publishDesc?.invalidate();githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;delete publishDraft.fromAgent;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
+  const runtimeUpload=mountRuntimeUpload($('#runtime-field'),{api,getFile:()=>publishFile,getDraftId:()=>publishUploadDraft?.canPublish?publishUploadDraft.state.id:null,canPreview:()=>publishUploadDraft?.canPublish,isBusy:()=>publishPending,onPrepared:selectGameFile,onInvalidate:()=>{if(publishDraft.source==='runtime')void selectGameFile(null);},onAvailable:enabled=>{$('[data-runtime-option]').hidden=!enabled;}});
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
@@ -588,7 +591,8 @@ function renderPublish(number,r){
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
     if(event.target.name==='url'&&publishDraft.coverSourceURL){coverFile=null;delete publishDraft.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');}
     if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
-    if(event.target.name==='source')delete publishDraft.fromAgent;
+    if(event.target.name==='source'){runtimeUpload.invalidatePending();delete publishDraft.fromAgent;}
+    if(event.target.name==='source'&&event.target.value==='runtime'&&publishDraft.source!=='runtime')void selectGameFile(null);
     publishDraft[event.target.name]=event.target.value;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();if(event.target.name==='source'){pollGithubBuild();if(event.target.value==='github')publishAvailability?.refresh();}
   });
   $('#game-file').addEventListener('change',async event=>{
@@ -627,6 +631,7 @@ function renderPublish(number,r){
   let workShot={file:null,key:'',blob:null},shooting=null;
   const shootWork=async()=>{
     const source=publishSource(),key=sourceKey(),mode=captureMode(source),file=publishFile;
+    if(source.manualMediaOnly||file&&await isRuntimeFile(file))return null;
     // A server shot counts against the work's daily captures, so one that failed is not asked for again for this work.
     if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
     // The description and the AI cover may both ask while a shot is being taken: they share it.
@@ -650,7 +655,7 @@ function renderPublish(number,r){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
-  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending,ai:aiCover});
+  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
   // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
   // 「用这张」 while a drawing waits.
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
@@ -715,7 +720,7 @@ function renderPublish(number,r){
     const agent=agentEnabled&&publishDraft.via==='agent',panelRoot=$('#agent-panel',form),pendingRoot=$('#agent-pending',form);
     $('#publish-via',form).hidden=!agentEnabled;
     for(const input of $$('input[name="via"]',form))input.checked=input.value===(agent?'agent':'self');
-    if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
+    if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#runtime-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
     else{$('.source-picker',form).hidden=false;$('#publish-prompts',form).hidden=!PROMPT_SOURCES.includes(publishDraft.source);}
     panelRoot.hidden=!agent;
     if(agent&&!agentPanel&&!agentLoading)agentPanel=mountAgentPanel(panelRoot,{api,owner:draftOwner,origin:location.origin,signinURL,onUploaded:handoff=>void loadAgentWork(handoff.id,{panel:true})});
@@ -729,12 +734,12 @@ function renderPublish(number,r){
     $('p',ready).textContent=t(notices.ready==='loading'?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
     play.hidden=notices.ready==='loading';play.disabled=publishPending||githubPending;
   };
-  $('#publish-via',form).addEventListener('change',event=>{const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
+  $('#publish-via',form).addEventListener('change',event=>{runtimeUpload.invalidatePending();const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
   $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});
   $('#agent-ready',form).addEventListener('click',event=>{if(!event.target.closest('[data-agent-play]')||!publishFile||publishPending||githubPending)return;openCapture({mode:'frame',file:publishFile,title:'先玩一下'});});
   // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
-  publishWizard={refresh(){syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
   // The link the Agent was given (confirmUrl) opens this page with its handoff.
@@ -1032,11 +1037,11 @@ async function startGame(work,{auto=false}={}){
     if(originRoute!==routeNumber||ownerId!==draftOwner)return;
     const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
     if(originRoute!==routeNumber){queue.closed=true;enqueueSession(queue,'session_end',{label:'exit'});return;}
-    const gameUrl=new URL(session.gameUrl,location.origin);if(gameUrl.origin!==location.origin)throw new Error(t("作品地址不正确，请重试。"));
+    const gameUrl=new URL(session.gameUrl,location.origin),isolated=session.runtime?.mode==='isolated'&&session.runtime.origin===gameUrl.origin&&gameUrl.protocol==='https:'&&gameUrl.origin!==location.origin&&gameUrl.pathname.startsWith('/launch/');if(gameUrl.origin!==location.origin&&!isolated)throw new Error(t("作品地址不正确，请重试。"));
     const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
     area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
-    const frame=$('#game-frame');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
+    const frame=$('#game-frame');if(isolated)frame.setAttribute('sandbox','allow-scripts allow-pointer-lock allow-same-origin');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
     const openingSession=activeSession;openingSession.saves=await mountSaveSync(openingSession);
     if(activeSession!==openingSession||originRoute!==routeNumber){await openingSession.saves.close();return;}
     watchGameLoad(activeSession);frame.src=gameUrl.href;
@@ -1066,7 +1071,7 @@ async function mountSaveSync(session){
     else {saves.suspend();throw new ApiError(t(saves.state==='conflict'?'另一处的进度已更新，请退出后重新打开':'上次的进度尚未同步，请联网后重试。'),0,'SAVE_PENDING');}
   }
   // Learn what is already stored: it tells whether "重置进度" has anything to reset, and avoids rewriting identical data.
-  const {save}=await saveAPI(path);saves.prime(save?.data||null);if(save&&reset&&activeSession===session)reset.hidden=false;
+  const {save}=await saveAPI(path);session.initialSave=save?.data||null;saves.prime(save?.data||null);if(save&&reset&&activeSession===session)reset.hidden=false;
   let armed=null;
   reset?.addEventListener('click',async()=>{
     // Two clicks, a few seconds apart at most: progress cannot be brought back.
@@ -1079,8 +1084,9 @@ async function mountSaveSync(session){
   return saves;
 }
 function receiveGame(event){
-  const message=event.data,session=[activeSession,...retiringGames].find(item=>item&&event.source===(item.messageSource||item.frame.contentWindow));if(!session||event.source!==(session.messageSource||session.frame.contentWindow)||event.origin!=='null'||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
-  if(message.type==='save'){session.saves?.receive(message.save);return;}
+  const message=event.data,session=[activeSession,...retiringGames].find(item=>item&&event.source===(item.messageSource||item.frame.contentWindow));if(!session||event.source!==(session.messageSource||session.frame.contentWindow)||event.origin!==(session.runtime?.origin||'null')||!message||message.channel!=='funtrack-game'||message.version!==1||message.bridge!==session.bridge)return;
+  if(message.type==='runtime-init'&&session.runtime?.mode==='isolated'&&session===activeSession){session.frame.contentWindow.postMessage({channel:'funtrack-game',version:1,bridge:session.bridge,type:'runtime-init-data',save:session.initialSave||null},session.runtime.origin);return;}
+  if(message.type==='save'){if(session.runtime?.mode==='isolated'){const save=normalizeSave(message.save?.data);if(save.ok)session.initialSave=save.data;}session.saves?.receive(message.save);return;}
   if(session!==activeSession)return;
   if(message.type==='ready')gameLoadReady(session);
   else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
