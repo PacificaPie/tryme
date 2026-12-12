@@ -1,4 +1,5 @@
-import { HTML_MAX_BYTES } from '../../lib/funtrack/limits.mjs';
+import {HTML_MAX_BYTES} from '../../lib/funtrack/limits.mjs';
+import {uploadArtifact} from './artifact-upload.mjs';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { validId, readLimited, json, api, enqueue, safeError, allowOutbound } from './protocol.mjs';
 
@@ -124,12 +125,16 @@ export class BuildJob extends DurableObject {
         await this.progress(task,'building',prebuilt?'正在导入仓库中的已打包 HTML；未运行项目脚本。':'Cloudflare 云端隔离环境：出网已关闭，正在构建。');
         const result=await this.containerJSON('/build',{},controlToken);
         await this.progress(task,'packaging','正在校验云端产物并保存至 R2。');
-        const response=await this.containerFetch('/artifact',null,controlToken);
-        const bytes=await readLimited(response,HTML_MAX_BYTES,true,{code:'OUTPUT_TOO_LARGE',label:'最终 HTML'});
+        const metadata={...result.metadata,execution:{...result.metadata?.execution,provider:'cloudflare-containers',...executionIdentity(this.env),buildId:task.buildId,network:prebuilt?'repository download allowlist; no project code executed':'install allowlist; build denied',schedulingPolicy:'default'}};
+        if(job.artifactUpload)await uploadArtifact(this.env,task,path=>this.containerFetch(path,null,controlToken),metadata,()=>this.destroy());
+        else{
+          // The builder deploys before the site. Older site jobs keep their bounded transport.
+          const response=await this.containerFetch('/artifact',null,controlToken),bytes=await readLimited(response,HTML_MAX_BYTES,true,{code:'OUTPUT_TOO_LARGE',label:'最终 HTML'});
+          const form=new FormData();form.set('leaseId',task.leaseId);form.set('file',new File([bytes],'index.html',{type:'text/html'}));form.set('metadata',JSON.stringify(metadata));
+          await this.destroy();
+          await api(this.env,`${task.buildId}/complete`,form,{attempts:3});
+        }
         await this.destroy();
-        const form=new FormData();form.set('leaseId',task.leaseId);form.set('file',new File([bytes],'index.html',{type:'text/html'}));
-        form.set('metadata',JSON.stringify({...result.metadata,execution:{...result.metadata?.execution,provider:'cloudflare-containers',...executionIdentity(this.env),buildId:task.buildId,network:prebuilt?'repository download allowlist; no project code executed':'install allowlist; build denied',schedulingPolicy:'default'}}));
-        await api(this.env,`${task.buildId}/complete`,form,{attempts:3});
         await this.finish(task,'ready');
       }catch(error){
         const sanitized=safeError(error,[controlToken,this.env.FUNTRACK_BUILD_RUNNER_TOKEN]);

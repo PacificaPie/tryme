@@ -69,3 +69,19 @@ test('control bodies are bounded, JSON-only, and build accepts no arbitrary comm
   const wrongType = await fetch(origin + '/build', { method: 'POST', headers: { ...headers, 'Content-Type': 'text/plain' }, body: '{}' }); assert.equal(wrongType.status, 415);
   assert.equal(calls, 0);
 });
+
+test('artifact manifests hash exact bounded parts and never allow unauthenticated reads',async t=>{
+  const {createHash}=await import('node:crypto');
+  const {UPLOAD_PART_BYTES}=await import('../../lib/funtrack/upload-guardrails-policy.mjs');
+  const bytes=Buffer.alloc(UPLOAD_PART_BYTES+17,120),engine={phase:'ready',artifact:bytes};
+  const {server}=createBuildServer({token,engine});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
+  const origin=`http://127.0.0.1:${server.address().port}`,headers={Authorization:'Bearer '+token};
+  assert.equal((await fetch(origin+'/artifact/manifest')).status,401);
+  const manifest=await fetch(origin+'/artifact/manifest',{headers}).then(r=>r.json());assert.equal(manifest.size,bytes.length);
+  for(let i=0;i<2;i++){
+    const response=await fetch(origin+'/artifact?part='+(i+1),{headers}),part=Buffer.from(await response.arrayBuffer());
+    assert(part.length<=UPLOAD_PART_BYTES);assert.equal(part.length,i?17:UPLOAD_PART_BYTES);
+    assert.equal(createHash('sha256').update(part).digest('hex'),manifest.parts[i]);
+  }
+  for(const part of ['0','-1','1.5','3','abc'])assert.equal((await fetch(origin+'/artifact?part='+part,{headers})).status,422);
+});

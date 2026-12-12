@@ -1,3 +1,5 @@
+import {createLargeUploadService} from './large-upload-service.mjs';
+import {gameDocumentStream} from './game-stream.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
 import { env } from 'cloudflare:workers';
 import { ApiError, fail, eventId, requiredText, GAME_CSP, gameDocument } from './rules.mjs';
@@ -7,7 +9,7 @@ import { BUILD_MAX_BYTES, BUILD_METADATA_MAX_BYTES, BUILD_LEASE_MS, BUILD_HEARTB
 type Row=Record<string,any>;
 type User={id:string};
 const iso=()=>new Date().toISOString();
-type BuildRuntime={DB?:D1Database;BUCKET?:R2Bucket;FUNTRACK_BUILD_RUNNER_TOKEN?:string;FUNTRACK_BUILD_MODE?:string;FUNTRACK_CLOUD_BUILDER?:Fetcher};
+type BuildRuntime=Record<string,any>&{DB?:D1Database;BUCKET?:R2Bucket;FUNTRACK_BUILD_RUNNER_TOKEN?:string;FUNTRACK_BUILD_MODE?:string;FUNTRACK_CLOUD_BUILDER?:Fetcher};
 const defaultRuntime=()=>env as unknown as BuildRuntime;
 // Dependency injection is internal to the module; requests cannot select it.
 export function createBuildService({runtime=defaultRuntime,resolveRepository=resolveGithubRepository}={}){
@@ -28,11 +30,12 @@ async function readBody(request:Request,max:number){
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();fail(413,'BODY_TOO_LARGE','请求内容过大');}chunks.push(value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}return bytes;
 }
-async function inputJSON(request:Request){
+async function inputJSON(request:Request,max=65536){
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))fail(415,'JSON_REQUIRED','请使用 JSON 请求');
-  let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBody(request,65536)));}catch(error){if(error instanceof ApiError)throw error;throw new ApiError(400,'INVALID_JSON','JSON 格式无效');}
+  let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBody(request,max)));}catch(error){if(error instanceof ApiError)throw error;throw new ApiError(400,'INVALID_JSON','JSON 格式无效');}
   if(!value||typeof value!=='object'||Array.isArray(value))fail(400,'INVALID_JSON','JSON 必须是对象');return value;
 }
+const uploads=createLargeUploadService({db,bucket,env:runtime,bodyJSON:inputJSON});
 function buildJSON(row:Row){
   const metadata=row.metadata_json?JSON.parse(row.metadata_json):null;
   return {id:row.id,url:row.source_url,repository:row.repository,commitSha:row.commit_sha,status:row.status,logs:row.logs||'',...(row.error?{error:row.error,errorCode:buildFailureCode(metadata?.failureCode)}:{}),...(row.artifact_bytes!==null?{artifactBytes:row.artifact_bytes}:{}),...(row.artifact_hash?{artifactHash:row.artifact_hash}:{}),...(metadata?{metadata}:{}),createdAt:row.created_at,updatedAt:row.updated_at};
@@ -44,6 +47,11 @@ async function expireBuilds(){
     sql("UPDATE ft_build_jobs SET status='failed',error='等待构建器超时，请重新导入',metadata_json=json_set(COALESCE(metadata_json,'{}'),'$.failureCode','BUILD_QUEUE_TIMEOUT'),updated_at=? WHERE status='queued' AND created_at<=?",now,queuedBefore),
   ]);
 }
+async function withUploadLimits(value:ReturnType<typeof buildCapabilities>){
+  const response=await uploads.handle(new Request('https://internal/api/uploads/capabilities'),{id:''});
+  const available=await response!.json() as {uploads:{maxBytes:number}};
+  return {...value,limits:{...value.limits,repositoryBytes:available.uploads.maxBytes}};
+}
 async function capabilities(){
   let configured=typeof runtime().FUNTRACK_BUILD_RUNNER_TOKEN==='string'&&runtime().FUNTRACK_BUILD_RUNNER_TOKEN!.length>=32;
   if(cloudMode()){
@@ -52,10 +60,10 @@ async function capabilities(){
       const response=await binding!.fetch('https://funtrack-cloud-builder.internal/capabilities',{redirect:'manual',signal:AbortSignal.timeout(3000)});
       if(response.ok&&!response.redirected){const value=await response.json() as {online?:boolean;mode?:string};serviceOnline=value.online===true&&value.mode==='cloud';}
     }catch{ /* An unavailable cloud service must not be advertised as online. */ }
-    return buildCapabilities({mode:'cloud',configured,serviceOnline});
+    return withUploadLimits(buildCapabilities({mode:'cloud',configured,serviceOnline}));
   }
   const last=configured?await first('SELECT MAX(last_seen_at) last_seen_at FROM ft_build_workers'):null;
-  return buildCapabilities({configured,lastHeartbeatAt:last?.last_seen_at||null});
+  return withUploadLimits(buildCapabilities({configured,lastHeartbeatAt:last?.last_seen_at||null}));
 }
 async function online(){return (await capabilities()).online;}
 async function dispatchCloud(id:string,cancel=false){
@@ -108,8 +116,9 @@ async function handleBuildAPI(request:Request,user:User):Promise<Response|null>{
     return json({build:buildJSON(latest)});
   }
   if(request.method==='GET'&&parts.length===4&&parts[3]==='preview'){
-    const {bytes}=await getBuildArtifact(row.id,user.id);
-    return new Response(gameDocument(new TextDecoder().decode(bytes),new URL(request.url).origin),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+    const artifact=await getBuildArtifact(row.id,user.id);
+    const body=artifact.gameKey?gameDocumentStream((await bucket().get(artifact.gameKey))?.body,new URL(request.url).origin):gameDocument(new TextDecoder().decode(artifact.bytes!),new URL(request.url).origin);
+    return new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
   }
   return json({error:{code:'NOT_FOUND',message:'接口不存在'}},404);
 }
@@ -117,7 +126,39 @@ async function leasedBuild(id:string,leaseId:unknown){
   eventId(id);eventId(leaseId);const row=await first('SELECT * FROM ft_build_jobs WHERE id=? AND lease_id=?',id,leaseId);
   if(!row||!['fetching','installing','building','packaging','ready'].includes(row.status)||row.lease_expires_at<=iso())fail(409,'BUILD_LEASE_INVALID','任务已取消、完成或租约过期');return row!;
 }
+async function completeUploadedBuild(request:Request,id:string){
+  const input=await inputJSON(request,BUILD_METADATA_MAX_BYTES+4096),leaseId=eventId(input.leaseId),row=await leasedBuild(id,leaseId);
+  if(input.uploadId!==id)fail(422,'INVALID_BUILD_ARTIFACT','构建上传记录不匹配');
+  const artifact=await uploads.artifact(id,row.owner_id),metadata=buildMetadata(input.metadata||{});
+  if(row.status==='ready'){
+    if(row.artifact_key!==artifact.gameKey||row.artifact_hash!==artifact.contentHash||JSON.stringify(JSON.parse(row.metadata_json||'{}').build||{})!==JSON.stringify(metadata))fail(409,'BUILD_ARTIFACT_CONFLICT','构建任务已有不同的产物');
+    return json({build:buildJSON(row)});
+  }
+  if(row.status!=='packaging')fail(409,'BUILD_STATE_CHANGED','请先进入打包阶段');
+  const metadataJSON=JSON.stringify({...JSON.parse(row.metadata_json||'{}'),build:metadata,uploadId:id});
+  try{
+    await sql("UPDATE ft_build_jobs SET status='ready',artifact_key=?,artifact_bytes=?,artifact_hash=?,metadata_json=?,error=NULL,updated_at=? WHERE id=? AND lease_id=? AND status='packaging' AND lease_expires_at>?",artifact.gameKey,artifact.gameSize,artifact.contentHash,metadataJSON,iso(),id,leaseId,iso()).run();
+  }catch(error){
+    const saved=await first('SELECT * FROM ft_build_jobs WHERE id=?',id);if(saved?.status!=='ready'||saved.artifact_key!==artifact.gameKey||saved.metadata_json!==metadataJSON)throw error;
+  }
+  const saved=await first('SELECT * FROM ft_build_jobs WHERE id=?',id);
+  if(saved?.status!=='ready'||saved.artifact_key!==artifact.gameKey||saved.metadata_json!==metadataJSON)fail(409,'BUILD_LEASE_INVALID','任务已取消或租约过期');
+  return json({build:buildJSON(saved!)});
+}
+async function buildUpload(request:Request,parts:string[]){
+  const id=eventId(parts[2]),leaseId=eventId(request.headers.get('X-Funtrack-Build-Lease')),row=await leasedBuild(id,leaseId);
+  if(row.status!=='packaging')fail(409,'BUILD_STATE_CHANGED','请先进入打包阶段');
+  let forwarded:Request;
+  if(parts.length===4){
+    const input=await inputJSON(request);forwarded=new Request(new URL('/api/uploads',request.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...input,id})});
+  }else{
+    if(!(parts.length===5&&parts[4]==='complete')&&!(parts.length===6&&parts[4]==='parts'&&/^\d+$/.test(parts[5])))fail(404,'NOT_FOUND','接口不存在');
+    forwarded=new Request(new URL('/api/uploads/'+id+'/'+parts.slice(4).join('/'),request.url),request);
+  }
+  return (await uploads.handle(forwarded,{id:row.owner_id}))||null;
+}
 async function completeBuild(request:Request,id:string){
+  if(request.headers.get('content-type')?.startsWith('application/json'))return completeUploadedBuild(request,id);
   const contentType=request.headers.get('content-type')||'';if(!contentType.startsWith('multipart/form-data;'))fail(415,'FORM_REQUIRED','请上传构建产物');
   let form:FormData;try{form=await new Response(await readBody(request,BUILD_MAX_BYTES+BUILD_METADATA_MAX_BYTES+65536),{headers:{'Content-Type':contentType}}).formData();}catch(error){if(error instanceof ApiError)throw error;throw new ApiError(400,'INVALID_FORM','构建产物表单无效');}
   const leaseId=eventId(form.get('leaseId')),row=await leasedBuild(id,leaseId),file=form.get('file');
@@ -145,7 +186,7 @@ async function completeBuild(request:Request,id:string){
   if(latest?.status==='ready'&&latest.lease_id===leaseId&&latest.artifact_hash===artifactHash&&JSON.stringify(JSON.parse(latest.metadata_json||'{}').build||{})===JSON.stringify(metadata))return json({build:buildJSON(latest)});
   throw new ApiError(409,'BUILD_LEASE_INVALID','任务已取消或租约过期，产物未发布');
 }
-const claimedBuild=(row:Row)=>({...buildJSON(row),leaseId:row.lease_id,leaseExpiresAt:row.lease_expires_at});
+const claimedBuild=(row:Row)=>({...buildJSON(row),artifactUpload:runtime().FUNTRACK_LARGE_UPLOAD_ENABLED==='1',leaseId:row.lease_id,leaseExpiresAt:row.lease_expires_at});
 function heldLease(row:Row|null,workerId:string,now:string){
   return Boolean(row&&row.worker_id===workerId&&['fetching','installing','building','packaging'].includes(row.status)&&row.lease_expires_at>now);
 }
@@ -183,6 +224,7 @@ async function handleBuildWorker(request:Request):Promise<Response|null>{
     if(!row)fail(409,'BUILD_LEASE_INVALID','任务身份或租约无效');
     return json({id:row!.id,status:row!.status,active:heldLease(row,workerId,iso()),leaseExpiresAt:row!.lease_expires_at});
   }
+  if(parts.length>=4&&parts[3]==='upload')return buildUpload(request,parts);
   if(parts.length===4&&parts[3]==='complete')return completeBuild(request,parts[2]);
   if(parts.length===4&&['progress','fail'].includes(parts[3])){
     const input=await inputJSON(request),row=await leasedBuild(parts[2],input.leaseId);
@@ -203,11 +245,17 @@ async function handleBuildWorker(request:Request):Promise<Response|null>{
 async function getBuildArtifact(id:string,owner:string){
   await expireBuilds();const row=await ownBuild(id,owner);
   if(row.status!=='ready'||!row.artifact_key||!row.artifact_hash)fail(409,'BUILD_NOT_READY','构建尚未成功，请等待构建完成');
+  const provenance={buildId:row.id,repository:row.repository,commitSha:row.commit_sha,url:row.source_url,artifactHash:row.artifact_hash,artifactBytes:row.artifact_bytes,metadata:JSON.parse(row.metadata_json||'{}')};
+  if(provenance.metadata.uploadId===id){
+    const artifact=await uploads.artifact(id,owner);
+    if(artifact.gameKey!==row.artifact_key||artifact.contentHash!==row.artifact_hash)fail(409,'BUILD_ARTIFACT_CORRUPT','构建产物校验失败，请重新导入');
+    return {...artifact,bytes:null,provenance};
+  }
   const object=await bucket().get(row.artifact_key);if(!object)fail(404,'BUILD_ARTIFACT_MISSING','构建产物不存在，请重新导入');
   if(object!.size>BUILD_MAX_BYTES)fail(413,'BUILD_ARTIFACT_TOO_LARGE','构建产物过大');
   const bytes=new Uint8Array(await object!.arrayBuffer());builtHTML(bytes,'text/html','index.html');
   if(await digest(bytes)!==row.artifact_hash)fail(409,'BUILD_ARTIFACT_CORRUPT','构建产物校验失败，请重新导入');
-  return {bytes,provenance:{buildId:row.id,repository:row.repository,commitSha:row.commit_sha,url:row.source_url,artifactHash:row.artifact_hash,artifactBytes:row.artifact_bytes,metadata:JSON.parse(row.metadata_json||'{}')}};
+  return {bytes,gameKey:null,provenance};
 }
 return {handleBuildAPI,handleBuildWorker,getBuildArtifact};
 }

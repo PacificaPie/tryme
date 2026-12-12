@@ -1,3 +1,5 @@
+import {UPLOAD_PART_BYTES} from '../lib/funtrack/upload-guardrails-policy.mjs';
+import {createHash} from 'node:crypto';
 // Host-side queue client. Secrets arrive on stdin and are never forwarded to Docker.
 import {randomUUID} from 'node:crypto';
 import {buildRepository} from './repo-builder.mjs';
@@ -15,11 +17,11 @@ export function redactLog(message,secrets=[]){let text=String(message||'').repla
 export async function runWorker(input,{fetchImpl=fetch,build=buildRepository,onLog=console.log,signal}={}){
   const config=validateRunnerConfig(input),secrets=[config.runnerToken,config.siteAccessToken],safe=value=>redactLog(value,secrets);let stop=false,heartbeating=false,completed=0;
   signal?.addEventListener('abort',()=>stop=true,{once:true});
-  async function request(route,body){
+  async function request(route,body,leaseId){
     const url=new URL('/api/build-worker/'+route,config.siteOrigin);if(url.origin!==config.siteOrigin)throw Error('拒绝向其他 origin 发送 runner 凭据。');
     const headers={Authorization:'Bearer '+config.runnerToken};if(config.siteAccessToken)headers['OAI-Sites-Authorization']='Bearer '+config.siteAccessToken;
-    const form=body instanceof FormData;if(!form)headers['Content-Type']='application/json';
-    const response=await fetchImpl(url.href,{method:'POST',redirect:'manual',headers,body:form?body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+    const form=body instanceof FormData,binary=body instanceof Uint8Array;if(!form)headers['Content-Type']=binary?'application/octet-stream':'application/json';if(leaseId)headers['X-Funtrack-Build-Lease']=leaseId;
+    const response=await fetchImpl(url.href,{method:'POST',redirect:'manual',headers,body:form||binary?body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
     if(response.status>=300&&response.status<400)throw Error('构建服务发生重定向，已停止发送凭据。');
     let data;try{data=await response.json();}catch{throw Error(`构建服务返回了非 JSON 响应（${response.status}）。`);}
     if(!response.ok)throw Error(data.error?.message||`构建服务请求失败（${response.status}）。`);return data;
@@ -34,8 +36,17 @@ export async function runWorker(input,{fetchImpl=fetch,build=buildRepository,onL
       const jobController=new AbortController();const deadline=setTimeout(()=>jobController.abort(),8*60*1000);const jobSignal=signal?AbortSignal.any([signal,jobController.signal]):jobController.signal;
       try{
         const result=await build(job,{signal:jobSignal,onProgress:async(status,log)=>{await request(encodeURIComponent(job.id)+'/progress',{leaseId:job.leaseId,status,log:safe(log)});onLog(status+': '+safe(log));}});
-        const form=new FormData();form.set('leaseId',job.leaseId);form.set('file',new File([result.html],result.filename||'index.html',{type:'text/html'}));form.set('metadata',JSON.stringify(result.metadata));
-        const outcome=await request(encodeURIComponent(job.id)+'/complete',form);completed++;onLog('Build ready: '+job.id+' ('+Buffer.byteLength(result.html)+' bytes)');
+        if(job.artifactUpload){
+          const bytes=Buffer.from(result.html),parts=[];for(let at=0;at<bytes.length;at+=UPLOAD_PART_BYTES)parts.push(createHash('sha256').update(bytes.subarray(at,at+UPLOAD_PART_BYTES)).digest('hex'));
+          const path=job.id+'/upload',upload=await request(path,{name:'index.html',size:bytes.length,parts},job.leaseId);
+          for(let part=1;part<=parts.length;part++)if(!upload.parts.includes(part))await request(path+'/parts/'+part,bytes.subarray((part-1)*UPLOAD_PART_BYTES,part*UPLOAD_PART_BYTES),job.leaseId);
+          await request(path+'/complete',{},job.leaseId);
+          await request(job.id+'/complete',{leaseId:job.leaseId,uploadId:job.id,metadata:result.metadata});
+        }else{
+          const form=new FormData();form.set('leaseId',job.leaseId);form.set('file',new File([result.html],result.filename||'index.html',{type:'text/html'}));form.set('metadata',JSON.stringify(result.metadata));
+          await request(encodeURIComponent(job.id)+'/complete',form);
+        }
+        completed++;onLog('Build ready: '+job.id+' ('+Buffer.byteLength(result.html)+' bytes)');
       }catch(error){const message=safe(error.message);await request(encodeURIComponent(job.id)+'/fail',{leaseId:job.leaseId,error:message,code:error.code}).catch(failure=>onLog(safe('Failure report: '+failure.message)));onLog('Build failed: '+message);completed++;}
       finally{clearTimeout(deadline);}
       if(config.once)break;

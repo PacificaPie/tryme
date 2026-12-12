@@ -102,7 +102,7 @@ async function prepare() {
   const site = readStandaloneConfig('wrangler.standalone.production.jsonc');
   const builder = readStandaloneConfig('cloud-builder/wrangler.production.jsonc');
   validateTarget(site, builder);
-  const files = execFileSync('git', ['ls-files', '-z', 'cloud-builder', 'scripts/repo-builder.mjs', 'scripts/build-toolkit'], { encoding: 'utf8' }).split('\0').filter(Boolean).sort();
+  const files = execFileSync('git', ['ls-files', '-z', 'cloud-builder', 'scripts/repo-builder.mjs', 'scripts/build-toolkit', 'lib/funtrack/upload-guardrails-policy.mjs'], { encoding: 'utf8' }).split('\0').filter(Boolean).sort();
   const hash = createHash('sha256');
   for (const file of files) hash.update(file + '\0').update(await readFile(file)).update('\0');
   const manifest = { commit, builderHash: hash.digest('hex') };

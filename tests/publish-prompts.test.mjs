@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentPublishPrompt,publishPrompt,publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES,PROMPT_FACTS} from '../public/publish-prompts.js';
-import {HTML_MAX_BYTES,setUploadCapabilities} from '../public/import-status.js';
+import {HTML_MAX_BYTES,setUploadCapabilities,setRepositoryCapabilities} from '../public/import-status.js';
 import {ASSET_TYPES} from '../public/folder-pack.js';
 import {setLocale,t} from '../public/i18n.js';
 import {GAME_CSP,gameDocument} from '../lib/funtrack/rules.mjs';
@@ -95,8 +95,8 @@ test('the GitHub prompt states the limits and project rules the repository build
   const types=new Function('return '+bundle.match(/const types=(\{[^}]+\})/)[1])();
   assert.deepEqual(PROMPT_FACTS.assetTypes,Object.keys(types).map(key=>key.slice(1)));
   for(const type of PROMPT_FACTS.assetTypes)assert(ASSET_TYPES[type],type);
-  for(const fact of ['64 MB','256 MB','32 MB','5000 项','16 MB','版本 5–7','v2 或 v3','最多 4 分钟','最多 3 分钟','最多 8 分钟','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(zh.includes(fact),fact);
-  for(const fact of ['64 MB','256 MB','32 MB','5000 files','16 MB','version 5–7','v2 or v3','up to 4 minutes','up to 3 minutes','up to 8 minutes','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(en.includes(fact),fact);
+  for(const fact of ['64 MB','256 MB','100 MB','5000 项','16 MB','版本 5–7','v2 或 v3','最多 4 分钟','最多 3 分钟','最多 8 分钟','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(zh.includes(fact),fact);
+  for(const fact of ['64 MB','256 MB','100 MB','5000 files','16 MB','version 5–7','v2 or v3','up to 4 minutes','up to 3 minutes','up to 8 minutes','registry.npmjs.org','LICENSE','package-lock.json','dist/index.html','.env'])assert(en.includes(fact),fact);
   // The rules the builder checks, each named in the prompt.
   for(const [rule,statement] of [[/pkg\.workspaces/,/不支持 workspaces/],[/pkg\.scripts\?\.build/,/有 build 脚本/],[/registry\.npmjs\.org/,/npm 官方源/],[/\(license\|licence\)\(\\\.\(txt\|md\)\)\?/,/LICENSE、LICENSE\.txt 或 LICENSE\.md/],[/get\('dist\/index\.html'\)\|\|get\('index\.html'\)/,/两个都有时用 dist\/index\.html/],[/--ignore-scripts/,/不会运行安装脚本/],[/part==='\.env'/,/读不到 \.env 文件/]]){assert.match(builder,rule);assert.match(zh,statement);}
   assert.match(bundle,/srcset.*throw|throw Error\('当前不支持未内联的响应式资源集合/);assert.match(bundle,/base.*throw|不支持的 base 标签/);assert.match(zh,/不要用 srcset 和 <base>/);
@@ -162,18 +162,20 @@ test('a link needs no packaging, so that source shows no prompt',()=>{
   listeners.input({target:{name:'name',value:'x'}});assert.equal(root.hidden,false);
 });
 
-test('live capabilities change HTML/folder prompts but never GitHub build or direct-file limits',()=>{
+test('live capabilities distinguish repository capacity from direct HTML links',()=>{
  try{
   setUploadCapabilities({enabled:true,maxBytes:100000000});
   for(const name of ['html','folder'])for(const locale of ['zh-CN','en']){
    const text=publishPrompt(name,locale);assert.match(text,/不能超过 100 MB。1 MB 按 1,000,000 字节算。|must not exceed 100 MB\. 1 MB is 1,000,000 bytes\./);assert.doesNotMatch(text,/MiB|95\.37/);
    assert.doesNotMatch(text,/8 MiB|11 MiB|undefined/);
   }
-  assert.match(publishPrompt('github','en'),/no larger than 16 MB\. 1 MB is 1,000,000 bytes\./);assert.doesNotMatch(publishPrompt('github','en'),/100 MB/);
+  assert.match(publishPrompt('github','en'),/no larger than 16 MB;/);
+  setRepositoryCapabilities({limits:{repositoryBytes:100000000}});
+  assert.match(publishPrompt('github','en'),/no larger than 100 MB; direct HTML file links remain limited to 16 MB/);
   const b=fakeBlock(publishPromptsMarkup('html')),written=[],mounted=mountPublishPrompts(b.root,{form:b.form,clipboard:()=>({writeText:async s=>written.push(s)}),timers:{setTimeout:()=>0,clearTimeout(){}}});
   setUploadCapabilities({enabled:false,maxBytes:100000000});mounted.refresh();assert.match(b.nodes.area.value,/不能超过 16 MB/);assert.doesNotMatch(b.nodes.area.value,/100 MB/);
   setUploadCapabilities({enabled:true,maxBytes:100000000});return b.press().then(()=>{assert.match(written[0],/100 MB/);mounted.dispose();});
- }finally{setUploadCapabilities(null);}
+ }finally{setUploadCapabilities(null);setRepositoryCapabilities(null);}
 });
 
 test('the Agent prompt packs like the HTML prompt and uploads with one safe curl command',()=>{
@@ -215,7 +217,7 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       assert(text.includes(zh?'内嵌了哪些资源，以及上传返回的结果':'the result the upload returned'));
       assert(text.includes(zh?'不要把它写进项目文件或提交到仓库':'Do not write it into project files or commit it to a repository'));
     }
-  }finally{setUploadCapabilities(null);}
+  }finally{setUploadCapabilities(null);setRepositoryCapabilities(null);}
   assert.equal(agentPublishPrompt({code,origin}),agentPublishPrompt({code,origin},'zh-CN'));
   // The existing prompts keep their cover line.
   assert.match(publishPrompt('html','zh-CN'),/封面由我手动上传或用 AI 制作。/);assert.match(publishPrompt('html','en'),/I will upload a cover or create one with AI\./);

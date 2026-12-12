@@ -10,6 +10,7 @@ COPY scripts/repo-builder.mjs /app/scripts/repo-builder.mjs
 COPY scripts/build-toolkit/limits.mjs scripts/build-toolkit/self-contained.mjs scripts/build-toolkit/script-dependencies.mjs /app/scripts/build-toolkit/
 # The trusted prebuilt inspector also runs from /app, outside /toolkit.
 RUN mkdir -p /app/node_modules && ln -s /toolkit/node_modules/acorn /app/node_modules/acorn
+COPY lib/funtrack/upload-guardrails-policy.mjs /app/lib/funtrack/upload-guardrails-policy.mjs
 COPY cloud-builder/runner/ /app/cloud-builder/runner/
 RUN mkdir -p /work && chown 1000:1000 /work && chmod 0700 /work && \
     chmod -R a-w /app /toolkit && chmod 0555 /app/cloud-builder/runner/start.sh && \

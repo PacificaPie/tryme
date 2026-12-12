@@ -5,7 +5,9 @@ import './archive.messages.js';
 export const HTML_MAX_BYTES = 16 * 1024 * 1024;
 export const HTML_RECOMMENDED_BYTES = 8 * 1024 * 1024;
 export const HTML_UPLOAD_HINT = '单个 HTML，最大 16 MiB；图片、样式和脚本需包含在文件里。';
-let uploadMaximum=HTML_MAX_BYTES;
+let uploadMaximum=HTML_MAX_BYTES,repositoryMaximum=HTML_MAX_BYTES;
+export function setRepositoryCapabilities(value){const max=value?.limits?.repositoryBytes;repositoryMaximum=Number.isSafeInteger(max)&&max>0&&max<=100000000?max:HTML_MAX_BYTES;}
+export const repositoryMaxBytes=()=>repositoryMaximum;
 export function setUploadCapabilities(value){uploadMaximum=value?.enabled===true&&Number.isSafeInteger(value.maxBytes)&&value.maxBytes>0&&value.maxBytes<=100000000?value.maxBytes:HTML_MAX_BYTES;}
 export const uploadMaxBytes=()=>uploadMaximum;
 export const uploadSizeHint=()=>uploadMaximum===HTML_MAX_BYTES?t(HTML_UPLOAD_HINT):t('单个 HTML，最大 {size} MB；图片、样式和脚本需包含在文件里。',{size:uploadMaximum/1000000});
@@ -35,10 +37,10 @@ const messages = {
   HTML_TOO_LARGE: OVERSIZE,
   GITHUB_FILE_TOO_LARGE: OVERSIZE,
   BUILD_ARTIFACT_TOO_LARGE: OVERSIZE,
-  OUTPUT_TOO_LARGE: '构建产物超过大小或数量限制。请查看构建记录；最终独立 HTML 须在 16 MiB 以内。',
+  OUTPUT_TOO_LARGE: '构建产物超过大小或数量限制。请查看构建记录；最终独立 HTML 须在当前仓库导入上限以内。',
   ARCHIVE_TOO_LARGE: '仓库压缩包超过 64 MiB。请移除不参与构建的大文件后重试，或上传已打包的 HTML。',
   ARCHIVE_UNPACKED_TOO_LARGE: '仓库解压后超过 256 MiB。请精简源码和素材后重试，或上传已打包的 HTML。',
-  ARCHIVE_FILE_TOO_LARGE: '仓库内有单个文件超过 32 MiB。请精简该文件后重试，或上传已打包的 HTML。',
+  ARCHIVE_FILE_TOO_LARGE: '仓库内有单个文件超过 100 MB。请精简该文件后重试，或上传已打包的 HTML。',
   ARCHIVE_TOO_MANY_FILES: '仓库文件数量超过 5000 项。请移除不参与构建的文件后重试。',
   INVALID_ARCHIVE: '仓库压缩包损坏或格式无效。请检查仓库归档后重试，或上传已打包的 HTML。',
   BODY_TOO_LARGE: '提交总大小超限。请缩小游戏文件或封面后重试。',
@@ -98,7 +100,7 @@ export const sizeMiB = bytes => (Math.ceil(bytes/1048576*100)/100).toFixed(2).re
 export function htmlImportSizeNotice({source,file,build,ready=false,pending=false}={}) {
   if(pending||!['html','folder','github'].includes(source))return '';
   const bytes=source!=='github'?file?.size:ready?(build?.status==='ready'?build.artifactBytes:file?.size):0;
-  if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>(source==='github'?HTML_MAX_BYTES:uploadMaximum))return '';
+  if(!Number.isFinite(bytes)||bytes<=HTML_RECOMMENDED_BYTES||bytes>(source==='github'?build?.id?repositoryMaximum:HTML_MAX_BYTES:uploadMaximum))return '';
   return t('当前 HTML 约 {size} MiB，仍可发布。移动网络加载可能较慢，请实测加载体验；可保留原有画质和音频。',{size:sizeMiB(bytes)});
 }
 export function isGithubHTMLURL(value) {
@@ -135,7 +137,7 @@ export function createBuildAvailability(api, onChange = () => {}) {
           const result = await api('/api/builds/capabilities', { signal: controller.signal });
           if (!disposed && version === revision) {
             const status = result.online === true ? 'online' : result.status === 'unconfigured' ? 'unconfigured' : result.online === false ? 'offline' : 'unknown';
-            update({ status, checking: false });
+            setRepositoryCapabilities(result);update({ status, checking: false });
           }
         } catch {
           if (!disposed && version === revision) update({ status: 'unknown', checking: false });

@@ -6,7 +6,7 @@
 // pins the numbers to those sources. Do not add a rule here that the code does
 // not enforce, or promise a feature the platform does not have.
 import { t, getLocale, registerMessages } from './i18n.js';
-import { HTML_MAX_BYTES, uploadMaxBytes } from './import-status.js';
+import { HTML_MAX_BYTES, uploadMaxBytes, repositoryMaxBytes } from './import-status.js';
 import { SAVE_MAX_BYTES } from './game-save-rules.js';
 import { NAME_MAX } from './publication-fields.js';
 import { AGENT_HANDOFF } from './agent-handoff-rules.js';
@@ -20,8 +20,8 @@ export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
 // They are in MiB; the prompts state each as the same number of MB, a little under the real limit,
 // so creators see one unit everywhere.
 export const PROMPT_FACTS = Object.freeze({
-  htmlMiB: HTML_MAX_BYTES / MiB,
-  archiveMiB: 64, unpackedMiB: 256, fileMiB: 32, entries: 5000,
+  htmlMiB: 100000000 / MiB,
+  archiveMiB: 64, unpackedMiB: 256, fileMiB: 100000000 / MiB, entries: 5000,
   viteFrom: 5, viteTo: 7, lockfiles: [2, 3], installMinutes: 4, buildMinutes: 3, totalMinutes: 8,
   assetTypes: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'avif', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'ogg', 'wav', 'mp4', 'webm'],
   // What a work may keep with a player's account (public/game-save-rules.js).
@@ -296,8 +296,8 @@ ${check['zh-CN'](f)}
 
 二、仓库
 - 必须是公开仓库。导入时填写仓库主页地址：https://github.com/用户名/仓库名 。
-- 仓库压缩包不超过 ${f.archiveMiB} MB，解压后不超过 ${f.unpackedMiB} MB，单个文件不超过 ${f.fileMiB} MB，文件和文件夹加起来不超过 ${f.entries} 项。不要提交 node_modules 和用不到的大文件。
-- GitHub 导入（包括独立 HTML 链接）生成的 HTML 不能超过 ${f.limit}。${f.units}
+- 仓库压缩包不超过 ${f.archiveMiB} MB，解压后不超过 ${f.unpackedMiB} MB，单个文件不超过 ${Math.floor(f.fileMiB*MiB/1000000)} MB，文件和文件夹加起来不超过 ${f.entries} 项。不要提交 node_modules 和用不到的大文件。
+- 仓库导入生成的 HTML 不能超过 ${f.limit}；独立 HTML 文件链接仍须在 16 MB 以内。${f.units}
 ${quality['zh-CN']}
 
 三、两种形式，选一种
@@ -334,8 +334,8 @@ ${check.en(f)}
 
 2. Repository
 - It must be public. The address to import is the repository home page: https://github.com/owner/repository .
-- The repository archive must not exceed ${f.archiveMiB} MB, ${f.unpackedMiB} MB unpacked, ${f.fileMiB} MB per file, or ${f.entries} files and folders in total. Do not commit node_modules or large files that are not used.
-- GitHub imports (including direct HTML file links) must produce HTML no larger than ${f.limit}. ${f.units}
+- The repository archive must not exceed ${f.archiveMiB} MB, ${f.unpackedMiB} MB unpacked, ${Math.floor(f.fileMiB*MiB/1000000)} MB per file, or ${f.entries} files and folders in total. Do not commit node_modules or large files that are not used.
+- Repository imports must produce HTML no larger than ${f.limit}; direct HTML file links remain limited to 16 MB. ${f.units}
 ${quality.en}
 
 3. Two forms; choose one
@@ -374,7 +374,7 @@ ${report.en('whether you used form A or B, which files you changed, and what I s
 // the stated number always fits.
 export function publishPrompt(source, locale = getLocale()) {
   const set = prompts[PROMPT_SOURCES.includes(source) ? source : 'html'];
-  const bytes=source==='github'?HTML_MAX_BYTES:uploadMaxBytes();
+  const bytes=source==='github'?repositoryMaxBytes():uploadMaxBytes();
   const limit=`${Math.floor(bytes/1000000)} MB`;
   const units=locale==='en'?'1 MB is 1,000,000 bytes.':'1 MB 按 1,000,000 字节算。';
   return (set[locale] || set['zh-CN'])({...PROMPT_FACTS,limit,units});

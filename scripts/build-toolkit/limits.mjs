@@ -4,8 +4,8 @@ export const REPOSITORY_LIMITS = Object.freeze({
   archive: 64 * MiB,
   unpacked: 256 * MiB,
   files: 5000,
-  file: 32 * MiB,
-  html: 16 * MiB,
+  file: 100_000_000,
+  html: 100_000_000,
 });
 export const sizeMiB = bytes => String(Math.ceil(bytes / MiB * 100) / 100);
 export const archiveSizeMessage = (bytes, atLeast = false) => `仓库压缩包大小${atLeast ? '至少' : ''}为 ${sizeMiB(bytes)} MiB，超过 ${sizeMiB(REPOSITORY_LIMITS.archive)} MiB 上限。`;

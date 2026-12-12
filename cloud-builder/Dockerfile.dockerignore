@@ -16,3 +16,7 @@
 !scripts/build-toolkit/limits.mjs
 !scripts/build-toolkit/self-contained.mjs
 !scripts/build-toolkit/script-dependencies.mjs
+
+!lib/
+!lib/funtrack/
+!lib/funtrack/upload-guardrails-policy.mjs
