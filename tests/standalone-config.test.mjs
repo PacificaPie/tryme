@@ -148,11 +148,11 @@ test('provider API keys are refused as plaintext vars; the AI settings that are 
   assert.equal(readStandaloneConfig(`${standaloneRoot}/wrangler.standalone.production.jsonc`).vars.FUNTRACK_AI_ENABLED_PROVIDERS, 'openai,deepseek');
 });
 
-test('交给 Agent is on in local and staging, off in production until a real trial', () => {
+test('交给 Agent is enabled across deployments after real staging acceptance', () => {
   const flag = file => readStandaloneConfig(`${standaloneRoot}/${file}`).vars.FUNTRACK_AGENT_PUBLISH_ENABLED;
   assert.equal(flag('wrangler.standalone.jsonc'), '1');
   assert.equal(flag('wrangler.standalone.staging.jsonc'), '1');
-  assert.equal(flag('wrangler.standalone.production.jsonc'), '0');
+  assert.equal(flag('wrangler.standalone.production.jsonc'), '1');
 });
 
 test('production rules remain strict and do not accept the staging mode', () => {
