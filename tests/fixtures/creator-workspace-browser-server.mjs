@@ -4,18 +4,28 @@ import http from 'node:http';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import {buildCapabilities} from '../../lib/funtrack/build-rules.mjs';
 import {readAnalytics} from '../../lib/funtrack/analytics-query.mjs';
 import {fixture,OWNER,handleAPI} from '../helpers/router-fixture.mjs';
 
 // Explicitly opt in to a stand-in provider. Even the disabled case carries a
 // fake key, to check that the kill switch prevents provider calls.
-const mockPortrait=process.env.CARD_PORTRAIT_MOCK_AI==='1',portraitCalls=[];
+const mockPortrait=process.env.CARD_PORTRAIT_MOCK_AI==='1',mockReadme=process.env.GITHUB_README_MOCK_AI==='1',portraitCalls=[],readmeCalls=[],describeCalls=[],builds=new Map();
 const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{prepublish:true,bindings:{
-  OPENAI_API_KEY:'stand-in-portrait-browser-key',FUNTRACK_AI_DISABLED:mockPortrait?'':'all',FUNTRACK_AI_PORTRAIT_DAILY:'20',
+  OPENAI_API_KEY:'stand-in-portrait-browser-key',FUNTRACK_AI_DISABLED:mockPortrait||mockReadme?'':'all',FUNTRACK_AI_PORTRAIT_DAILY:'20',
+  ...(mockReadme?{DEEPSEEK_API_KEY:'stand-in-readme-key',FUNTRACK_AI_ENABLED_PROVIDERS:'deepseek'}:{}),
 }});
 let portraitFailure=false;
 globalThis.fetch=async(input,init={})=>{
-  const pathname=new URL(String(input)).pathname;
+  const url=new URL(String(input)),pathname=url.pathname;
+  if(mockReadme&&url.hostname==='api.github.com'&&pathname.endsWith('/readme')){
+    readmeCalls.push({url:url.href,accept:init.headers?.Accept||init.headers?.accept});
+    return new Response('# Star Link\nConnect the stars to discover constellations. Drag between matching stars.');
+  }
+  if(mockReadme&&url.hostname==='api.deepseek.com'&&pathname.endsWith('/chat/completions')){
+    describeCalls.push(JSON.parse(init.body));
+    return Response.json({choices:[{message:{content:JSON.stringify({desc:'连接星星，发现属于你的星座。'})},finish_reason:'stop'}]});
+  }
   if(!mockPortrait||pathname!=='/v1/images/edits')throw Error('External network is disabled in this fixture');
   const form=init.body;
   portraitCalls.push({pathname,model:form.get('model'),size:form.get('size'),inputType:form.get('image[]')?.type});
@@ -50,13 +60,25 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/__workspace'){
       const account=url.searchParams.get('account');
       if(account&&Object.hasOwn(users,account))res.setHeader('Set-Cookie',`workspace-account=${account}; Path=/; SameSite=Lax`);
-      return send(res,{portraitCalls,portraitAttempts:f.database.prepare('SELECT status FROM ft_ai_attempts').all(),works:works.map(w=>w.id),card:card.id,writes,cards:f.database.prepare('SELECT id,snapshot_json FROM ft_cards ORDER BY rowid').all(),versions:f.database.prepare('SELECT * FROM ft_work_versions ORDER BY rowid').all()});
+      return send(res,{readmeCalls,describeCalls,portraitCalls,portraitAttempts:f.database.prepare('SELECT status FROM ft_ai_attempts').all(),works:works.map(w=>w.id),card:card.id,writes,cards:f.database.prepare('SELECT id,snapshot_json FROM ft_cards ORDER BY rowid').all(),versions:f.database.prepare('SELECT * FROM ft_work_versions ORDER BY rowid').all()});
     }
     if(url.pathname==='/api/auth/config')return send(res,{provider:'sites',configured:true});
     if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/')){
       const account=/workspace-account=(\w+)/.exec(req.headers.cookie||'')?.[1]||'existing',owner=users[account]||OWNER;
       if(url.pathname==='/api/analytics')return send(res,await readAnalytics(url,{id:owner},f.db));
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      if(mockReadme&&url.pathname==='/api/builds/capabilities')return send(res,buildCapabilities({configured:true,mode:'cloud',serviceOnline:true}));
+      if(mockReadme&&url.pathname==='/api/builds'&&req.method==='POST'){
+        const input=JSON.parse(Buffer.concat(chunks)),id=crypto.randomUUID(),commitSha='a'.repeat(40),repository=new URL(input.url).pathname.slice(1),now=new Date().toISOString();
+        const build={id,repository,commitSha,url:input.url,status:'ready',artifactBytes:77,metadata:{},createdAt:now,updatedAt:now};builds.set(id,{build,owner});
+        f.database.prepare('INSERT INTO ft_build_jobs(id,owner_id,idempotency_key,request_hash,source_url,repository,commit_sha,status,metadata_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,owner,id,'fixture',input.url,repository,commitSha,'ready','{}',now,now);
+        f.testBuilds.set(id,{owner,bytes:new TextEncoder().encode('<!doctype html><html><body><button>Star Link</button></body></html>'),provenance:{buildId:id,repository,commitSha}});
+        return send(res,{build},'application/json',201);
+      }
+      if(mockReadme&&url.pathname.startsWith('/api/builds/')){
+        const item=builds.get(url.pathname.slice('/api/builds/'.length));
+        return item?.owner===owner?send(res,{build:item.build}):send(res,{},'application/json',404);
+      }
       const headers=new Headers(req.headers);headers.set('oai-authenticated-user-id',owner);headers.set('oai-authenticated-user-email',owner+'@example.test');headers.set('oai-authenticated-user-full-name',owner);
       if(url.pathname.startsWith('/media/'))url.pathname='/api'+url.pathname;
       const response=await handleAPI(new Request(url,{method:req.method,headers,...!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(chunks)}:{}}));
