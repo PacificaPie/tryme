@@ -1,3 +1,4 @@
+import {isIntroRoute} from '../public/landing/route.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -332,7 +333,7 @@ test('the favourites route mounts the page for the signed-in account and only fo
   renderFavorites(2);assert.equal(mounts.length,1,'A superseded route never mounts');
   // The real router reaches it for a signed-in visitor…
   const calls=[],route={path:'/favorites',raw:'/favorites',params:new URLSearchParams()};
-  const {renderRoute}=siteScope(['renderRoute'],{me:{id:'user-a'},authChecked:true,routeNumber:0,route:()=>route,onboardingRoute:()=>null,location:{hash:'#/favorites',replace(){throw new Error('Unexpected redirect');}},
+  const {renderRoute}=siteScope(['renderRoute'],{intro:null,isIntroRoute,me:{id:'user-a'},authChecked:true,routeNumber:0,route:()=>route,onboardingRoute:()=>null,location:{hash:'#/favorites',replace(){throw new Error('Unexpected redirect');}},
     loadRouteTools:async()=>{},renderFavorites:number=>calls.push(number),applyHTML:html=>calls.push(html)});
   await renderRoute();assert.deepEqual(calls,[1]);
   // …and the controller is created for the account this document was loaded for.

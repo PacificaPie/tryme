@@ -7,8 +7,8 @@
 'use strict';
 var LC=window.LC=window.LC||{};
 
-LC.createWorld=function(canvas){
-  var core=LC.createCore(canvas),T=core.T,U=LC.u,C=LC.CFG,CM=C.CAM,L=C.LINE,COL=C.COL,cam=core.camera,PI=Math.PI;
+LC.createWorld=function(canvas,embedded){
+  var core=LC.createCore(canvas,embedded),T=core.T,U=LC.u,C=LC.CFG,CM=C.CAM,L=C.LINE,COL=C.COL,cam=core.camera,PI=Math.PI;
   var scene=LC.createScene(core),heroes=scene.heroes,N=heroes.length,uni=scene.uni;
   var SW=C.WIN.w,SH=C.WIN.h,CW=C.CARD.w,CD=C.CARD.d,TH=C.CARD.th,PAD=C.PAD;
   function approach(a,b,step){return a<b?Math.min(b,a+step):Math.max(b,a-step);}
@@ -61,6 +61,8 @@ LC.createWorld=function(canvas){
     if(!P)fill*=Math.min(1,1.6/asp);
     var CC=CM.city,c=q.city;phi=U.lerp(phi,CC.phi,c)-CC.hov*q.hov*(1-c);
     if(!P){fill=U.lerp(fill,CC.fill*Math.min(1,1.6/asp),c);cx=U.lerp(cx,CC.cx,c);}
+    // The product tour frames this same world in a smaller, centered stage.
+    if(q.view){theta=q.view.theta;phi=q.view.phi;fill=q.view.fill;cx=0.5;cy=q.view.cy;}
     var wproj=CW*Math.abs(Math.cos(theta))+CD*Math.abs(Math.sin(theta));
     var d=wproj/(fill*2*TF*asp),vw=2*TF*asp*d,vh=2*TF*d,fov=CM.fov,near=d*0.6,far=d*1.6;
     pos.set(Math.sin(theta)*Math.cos(phi),Math.sin(phi),Math.cos(theta)*Math.cos(phi)).multiplyScalar(d);tgt.set(0,0,0);
@@ -111,7 +113,7 @@ LC.createWorld=function(canvas){
   var backSrc={img:null,qr:null,mode:''};
   function cardPx(){var s=syncP(),asp=s.w/s.h;return PORT?U.track(K.fillP,TT.end)*s.w:U.track(K.fill,TT.end)*Math.min(1,1.6/asp)*s.w;}
   function drawBack(){
-    var compact=cardPx()<480,mode=compact?'c':'n';if(mode===backSrc.mode)return;backSrc.mode=mode;
+    var compact=embedded?core.size().w<600:cardPx()<480,mode=compact?'c':'n';if(mode===backSrc.mode)return;backSrc.mode=mode;
     var W=compact?1280:2048,old=backU.tMap.value;
     var t=new T.CanvasTexture(LC.cardBack(W,Math.round(W*CD/CW),backSrc.img,backSrc.qr,compact));t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=aniso;
     backU.tMap.value=t;if(old)old.dispose();
@@ -193,6 +195,10 @@ LC.createWorld=function(canvas){
          mos 整幅画面变成马赛克：[横向多少格, 纵向多少格]，不要就不传} */
   var ray=new T.Raycaster(),ndc=new T.Vector2(),v=new T.Vector3(),psx=0,psy=0,ptr={nx:0,ny:0,inside:false};
   var plane=new T.Plane(new T.Vector3(0,1,0),0),hit=new T.Vector3();
+  function pickWork(nx,ny,margin){
+    ndc.set(nx,ny);ray.setFromCamera(ndc,cam);
+    return scene.pick(ray.ray,st.rise,margin);
+  }
   function overCard(nx,ny){
     ndc.set(nx,ny);ray.setFromCamera(ndc,cam);plane.constant=isBack()?TH:0;
     return !!ray.ray.intersectPlane(plane,hit)&&Math.abs(hit.x)<CW/2&&Math.abs(hit.z)<CD/2;
@@ -207,13 +213,13 @@ LC.createWorld=function(canvas){
     if(flip.user){if(!flip.drag)flip.cur=U.lerp(flip.from,flip.to,U.eio(U.seg(p.clock,flip.t0,flip.t0+flip.dur)));flip.ang=flip.cur;}
     else flip.ang=p.demo||0;
     var still=(1-Math.abs(Math.sin(flip.ang)))*(1-dv)*(p.still==null?1:p.still);      /* 翻面、冲进橱窗、像素点还没落稳的时候，不跟着指针晃 */
-    place({tc:tc,asp:asp,px:psx*still,py:psy*still,city:U.eio(cityK),hov:U.eio(popMax),flip:flip.ang,dive:dv});
+    place({tc:tc,asp:asp,px:psx*still,py:psy*still,city:U.eio(cityK),hov:U.eio(popMax),flip:flip.ang,dive:dv,view:p.view});
     /* 只有到了首页、名片正面朝上的时候才能悬停 */
     hoverIdx=-1;
     if(forced>-2)hoverIdx=forced;
     else if(ptr.inside&&inter&&!flip.drag&&Math.cos(flip.ang)>0.5){ndc.set(ptr.nx,ptr.ny);ray.setFromCamera(ndc,cam);hoverIdx=scene.pick(ray.ray,st.rise);}
     compute(tc,p.dt,ap,th);scene.update(st);
-    scene.floor.visible=st.floorA>0.004;
+    scene.floor.visible=!p.view&&st.floorA>0.004;
     backU.uSheen.value=0.55+0.5*Math.cos(flip.ang)+psx*0.25;
     core.render({tilt:C.POST.tilt*U.lerp(1,C.POST.tiltCard,U.eio(U.seg(tc,TT.lift[0],TT.lift[1])))*(1-U.c01(dv*1.6)),focus:1-orb.cy,mos:p.mos||null});
   }
@@ -341,7 +347,7 @@ LC.createWorld=function(canvas){
 
   return {core:core,scene:scene,heroes:heroes,TT:TT,frame:frame,blank:blank,warm:warm,targets:targets,diveRate:diveRate,fitPortrait:fitPortrait,cardPx:cardPx,
     resize:function(){core.resize();syncP();drawBack();},setBack:setBack,reset:resetPlay,
-    move:move,down:down,up:upAt,leave:leave,toggleCity:toggleCity,toggleFlip:toggleFlip,label:label,overCard:overCard,
+    move:move,down:down,up:upAt,leave:leave,toggleCity:toggleCity,toggleFlip:toggleFlip,label:label,overCard:overCard,pickWork:pickWork,
     state:function(){return {city:city,back:isBack(),hover:hoverIdx,flip:flip.ang,cityK:cityK,dragging:flip.drag};},
     debug:{st:st,flip:flip,hover:function(i){forced=i==null?-2:i;},pin:function(i,on){pinned[i]=on!==false;lastPin=on!==false?i:-1;},
       setFlip:function(a){flip.user=true;flip.cur=flip.from=flip.to=a;flip.t0=-9;},city:function(on){city=on!==false;if(city)cityAt=clockNow;else cityOffAt=clockNow;}}};

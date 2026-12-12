@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {isIntroRoute} from '../public/landing/route.js';
 import {safeAuthReturnTo} from '../public/auth-client.js';
 import {createPublishedCardPrompt} from '../public/published-card-prompt.js';
 
@@ -22,7 +23,7 @@ function routeFixture(path,{authFailure=false}={}){
   const context=vm.createContext({
     me:null,authChecked:false,routeNumber:0,location:{hash:'#'+path,replace(){throw Error('Unexpected redirect');}},legacyPublicCardPath:()=>null,visitRecorded:false,
     route:()=>r,siteFrame:null,discussionPanel:null,publishUploadDraft:null,publishWizard:null,publishDesc:null,publishedExternalCover:null,publishedAutoCover:null,publishedAutoPreview:null,publishedVideos:null,publishAvailability:null,analyticsPanel:null,discoveryPanel:null,creatorPanel:null,templateExperiencePanel:null,
-    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,cardFacePreview:null,opening:{resolve(){},cancel(){}},
+    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,cardFacePreview:null,intro:null,isIntroRoute,document:{documentElement:{classList:{remove(){},add(){}}}},
     publishedCardPrompt:createPublishedCardPrompt(),
     currentRoute:'',currentGallery:null,scrolls:new Map(),finishRouteLoading:null,main:{},
     stopBuildPolling(){},disposeVersioning(){},disposeWorkEdit(){},disposePublicationControls(){},endSession(){},$$:()=>[],syncNavigation(){},identity(){},

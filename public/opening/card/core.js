@@ -18,10 +18,10 @@ var U=SP.u={
   }
 };
 
-SP.createCore=function(canvas){
+SP.createCore=function(canvas,embedded){
   var T=THREE,S=SP.GLSL,C=SP.CFG,BG=new T.Color().fromArray(C.COL.bg);
-  var renderer=new T.WebGLRenderer({canvas:canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
-  renderer.setClearColor(BG,1);
+  var renderer=new T.WebGLRenderer({canvas:canvas,antialias:false,alpha:!!embedded,powerPreference:embedded?'default':'high-performance'});
+  renderer.setClearColor(embedded?0:BG,embedded?0:1);
   var scene=new T.Scene(),camera=new T.PerspectiveCamera(C.CAM.fov,1,0.05,260);
   var shared={uRes:{value:new T.Vector2(1,1)},uTime:{value:0},uHalfPx:{value:1}};
 
@@ -45,7 +45,7 @@ SP.createCore=function(canvas){
     var w=canvas.clientWidth||window.innerWidth,h=canvas.clientHeight||window.innerHeight;
     if(w<2||h<2)return;
     /* 画成几倍像素、要不要多重采样和移轴，由 quality.js 定：桌面是 2 倍、都要；手机按屏幕自己的密度，3 倍时两样都不要 */
-    var Q=(window.FV&&window.FV.Q)||null;
+    var Q=embedded?{c:Math.min(2,Math.max(1.4,window.devicePixelRatio||1),1150/w),tilt:false,msaa:w>=560}:(window.FV&&window.FV.Q)||null;
     px=Q?Q.c:Math.min(window.devicePixelRatio||1,2);
     renderer.setPixelRatio(px);renderer.setSize(w,h,false);
     W=w;H=h;camera.aspect=w/h;camera.updateProjectionMatrix();
@@ -82,7 +82,11 @@ SP.createCore=function(canvas){
     fu.uMos.value=mg?1:0;if(mg)fu.uGrid.value.set(mg[0],mg[1]);
     draw(finalMat,null);
   }
-  return {T:T,renderer:renderer,scene:scene,camera:camera,shared:shared,msaa:msaa,resize:resize,render:render,
+  function dispose(){
+    for(var key in rt)rt[key].dispose();
+    renderer.dispose();renderer.forceContextLoss();
+  }
+  return {dispose:dispose,T:T,renderer:renderer,scene:scene,camera:camera,shared:shared,msaa:msaa,resize:resize,render:render,
     size:function(){return {w:W,h:H,px:px};}};
 };
 })();

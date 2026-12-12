@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {existsSync,readFileSync} from 'node:fs';
-import {createOpening, OPENING_SEEN_KEY} from '../public/opening.js';
+import {createOpening} from '../public/opening.js';
 
 const source = file => readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
 const classes = () => {const values=new Set();return {add(...v){v.forEach(x=>values.add(x));},remove(...v){v.forEach(x=>values.delete(x));},contains:v=>values.has(v)};};
-function harness(t,{guard=true,reduced=false}={}) {
+function harness(t,{reduced=false}={}) {
   t.mock.timers.enable({apis:['setTimeout']});
-  const listeners=new Map(),messages=[],values=new Map();
+  const listeners=new Map(),messages=[],returns=[];
   let doc;
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.classList=classes();this.style={};this.attributes={};this.events={};this.hidden=false;this.disabled=false;this.contentWindow={postMessage:(...args)=>messages.push(args)};}
@@ -23,8 +23,6 @@ function harness(t,{guard=true,reduced=false}={}) {
     set innerHTML(_){
       const cover=new Element('div');cover.selector='.opening-boot';this.append(cover);
       const skip=new Element('button');skip.selector='[data-opening-skip]';this.append(skip);
-      const actions=new Element('div');actions.selector='.opening-actions';actions.hidden=true;this.append(actions);
-      for(const name of ['explore','flip']){const b=new Element('button');b.selector='[data-'+name+']';actions.append(b);}
     }
     click(){this.events.click?.({currentTarget:this,preventDefault(){},stopPropagation(){}});}
     animate(frames,options){this.animation={frames,options};return {finished:new Promise(()=>{}),cancel(){}};}
@@ -33,17 +31,15 @@ function harness(t,{guard=true,reduced=false}={}) {
   const main=new Element('main');main.id='main';shell.append(main);
   const body=new Element('body');body.append(shell);
   doc={body,activeElement:null,querySelector:s=>body.querySelector(s),createElement:tag=>new Element(tag)};
-  const boot={active:guard,startedAt:0,release(){this.active=false;shell.inert=false;shell.removeAttribute('aria-hidden');}};
+  doc.activeElement=main;
   const media={matches:reduced,addEventListener(k,fn){this.listener=fn;},removeEventListener(){}};
-  const win={OpeningBoot:boot,performance:{now:()=>0},location:{origin:'https://tryme.test'},matchMedia:()=>media,
-    localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},sessionStorage:{getItem:()=>null,setItem(){}},
+  const win={performance:{now:()=>0},location:{origin:'https://tryme.test'},matchMedia:()=>media,
     addEventListener(k,fn){listeners.set(k,fn);},removeEventListener(k){listeners.delete(k);}};
-  const opening=createOpening({document:doc,window:win});
+  const opening=createOpening({document:doc,window:win,onReturn:reason=>returns.push(reason)});
   const overlay=()=>doc.querySelector('#site-opening');
   const frame=()=>overlay()?.children.find(el=>el.tag==='iframe');
   const emit=(type,extra={})=>listeners.get('message')?.({origin:win.location.origin,source:frame()?.contentWindow,data:{channel:'tryme-opening',type,...extra}});
-  return {opening,overlay,frame,emit,win,doc,shell,main,boot,values,listeners,messages,media,
-    resolve:(extra={})=>opening.resolve({path:'/feed',authenticated:false,checked:true,...extra})};
+  return {opening,overlay,frame,emit,win,doc,shell,main,returns,listeners,messages,media,play:()=>opening.play()};
 }
 
 test('the film plays at its original pace; the front rests two seconds before one 0.85-second flip',()=>{
@@ -68,96 +64,58 @@ test('the film is night-only: no theme files, and its cover, logo and buttons ig
   const css=source('opening.css');
   assert.match(css,/#site-opening\{[^}]*background:#0b0b0d/);assert.match(css,/\.opening-boot\{[^}]*background:#0b0b0d/);
   assert.doesNotMatch(css,/\[data-theme="dark"\]\s*(#site-opening|\.opening-boot|\.opening-explore)/);
-  const shell=source('site.html');
-  assert.match(shell,/html\.opening-pending::before\{[^}]*background:#0b0b0d/);
-  assert.doesNotMatch(shell,/\[data-theme="dark"\]\.opening-pending/);
+  assert.doesNotMatch(source('site.html'),/opening-guard|opening-pending/);
 });
 
-test('ready keeps the logo through warmup and the fade before starting playback',t=>{
-  const h=harness(t);assert.equal(h.shell.inert,true);h.resolve();
-  assert.equal(h.boot.active,false);assert.equal(h.shell.inert,true);assert.equal(h.values.get(OPENING_SEEN_KEY),'1');
-  h.emit('ready');t.mock.timers.tick(799);assert.equal(h.messages.length,0);
-  t.mock.timers.tick(1);assert.equal(h.overlay().querySelector('.opening-boot').classList.contains('opening-boot-ready'),true);
-  t.mock.timers.tick(319);assert.equal(h.messages.length,0);t.mock.timers.tick(1);
-  assert.equal(h.messages[0][0].type,'start');assert.equal(h.overlay().querySelector('.opening-boot'),undefined);
-  h.opening.cancel();
+test('loading the site never starts the film; explicit playback warms up and returns to the interactive card',t=>{
+  const h=harness(t);assert.equal(h.overlay(),undefined);assert.ok(!h.shell.inert);
+  assert.equal(h.play(),true);assert.equal(h.play(),false);assert.equal(h.shell.inert,true);
+  assert.equal(h.doc.activeElement,h.overlay().querySelector('[data-opening-skip]'));
+  h.emit('ready');t.mock.timers.tick(349);assert.equal(h.messages.length,0);
+  t.mock.timers.tick(1);assert.ok(h.overlay().querySelector('.opening-boot').classList.contains('opening-boot-ready'));
+  t.mock.timers.tick(320);assert.equal(h.messages[0][0].type,'start');
+  h.emit('complete');assert.equal(h.overlay().style.opacity,'0');
+  t.mock.timers.tick(560);assert.equal(h.overlay(),undefined);
+  assert.equal(h.shell.inert,false);assert.equal(h.doc.activeElement,h.main);assert.deepEqual(h.returns,['complete']);
+  assert.equal(h.play(),true);h.opening.cancel();assert.equal(h.listeners.size,0);
 });
 
-test('complete holds indefinitely; background clicks do not exit, flip stays in place, Explore raises Feed',t=>{
-  const h=harness(t);h.resolve();h.emit('ready');t.mock.timers.tick(1120);h.emit('complete');
-  const overlay=h.overlay(),actions=overlay.querySelector('.opening-actions');
-  assert.equal(actions.hidden,false);t.mock.timers.tick(60000);assert.equal(h.overlay(),overlay);
-  overlay.click();assert.equal(h.overlay(),overlay);assert.equal(overlay.animation,undefined);
-  const flip=actions.querySelector('[data-flip]');flip.click();assert.equal(flip.disabled,true);assert.equal(h.messages.at(-1)[0].type,'flip');
-  h.emit('flipped',{back:false});assert.equal(flip.disabled,false);assert.equal(flip.textContent,'翻到背面');
-  actions.querySelector('[data-explore]').click();assert.equal(h.shell.animation.options.duration,900);
-  assert.equal(h.shell.animation.frames[0].transform,'translateY(100dvh)');
-  t.mock.timers.tick(1100);assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.doc.activeElement,h.main);
-});
-
-test('skip during playback cancels pending start and ignores late messages',t=>{
-  const h=harness(t);h.resolve();h.emit('ready');h.overlay().click();
-  h.emit('complete');t.mock.timers.tick(2000);
-  assert.equal(h.overlay(),undefined);assert.equal(h.messages.length,0);assert.equal(h.shell.inert,false);
+for(const action of ['click','Escape','reduced','route','failed'])test('cancel film during loading: '+action,t=>{
+  const h=harness(t);h.play();h.emit('ready');
+  if(action==='click')h.overlay().click();
+  if(action==='Escape')h.listeners.get('keydown')({key:'Escape',preventDefault(){}});
+  if(action==='reduced'){h.media.matches=true;h.media.listener();}
+  if(action==='route')h.opening.cancel();
+  if(action==='failed')h.emit('failed');
+  h.emit('complete');t.mock.timers.tick(20000);
+  assert.equal(h.messages.length,0);assert.equal(h.overlay(),undefined);assert.equal(h.listeners.size,0);assert.equal(h.shell.inert,false);
+  if(action==='route')assert.equal(h.returns.length,0);
 });
 
 test('unknown messages cannot reveal, complete or dismiss another frame',t=>{
-  const h=harness(t);h.resolve();const message=h.listeners.get('message');
+  const h=harness(t);h.play();const message=h.listeners.get('message');
   message({origin:'https://evil.test',source:h.frame().contentWindow,data:{channel:'tryme-opening',type:'complete'}});
   message({origin:h.win.location.origin,source:{},data:{channel:'tryme-opening',type:'failed'}});
-  assert.equal(h.overlay().querySelector('.opening-actions').hidden,true);
-  t.mock.timers.tick(12000);assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);
+  assert.equal(h.overlay().style.opacity,undefined);
+  t.mock.timers.tick(12000);assert.equal(h.overlay(),undefined);assert.deepEqual(h.returns,['timeout']);assert.equal(h.shell.inert,false);
 });
 
-test('auth, seen, direct routes, reduced motion and expired guard release the shell without a film',t=>{
-  const h=harness(t);h.resolve({authenticated:true});assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.boot.active,false);
-  assert.equal(h.values.get(OPENING_SEEN_KEY),'1');
-});
-for(const scenario of ['seen','deep-link','reduced','expired','skipped','unchecked'])test('no film for '+scenario,t=>{
-  const h=harness(t,{reduced:scenario==='reduced'});
-  if(scenario==='seen')h.values.set(OPENING_SEEN_KEY,'1');if(scenario==='expired')h.boot.expired=true;if(scenario==='skipped')h.boot.skipped=true;
-  h.resolve({path:scenario==='deep-link'?'/work/abc':'/feed',checked:scenario!=='unchecked'});
-  assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.boot.active,false);
+test('reduced motion prevents a film and keyboard focus stays on skip',t=>{
+  const h=harness(t,{reduced:true});assert.equal(h.play(),false);assert.equal(h.overlay(),undefined);
+  h.media.matches=false;h.play();
+  h.listeners.get('keydown')({key:'Tab',preventDefault(){}});
+  assert.equal(h.doc.activeElement,h.overlay().querySelector('[data-opening-skip]'));h.opening.cancel();
 });
 
-test('route cancellation and motion preference changes remove loading/film and restore interaction',t=>{
-  const h=harness(t);h.resolve();h.media.matches=true;h.media.listener();
-  assert.equal(h.overlay(),undefined);assert.equal(h.shell.inert,false);assert.equal(h.listeners.size,0);
-  h.opening.cancel();assert.equal(h.boot.active,false);
-});
-
-test('head guard blocks first Feed paint, but times out safely if site/auth never boots',()=>{
-  const root={classList:classes()},timers=[];const shell={inert:true,removeAttribute(){}};
-  const context={window:{},document:{documentElement:root,getElementById:()=>shell,addEventListener(){},removeEventListener(){}},location:{hash:'#/feed'},
-    performance:{now:()=>100},localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},matchMedia:()=>({matches:false}),
-    setTimeout:(fn,ms)=>{timers.push({fn,ms});return 1;},clearTimeout(){}};
-  vm.runInNewContext(source('opening-init.js'),context);
-  assert.equal(root.classList.contains('opening-pending'),true);assert.equal(timers[0].ms,12000);
-  timers[0].fn();assert.equal(root.classList.contains('opening-pending'),false);assert.equal(context.window.OpeningBoot.expired,true);assert.equal(shell.inert,false);
-  context.location.hash='#/work/abc';timers.length=0;vm.runInNewContext(source('opening-init.js'),context);assert.equal(timers.length,0);
-});
-
-for(const action of ['click','Escape'])test('head guard can be skipped before site modules/auth resolve: '+action,()=>{
-  const root={classList:classes()},listeners=new Map(),stored=new Map();
-  const shell={inert:true,removeAttribute(){}},main={focus(){this.focused=true;}};
-  const storage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)};
-  const context={window:{localStorage:storage,sessionStorage:storage},document:{documentElement:root,getElementById:id=>id==='main'?main:shell,addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)},location:{hash:'#/feed'},
-    performance:{now:()=>100},localStorage:storage,sessionStorage:storage,matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){}};
-  vm.runInNewContext(source('opening-init.js'),context);
-  if(action==='click')listeners.get('click')({target:{closest:()=>true},preventDefault(){}});
-  else listeners.get('keydown')({key:'Escape',preventDefault(){}});
-  assert.equal(context.window.OpeningBoot.skipped,true);assert.equal(context.window.OpeningBoot.active,false);
-  assert.equal(root.classList.contains('opening-pending'),false);assert.equal(shell.inert,false);assert.equal(main.focused,true);
-  assert.equal(stored.get(OPENING_SEEN_KEY),'1');assert.equal(listeners.size,0);
-});
-
-test('loading skip is keyboard reachable; ready does not remove it until the final card',t=>{
-  const h=harness(t);h.resolve();
-  const skip=h.overlay().querySelector('[data-opening-skip]');
-  h.listeners.get('keydown')({key:'Tab',preventDefault(){}});assert.equal(h.doc.activeElement,skip);
-  h.emit('ready');t.mock.timers.tick(1120);assert.equal(h.overlay().querySelector('[data-opening-skip]'),skip);
-  h.emit('complete');assert.equal(h.overlay().querySelector('[data-opening-skip]'),undefined);
-  h.opening.cancel();
+test('home is neutral during auth, explicit Feed, works and shared cards are never covered',()=>{
+  for(const hash of ['#/','#/intro','#/feed','#/work/abc','#/card/abc','#/publish']){
+    const root={classList:classes()};
+    root.classList.toggle=(key,on)=>root.classList[on?'add':'remove'](key);
+    const context={window:{addEventListener(){},setTimeout(){}},document:{documentElement:root},location:{hash}};
+    vm.runInNewContext(source('opening-init.js'),context);
+    assert.equal(root.classList.contains('home-pending'),['#/','#/intro'].includes(hash));
+    assert.equal(root.classList.contains('feed-route'),['#/','#/feed'].includes(hash));
+  }
 });
 
 test('bridge starts paused and accepts start/flip only from its own parent',()=>{

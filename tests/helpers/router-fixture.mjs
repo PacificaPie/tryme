@@ -16,7 +16,7 @@ const source=readFileSync(new URL('../../lib/funtrack/server.ts',import.meta.url
   .replace(/import \{ analyticsResponse \} from '\.\/analytics';/,'const analyticsResponse=async()=>{throw Error("Analytics is outside this fixture");};')
   .replace(/from '(\.\/[^']+)'/g,(_,path)=>`from '${new URL('../../lib/funtrack/'+path.slice(2),import.meta.url).href}'`);
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const {handleAPI,gameResponse,testBindings}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'));
+const {handleAPI,gameResponse,publicCardPageResponse,testBindings}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'));
 const OWNER='publication-owner',OTHER='publication-other',REVIEWER='publication-reviewer';
 const html=label=>`<!doctype html><html><body><button>${label}</button></body></html>`;
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -85,4 +85,4 @@ export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=fals
 }
 
 
-export {OWNER,OTHER,REVIEWER,html,digest,gameResponse,handleAPI};
+export {OWNER,OTHER,REVIEWER,html,digest,gameResponse,handleAPI,publicCardPageResponse};

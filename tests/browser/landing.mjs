@@ -1,0 +1,123 @@
+// Start tests/fixtures/landing-browser-server.mjs before running this test.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {mkdir} from 'node:fs/promises';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const out=path.resolve(process.env.LANDING_EVIDENCE||'.preview/landing');
+await mkdir(out,{recursive:true});
+const origin='http://127.0.0.1:'+(process.env.PORT||4947);
+const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||'chrome',headless:true});
+const errors=[];
+async function session(width,height,{reducedMotion='no-preference',webgl=true}={}){
+  const mobile=width<600;
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:mobile?2:1,isMobile:mobile,hasTouch:mobile,reducedMotion});
+  page.setDefaultTimeout(11500);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('data:')&&!r.url().startsWith('blob:'))errors.push(r.url());});
+  if(!webgl)await page.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(k,...rest){return k.includes('webgl')?null:get.call(this,k,...rest);};
+  });
+  await page.goto(origin+'/');
+  await page.locator('.lp-copy').waitFor();
+  if(webgl)await page.locator('.lp-ready').waitFor();
+  await page.waitForFunction(()=>document.fonts.status==='loaded');
+  assert.equal(await page.locator('#site-opening').count(),0);
+  return page;
+}
+async function shot(page,name){
+  await page.screenshot({path:path.join(out,name+'.png'),scale:'css'});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name+' overflows');
+}
+try{
+  const guest=await browser.newPage({viewport:{width:1280,height:800}});
+  guest.on('pageerror',e=>errors.push(e.message));
+  const sample=await (await guest.request.get(origin+'/__sample')).json();
+  for(const route of ['/c/'+sample.card,'/site.html#/card/'+sample.card]){
+    await guest.goto(origin+route);
+    await guest.locator('[data-public-card-share]').waitFor();
+    assert.equal(new URL(guest.url()).pathname,'/c/'+sample.card);
+    assert.equal(await guest.locator('.lp,#site-opening').count(),0);
+  }
+  const raw='/work/'+sample.work+'?from=%2Fcard%2F'+sample.card+'&card='+sample.card+'&play=1';
+  await guest.goto(origin+'/site.html#'+raw);
+  const signIn=guest.locator('#main a[href^="/signin-with-chatgpt"]');
+  await signIn.waitFor();
+  assert.equal(new URL(await signIn.getAttribute('href'),origin).searchParams.get('return_to'),'/site.html#'+raw);
+  assert.equal(await guest.locator('.lp,#site-opening').count(),0);
+  console.log('OK public card, legacy card, direct work + snapshot return path');
+  await guest.goto(origin+'/site.html#/');
+  await guest.locator('.lp-ready').waitFor();
+  await guest.locator('[data-film]').click();
+  await guest.locator('.opening-skip').waitFor();
+  await guest.waitForFunction(()=>document.querySelector('#site-opening iframe')?.contentWindow.OpeningSequence?.elapsed>1);
+  await guest.locator('#site-opening').waitFor({state:'detached',timeout:45000});
+  assert.equal(await guest.locator('.lp-open').count(),0);
+  assert.equal(await guest.locator('#site-shell').evaluate(n=>n.inert),false);
+  await shot(guest,'film-return');
+  await guest.locator('.lp-open').waitFor();
+  await guest.waitForTimeout(2200);
+  await shot(guest,'film-city');
+  await guest.locator('[data-film]').click();
+  await guest.locator('.opening-skip').click();
+  assert.equal(await guest.locator('#site-opening').count(),0);
+  await guest.close();
+  console.log('OK full film to portrait, automatic reveal and replay skip');
+  for(const [width,height] of [[1440,900],[390,844]]){
+    const page=await session(width,height);
+    const click=async selector=>width<600?page.locator(selector).tap():page.locator(selector).click();
+    await page.waitForTimeout(1300);
+    await shot(page,width+'-portrait');
+    await click('[data-flip]');
+    await page.locator('.lp-open').waitFor();
+    await page.waitForTimeout(2400);
+    await shot(page,width+'-city');
+    const r=await page.locator('.lp-world').boundingBox();
+    const xy=[r.x+.45*r.width,r.y+.31*r.height];
+    if(width<600)await page.touchscreen.tap(...xy);
+    else await page.mouse.click(...xy);
+    await page.locator('.lp-preview[open]').waitFor();
+    await page.locator('[data-close]').click();
+    await page.locator('.lp-object').focus();
+    await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+    await page.locator('.lp-preview[open]').waitFor();await page.keyboard.press('Escape');
+    if(width>600){
+      await click('nav [data-jump=studio]');await page.waitForTimeout(1300);
+      await click('[data-step="2"]');await page.waitForTimeout(1100);
+      await shot(page,'cover');
+      await click('[data-jump=gallery]');await page.waitForTimeout(1400);
+      await shot(page,'gallery');
+      await click('[data-next]');
+    }
+    await page.locator('[data-work=sakura]').click();
+    await page.locator('[data-use]').click();
+    await page.waitForTimeout(1300);
+    assert.equal(await page.locator('[data-pick=sakura]').getAttribute('aria-pressed'),'true');
+    await shot(page,width+'-selection');
+    await click('[data-metric="1"]');await page.waitForTimeout(1200);
+    await shot(page,width+'-chart');
+    await click('[data-language]');await page.locator('.lp[lang=en]').waitFor();
+    await click('.lp-logo');await page.waitForTimeout(1450);
+    await shot(page,width+'-en');
+    await click('.lp-copy [href="#/feed"]');
+    await page.locator('.discovery-page').waitFor();
+    assert.equal(await page.locator('.lp').count(),0);
+    await page.goBack();await page.locator('.lp').waitFor();
+    await page.locator('.lp-account a').click();await page.locator('.discovery-page').waitFor();
+    await page.goto(origin+'/');await page.locator('.discovery-page').waitFor();
+    assert.equal(await page.locator('.lp').count(),0);
+    await page.close();console.log('OK',width,'portrait, 3D, preview, sample selection, insights, language, feed + local sign-in');
+  }
+  for(const w of [320,375,768,900,1024,1280]){
+    const page=await session(w,w<600?690:768,{reducedMotion:'reduce',webgl:false});
+    await page.locator('.lp-flat canvas').waitFor();
+    assert.ok(!await page.locator('[data-film]').isVisible());
+    await page.locator('[data-flip]').click();await page.locator('.lp-flat img').first().waitFor();
+    await shot(page,w+'-fallback');
+    await page.locator('.lp-flat img').first().click();await page.locator('dialog[open]').waitFor();
+    await page.keyboard.press('Escape');await page.locator('[data-flip]').click();
+    await page.locator('.lp-flat canvas').waitFor();
+    await page.close();console.log('OK reduced-motion fallback',w);
+  }
+  assert.deepEqual(errors,[]);
+}finally{console.log('Page errors / non-local requests',errors);await browser.close();}
