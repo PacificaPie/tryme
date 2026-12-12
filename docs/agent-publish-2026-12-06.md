@@ -1,6 +1,6 @@
 # 发布作品：交给 Agent
 
-状态：分支 `feat/agent-publish`。在 staging 和本地已打开，在线上（production）关着，要等一次真实试用之后再开。开关是 `FUNTRACK_AGENT_PUBLISH_ENABLED`，只写在三个独立部署的 wrangler 配置里：本地 `1`，staging `1`，production `0`。不是 `1` 时，发布页不显示入口。
+状态：2026-12-11 完成真实 staging 试用，production 开关现已设为 `1`，随本次 PR 部署生效。开关是 `FUNTRACK_AGENT_PUBLISH_ENABLED`，本地、staging、production 均为 `1`。不是 `1` 时，发布页不显示入口。
 
 ## 为什么改
 
@@ -46,7 +46,7 @@ Agent 写的作品名和介绍，算你自己填的文字，不是灰色的建�
 ## 验证
 
 - `npm run -s check`、`npm run -s build` 通过，`npm test` 1325 项全部通过。
-- `tests/standalone-config.test.mjs`：本地和 staging 的开关是 `1`，production 是 `0`。
+- `tests/standalone-config.test.mjs`：三个环境的开关均为 `1`。
 - 本地真实跑了一遍（`diagnostics/mixed-feed-preview.mjs`，端口 8797，假登录 `qa-owner=1`）：
   - 用提示词里的 curl 原样上传 `public/examples/` 里的 arc-hoops.html 和封面。第一次返回 `"ok":true`，约 20 毫秒。
   - 页面在 3 秒内自动跳到第二步，作品名、介绍、分类和封面都填好了，顶上有提示和「先玩一下」。英文那一次从 curl 开始到提示出现约 0.13 秒。
@@ -55,4 +55,12 @@ Agent 写的作品名和介绍，算你自己填的文字，不是灰色的建�
   - 在第二个标签页点「换一个码」，回到第一个标签页，立刻显示「这个码已经换成新码了。」，没有一直转圈。
   - 中文和英文各截了面板、第二步、「先玩一下」三张图。
 - 返回的 `confirmUrl` 在本地试验环境里开头是 `https://site.test`，这是测试夹具的假域名。线上用 `APP_ORIGIN`。
-- 还没做：用真实的 Claude Code 在 staging 上走一遍。这一步做完，才打开线上的开关。
+
+## 2026-12-11 真实 staging 验收
+
+- 先记录 D1 Time Travel bookmark 并导出备份，再应用 0024–0035 迁移。测试环境 Worker：`46768ee4-fe83-4384-a5b5-50579dfacac2`。
+- 真实 Clerk 登录后，由页面生成一次性码，Codex 从本地通过 HTTPS 上传 680-byte 独立 HTML、名称、介绍、网站分类及 PNG 封面；返回 201 `ok:true`。这是 Codex 的真实传输验收，不是 Claude Code 或 Cursor 客户端验收。
+- 页面自动进入填写介绍，四项内容正确回填；「先玩一下」中的按钮计数从 0 变为 1。
+- 重复上传返回 409 `CODE_USED`，确认链接与第一次一致。
+- 点击「确认并发布」后，页面显示「作品已发布」，staging work ID：`bc11d2af-0634-4fc8-82b9-37004fa54fa7`。未向 production 发布测试作品。
+- 一次性码及数据库备份仅保存在忽略的本地 `.preview/agent-release/` 中，未提交到仓库。
