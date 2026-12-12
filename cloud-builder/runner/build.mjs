@@ -31,7 +31,7 @@ export const childPrefix = Object.freeze([
   '--reuid=1000', '--regid=1000', '--clear-groups', '--no-new-privs',
   '--inh-caps=-all', '--ambient-caps=-all', '--bounding-set=-all', '--',
   '/usr/bin/prlimit', '--nproc=128:128', '--nofile=1024:1024',
-  '--fsize=67108864:67108864', '--cpu=240:240', '--',
+  '--fsize=134217728:134217728', '--cpu=240:240', '--',
 ]);
 
 async function killBuildProcesses() {

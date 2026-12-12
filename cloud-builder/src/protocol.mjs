@@ -11,13 +11,13 @@ export async function readLimited(message,max,binary=false,limitError=null){
   return binary?result:new TextDecoder('utf-8',{fatal:true}).decode(result);
 }
 export function safeError(error,secrets=[]){let message=String(error?.message||'Cloud build failed');for(const secret of secrets)if(secret)message=message.split(secret).join('[redacted]');return Object.assign(Error(message.slice(0,2000)),{code:error?.code||'BUILD_FAILED'});}
-export async function api(env,path,body,{attempts=1}={}){
+export async function api(env,path,body,{attempts=1,leaseId}={}){
   if(!env.FUNTRACK_SITE||typeof env.FUNTRACK_BUILD_RUNNER_TOKEN!=='string')throw Error('Cloud builder is not configured');
   let last;
   for(let i=0;i<attempts;i++){
     try{
-      const form=body instanceof FormData;
-      const response=await env.FUNTRACK_SITE.fetch(`${env.FUNTRACK_SITE_ORIGIN}/api/build-worker/${path}`,{method:'POST',headers:{Authorization:`Bearer ${env.FUNTRACK_BUILD_RUNNER_TOKEN}`,...(form?{}:{'Content-Type':'application/json'})},body:form?body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(30000)});
+      const form=body instanceof FormData,binary=body instanceof Uint8Array;
+      const response=await env.FUNTRACK_SITE.fetch(`${env.FUNTRACK_SITE_ORIGIN}/api/build-worker/${path}`,{method:'POST',headers:{Authorization:`Bearer ${env.FUNTRACK_BUILD_RUNNER_TOKEN}`,...(form?{}:{'Content-Type':binary?'application/octet-stream':'application/json'}),...(leaseId?{'X-Funtrack-Build-Lease':leaseId}:{})},body:form||binary?body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(30000)});
       const data=JSON.parse(await readLimited(response,128*1024));
       if(!response.ok){const error=Object.assign(Error(data.error?.message||'Build service unavailable'),{code:data.error?.code,status:response.status});if(response.status<500)throw Object.assign(error,{terminal:true});throw error;}
       return data;

@@ -17,9 +17,9 @@ test('archive accepts ordinary multi-file source and excludes config, secrets an
   assert.deepEqual(unpackTar(archive(entries)).map(x=>x.path),['package.json','src/App.jsx']);
 });
 test('repository limits distinguish compressed, per-file, file-count and damaged archives',()=>{
-  assert.deepEqual([LIMITS.archive,LIMITS.unpacked,LIMITS.file,LIMITS.html,LIMITS.files],[64*1024*1024,256*1024*1024,32*1024*1024,16*1024*1024,5000]);
+  assert.deepEqual([LIMITS.archive,LIMITS.unpacked,LIMITS.file,LIMITS.html,LIMITS.files],[64*1024*1024,256*1024*1024,100000000,100000000,5000]);
   assert.throws(()=>unpackTar(Buffer.alloc(LIMITS.archive+1)),error=>error.code==='ARCHIVE_TOO_LARGE'&&/64 MiB/.test(error.message));
-  assert.throws(()=>unpackTar(archive([{name:'root/assets/font.ttf',body:Buffer.alloc(LIMITS.file+1)}])),error=>error.code==='ARCHIVE_FILE_TOO_LARGE'&&error.message.includes('assets/font.ttf')&&error.message.includes('32 MiB'));
+  assert.throws(()=>unpackTar(archive([{name:'root/assets/font.ttf',body:Buffer.alloc(LIMITS.file+1)}])),error=>error.code==='ARCHIVE_FILE_TOO_LARGE'&&error.message.includes('assets/font.ttf')&&error.message.includes('95.37 MiB'));
   const entries=Array.from({length:LIMITS.files+1},(_,i)=>({name:`root/file-${i}`}));
   assert.throws(()=>unpackTar(archive(entries)),error=>error.code==='ARCHIVE_TOO_MANY_FILES'&&error.message.includes('5001')&&error.message.includes('5000'));
   assert.throws(()=>unpackTar(Buffer.from('broken gzip')),error=>error.code==='INVALID_ARCHIVE'&&!error.message.includes('256'));
@@ -70,7 +70,7 @@ test('final HTML rejects external static assets and oversize output while allowi
 test('final HTML accepts the new boundary and identifies oversized artifacts separately from invalid documents',()=>{
   const start='<html>',end='</html>',html=start+'a'.repeat(LIMITS.html-start.length-end.length)+end;
   assert.equal(Buffer.byteLength(validatePackedHTML(html)),LIMITS.html);
-  assert.throws(()=>validatePackedHTML(html+' '),error=>error.code==='OUTPUT_TOO_LARGE'&&/16 MiB/.test(error.message));
+  assert.throws(()=>validatePackedHTML(html+' '),error=>error.code==='OUTPUT_TOO_LARGE'&&/95.37 MiB/.test(error.message));
   assert.throws(()=>validatePackedHTML('not HTML'),error=>error.code==='OUTPUT_REQUIRED');
 });
 test('runner configuration binds credentials to one explicit origin and uses UUID identity',()=>{

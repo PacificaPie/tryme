@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync,readdirSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import ts from 'typescript';
+import {publicationArtifact} from '../lib/funtrack/publication-artifact.mjs';
+import {UPLOAD_PART_BYTES} from '../lib/funtrack/upload-guardrails-policy.mjs';
 import {HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
 
 // Compile the production TS module for Node. Only the platform import is
@@ -14,8 +16,10 @@ const source=readFileSync(new URL('../lib/funtrack/build-service.ts',import.meta
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
 const {createBuildService}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'));
 const secret='cloud-unit-token-not-a-real-secret-1234567890';
+globalThis.FixedLengthStream=class extends TransformStream{constructor(){super();}};
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const code=expected=>error=>error.code===expected;
-function fixture(t,{mode='cloud'}={}){
+function fixture(t,{mode='cloud',large=false}={}){
   const database=new DatabaseSync(':memory:');t.after(()=>database.close());
   for(const file of readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort())database.exec(readFileSync('drizzle/'+file,'utf8'));
   const faults={dispatch:false,afterReady:false},calls=[],objects=new Map();let resolved=0;
@@ -24,13 +28,25 @@ function fixture(t,{mode='cloud'}={}){
   // asynchronous service code, including concurrent claim/create requests.
   db.batch=async statements=>{database.exec('BEGIN');try{const results=statements.map(statement=>({meta:{changes:database.prepare(statement.query).run(...statement.values).changes}}));database.exec('COMMIT');return results;}catch(error){database.exec('ROLLBACK');throw error;}};
   const bucket={async put(key,bytes){objects.set(key,new Uint8Array(bytes));},async delete(key){objects.delete(key);},async get(key){const bytes=objects.get(key);return bytes?{size:bytes.byteLength,async arrayBuffer(){return bytes.slice().buffer;},async text(){return new TextDecoder().decode(bytes);}}:null;}};
+  if(large){
+    const multipart=new Map(),metadata=new Map();
+    database.prepare("UPDATE ft_upload_guard_inventory SET ready=1 WHERE owner_id='*'").run();
+    bucket.head=async key=>objects.has(key)?{size:objects.get(key).length,customMetadata:metadata.get(key)||{}}:null;
+    bucket.get=async key=>objects.has(key)?{...await bucket.head(key),body:new Blob([objects.get(key)]).stream(),arrayBuffer(){throw Error('Large artifacts must never buffer in the service');}}:null;
+    bucket.createMultipartUpload=async(key,options)=>{const id=randomUUID();multipart.set(id,{key,options,parts:new Map()});return bucket.resumeMultipartUpload(key,id);};
+    bucket.resumeMultipartUpload=(key,id)=>({uploadId:id,
+      async uploadPart(part,body){const bytes=new Uint8Array(await new Response(body).arrayBuffer()),etag=sha(bytes);multipart.get(id).parts.set(part,bytes);return {partNumber:part,etag};},
+      async complete(parts){const m=multipart.get(id),bytes=new Uint8Array(await new Blob(parts.map(p=>m.parts.get(p.partNumber))).arrayBuffer());objects.set(key,bytes);metadata.set(key,m.options.customMetadata);multipart.delete(id);return bucket.head(key);},
+      async abort(){multipart.delete(id);},
+    });
+  }
   const cloud={online:true,async fetch(input,options){const request=new Request(input,options),path=new URL(request.url).pathname;
     const record={path,headers:Object.fromEntries(request.headers),body:request.method==='POST'?await request.json():null};calls.push(record);
     if(path==='/capabilities')return Response.json({online:cloud.online,mode:'cloud'});
     if(path.endsWith('/cancel'))record.statusAtCancel=database.prepare('SELECT status FROM ft_build_jobs WHERE id=?').get(record.body.buildId)?.status;
     if(faults.dispatch)throw Error('binding response lost');return Response.json({accepted:true},{status:202});
   }};
-  const runtime={DB:db,BUCKET:bucket,FUNTRACK_BUILD_MODE:mode,FUNTRACK_BUILD_RUNNER_TOKEN:secret,FUNTRACK_CLOUD_BUILDER:cloud};
+  const runtime={DB:db,BUCKET:bucket,...large?{FUNTRACK_LARGE_UPLOAD_ENABLED:"1"}:{},FUNTRACK_BUILD_MODE:mode,FUNTRACK_BUILD_RUNNER_TOKEN:secret,FUNTRACK_CLOUD_BUILDER:cloud};
   const service=createBuildService({runtime:()=>runtime,resolveRepository:async url=>{resolved++;return {url,repository:'example/game',commitSha:'a'.repeat(40),defaultBranch:'main',description:'test',license:null};}});
   function request(path,{method='POST',body={},key,token=secret}={}){const headers={};if(key)headers['Idempotency-Key']=key;if(token)headers.Authorization='Bearer '+token;
     if(method!=='GET'&&!(body instanceof FormData))headers['Content-Type']='application/json';
@@ -164,4 +180,41 @@ test('default local mode retains heartbeat availability and generic claims',asyn
   const cap=await f.api('/capabilities',{method:'GET'});assert.equal(cap.online,true);assert.equal(cap.mode,'local');assert.equal(cap.heartbeatTtlSeconds,90);
   const {build}=await f.create();assert.equal(f.calls.length,0);
   const claimed=await f.worker('claim',{workerId:'local-worker'});assert.equal(claimed.build.id,build.id);assert.equal(claimed.build.status,'fetching');
+});
+
+const buildUploadRequest=(f,job,path,body,leaseId=job.leaseId)=>f.service.handleBuildWorker(new Request('https://site.test/api/build-worker/'+job.id+'/upload'+path,{method:'POST',headers:{Authorization:'Bearer '+secret,'X-Funtrack-Build-Lease':leaseId,'Content-Type':body instanceof Uint8Array?'application/octet-stream':'application/json'},body:body instanceof Uint8Array?body:JSON.stringify(body)}));
+
+test('repository artifact parts preserve budgets, ownership, provenance and streamed publication/preview',async t=>{
+  const f=fixture(t,{large:true}),{build}=await f.create(),job=(await f.claim(build.id)).build;
+  assert.equal(job.artifactUpload,true);assert.equal((await f.api('/capabilities',{method:'GET'})).limits.repositoryBytes,100000000);
+  const bytes=new TextEncoder().encode('<!doctype html><html><body>'+ 'x'.repeat(20*1024*1024)+'</body></html>');
+  const manifest={name:'index.html',size:bytes.length,parts:Array.from({length:Math.ceil(bytes.length/UPLOAD_PART_BYTES)},(_,i)=>sha(bytes.subarray(i*UPLOAD_PART_BYTES,(i+1)*UPLOAD_PART_BYTES)))};
+  await assert.rejects(buildUploadRequest(f,job,'',manifest),code('BUILD_STATE_CHANGED'));
+  await f.worker(job.id+'/progress',{leaseId:job.leaseId,status:'packaging'});
+  await assert.rejects(buildUploadRequest(f,job,'',manifest,randomUUID()),code('BUILD_LEASE_INVALID'));
+  assert.equal((await buildUploadRequest(f,job,'',manifest)).status,201);
+  for(let part=1;part<=manifest.parts.length;part++)assert.equal((await buildUploadRequest(f,job,'/parts/'+part,bytes.subarray((part-1)*UPLOAD_PART_BYTES,part*UPLOAD_PART_BYTES))).status,200);
+  assert.equal((await buildUploadRequest(f,job,'/complete',{})).status,200);
+  await assert.rejects(f.worker(job.id+'/complete',{leaseId:job.leaseId,uploadId:randomUUID(),metadata:{}}),code('INVALID_BUILD_ARTIFACT'));
+  const input={leaseId:job.leaseId,uploadId:job.id,metadata:{framework:'prebuilt-html'}};
+  f.faults.afterReady=true;const ready=await f.worker(job.id+'/complete',input);assert.equal(ready.build.status,'ready');assert.equal(ready.build.artifactBytes,bytes.length);
+  assert.equal((await f.worker(job.id+'/complete',input)).build.artifactHash,sha(bytes));
+  const form=new FormData();form.set('buildId',job.id);const artifact=await publicationArtifact(form,'html','cloud-owner',f.service.getBuildArtifact);
+  assert.equal(artifact.gameBytes,null);assert.equal(artifact.uploadId,job.id);assert.equal(artifact.contentHash,sha(bytes));assert.equal(JSON.parse(artifact.provenanceJSON).buildId,job.id);assert.equal(f.objects.size,1);
+  await assert.rejects(f.service.getBuildArtifact(job.id,'another-owner'),code('BUILD_NOT_FOUND'));
+  const preview=await f.service.handleBuildAPI(new Request('https://site.test/api/builds/'+job.id+'/preview'),{id:'cloud-owner'});
+  assert.equal(preview.status,200);let total=0;for await(const chunk of preview.body)total+=chunk.length;assert(total>bytes.length);
+  assert.equal(f.database.prepare('SELECT bytes,state FROM ft_upload_guard_reservations WHERE id=?').get(job.id).bytes,bytes.length);
+});
+
+test('repository upload cannot bypass paused admission, readiness or cancellation',async t=>{
+  const f=fixture(t,{large:true}),{build}=await f.create(),job=(await f.claim(build.id)).build;
+  await f.worker(job.id+'/progress',{leaseId:job.leaseId,status:'packaging'});
+  const bytes=new TextEncoder().encode('<html>test</html>'),manifest={name:'index.html',size:bytes.length,parts:[sha(bytes)]};
+  f.database.prepare("UPDATE ft_upload_guard_inventory SET ready=0 WHERE owner_id='*'").run();
+  assert.equal((await buildUploadRequest(f,job,'',manifest)).status,503);assert.equal(f.objects.size,0);
+  f.database.prepare("UPDATE ft_upload_guard_inventory SET ready=1 WHERE owner_id='*'").run();
+  f.runtime.FUNTRACK_UPLOAD_PAUSED='1';await assert.rejects(buildUploadRequest(f,job,'',manifest),code('UPLOAD_PAUSED'));delete f.runtime.FUNTRACK_UPLOAD_PAUSED;
+  assert.equal((await buildUploadRequest(f,job,'',manifest)).status,201);
+  await f.api('/'+job.id+'/cancel');await assert.rejects(buildUploadRequest(f,job,'/parts/1',bytes),code('BUILD_LEASE_INVALID'));
 });
