@@ -1,5 +1,5 @@
 import {normalizeSave} from './game-save-rules.js';
-import {runtimeUploadMarkup,mountRuntimeUpload} from './runtime-upload.js';
+import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
 import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
 import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {createSaveOutbox} from './game-save-outbox.js';
@@ -492,7 +492,7 @@ const githubFileLink=isGithubHTMLURL;
 function githubReady(){return matchingBuild()?.status==='ready'||Boolean(publishFile&&publishDraft.githubImport?.url&&publishDraft.githubImport?.commitSha&&publishDraft.githubImport.url===publishDraft.githubURL?.trim());}
 function stopBuildPolling(){clearTimeout(buildPollTimer);buildPollRevision++;}
 // A packed folder is a local HTML file from here on. A link sends only its address.
-function publishSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
+function publishSource(){const d=publishDraft,github=d.source==='github';if(d.source==='url')return {source:'url',url:d.url||'',buildId:null,file:null};return {source:github?'github':'html',manualMediaOnly:d.source==='runtime'||publishUploadDraft?.state?.manualMediaOnly===true,buildId:github&&matchingBuild()?.status==='ready'?matchingBuild().id:null,file:!github?publishFile:githubReady()&&!matchingBuild()?publishFile:null};}
 function refreshPublishState(){
   const form=$('#publish-form');if(!form)return;
   const d=publishDraft,build=matchingBuild(),building=activeBuild(build),ready=githubReady(),isFile=githubFileLink(d.githubURL),availability=publishAvailability?.state||{status:'checking'},blocked=repositoryImportBlocked(availability,d.githubURL);
@@ -591,7 +591,7 @@ function renderPublish(number,r){
     if(['source','githubURL'].includes(event.target.name)){githubJob++;githubPending=false;stopBuildPolling();buildPollError='';}
     if(event.target.name==='url'&&publishDraft.coverSourceURL){coverFile=null;delete publishDraft.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');}
     if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
-    if(event.target.name==='source')delete publishDraft.fromAgent;
+    if(event.target.name==='source'){runtimeUpload.invalidatePending();delete publishDraft.fromAgent;}
     if(event.target.name==='source'&&event.target.value==='runtime'&&publishDraft.source!=='runtime')void selectGameFile(null);
     publishDraft[event.target.name]=event.target.value;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();if(event.target.name==='source'){pollGithubBuild();if(event.target.value==='github')publishAvailability?.refresh();}
   });
@@ -631,6 +631,7 @@ function renderPublish(number,r){
   let workShot={file:null,key:'',blob:null},shooting=null;
   const shootWork=async()=>{
     const source=publishSource(),key=sourceKey(),mode=captureMode(source),file=publishFile;
+    if(source.manualMediaOnly||file&&await isRuntimeFile(file))return null;
     // A server shot counts against the work's daily captures, so one that failed is not asked for again for this work.
     if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
     // The description and the AI cover may both ask while a shot is being taken: they share it.
@@ -654,7 +655,7 @@ function renderPublish(number,r){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
-  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),pending:publishPending||githubPending,ai:aiCover});
+  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
   // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
   // 「用这张」 while a drawing waits.
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
@@ -733,7 +734,7 @@ function renderPublish(number,r){
     $('p',ready).textContent=t(notices.ready==='loading'?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
     play.hidden=notices.ready==='loading';play.disabled=publishPending||githubPending;
   };
-  $('#publish-via',form).addEventListener('change',event=>{const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
+  $('#publish-via',form).addEventListener('change',event=>{runtimeUpload.invalidatePending();const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
   $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});
   $('#agent-ready',form).addEventListener('click',event=>{if(!event.target.closest('[data-agent-play]')||!publishFile||publishPending||githubPending)return;openCapture({mode:'frame',file:publishFile,title:'先玩一下'});});
   // The source step also holds the folder, prompt and Agent blocks, so one handle

@@ -18,7 +18,7 @@ test('every source publishes with optional cover, without capture or media confi
 test('old saved candidates, failed captures and missing choices cannot block resumed drafts',async t=>{
  const input={source:'html',file:new File(['same'],'a.html')},key=await publishSourceKey(input);
  const {c}=setup(t,{saved:{key,id:'saved-id',coverChoice:'candidate',videoChoice:'candidate',coverCaptureId:'gone',videoCaptureId:'gone',coverAttempt:{id:'old'}}});
- c.sync(input);await until(()=>c.canPublish);assert.equal(c.state.id,'saved-id');assert.deepEqual(Object.keys(c.state).sort(),['expiresAt','id','key','progress','status']);
+ c.sync(input);await until(()=>c.canPublish);assert.equal(c.state.id,'saved-id');assert.deepEqual(Object.keys(c.state).sort(),['expiresAt','id','key','manualMediaOnly','progress','status']);
  assert.equal(c.choices(false).videoChoice,'skip');
 });
 test('same bytes reuse a draft, same name/size with changed bytes revoke it',async t=>{
@@ -35,4 +35,10 @@ test('source changes and disposal reject late responses, expiry retries with a f
  c.sync({source:'url',url:'https://a.com'});await until(()=>resolve);c.sync({source:'url',url:'https://b.com'});await until(()=>c.canPublish);const id=c.state.id;resolve();await flush();assert.equal(c.state.id,id);
  c.sync({source:'html',file:null});await until(()=>c.state.status==='empty');assert.equal(c.canPublish,false);
  const expired=setup(t,{api:async(path,o)=>({...ready(o.body.get('id')),expiresAt:new Date(Date.now()-1000).toISOString()})});expired.c.sync({source:'url',url:'https://expired.com'});await until(()=>expired.c.state.status==='expired');const old=expired.c.state.id;expired.c.retry();assert.notEqual(expired.c.state.id,old);
+});
+
+test('capture eligibility comes from the current server draft and clears on source change',async t=>{
+ const {c}=setup(t,{api:async(path,o)=>({...ready(o.method==='POST'?o.body.get('id'):path.split('/').at(-1)),manualMediaOnly:o.body?.get('url')==='https://connected.example'})});
+ c.sync({source:'url',url:'https://connected.example'});await until(()=>c.canPublish);assert.equal(c.state.manualMediaOnly,true);
+ c.sync({source:'url',url:'https://ordinary.example'});assert.equal(c.state.manualMediaOnly,undefined);await until(()=>c.canPublish);assert.equal(c.state.manualMediaOnly,false);
 });

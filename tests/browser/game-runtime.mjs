@@ -62,7 +62,7 @@ try{
  const preview=await game();const previewResult=await preview.evaluate(()=>window.results);assert.equal(previewResult.local.level,7);assert.equal(previewResult.xhr.level,7);assert.equal(previewResult.public.id,1);assert.equal(previewResult.cdn,'function');assert.equal(previewResult.cors,'blocked');assert.equal(previewResult.platform,'blocked');assert.equal(previewResult.parent,'blocked');assert.equal(previewResult.domainReduced,false);assert.equal(previewResult.storage,null);assert(!previewResult.cookie.includes('platform-cookie'));assert.equal(previewResult.sdk,'function');
  await page.locator('dialog button').click();
  await page.getByRole('button',{name:'Next',exact:true}).click();await page.locator('#publish-name').fill('Connected browser fixture');await page.locator('#publish-desc').fill('Real local files and public network requests');
- await page.locator('#publish-category').selectOption('game');await page.getByRole('button',{name:'Next',exact:true}).click();
+ await page.locator('#publish-category').selectOption('game');
  await page.locator('#publish-form [type=submit]').click();
  await page.waitForURL(/#\/published\//);assert(work);await page.goto(env.APP_ORIGIN+'/site.html#/work/'+work.id);
  await page.locator('[data-action=start-game]').first().click();let playing=await game();assert.equal(await playing.evaluate(()=>results.initial),null);const firstOrigin=new URL(playing.url()).origin;

@@ -184,3 +184,9 @@ test('the publish page shoots the current work once and forgets it when the work
   assert.match(site,/getCoverSource:shootWork/);assert.doesNotMatch(site,/getCoverSource:async\(\)=>coverFile/);
   assert.match(site,/getLink:\(\)=>publishDraft\.source==='url'\?String\(publishDraft\.url\|\|''\)\.trim\(\):''/);
 });
+
+test('connected works offer cover upload without promising an offline screenshot',()=>{
+  assert.equal(captureMode({source:'html',file:{size:100},manualMediaOnly:true}),null);
+  const html=coverSlotHTML({manualMediaOnly:true});
+  assert.match(html,/上传封面，或用 AI 制作一张/);assert.doesNotMatch(html,/发布后会自动截|data-cover-capture/);
+});

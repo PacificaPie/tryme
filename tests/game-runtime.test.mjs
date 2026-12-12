@@ -1,3 +1,6 @@
+import {createAutoCoverService} from '../lib/funtrack/auto-cover-service.mjs';
+import {createCoverReviewService} from '../lib/funtrack/cover-review-service.mjs';
+import {createVideoPreviewService} from '../lib/funtrack/video-preview-service.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeRuntimePackage,parseRuntimeHeader,networkPolicy,RUNTIME_HEADER_BYTES,runtimePath} from '../public/runtime-package.js';
@@ -94,4 +97,22 @@ test('connected draft capture does not spend browser quota on the transport pack
   const result=await f.api('/api/publish-drafts',{method:'POST',body:form});assert.equal(result.status,200);assert.equal(result.manualMediaOnly,true);assert.equal(result.videoGenerationEnabled,false);
   const capture=await f.api('/api/publish-drafts/'+id+'/capture',{method:'POST',body:{id:crypto.randomUUID(),kind:'cover',waitMs:5000}});
   assert.equal(capture.status,422);assert.equal(capture.error.code,'RUNTIME_MANUAL_MEDIA');assert.equal(f.count('ft_publish_captures'),0);
+});
+
+test('connected published works never queue or reserve offline capture jobs',async t=>{
+  const bindings=runtimeEnv();bindings.FUNTRACK_GAME_RUNTIME={launch:async()=>{throw Error('unused');}};
+  const f=fixture(t,{bindings,externalCover:true,autoPreview:true}),file=await samplePackage();
+  const {work}=await f.publish({bytes:new Uint8Array(await file.arrayBuffer())});
+  let captured=0;const options={db:()=>f.db,bucket:()=>f.bucket,configured:()=>true,capture:async()=>{captured++;throw Error('Connected transport must never be captured');}};
+  for(const [make,table,endpoint] of [[createAutoCoverService,'ft_auto_cover_jobs','auto-cover'],[createCoverReviewService,'ft_cover_review_jobs','cover-review'],[createVideoPreviewService,'ft_video_preview_jobs','auto-preview']]){
+    const service=make(options);await service.enqueue(work.id,work.versionId,OWNER);assert.equal(f.count(table),0);
+    const status=await service.status(f.database.prepare('SELECT w.*,v.game_key,v.content_hash FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id WHERE w.id=?').get(work.id));
+    assert.equal(status.status,'skipped');assert.equal(status.reason,'RUNTIME_MANUAL_MEDIA');
+    const extra=table==='ft_cover_review_jobs'?',base_revision':table==='ft_video_preview_jobs'?',content_hash':'';
+    const value=table==='ft_cover_review_jobs'?',1':table==='ft_video_preview_jobs'?",'test-hash'":'';
+    f.database.prepare(`INSERT INTO ${table}(id,work_id,version_id,owner_id,status,created_at,updated_at${extra}) VALUES(?,?,?,?,'queued','2026-12-11','2026-12-11'${value})`).run(crypto.randomUUID(),work.id,work.versionId,OWNER);
+    if(table==='ft_video_preview_jobs')f.database.prepare('UPDATE ft_video_preview_jobs SET content_hash=(SELECT content_hash FROM ft_work_versions WHERE id=?)').run(work.versionId);
+    await service.processPending();assert.equal(f.database.prepare(`SELECT status FROM ${table}`).get().status,'skipped');
+  }
+  assert.equal(captured,0);for(const table of ['ft_auto_cover_attempts','ft_cover_review_attempts','ft_video_preview_attempts'])assert.equal(f.count(table),0);
 });

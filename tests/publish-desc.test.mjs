@@ -1,3 +1,5 @@
+import {isRuntimeFile} from '../public/runtime-upload.js';
+import {makeRuntimePackage} from '../public/runtime-package.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -269,13 +271,13 @@ function pageShootWork(state){
   const shootOnServer=()=>{const shot={};shot.promise=new Promise(resolve=>{shot.resolve=resolve;});shots.push(shot);return shot.promise;};
   const shootInFrame=file=>{const shot={file};shot.promise=new Promise(resolve=>{shot.resolve=resolve;});shots.push(shot);return shot.promise;};
   const captureMode=({source,file})=>source==='url'?'server':file?'frame':null;
-  const make=new Function('state','captureMode','shootInFrame','shootOnServer',
+  const make=new Function('state','captureMode','shootInFrame','shootOnServer','isRuntimeFile',
     `let publishUploadDraft=null;const api=null,fetchImage=null;
      const publishSource=()=>state.source;const sourceKey=()=>JSON.stringify([state.source.source,state.source.url,state.source.buildId]);
      let publishFile;Object.defineProperty(state,'file',{get:()=>publishFile,set:value=>{publishFile=value;}});
      ${site.slice(start,end)}
      return shootWork;`);
-  return {shootWork:make(state,captureMode,shootInFrame,shootOnServer),shots};
+  return {shootWork:make(state,captureMode,shootInFrame,shootOnServer,isRuntimeFile),shots};
 }
 
 test('a link is shot on the server once, shared by the description and the AI cover, even with no file ever chosen',async()=>{
@@ -289,7 +291,7 @@ test('a link is shot on the server once, shared by the description and the AI co
   assert.equal(await first,picture);assert.equal(await second,picture);
   assert.equal(await shootWork(),picture);assert.equal(shots.length,1,'The shot is kept for this work');
   state.source={...state.source,url:'https://example.test/other'};
-  const other=shootWork();await Promise.resolve();assert.equal(shots.length,2,'Another link is shot again');
+  const other=shootWork();await new Promise(resolve=>setImmediate(resolve));assert.equal(shots.length,2,'Another link is shot again');
   shots[1].resolve(null);assert.equal(await other,null);
   assert.equal(await shootWork(),null);assert.equal(shots.length,2,'A server shot that failed is not asked for again for this work');
 });
@@ -298,12 +300,18 @@ test('a file is shot in the page; a new file is shot again and an old shot never
   const first=new File(['a'],'a.html'),second=new File(['b'],'b.html');
   const state={source:{source:'html',url:'',buildId:null,file:first}};
   const {shootWork,shots}=pageShootWork(state);state.file=first;
-  const asked=shootWork();await Promise.resolve();assert.equal(shots.length,1);assert.equal(shots[0].file,first);
+  const asked=shootWork();await new Promise(resolve=>setImmediate(resolve));assert.equal(shots.length,1);assert.equal(shots[0].file,first);
   state.file=second;state.source={...state.source,file:second};
   shots[0].resolve(new Blob(['png'],{type:'image/png'}));
   assert.equal(await asked,null,'The first file\'s picture is not used once another file is chosen');
-  const again=shootWork();await Promise.resolve();assert.equal(shots.length,2);assert.equal(shots[1].file,second);
+  const again=shootWork();await new Promise(resolve=>setImmediate(resolve));assert.equal(shots.length,2);assert.equal(shots[1].file,second);
   shots[1].resolve(null);assert.equal(await again,null);
-  const retry=shootWork();await Promise.resolve();assert.equal(shots.length,3,'A file shot that came back empty may be taken again');
+  const retry=shootWork();await new Promise(resolve=>setImmediate(resolve));assert.equal(shots.length,3,'A file shot that came back empty may be taken again');
   shots[2].resolve(null);await retry;
+});
+
+test('a connected transport package is never used as an AI screenshot',async()=>{
+  const file=await makeRuntimePackage([{path:'index.html',file:new File(['<!doctype html><h1>Connected</h1>'],'index.html')}]);
+  const state={source:{source:'html',buildId:null,file}}, {shootWork,shots}=pageShootWork(state);state.file=file;
+  assert.equal(await shootWork(),null);assert.equal(shots.length,0);
 });
