@@ -5,7 +5,7 @@ import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {fixture,handleAPI,publicCardPageResponse,OWNER} from '../helpers/router-fixture.mjs';
-const root=fileURLToPath(new URL('../../public/',import.meta.url));
+const root=fileURLToPath(new URL(process.env.LANDING_BUILT==='1'?'../../dist-standalone/client/':'../../public/',import.meta.url));
 const clean=[],workIds=[],db=fixture({after:f=>clean.push(f)});
 for(const [name,id] of [['霓虹广场','neon'],['九号船台','slipway'],['樱·盆景','sakura']]){
   const result=await db.publish({name,bytes:'<!doctype html><html lang="zh"><body>'+name+'</body></html>',

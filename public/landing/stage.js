@@ -15,7 +15,7 @@ async function loadWorld(){
   await Promise.all(['shaders','core','kit','plan','scene','world'].map(name=>import('../opening/card/'+name+'.js')));
 }
 
-export function mountCard(el,{say,preview,motion,signal}){
+export function mountCard(el,{say,preview,motion,signal,onReveal}){
   const stage=el.querySelector('.lp-stage'), canvas=stage.querySelector('canvas.lp-world');
   const button=stage.querySelector('.lp-object'), label=stage.querySelector('.lp-label');
   const toggle=el.querySelector('[data-flip]'), hint=el.querySelector('.lp-guide');
@@ -40,11 +40,13 @@ export function mountCard(el,{say,preview,motion,signal}){
   }
   function flip(to){
     clearTimeout(timer);target=to;selected=1;orbit=0;
+    if(to&&!motion.matches&&!fallback)onReveal();
+    button.style.cursor=to&&!fallback?'grab':'pointer';
     label.hidden=true;guide();wake();
   }
   function schedule(){
     clearTimeout(timer);
-    if(visible&&!paused&&!seen&&!touched&&!motion.matches&&(world||fallback)){
+    if(visible&&!document.hidden&&!paused&&!seen&&!touched&&!motion.matches&&(world||fallback)){
       timer=setTimeout(()=>{seen=true;flip(1);},3800);
     }
   }
@@ -75,7 +77,7 @@ export function mountCard(el,{say,preview,motion,signal}){
       if(Math.abs(dx)>6)drag.moved=true;
       if(drag.moved&&target){orbit=clamp(drag.orbit-dx/canvas.clientWidth*1.8,-.82,1.03);label.hidden=true;}
     }
-    if(!world)return;
+    if(!world||fallback)return;
     if(drag?.moved)wake();
     world.move(x,y,e.clientX,e.pointerType);
     if(progress===1&&!drag){
@@ -101,7 +103,7 @@ export function mountCard(el,{say,preview,motion,signal}){
     if(!target){flip(1);return;}
     if(moved)return;
     if(!e.detail){preview(works[selected]);return;}
-    if(world&&progress>.8){
+    if(world&&!fallback&&progress>.8){
       const [x,y]=coords(e),i=world.pickWork(x,y,e.pointerType==='touch' ? .26 : 0);
       if(i>=0){selected=i;preview(works[i]);}
     }else if(fallback){
@@ -154,7 +156,7 @@ export function mountCard(el,{say,preview,motion,signal}){
   function resize(){if(!world||fallback)return;world.resize();wake();}
   const observer=new ResizeObserver(resize);
   motion.addEventListener('change',()=>{schedule();wake();},{signal});
-  document.addEventListener('visibilitychange',()=>{previous=0;wake();},{signal});
+  document.addEventListener('visibilitychange',()=>{previous=0;schedule();wake();},{signal});
   canvas.addEventListener('webglcontextlost',flatMode,{signal});
   guide();label.hidden=true;
   Promise.all([face,images,loadWorld()]).then(([img,entries])=>{

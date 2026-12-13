@@ -320,14 +320,24 @@ async function renderRoute(options={}){
     if(number!==routeNumber)return;
     identity();
     if(isIntroRoute(r.raw, Boolean(me))){
-      const { mountLanding, loadLandingStyles } = await import('./landing/index.js');
-      await loadLandingStyles();
+      let tour;
+      try{
+        tour=await import('./landing/index.js');
+        if(number!==routeNumber)return;
+        await tour.loadLandingStyles();
+      }catch(cause){
+        if(number!==routeNumber)return;
+        // Optional introduction assets must not take down the public entry point.
+        // A direct tour request keeps its own retry instead of silently redirecting.
+        if(r.raw==='/'){location.replace('#/feed');return;}
+        throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause});
+      }
       if(number!==routeNumber)return;
       document.documentElement.classList.add('intro-route');
       const link = path => me?'#'+path:getAuthConfig().provider==='unknown'
         ? '/auth/sign-in.html?return_to='+encodeURIComponent('/site.html#'+path)
         : authURL('sign-in','/site.html#'+path);
-      intro=mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me)});
+      intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me)});
       document.documentElement.classList.remove('home-pending');
       return;
     }

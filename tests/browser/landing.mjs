@@ -83,17 +83,39 @@ try{
     await page.locator('.lp-preview[open]').waitFor();await page.keyboard.press('Escape');
     if(width>600){
       await click('nav [data-jump=studio]');await page.waitForTimeout(1300);
+      await page.locator('.lp-assist[data-playing]').waitFor();
+      await page.locator('.lp-assist[data-show="1"]').waitFor();
       await click('[data-step="2"]');await page.waitForTimeout(1100);
+      assert.equal(await page.locator('.lp-assist[data-playing]').count(),0);
       await shot(page,'cover');
       await click('[data-jump=gallery]');await page.waitForTimeout(1400);
+      assert.equal(await page.locator('.lp-bar [aria-current]').getAttribute('data-jump'),'gallery');
       await shot(page,'gallery');
+      const initial=await page.locator('.lp-track i').evaluate(n=>n.style.transform);
       await click('[data-next]');
+      await page.waitForFunction(start=>document.querySelector('.lp-track i').style.transform!==start,initial);
+      await page.locator('[data-prev]:enabled').waitFor();
+    }else{
+      await page.locator('.lp-gallery').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1400);
+      await shot(page,'mobile-gallery');
     }
     await page.locator('[data-work=sakura]').click();
     await page.locator('[data-use]').click();
     await page.waitForTimeout(1300);
     assert.equal(await page.locator('[data-pick=sakura]').getAttribute('aria-pressed'),'true');
     await shot(page,width+'-selection');
+    for(const slot of await page.locator('[data-pick]').all()){
+      if(await slot.getAttribute('aria-pressed')==='false')await slot.click();
+    }
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.lp-sample img').count(),9);
+    assert.ok(await page.locator('.lp-sample').evaluate(card=>{
+      const [heading,tray,creator]=card.children;
+      return heading.offsetTop+heading.offsetHeight<=tray.offsetTop+1&&
+        [...tray.children].every(img=>img.offsetTop>=tray.offsetTop-1&&img.offsetTop+img.offsetHeight<=creator.offsetTop+1);
+    }),'sample covers should sit between the card heading and the creator');
+    await shot(page,width+'-full-card');
     await click('[data-metric="1"]');await page.waitForTimeout(1200);
     await shot(page,width+'-chart');
     await click('[data-language]');await page.locator('.lp[lang=en]').waitFor();
@@ -111,6 +133,8 @@ try{
   for(const w of [320,375,768,900,1024,1280]){
     const page=await session(w,w<600?690:768,{reducedMotion:'reduce',webgl:false});
     await page.locator('.lp-flat canvas').waitFor();
+    assert.equal(await page.locator('.lp-assist[data-playing]').count(),0);
+    assert.equal(await page.locator('.lp-frame').first().evaluate(el=>el.getAnimations().length),0);
     assert.ok(!await page.locator('[data-film]').isVisible());
     await page.locator('[data-flip]').click();await page.locator('.lp-flat img').first().waitFor();
     await shot(page,w+'-fallback');

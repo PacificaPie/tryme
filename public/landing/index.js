@@ -1,6 +1,7 @@
 import {getLocale, setLocale} from '../i18n.js';
 import {createOpening} from '../opening.js';
 import {mountCard} from './stage.js';
+import {mountGallery,revealFromCover} from './gallery.js';
 import {mountField} from './field.js';
 import '../opening/card/config.js';
 
@@ -17,13 +18,12 @@ const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${shap
 const image = id => '/opening/works/'+id+'.jpg';
 const works = window.LC.CFG.WORKS;
 
+let styles;
 export function loadLandingStyles() {
-  const id='intro-css';
-  if(document.getElementById(id)?.sheet)return;
-  return new Promise((resolve,reject)=>{
+  return styles??=new Promise((resolve,reject)=>{
     const css=document.createElement('link');
-    css.id=id;css.rel='stylesheet';css.href='/landing/style.css';
-    css.onload=resolve;css.onerror=()=>{css.remove();reject(new Error('Style load failed'));};
+    css.id='intro-css';css.rel='stylesheet';css.href='/landing/style.css';
+    css.onload=resolve;css.onerror=()=>{css.remove();styles=null;reject(new Error('Style load failed'));};
     document.head.append(css);
   });
 }
@@ -45,12 +45,15 @@ export function mountLanding(root,{render,link,signedIn}){
     [say('试玩人数','Players'),[23,15,31,54,41,60,72]],
     [say('评论','Comments'),[3,6,3,12,5,9,6]]
   ];
-  const nav=[['card',say('作品名片','Creator card')],['studio',say('AI 发布助手','AI tools')],['gallery',say('作品展廊','Gallery')],['insights',say('数据洞察','Insights')]];
-  const workButton=w=>`<button class="lp-work" type="button" data-work="${w.id}"><img loading="lazy" src="${image(w.id)}" alt=""><span>${title(w)}${icon('launch')}</span></button>`;
+  const nav=[['studio',say('AI 发布助手','AI tools')],['gallery',say('作品展廊','Gallery')],['share',say('作品名片','Creator card')],['insights',say('数据洞察','Insights')]];
+  const workButton=(w,i)=>`<button class="lp-work" type="button" data-work="${w.id}" style="--delay:${Math.min(i,3)*80}ms">
+    <span class="lp-frame"><img loading="lazy" src="${image(w.id)}" alt=""></span>
+    <span class="lp-caption">${title(w)}${icon('launch')}</span>
+  </button>`;
   render(`<div class="lp" lang="${en?'en':'zh-CN'}">
     <header class="lp-bar"><div class="lp-width">
       <button class="lp-logo" data-jump="card" aria-label="TryMe"><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</button>
-      <nav>${nav.map(([key,label])=>`<button data-jump="${key}">${label}</button>`).join('')}</nav>
+      <nav aria-label="${say('产品介绍','Product tour')}">${nav.map(([key,label])=>`<button data-jump="${key}">${label}</button>`).join('')}</nav>
       <div class="lp-account"><button data-language>${icon('globe')}${say('EN','中文')}</button><a href="${idLink}">${signedIn?feed:say('登录','Log in')}${icon('launch')}</a></div>
     </div></header>
     <section class="lp-hero" data-part="card">
@@ -95,7 +98,7 @@ export function mountLanding(root,{render,link,signedIn}){
       <p>${say('点开灯城里的作品看预览。去发现页，还能找到更多创作者做的网站和游戏。','Preview the projects in this city, then explore games and websites from more creators.')}</p></div>
       <div class="lp-paging"><button data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
       <div class="lp-rail">${works.map(workButton).join('')}</div>
-      <div class="lp-width"><a class="lp-more" href="#/feed">${say('去发现更多作品','Explore more works')}${icon('arrow')}</a></div>
+      <div class="lp-width"><a class="lp-more" href="#/feed">${say('去发现更多作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
     </section>
     <section class="lp-chapter lp-width lp-share" data-part="share">
       <div class="lp-text"><div class="lp-kicker">03 / CREATOR CARD</div><h2>${say('挑几件代表作，<br>分享一张名片。','Your best work,<br>in one link.')}</h2>
@@ -119,21 +122,24 @@ export function mountLanding(root,{render,link,signedIn}){
   const el=root.querySelector('.lp'), find=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const controller=new AbortController(), {signal}=controller;
-  const dialog=find('dialog'), rail=find('.lp-rail');
+  const dialog=find('dialog'), assistant=find('.lp-assist');
   let previewWork, manualStep=false,stepTimer;
-  function preview(w) {
+  function preview(w,cover) {
     previewWork=w;
     find('dialog img').src=image(w.id);
     find('dialog h3').textContent=title(w);
     find('dialog p').textContent=en?summaries[works.indexOf(w)]:w.note;
+    dialog.classList.toggle('lp-from-cover',!!cover);
     dialog.showModal();
+    if(cover&&!motion.matches)revealFromCover(dialog,cover);
   }
-  const stage=mountCard(el,{say,preview,motion,signal});
+  mountGallery(el,{signal,motion});
   const field=mountField(find('.lp-field'),motion,signal);
+  const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
   function filmVisibility(){find('[data-film]').hidden=motion.matches;}
   motion.addEventListener('change',filmVisibility,{signal});filmVisibility();
   const film=createOpening({english:en,onReturn:reason=>{
-    stage.resume();
+    stage.resume();field.refresh();
     if(['failed','timeout'].includes(reason))find('.lp-status').textContent=say('开场加载失败，可以直接翻开名片。','Film unavailable. You can still flip the card.');
   }});
   function step(i){
@@ -141,16 +147,29 @@ export function mountLanding(root,{render,link,signedIn}){
       b.setAttribute('aria-expanded',n===i);
       b.querySelector('i').innerHTML=icon(i===n?'minus':'plus');
     });
-    find('.lp-assist').dataset.show=i;
+    assistant.dataset.show=i;
     const line=find('.lp-typed');
     line.textContent=i===0?say('Agent 已上传，等待你确认发布。','Uploaded. Review before publishing.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
     find('.lp-agent').setAttribute('aria-hidden',i!==0);
-    if(!motion.matches)line.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,easing:'steps(26)'});
+    if(!motion.matches&&i!==2)line.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,easing:'steps(26)'});
   }
   function pick(){
     const slots=all('[data-pick][aria-pressed=true]');
-    find('.lp-sample div').innerHTML=slots.map(b=>`<img src="${image(b.dataset.pick)}" alt="">`).join('');
-    find('.lp-sample span').textContent=slots.length+say(' 件作品',' WORKS');
+    const tray=find('.lp-sample div');
+    const old=new Map([...tray.children].map(img=>[img.dataset.id,{x:img.offsetLeft,y:img.offsetTop,width:img.offsetWidth}]));
+    tray.replaceChildren(...slots.map(button=>{
+      const img=new Image();
+      img.alt='';img.dataset.id=button.dataset.pick;img.src=image(img.dataset.id);
+      return img;
+    }));
+    find('.lp-sample span').textContent=slots.length+say(' 件作品',slots.length===1?' WORK':' WORKS');
+    // Offsets are in the tilted card's own coordinate space.
+    if(old.size&&!motion.matches)for(const img of tray.children){
+      const from=old.get(img.dataset.id);
+      const start=from?{transform:`translate(${from.x-img.offsetLeft}px,${from.y-img.offsetTop}px) scale(${from.width/img.offsetWidth})`}
+        :{transform:'translateY(32px) scale(.68)',opacity:0};
+      img.animate([start,{transform:'none',opacity:1}],{duration:420,easing:'cubic-bezier(.17,.79,.22,1)'});
+    }
     for(const button of all('[data-pick]'))button.disabled=slots.length===1&&button===slots[0];
   }
   function chart(i){
@@ -159,11 +178,31 @@ export function mountLanding(root,{render,link,signedIn}){
     find('.lp-plot').innerHTML=values.map((v,n)=>`<div style="--bar:${v/max*82}%;--delay:${n*36}ms"><span>${v}</span><i></i><small>12/${n+1}</small></div>`).join('');
   }
   step(motion.matches?1:0);pick();chart(0);
-  function playSteps(i=0){
-    if(manualStep||motion.matches||signal.aborted)return;
-    step(i);
-    if(i<2)stepTimer=setTimeout(()=>playSteps(i+1),2600);
+  // Wait for the preview itself on small screens. Scrolling past the
+  // heading should not finish the demo before it comes into view.
+  let inView=false;
+  function stopDemo(){
+    clearTimeout(stepTimer);
+    assistant.removeAttribute('data-playing');
   }
+  function syncDemo(){
+    stopDemo();
+    const current=Number(assistant.dataset.show);
+    if(manualStep||motion.matches||signal.aborted||!inView||document.hidden||current===2)return;
+    assistant.setAttribute('data-playing','');
+    stepTimer=setTimeout(()=>{
+      step(current+1);
+      syncDemo();
+    },3200);
+  }
+  const demoObserver=new IntersectionObserver(([entry])=>{
+    inView=entry.intersectionRatio>=.35;
+    syncDemo();
+  },{threshold:.35});
+  demoObserver.observe(assistant);
+  motion.addEventListener('change',syncDemo,{signal});
+  document.addEventListener('visibilitychange',syncDemo,{signal});
+
   el.addEventListener('click',event=>{
     const b=event.target.closest('button');
     if(event.target===dialog||b?.hasAttribute('data-close'))dialog.close();
@@ -175,7 +214,7 @@ export function mountLanding(root,{render,link,signedIn}){
       find('.lp-status').textContent='';
       if(film.play())stage.pause();
     }
-    if(d.step){manualStep=true;clearTimeout(stepTimer);step(+d.step);}
+    if(d.step){manualStep=true;stopDemo();step(+d.step);}
     if('use' in d){
       dialog.close();
       const choice=find('[data-pick="'+previewWork.id+'"]');
@@ -184,22 +223,39 @@ export function mountLanding(root,{render,link,signedIn}){
       find('.lp-picker').scrollIntoView({block:'center',behavior:motion.matches?'instant':'smooth'});
     }
     if(d.metric)chart(+d.metric);
-    if(d.work)preview(works.find(w=>w.id===d.work));
+    if(d.work)preview(works.find(w=>w.id===d.work),b.querySelector('img'));
     if(d.pick){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');pick();}
-    if('next' in d||'prev' in d)rail.scrollBy({left:('next' in d?1:-1)*(rail.children[1].offsetLeft-rail.children[0].offsetLeft),behavior:motion.matches?'instant':'smooth'});
   },{signal});
-  function syncRail(){
-    find('[data-prev]').disabled=rail.scrollLeft<2;
-    find('[data-next]').disabled=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-2;
+  const chapters=all('.lp-chapter');
+  const links=all('.lp-bar nav button');
+  let active,navFrame;
+  function currentChapter(){
+    navFrame=0;
+    const section=chapters.find(node=>{
+      const rect=node.getBoundingClientRect();
+      return rect.top<=innerHeight*.42&&rect.bottom>innerHeight*.42;
+    });
+    const next=section?.dataset.part;
+    if(active===next)return;
+    active=next;
+    for(const link of links){
+      if(link.dataset.jump===active)link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    }
   }
-  rail.addEventListener('scroll',syncRail,{signal,passive:true});
-  const resize=new ResizeObserver(syncRail);resize.observe(rail);
+  function requestChapter(){if(!navFrame)navFrame=requestAnimationFrame(currentChapter);}
+  window.addEventListener('scroll',requestChapter,{passive:true,signal});
+  window.addEventListener('resize',requestChapter,{signal});
+  requestChapter();
   const observer=new IntersectionObserver(entries=>{
     for(const {target,isIntersecting} of entries)if(isIntersecting){
       target.classList.add('lp-arrived');observer.unobserve(target);
-      if(target.dataset.part==='studio')playSteps();
     }
   },{threshold:.08});
-  all('.lp-chapter,.lp-end').forEach(node=>observer.observe(node));
-  return {dispose(){film.cancel();clearTimeout(stepTimer);observer.disconnect();resize.disconnect();controller.abort();field();stage.dispose();if(dialog.open)dialog.close();}};
+  all('.lp-chapter,.lp-end,.lp-rail').forEach(node=>observer.observe(node));
+  return {dispose(){
+    controller.abort();film.cancel();stopDemo();demoObserver.disconnect();
+    observer.disconnect();cancelAnimationFrame(navFrame);field.dispose();stage.dispose();
+    if(dialog.open)dialog.close();
+  }};
 }
