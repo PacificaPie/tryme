@@ -340,7 +340,7 @@ async function renderRoute(options={}){
       // Only a confirmed guest entering directly can start the film. Mount it
       // under the home cover so the interactive card never flashes first.
       intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me),
-        autoPlay:number===1&&authChecked&&!me});
+        autoPlay:number===1&&authChecked&&!me,search:searchFeed});
       document.documentElement.classList.remove('home-pending');
       return;
     }
@@ -1164,10 +1164,13 @@ function renderChrome(){
   $$('[data-footer-label]').forEach(link=>{link.textContent=t(link.dataset.footerLabel);});
   identity();
 }
+function searchFeed(value){
+  const q=value.trim();go('/feed'+(q?'?q='+encodeURIComponent(q):''));
+}
 $('.header-search').addEventListener('submit',event=>{
   event.preventDefault();
   if(route().path==='/feed')return;
-  const q=$('#work-search').value.trim();go('/feed'+(q?'?q='+encodeURIComponent(q):''));
+  searchFeed($('#work-search').value);
 });
 $('#locale-toggle').addEventListener('click',()=>{
   if(activeSession&&!activeSession.ended){notify(t('结束试玩后可切换语言'));return;}

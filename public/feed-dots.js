@@ -184,7 +184,7 @@ function specks(host,tint){
 
 // The city at the foot of the page: a strip of brightness (rendered once, kept as a small picture) that is turned
 // into dots here. The dots gather around the pointer, and where the city is clicked they stay.
-function city(host,tint){
+export function mountFeedCity(host,tint=palette(host)){
   const band=host.querySelector('.feed-city'),canvas=band?.querySelector('canvas');if(!band||!canvas)return ()=>{};
   const {cols,rows}=CITY,stop=new AbortController(),{signal}=stop,out=new Uint8ClampedArray(cols*rows*4);
   let field=null,lamp={x:0,y:0},glow=0,aim=0,raf=0;
@@ -201,18 +201,23 @@ function city(host,tint){
     band.classList.add('is-ready');draw();
   },{once:true});
   image.src=CITY.src;
+  // The landing page fits the same skyline to a smaller phone viewport.
+  const point=(event,box)=>({
+    x:(event.clientX-box.left)*cols/(box.width||cols*CELL),
+    y:(event.clientY-box.top)*rows/(box.height||rows*CELL)
+  });
   // The light follows the pointer while it is over the strip, and for a little way above it.
   globalThis.addEventListener?.('pointermove',event=>{
     if(!field||event.pointerType==='touch')return;
     const box=canvas.getBoundingClientRect(),near=event.clientY>box.top-160&&event.clientY<box.bottom+40;
-    if(near)lamp={x:(event.clientX-box.left)/CELL,y:(event.clientY-box.top)/CELL};
+    if(near)lamp=point(event,box);
     const next=near?1:0;if(next!==aim||near){aim=next;wake();}
   },{passive:true,signal});
   // A click on the city itself (the strip lets clicks through, so this is the page under it, never a link or a
   // button) leaves that part lit until the page is drawn again.
   globalThis.addEventListener?.('pointerdown',event=>{
     if(!field||event.button>0||event.target?.closest?.('a,button,input,textarea,select,label,[role="button"]'))return;
-    const box=canvas.getBoundingClientRect(),x=(event.clientX-box.left)/CELL,y=(event.clientY-box.top)/CELL;
+    const {x,y}=point(event,canvas.getBoundingClientRect());
     if(x<0||y<0||x>=cols||y>=rows)return;
     field=bake(field,cols,rows,{x,y,radius:30,strength:0.05,gain:1.7});draw();
   },{passive:true,signal});
@@ -226,7 +231,7 @@ const here=()=>typeof document!=='undefined'&&typeof document.createElement==='f
 export function mountFeedDots(root){
   if(!here()||typeof root?.querySelector!=='function')return ()=>{};
   let undo=[];
-  try{const tint=palette(root);specks(root,tint);undo=[bleed(root),works(root,tint),city(root,tint)];}
+  try{const tint=palette(root);specks(root,tint);undo=[bleed(root),works(root,tint),mountFeedCity(root,tint)];}
   catch{/* Decoration only: a browser without canvas keeps the plain page. */}
   return ()=>{for(const stop of undo)stop();};
 }
