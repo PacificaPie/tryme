@@ -8,12 +8,11 @@ import '../opening/card/config.js';
 
 const shapes = {
   arrow:'M4 12h16m-6-6 6 6-6 6', launch:'M5 19 19 5M6 5h13v13',
-  flip:'M4 12a8 5 0 1 1 3 4m-3-8v5h5M12 2v2m0 16v2',
   down:'M12 3v17m-6-6 6 6 6-6', close:'M5 5l14 14M19 5 5 19',
   play:'M7 4v16l13-8z', plus:'M12 4v16M4 12h16', minus:'M4 12h16',
   globe:'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q9 10 0 20-9-10 0-20',
   sparkle:'M10 2q1 9 9 10-8 1-9 10-1-9-9-10Q9 11 10 2ZM20 2v6m-3-3h6',
-  pause:'M9 6v12M15 6v12', search:'M18 18l4 4M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+  search:'M18 18l4 4M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',
 };
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${shapes[key]}"/></svg>`;
@@ -75,11 +74,6 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
               <canvas class="lp-world"></canvas>
             </button>
             <span class="lp-label"></span>
-          </div>
-          <div class="lp-tools">
-            <button data-flip>${icon('flip')}</button>
-            <span class="lp-guide"></span>
-            <button data-auto="on" hidden>${icon('pause')}${icon('play')}</button>
           </div>
         </div>
       </div>

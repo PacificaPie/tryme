@@ -19,33 +19,25 @@ async function loadWorld(){
 export function mountCard(el,{say,preview,motion,signal,onReveal}){
   const stage=el.querySelector('.lp-stage'), canvas=stage.querySelector('canvas.lp-world');
   const button=stage.querySelector('.lp-object'), label=stage.querySelector('.lp-label');
-  const toggle=el.querySelector('[data-flip]'), hint=el.querySelector('.lp-guide');
   const flat=stage.querySelector('.lp-flat'), LC=window.LC, works=LC.CFG.WORKS;
   let world, visible=false, paused=false, raf, previous=0, clock=0;
   let progress=0,target=0, yaw=0, pitch=0, aimX=0, aimY=0, drag, selected=1;
   let timer, fallback=false,cardFace;
-  const firstName=say('翻开名片','Flip the card'), secondName=say('回到正面','Show portrait');
   const portrait=loadImage('/opening/img/portrait.jpg').catch(()=>null);
   const images=Promise.all(works.map(async w=>[w.id,await loadImage('/opening/works/'+w.id+'.jpg')]));
   const fonts=Promise.allSettled(['900 30px "Noto Serif SC"','700 48px "Big Shoulders Display"','400 14px "JetBrains Mono"'].map(font=>document.fonts.load(font,LC.backGlyphs()+'0037')));
   const name=w=>say(w.zh,w.en);
 
-  const auto=el.querySelector('[data-auto]');
   let cycling=true,hovering=false,ignoreClick=false,settling=false,direction=1;
-  function guide(){
-    const text=target?secondName:firstName;
-    toggle.setAttribute('aria-label',text);toggle.title=text;
-    toggle.setAttribute('aria-pressed',Boolean(target));
-    button.setAttribute('aria-label',target?say('方向键选择作品，回车查看，Esc 翻回正面','Arrows to select, Enter to preview, Esc to flip back'):text);
-    hint.textContent=target?(fallback?say('点封面看作品','Select a cover'):say('点建筑看作品','Select a building')):say('左右拖动翻面','Drag to flip');
+  function syncFace(){
+    button.setAttribute('aria-label',target
+      ?say('方向键选择作品，回车查看，Esc 翻回正面','Arrows to select, Enter to preview, Esc to flip back')
+      :say('翻开名片','Flip the card'));
     stage.classList.toggle('lp-open',!!target);
     if(fallback)paintFallback();
   }
   function schedule(){
     clearTimeout(timer);
-    auto.hidden=motion.matches;
-    auto.setAttribute('aria-label',cycling?say('暂停自动翻面','Pause automatic flipping'):say('继续自动翻面','Resume automatic flipping'));
-    auto.dataset.auto=cycling?'on':'off';
     if(!cycling||paused||!visible||document.hidden||motion.matches||signal.aborted||drag||
       (!world&&!fallback)||(hovering&&target))return;
     timer=setTimeout(()=>{
@@ -59,7 +51,7 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     if(changed&&to&&!motion.matches&&!fallback)onReveal();
     if(motion.matches||fallback)progress=target;
     button.style.cursor='grab';
-    label.hidden=true;guide();schedule();wake();
+    label.hidden=true;syncFace();schedule();wake();
   }
   function engage(){
     cycling=false;schedule();
@@ -77,8 +69,6 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     setLabel(selected);
   }
   button.addEventListener('keydown',keyboard,{signal});
-  toggle.addEventListener('click',()=>{engage();flip(1-target);},{signal});
-  auto.addEventListener('click',()=>{cycling=!cycling;hovering=false;schedule();},{signal});
   const coords=e=>{
     const r=canvas.getBoundingClientRect();
     return [2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height];
@@ -174,7 +164,7 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     if(signal.aborted)return;
     fallback=true;progress=target;cancelAnimationFrame(raf);
     stage.classList.remove('lp-ready');
-    guide();schedule();
+    syncFace();schedule();
   }
   const visibility=new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting&&entry.intersectionRatio>=.25;
@@ -214,7 +204,7 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
   motion.addEventListener('change',()=>{schedule();wake();},{signal});
   document.addEventListener('visibilitychange',()=>{previous=0;schedule();wake();},{signal});
   canvas.addEventListener('webglcontextlost',flatMode,{signal});
-  guide();schedule();label.hidden=true;
+  syncFace();schedule();label.hidden=true;
   Promise.all([face,images,loadWorld()]).then(([img,entries])=>{
     if(signal.aborted)return;
     LC.WORKIMGS=Object.fromEntries(entries);
