@@ -20,6 +20,14 @@ async function session(width,height,{reducedMotion='no-preference',webgl=true}={
   });
   await page.goto(origin+'/');
   await page.locator('.lp-copy').waitFor();
+  if(reducedMotion==='no-preference'){
+    await page.locator('.opening-skip').waitFor();
+    assert.equal(await page.locator('#site-shell').evaluate(n=>n.inert),true);
+    if(mobile)await page.locator('.opening-skip').tap();
+    else await page.keyboard.press('Escape');
+    await page.locator('#site-opening').waitFor({state:'detached'});
+    assert.equal(await page.locator('#site-shell').evaluate(n=>n.inert),false);
+  }
   if(webgl)await page.locator('.lp-ready').waitFor();
   await page.waitForFunction(()=>document.fonts.status==='loaded');
   assert.equal(await page.locator('#site-opening').count(),0);
@@ -46,23 +54,30 @@ try{
   assert.equal(new URL(await signIn.getAttribute('href'),origin).searchParams.get('return_to'),'/site.html#'+raw);
   assert.equal(await guest.locator('.lp,#site-opening').count(),0);
   console.log('OK public card, legacy card, direct work + snapshot return path');
-  await guest.goto(origin+'/site.html#/');
-  await guest.locator('.lp-ready').waitFor();
-  await guest.locator('[data-film]').click();
+  assert.equal(await guest.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),null);
+  // Enter the homepage in a fresh document, without touching the replay button.
+  await guest.goto(origin+'/');
   await guest.locator('.opening-skip').waitFor();
+  assert.equal(await guest.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),'1');
   await guest.waitForFunction(()=>document.querySelector('#site-opening iframe')?.contentWindow.OpeningSequence?.elapsed>1);
+  assert.equal(await guest.locator('.lp-open').count(),0);
+  await shot(guest,'film-auto');
   await guest.locator('#site-opening').waitFor({state:'detached',timeout:45000});
+  await guest.locator('.lp-ready').waitFor();
   assert.equal(await guest.locator('.lp-open').count(),0);
   assert.equal(await guest.locator('#site-shell').evaluate(n=>n.inert),false);
   await shot(guest,'film-return');
   await guest.locator('.lp-open').waitFor();
   await guest.waitForTimeout(2200);
   await shot(guest,'film-city');
+  await guest.reload();
+  await guest.locator('.lp-ready').waitFor();
+  assert.equal(await guest.locator('#site-opening').count(),0);
   await guest.locator('[data-film]').click();
   await guest.locator('.opening-skip').click();
   assert.equal(await guest.locator('#site-opening').count(),0);
   await guest.close();
-  console.log('OK full film to portrait, automatic reveal and replay skip');
+  console.log('OK first-visit film to portrait, automatic reveal, no repeat on reload, manual replay and skip');
   for(const [width,height] of [[1440,900],[390,844]]){
     const page=await session(width,height);
     const click=async selector=>width<600?page.locator(selector).tap():page.locator(selector).click();

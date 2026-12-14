@@ -28,7 +28,7 @@ export function loadLandingStyles() {
   });
 }
 
-export function mountLanding(root,{render,link,signedIn}){
+export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
   const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
@@ -142,6 +142,11 @@ export function mountLanding(root,{render,link,signedIn}){
     stage.resume();field.refresh();
     if(['failed','timeout'].includes(reason))find('.lp-status').textContent=say('开场加载失败，可以直接翻开名片。','Film unavailable. You can still flip the card.');
   }});
+  function playFilm(automatic){
+    find('.lp-status').textContent='';
+    if(film.play({automatic}))stage.pause();
+  }
+  if(autoPlay)playFilm(true);
   function step(i){
     all('[data-step]').forEach((b,n)=>{
       b.setAttribute('aria-expanded',n===i);
@@ -210,10 +215,7 @@ export function mountLanding(root,{render,link,signedIn}){
     const d=b.dataset;
     if(d.jump)find('[data-part="'+d.jump+'"]').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
     if('language' in d)setLocale(en?'zh-CN':'en');
-    if('film' in d){
-      find('.lp-status').textContent='';
-      if(film.play())stage.pause();
-    }
+    if('film' in d)playFilm(false);
     if(d.step){manualStep=true;stopDemo();step(+d.step);}
     if('use' in d){
       dialog.close();

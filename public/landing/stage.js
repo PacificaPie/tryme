@@ -150,6 +150,9 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     const view={theta:-.105-.145*city+yaw,phi:1.21-.56*city+pitch,
       fill:.832+.042*city,cy:.474+.07*city+(reduce?0:.009*Math.sin(clock*1.26))};
     world.frame({tc:10.2-4.6*city,dt,clock:reduce?0:clock,inter:progress===1,demo:Math.PI*(1-angle),still:0,view});
+    // During autoplay the world can finish loading while drawing is paused.
+    // Keep the portrait visible through the film fade until we have a frame.
+    if(!stage.classList.contains('lp-ready'))stage.classList.add('lp-ready');
     if(!reduce||progress!==target)wake();
   }
   function wake(){if(!raf&&world&&!fallback&&!paused&&visible&&!signal.aborted)raf=requestAnimationFrame(draw);}
@@ -167,7 +170,7 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     world=LC.createWorld(canvas,true);world.setBack(img,LC.QR);
     world.resize();
     observer.observe(stage);
-    stage.classList.add('lp-ready');wake();schedule();
+    wake();schedule();
   }).catch(flatMode);
   return {
     pause(){engage();flip(0);progress=0;previous=0;cancelAnimationFrame(raf);draw(performance.now());paused=true;},

@@ -1,5 +1,23 @@
-// The long gallery tour is opt-in. Its last frame is the same portrait
-// as the interactive card. Fade directly to that card, even on a replay.
+// Keep the original marker so returning visitors don't get a second opening.
+const seenKey = 'tryme.opening.seen.v1';
+function rememberOpening(window, automatic) {
+  const stores = [];
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      const store = window[name];
+      if (automatic && store.getItem(seenKey) === '1') return false;
+      stores.push(store);
+    } catch { /* Try the other store in privacy mode. */ }
+  }
+  // Claim the visit before loading the frame, even if skipped or refreshed.
+  let saved = false;
+  for (const store of stores) {
+    try { store.setItem(seenKey, '1'); saved = true; } catch { /* Read-only storage. */ }
+  }
+  return saved || !automatic;
+}
+
+// The last frame matches the interactive portrait, including on manual replays.
 export function createOpening({ document = globalThis.document, window = globalThis.window,
   onReturn = () => {}, english = false } = {}) {
   const shell = document.querySelector('#site-shell');
@@ -9,7 +27,7 @@ export function createOpening({ document = globalThis.document, window = globalT
     clearTimeout(startup); clearTimeout(reveal); clearTimeout(cleanupTimer);
     window.removeEventListener('message', message);
     window.removeEventListener('keydown', key);
-    window.removeEventListener('pagehide', cancel);
+    window.removeEventListener('pagehide', hide);
     media.removeEventListener('change', reduce);
     overlay?.remove(); overlay = frame = null;
     document.body.classList.remove('opening-active');
@@ -49,10 +67,12 @@ export function createOpening({ document = globalThis.document, window = globalT
     if (event.key === 'Tab') { event.preventDefault(); overlay.querySelector('[data-opening-skip]').focus(); }
   }
   function cancel() { if (overlay) { finished = true; cleanup(); } }
+  function hide() { finish('hidden'); }
   function reduce() { if (media.matches) finish('reduced'); }
-  function play() {
-    if (overlay || media.matches) return false;
-    openedAt = window.performance.now(); focus = document.activeElement;
+  function play({automatic = false} = {}) {
+    if (overlay || media.matches || !rememberOpening(window, automatic)) return false;
+    openedAt = window.performance.now();
+    focus = automatic ? document.querySelector('#main') : document.activeElement;
     finished = ready = false;
     overlay = document.createElement('section'); overlay.id = 'site-opening';
     overlay.setAttribute('role','dialog'); overlay.setAttribute('aria-modal','true'); overlay.setAttribute('aria-label','TryMe');
@@ -64,7 +84,7 @@ export function createOpening({ document = globalThis.document, window = globalT
     frame = document.createElement('iframe'); frame.src = '/opening/index.html'; frame.title = 'TryMe';
     frame.tabIndex = -1; frame.setAttribute('aria-hidden','true'); overlay.append(frame);
     window.addEventListener('message', message); window.addEventListener('keydown', key);
-    window.addEventListener('pagehide', cancel); media.addEventListener('change', reduce);
+    window.addEventListener('pagehide', hide); media.addEventListener('change', reduce);
     document.body.append(overlay); document.body.classList.add('opening-active');
     shell.inert = true; shell.setAttribute('aria-hidden','true'); skip.focus({preventScroll:true});
     startup = setTimeout(() => finish('timeout'), 12000);
