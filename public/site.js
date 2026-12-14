@@ -6,7 +6,7 @@ import {createSaveOutbox} from './game-save-outbox.js';
 import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
-import { createOpening } from './opening.js';
+import { isIntroRoute } from './landing/route.js';
 import { renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
@@ -76,11 +76,11 @@ async function loadRouteTools(path){
   }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
 }
 let notificationPage=null;
-registerMessages({'恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
+registerMessages({'产品介绍':'Product tour','恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
-const opening = createOpening();
+let intro = null;
 let onboardingState=null, onboardingPanel=null;
 const onboardingInvitation=createOnboardingInvitation();
 const publishedCardPrompt=createPublishedCardPrompt();
@@ -300,6 +300,8 @@ async function renderRoute(options={}){
   // private APIs load. In-app navigation keeps the signed-in management view.
   const publicPath=(!authChecked||!me)&&legacyPublicCardPath(location.hash);
   if(publicPath){location.replace(publicPath);return;}
+  intro?.dispose();intro=null;
+  document.documentElement.classList.remove('intro-route');
   if(!options.localeOnly)visitRecorded=false;
   onboardingPanel?.dispose();onboardingPanel=null;
   notificationPage?.dispose();notificationPage=null;notificationCenter.onRoute();
@@ -314,10 +316,32 @@ async function renderRoute(options={}){
   $$('.site-header nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===activeNav));
   syncNavigation();finishRouteLoading?.();finishRouteLoading=beginRouteLoading(main,{html:pageSkeleton(t("正在加载…"),r.path),slowText:t('还在加载，请稍候或重试。'),retryText:t('重试')});
   try{
-    if(!authChecked){try{await loadMe();}catch(error){if(r.path!=='/feed'||r.params.get('following')==='1')throw error;me=null;}}
+    if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro')||r.params.get('following')==='1')throw error;me=null;}}
     if(number!==routeNumber)return;
     identity();
-    opening.resolve({authenticated:Boolean(me),checked:authChecked,path:r.path});
+    if(isIntroRoute(r.raw, Boolean(me))){
+      let tour;
+      try{
+        tour=await import('./landing/index.js');
+        if(number!==routeNumber)return;
+        await tour.loadLandingStyles();
+      }catch(cause){
+        if(number!==routeNumber)return;
+        // Optional introduction assets must not take down the public entry point.
+        // A direct tour request keeps its own retry instead of silently redirecting.
+        if(r.raw==='/'){location.replace('#/feed');return;}
+        throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause});
+      }
+      if(number!==routeNumber)return;
+      document.documentElement.classList.add('intro-route');
+      const link = path => me?'#'+path:getAuthConfig().provider==='unknown'
+        ? '/auth/sign-in.html?return_to='+encodeURIComponent('/site.html#'+path)
+        : authURL('sign-in','/site.html#'+path);
+      intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me)});
+      document.documentElement.classList.remove('home-pending');
+      return;
+    }
+    document.documentElement.classList.remove('home-pending');
     const welcome=me&&onboardingRoute(onboardingState,r.path);
     if(welcome){location.replace('#'+welcome);return;}
     if(!me&&(r.path!=='/feed'||r.params.get('following')==='1')){applyHTML(pageError(new ApiError('',401)),number);return;}
@@ -350,7 +374,7 @@ async function renderRoute(options={}){
     else if(['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path))await renderBuilder(r,number);
     else if(r.path.startsWith('/card/'))await renderCard(r,number,!visitRecorded);
     else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
-  }catch(error){if(number===routeNumber){opening.cancel();applyHTML(pageError(error),number);}}
+  }catch(error){if(number===routeNumber){document.documentElement.classList.remove('home-pending','intro-route');applyHTML(pageError(error),number);}}
 }
 async function renderDiscover(r,number){
   const authorId='',authorCard=null;
@@ -1108,7 +1132,7 @@ function receiveGallery(event){
 window.addEventListener('message',event=>{receiveGame(event);receiveGallery(event);});
 document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisible(!document.hidden);if(document.hidden)void activeSession?.saves?.flush();});
 // The header search belongs to the Feed; leaving it empties the box, and Enter elsewhere goes to the Feed.
-window.addEventListener('hashchange',()=>{opening.cancel();if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
+window.addEventListener('hashchange',()=>{if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
 window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});

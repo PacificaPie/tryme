@@ -242,6 +242,6 @@ S.finalF=J(['uniform sampler2D tMap;uniform sampler2D tB1;uniform sampler2D tB2;
 '    c*=0.0625;',
 '  }else c=texture2D(tMap,uv).rgb;',
 '  c+=(texture2D(tB1,uv).rgb*0.6+texture2D(tB2,uv).rgb*0.7)*uBloom;',
-'  gl_FragColor=vec4(c+(ign(gl_FragCoord.xy)-0.5)/255.0,1.0);',
+'  gl_FragColor=vec4(c+(ign(gl_FragCoord.xy)-0.5)/255.0,texture2D(tMap,uv).a);',
 '}']);
 })();

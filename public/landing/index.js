@@ -1,0 +1,261 @@
+import {getLocale, setLocale} from '../i18n.js';
+import {createOpening} from '../opening.js';
+import {mountCard} from './stage.js';
+import {mountGallery,revealFromCover} from './gallery.js';
+import {mountField} from './field.js';
+import '../opening/card/config.js';
+
+const shapes = {
+  arrow:'M4 12h16m-6-6 6 6-6 6', launch:'M5 19 19 5M6 5h13v13',
+  flip:'M4 12a8 5 0 1 1 3 4m-3-8v5h5M12 2v2m0 16v2',
+  down:'M12 3v17m-6-6 6 6 6-6', close:'M5 5l14 14M19 5 5 19',
+  play:'M7 4v16l13-8z', plus:'M12 4v16M4 12h16', minus:'M4 12h16',
+  globe:'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q9 10 0 20-9-10 0-20',
+  sparkle:'M10 2q1 9 9 10-8 1-9 10-1-9-9-10Q9 11 10 2ZM20 2v6m-3-3h6',
+  left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',
+};
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${shapes[key]}"/></svg>`;
+const image = id => '/opening/works/'+id+'.jpg';
+const works = window.LC.CFG.WORKS;
+
+let styles;
+export function loadLandingStyles() {
+  return styles??=new Promise((resolve,reject)=>{
+    const css=document.createElement('link');
+    css.id='intro-css';css.rel='stylesheet';css.href='/landing/style.css';
+    css.onload=resolve;css.onerror=()=>{css.remove();styles=null;reject(new Error('Style load failed'));};
+    document.head.append(css);
+  });
+}
+
+export function mountLanding(root,{render,link,signedIn}){
+  const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
+  const title=w=>en?w.en:w.zh;
+  const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
+  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
+  const idLink=signedIn?'#/feed':link('/feed');
+  const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
+  const steps=[
+    [say('交给 Agent','Send with an agent'),say('把 TryMe 的提示词交给编程助手。它传回作品，你预览后再发布。','Give your coding agent the TryMe prompt. Preview the upload before publishing.')],
+    [say('AI 写简介','AI description'),say('AI 读取作品内容，帮你写好一句介绍。你可以接着改。','Get an editable one-line introduction based on your project.')],
+    [say('AI 画封面','AI cover'),say('用作品截图或一句介绍生成封面。喜欢就用，也可以换成自己的图。','Turn a screenshot or description into cover art. Keep it or use your own.')],
+  ];
+  const metrics=[
+    [say('访问人数','Visitors'),[34,51,43,86,59,88,107]],
+    [say('试玩人数','Players'),[23,15,31,54,41,60,72]],
+    [say('评论','Comments'),[3,6,3,12,5,9,6]]
+  ];
+  const nav=[['studio',say('AI 发布助手','AI tools')],['gallery',say('作品展廊','Gallery')],['share',say('作品名片','Creator card')],['insights',say('数据洞察','Insights')]];
+  const workButton=(w,i)=>`<button class="lp-work" type="button" data-work="${w.id}" style="--delay:${Math.min(i,3)*80}ms">
+    <span class="lp-frame"><img loading="lazy" src="${image(w.id)}" alt=""></span>
+    <span class="lp-caption">${title(w)}${icon('launch')}</span>
+  </button>`;
+  render(`<div class="lp" lang="${en?'en':'zh-CN'}">
+    <header class="lp-bar"><div class="lp-width">
+      <button class="lp-logo brand" data-jump="card" aria-label="TryMe"><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</button>
+      <nav aria-label="${say('产品介绍','Product tour')}">${nav.map(([key,label])=>`<button data-jump="${key}">${label}</button>`).join('')}</nav>
+      <div class="lp-account"><button data-language>${icon('globe')}${say('EN','中文')}</button><a class="button quiet" href="${idLink}">${signedIn?feed+icon('arrow'):say('登录','Log in')}</a></div>
+    </div></header>
+    <section class="lp-hero" data-part="card">
+      <canvas class="lp-field" aria-hidden="true"></canvas>
+      <div class="lp-width lp-layout">
+        <div class="lp-copy">
+          <button class="lp-film" data-film>${icon('play')}${say('观看开场','Watch intro')}<small>00:24</small></button>
+          <h1>${say('作品就是<br>你的名片','Your work.<br>Your card')}<i></i></h1>
+          <p>${say('把你做的网站和游戏装进一张名片。<br>分享一个链接，让别人亲手试试你的作品。','Publish games and websites on one interactive card. Share a link and let people try what you built.')}</p>
+          ${calls}
+        </div>
+        <div class="lp-demo">
+          <div class="lp-stage">
+            <button class="lp-object" aria-label="${say('翻开创作者名片','Flip creator card')}">
+              <div class="lp-flat"><img src="/opening/img/portrait.jpg" alt=""><b>阿成</b></div>
+              <canvas class="lp-world"></canvas>
+            </button>
+            <span class="lp-label"></span>
+          </div>
+          <div class="lp-tools"><button data-flip>${icon('flip')}<span></span></button><span class="lp-guide"></span></div>
+        </div>
+      </div>
+      <button class="lp-scroll" data-jump="studio">${icon('down')}<span>${say('下滑探索','Scroll to explore')}</span></button>
+      <span class="lp-status" role="status"></span>
+    </section>
+    <section class="lp-chapter lp-width lp-studio" data-part="studio">
+      <div class="lp-text"><div class="lp-kicker">01 / PUBLISH</div>
+        <h2>${say('你做作品，<br>AI 帮你发布。','You build it.<br>AI helps you ship.')}</h2>
+        <p>${say('上传 HTML 或网站文件夹，导入 GitHub 项目，或直接粘贴已上线的网址。','Upload HTML or a folder, import from GitHub, or paste a live URL.')}</p>
+        <div class="lp-steps">${steps.map(([name,desc],i)=>`<button data-step="${i}" aria-expanded="false">${name}<i>${icon('plus')}</i><span>${desc}</span></button>`).join('')}</div>
+      </div>
+      <div class="lp-assist">
+        <div class="lp-window">
+          <div class="lp-window-top"><span>${icon('sparkle')} ${say('AI 发布助手','AI publishing assistant')}</span><small>${say('效果演示','DEMO')}</small></div>
+          <div class="lp-cover"><img alt="" src="${image('neon')}" loading="lazy"><div class="lp-poster" aria-hidden="true">NEON<br><em>PLAZA</em></div><div class="lp-agent"><b>neon-plaza</b><span>index.html</span><span>assets/</span><span>README.md</span></div></div>
+          <div class="lp-draft"><b>${say('霓虹广场','Neon Plaza')}</b><div class="lp-typed"></div><div class="lp-progress"></div></div>
+        </div>
+      </div>
+    </section>
+    <section class="lp-chapter lp-gallery" data-part="gallery">
+      <div class="lp-width"><div><div class="lp-kicker">02 / DISCOVER</div><h2>${say('每扇窗里，<span>都有一件作品。</span>','A project in every window.')}</h2>
+      <p>${say('点开灯城里的作品看预览。去发现页，还能找到更多创作者做的网站和游戏。','Preview the projects in this city, then explore games and websites from more creators.')}</p></div>
+      <div class="lp-paging"><button data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
+      <div class="lp-rail">${works.map(workButton).join('')}</div>
+      <div class="lp-width"><a class="lp-more" href="#/feed">${say('去发现更多作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
+    </section>
+    <section class="lp-chapter lp-width lp-share" data-part="share">
+      <div class="lp-text"><div class="lp-kicker">03 / CREATOR CARD</div><h2>${say('挑几件代表作，<br>分享一张名片。','Your best work,<br>in one link.')}</h2>
+      <p>${say('用 AI 把照片画成卡通形象，挑几件作品放在背面。对方无需登录就能看名片，登录后就能试玩。','Turn a photo into an AI portrait. Choose your projects and share your card. Anyone can view it and sign in to play.')}</p>
+      <a class="lp-more" href="${link('/cards/me')}">${say('制作我的名片','Make my card')}${icon('launch')}</a></div>
+      <div class="lp-picker"><div class="lp-sample"><small>TRYME &nbsp; / &nbsp; CREATOR CARD</small><div></div><strong>阿成 <small>A CHENG</small></strong><span aria-live="polite"></span></div>
+        <p>${say('点选封面，试试不同组合','Choose the covers for this sample card')}</p>
+        <div class="lp-shelf">${works.map((w,i)=>`<button data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
+      </div>
+    </section>
+    <section class="lp-chapter lp-width lp-insights" data-part="insights">
+      <div class="lp-text"><div class="lp-kicker">04 / INSIGHTS</div><h2>${say('多少人看过，<br>多少人玩过？','Who tried<br>your work?')}</h2>
+      <p>${say('从访问到试玩，看看大家玩了多久。读读评论，再决定下一版改什么。','See how many visitors started playing and how long they stayed. Read comments before deciding what to change next.')}</p></div>
+      <div class="lp-chart"><div class="lp-window-top"><b>${say('霓虹广场','Neon Plaza')}</b><small>${say('7 天 · 示例数据','7 DAYS · SAMPLE DATA')}</small></div>
+      <div class="lp-metrics">${metrics.map(([name,values],i)=>`<button data-metric="${i}">${name}<strong>${values.reduce((a,b)=>a+b)}</strong></button>`).join('')}</div>
+      <div class="lp-plot"></div></div>
+    </section>
+    <section class="lp-end"><h2>${say('现在，轮到你的作品了。','Your turn to share.')}</h2>${calls}</section>
+    <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片作品预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
+  </div>`);
+  const el=root.querySelector('.lp'), find=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  const controller=new AbortController(), {signal}=controller;
+  const dialog=find('dialog'), assistant=find('.lp-assist');
+  let previewWork, manualStep=false,stepTimer;
+  function preview(w,cover) {
+    previewWork=w;
+    find('dialog img').src=image(w.id);
+    find('dialog h3').textContent=title(w);
+    find('dialog p').textContent=en?summaries[works.indexOf(w)]:w.note;
+    dialog.classList.toggle('lp-from-cover',!!cover);
+    dialog.showModal();
+    if(cover&&!motion.matches)revealFromCover(dialog,cover);
+  }
+  mountGallery(el,{signal,motion});
+  const field=mountField(find('.lp-field'),motion,signal);
+  const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
+  function filmVisibility(){find('[data-film]').hidden=motion.matches;}
+  motion.addEventListener('change',filmVisibility,{signal});filmVisibility();
+  const film=createOpening({english:en,onReturn:reason=>{
+    stage.resume();field.refresh();
+    if(['failed','timeout'].includes(reason))find('.lp-status').textContent=say('开场加载失败，可以直接翻开名片。','Film unavailable. You can still flip the card.');
+  }});
+  function step(i){
+    all('[data-step]').forEach((b,n)=>{
+      b.setAttribute('aria-expanded',n===i);
+      b.querySelector('i').innerHTML=icon(i===n?'minus':'plus');
+    });
+    assistant.dataset.show=i;
+    const line=find('.lp-typed');
+    line.textContent=i===0?say('Agent 已上传，等待你确认发布。','Uploaded. Review before publishing.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
+    find('.lp-agent').setAttribute('aria-hidden',i!==0);
+    if(!motion.matches&&i!==2)line.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,easing:'steps(26)'});
+  }
+  function pick(){
+    const slots=all('[data-pick][aria-pressed=true]');
+    const tray=find('.lp-sample div');
+    const old=new Map([...tray.children].map(img=>[img.dataset.id,{x:img.offsetLeft,y:img.offsetTop,width:img.offsetWidth}]));
+    tray.replaceChildren(...slots.map(button=>{
+      const img=new Image();
+      img.alt='';img.dataset.id=button.dataset.pick;img.src=image(img.dataset.id);
+      return img;
+    }));
+    find('.lp-sample span').textContent=slots.length+say(' 件作品',slots.length===1?' WORK':' WORKS');
+    // Offsets are in the tilted card's own coordinate space.
+    if(old.size&&!motion.matches)for(const img of tray.children){
+      const from=old.get(img.dataset.id);
+      const start=from?{transform:`translate(${from.x-img.offsetLeft}px,${from.y-img.offsetTop}px) scale(${from.width/img.offsetWidth})`}
+        :{transform:'translateY(32px) scale(.68)',opacity:0};
+      img.animate([start,{transform:'none',opacity:1}],{duration:420,easing:'cubic-bezier(.17,.79,.22,1)'});
+    }
+    for(const button of all('[data-pick]'))button.disabled=slots.length===1&&button===slots[0];
+  }
+  function chart(i){
+    all('[data-metric]').forEach((b,n)=>b.setAttribute('aria-pressed',n===i));
+    const values=metrics[i][1],max=Math.max(...values);
+    find('.lp-plot').innerHTML=values.map((v,n)=>`<div style="--bar:${v/max*82}%;--delay:${n*36}ms"><span>${v}</span><i></i><small>12/${n+1}</small></div>`).join('');
+  }
+  step(motion.matches?1:0);pick();chart(0);
+  // Wait for the preview itself on small screens. Scrolling past the
+  // heading should not finish the demo before it comes into view.
+  let inView=false;
+  function stopDemo(){
+    clearTimeout(stepTimer);
+    assistant.removeAttribute('data-playing');
+  }
+  function syncDemo(){
+    stopDemo();
+    const current=Number(assistant.dataset.show);
+    if(manualStep||motion.matches||signal.aborted||!inView||document.hidden||current===2)return;
+    assistant.setAttribute('data-playing','');
+    stepTimer=setTimeout(()=>{
+      step(current+1);
+      syncDemo();
+    },3200);
+  }
+  const demoObserver=new IntersectionObserver(([entry])=>{
+    inView=entry.intersectionRatio>=.35;
+    syncDemo();
+  },{threshold:.35});
+  demoObserver.observe(assistant);
+  motion.addEventListener('change',syncDemo,{signal});
+  document.addEventListener('visibilitychange',syncDemo,{signal});
+
+  el.addEventListener('click',event=>{
+    const b=event.target.closest('button');
+    if(event.target===dialog||b?.hasAttribute('data-close'))dialog.close();
+    if(!b)return;
+    const d=b.dataset;
+    if(d.jump)find('[data-part="'+d.jump+'"]').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
+    if('language' in d)setLocale(en?'zh-CN':'en');
+    if('film' in d){
+      find('.lp-status').textContent='';
+      if(film.play())stage.pause();
+    }
+    if(d.step){manualStep=true;stopDemo();step(+d.step);}
+    if('use' in d){
+      dialog.close();
+      const choice=find('[data-pick="'+previewWork.id+'"]');
+      choice.setAttribute('aria-pressed','true');pick();
+      choice.focus({preventScroll:true});
+      find('.lp-picker').scrollIntoView({block:'center',behavior:motion.matches?'instant':'smooth'});
+    }
+    if(d.metric)chart(+d.metric);
+    if(d.work)preview(works.find(w=>w.id===d.work),b.querySelector('img'));
+    if(d.pick){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');pick();}
+  },{signal});
+  const chapters=all('.lp-chapter');
+  const links=all('.lp-bar nav button');
+  let active,navFrame;
+  function currentChapter(){
+    navFrame=0;
+    const section=chapters.find(node=>{
+      const rect=node.getBoundingClientRect();
+      return rect.top<=innerHeight*.42&&rect.bottom>innerHeight*.42;
+    });
+    const next=section?.dataset.part;
+    if(active===next)return;
+    active=next;
+    for(const link of links){
+      if(link.dataset.jump===active)link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  function requestChapter(){if(!navFrame)navFrame=requestAnimationFrame(currentChapter);}
+  window.addEventListener('scroll',requestChapter,{passive:true,signal});
+  window.addEventListener('resize',requestChapter,{signal});
+  requestChapter();
+  const observer=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries)if(isIntersecting){
+      target.classList.add('lp-arrived');observer.unobserve(target);
+    }
+  },{threshold:.08});
+  all('.lp-chapter,.lp-end,.lp-rail').forEach(node=>observer.observe(node));
+  return {dispose(){
+    controller.abort();film.cancel();stopDemo();demoObserver.disconnect();
+    observer.disconnect();cancelAnimationFrame(navFrame);field.dispose();stage.dispose();
+    if(dialog.open)dialog.close();
+  }};
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture, OWNER, OTHER, handleAPI } from './helpers/router-fixture.mjs';
 import { onboardingRoute, onboardingNext, createOnboardingInvitation, mountOnboarding } from '../public/onboarding.js';
-import { shouldPlayOpening } from '../public/opening.js';
+import { isIntroRoute } from '../public/landing/route.js';
 import { renderCardDraftStart } from '../public/card-draft-flow.js';
 
 const newUser = 'clerk:user_new';
@@ -115,9 +115,14 @@ test('nickname failure permits retry and browsing; late saves cannot pull a visi
   }
 });
 
-test('opening is first home visit only and fails closed for uncertain authentication, reduced motion and returning users', () => {
-  const first={path:'/feed',authenticated:false,checked:true,seen:false,reduced:false};assert.equal(shouldPlayOpening(first),true);
-  for(const change of [{path:'/welcome'},{path:'/work/example'},{authenticated:true},{checked:false},{seen:true},{reduced:true}])assert.equal(shouldPlayOpening({...first,...change}),false);
+test('only the bare guest home and deliberate product tour visits show the introduction', () => {
+  assert.equal(isIntroRoute('/',false),true);
+  assert.equal(isIntroRoute('/',true),false);
+  for(const signedIn of [false,true]){
+    assert.equal(isIntroRoute('/intro',signedIn),true);
+    for(const raw of ['/welcome','/work/abc','/work/id?card=x&play=1','/card/id','/publish','/cards/me','/feed','/discover','/?q=test','/?following=1','/feed?category=game'])
+      assert.equal(isIntroRoute(raw,signedIn),false,raw);
+  }
 });
 
 test('first card carries the published real work into city; no snapshot or competing draft is overwritten', async () => {

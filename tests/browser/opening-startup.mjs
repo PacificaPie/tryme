@@ -15,7 +15,8 @@ const released=async page=>{await page.waitForFunction(()=>!document.querySelect
 try{
  for(const mobile of [false,true]){
   const page=await pageFor({mobile}),requests=[],errors=[];page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(fixture.origin+'/?authDelay=700');await page.locator('#opening-guard button').waitFor();
+  await page.goto(fixture.origin+'/');assert.equal(await page.locator('iframe').count(),0);
+  await page.locator('#watch').click();await page.locator('.opening-skip').waitFor();
   await page.screenshot({path:path.join(out,`${mobile?'mobile':'desktop'}-loading.png`)});
   await page.waitForFunction(()=>document.querySelector('iframe')?.contentWindow.OpeningSequence?.elapsed>0);
   const f=film(page),start=Date.now();
@@ -23,23 +24,15 @@ try{
   assert.equal(initial.settings.preset,'original');assert.equal(initial.fonts,'loaded');assert.equal(initial.portrait,'阿成');
   await page.waitForFunction(()=>document.querySelector('iframe')?.contentWindow.OpeningSequence?.completed,{},{timeout:32000});
   const wall=(Date.now()-start)/1000+initial.elapsed;assert.ok(Math.abs(wall-initial.duration)<.5,JSON.stringify({wall,initial}));
-  const actions=page.locator('.opening-actions');await actions.waitFor();assert.equal(await page.locator('.opening-skip').count(),0);await page.waitForTimeout(600);
-  await page.screenshot({path:path.join(out,`${mobile?'mobile':'desktop'}-back.png`)});
-  await page.getByRole('button',{name:'翻到正面',exact:true}).click();await page.getByRole('button',{name:'翻到背面',exact:true}).waitFor();
-  await page.screenshot({path:path.join(out,`${mobile?'mobile':'desktop'}-front.png`)});
-  await page.getByRole('button',{name:'探索作品',exact:false}).click();await released(page);
+  await page.locator('#site-opening').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'watch');await released(page);
   await page.reload();await page.waitForTimeout(200);assert.equal(await page.locator('iframe').count(),0);
   assert.equal(requests.some(url=>!url.startsWith(fixture.origin)),false);assert.deepEqual(errors,[]);
-  report.checks.push({scenario:'full-film',mobile,wall,duration:initial.duration,preset:'original',flipAndExplore:true,externalRequests:0,errors});await page.context().close();
- }
- for(const action of ['button','Escape']){
-  const page=await pageFor(),frames=[];page.on('request',r=>{if(r.url().includes('/opening/index.html'))frames.push(r.url());});
-  await page.goto(fixture.origin+'/?authDelay=1000');if(action==='button')await page.locator('#opening-guard button').click();else await page.keyboard.press('Escape');
-  await released(page);await page.waitForTimeout(1100);assert.equal(frames.length,0);report.checks.push({scenario:'skip-before-auth',action,iframeRequests:0});await page.context().close();
+  report.checks.push({scenario:'full-film',mobile,wall,duration:initial.duration,preset:'original',returnedToTour:true,externalRequests:0,errors});await page.context().close();
  }
  for(const action of ['button','keyboard','reduce','route']){
   const page=await pageFor();await page.route('**/opening/main.js',async route=>{await new Promise(r=>setTimeout(r,1200));try{await route.continue();}catch{}});
-  await page.goto(fixture.origin+'/');await page.locator('.opening-boot p').waitFor();
+  await page.goto(fixture.origin+'/');await page.locator('#watch').click();await page.locator('.opening-boot p').waitFor();
   if(action==='button')await page.locator('#site-opening [data-opening-skip]').click();
   if(action==='keyboard'){await page.keyboard.press('Tab');assert.equal(await page.locator('.opening-skip').evaluate(el=>el===document.activeElement),true);await page.keyboard.press('Enter');}
   if(action==='reduce')await page.emulateMedia({reducedMotion:'reduce'});
@@ -52,6 +45,7 @@ try{
   if(scenario==='missing-assets')await page.route(/\.(woff2|jpg)$/,route=>route.abort());
   if(scenario==='watchdog')await page.route('**/opening/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Never ready fixture</title>'}));
   await page.goto(fixture.origin+(scenario==='signedin'?'/?signedin':scenario==='deep-link'?'/#/work/test':'/'));
+  if(!['signedin','deep-link'].includes(scenario))await page.locator('#watch').click();
   if(scenario==='missing-assets'){
    await page.waitForFunction(()=>document.querySelector('iframe')?.contentWindow.OpeningSequence?.elapsed>0);await page.keyboard.press('Escape');
   }
