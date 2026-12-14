@@ -32,7 +32,7 @@ export function mountLanding(root,{render,link,signedIn}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
   const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
-  const calls=`<div class="lp-actions"><a class="lp-primary" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
+  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
   const idLink=signedIn?'#/feed':link('/feed');
   const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
   const steps=[
@@ -52,9 +52,9 @@ export function mountLanding(root,{render,link,signedIn}){
   </button>`;
   render(`<div class="lp" lang="${en?'en':'zh-CN'}">
     <header class="lp-bar"><div class="lp-width">
-      <button class="lp-logo" data-jump="card" aria-label="TryMe"><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</button>
+      <button class="lp-logo brand" data-jump="card" aria-label="TryMe"><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</button>
       <nav aria-label="${say('产品介绍','Product tour')}">${nav.map(([key,label])=>`<button data-jump="${key}">${label}</button>`).join('')}</nav>
-      <div class="lp-account"><button data-language>${icon('globe')}${say('EN','中文')}</button><a href="${idLink}">${signedIn?feed:say('登录','Log in')}${icon('launch')}</a></div>
+      <div class="lp-account"><button data-language>${icon('globe')}${say('EN','中文')}</button><a class="button quiet" href="${idLink}">${signedIn?feed+icon('arrow'):say('登录','Log in')}</a></div>
     </div></header>
     <section class="lp-hero" data-part="card">
       <canvas class="lp-field" aria-hidden="true"></canvas>
@@ -94,7 +94,7 @@ export function mountLanding(root,{render,link,signedIn}){
       </div>
     </section>
     <section class="lp-chapter lp-gallery" data-part="gallery">
-      <div class="lp-width"><div><div class="lp-kicker">02 / DISCOVER</div><h2>${say('每扇窗里，都有一件作品。','A project in every window.')}</h2>
+      <div class="lp-width"><div><div class="lp-kicker">02 / DISCOVER</div><h2>${say('每扇窗里，<span>都有一件作品。</span>','A project in every window.')}</h2>
       <p>${say('点开灯城里的作品看预览。去发现页，还能找到更多创作者做的网站和游戏。','Preview the projects in this city, then explore games and websites from more creators.')}</p></div>
       <div class="lp-paging"><button data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
       <div class="lp-rail">${works.map(workButton).join('')}</div>
