@@ -337,7 +337,10 @@ async function renderRoute(options={}){
       const link = path => me?'#'+path:getAuthConfig().provider==='unknown'
         ? '/auth/sign-in.html?return_to='+encodeURIComponent('/site.html#'+path)
         : authURL('sign-in','/site.html#'+path);
-      intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me)});
+      // Only a confirmed guest entering directly can start the film. Mount it
+      // under the home cover so the interactive card never flashes first.
+      intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me),
+        autoPlay:number===1&&authChecked&&!me});
       document.documentElement.classList.remove('home-pending');
       return;
     }

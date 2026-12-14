@@ -67,7 +67,47 @@ test('the film is night-only: no theme files, and its cover, logo and buttons ig
   assert.doesNotMatch(source('site.html'),/opening-guard|opening-pending/);
 });
 
-test('loading the site never starts the film; explicit playback warms up and returns to the interactive card',t=>{
+const memoryStore=()=>{
+  const values=new Map();
+  return {getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+};
+const key='tryme.opening.seen.v1';
+test('first visit claims the original marker before loading, skip and replay remain independent',t=>{
+  const h=harness(t);
+  h.win.localStorage=memoryStore();h.win.sessionStorage=memoryStore();
+  const enter=()=>h.opening.play({automatic:true});
+  assert.equal(enter(),true);
+  assert.equal(h.win.localStorage.getItem(key),'1');
+  assert.equal(h.win.sessionStorage.getItem(key),'1');
+  h.overlay().click();
+  assert.deepEqual(h.returns,['skipped']);
+  assert.equal(h.doc.activeElement,h.main);
+  h.win.sessionStorage=memoryStore();
+  assert.equal(enter(),false);
+  assert.equal(h.play(),true);
+  h.listeners.get('pagehide')();
+  assert.deepEqual(h.returns,['skipped','hidden']);
+  assert.equal(h.shell.inert,false);
+});
+
+test('reduced motion, existing markers and unavailable storage never force a film',t=>{
+  const h=harness(t,{reduced:true});
+  const enter=()=>h.opening.play({automatic:true});
+  h.win.localStorage=memoryStore();h.win.sessionStorage=memoryStore();
+  assert.equal(enter(),false);
+  assert.equal(h.win.localStorage.getItem(key),undefined);
+  h.media.matches=false;
+  Object.defineProperty(h.win,'localStorage',{get(){throw Error('denied');}});
+  assert.equal(enter(),true);
+  assert.equal(h.win.sessionStorage.getItem(key),'1');
+  h.opening.cancel();
+  assert.equal(enter(),false);
+  h.win.sessionStorage={getItem:()=>null,setItem(){throw Error('read only');}};
+  assert.equal(enter(),false);
+  assert.equal(h.play(),true);h.opening.cancel();
+});
+
+test('explicit playback warms up and returns to the interactive card',t=>{
   const h=harness(t);assert.equal(h.overlay(),undefined);assert.ok(!h.shell.inert);
   assert.equal(h.play(),true);assert.equal(h.play(),false);assert.equal(h.shell.inert,true);
   assert.equal(h.doc.activeElement,h.overlay().querySelector('[data-opening-skip]'));

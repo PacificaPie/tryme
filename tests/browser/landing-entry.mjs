@@ -6,8 +6,8 @@ const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||'ch
 const origin='http://127.0.0.1:'+(process.env.PORT||4947);
 const home=origin+'/site.html#/';
 const errors=[];
-async function session(){
-  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+async function session(reducedMotion='reduce'){
+  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion});
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -30,13 +30,14 @@ async function links(page,base){
   }
 }
 try{
-  const page=await session();
+  const page=await session('no-preference');
   const paths=trackIntro(page);
   await page.goto(home+'feed?q=neon');
   await page.locator('.discovery-page').waitFor();
   assert.deepEqual(paths,[]);
   await page.goto(home);
   await page.locator('.lp').waitFor();
+  assert.equal(await page.locator('#site-opening').count(),0);
   await links(page,'/signin-with-chatgpt');
   await page.locator('.lp-account a').click();
   await page.locator('.discovery-page').waitFor();
@@ -50,6 +51,7 @@ try{
   assert.equal(await signed.locator('.lp,#site-opening').count(),0);
   await signed.locator('[data-footer-label="产品介绍"]').click();
   await signed.locator('.lp').waitFor();
+  assert.equal(await signed.locator('#site-opening').count(),0);
   assert.equal(await signed.locator('.lp-copy .lp-primary').getAttribute('href'),'#/publish');
   assert.equal(await signed.locator('.lp-share a').getAttribute('href'),'#/cards/me');
   await signed.locator('.lp-account a').click();
@@ -59,15 +61,32 @@ try{
   console.log('OK public search, guest actions, local sign-in, cold signed-in root (no tour assets), footer replay and exit');
 
   // Exercise the standalone sign-in URL without loading a remote SDK or a real account.
-  const standalone=await session();
+  const standalone=await session('no-preference');
   await standalone.route('**/api/auth/config',route=>route.fulfill({json:{provider:'clerk',configured:false}}));
   await standalone.goto(home);
   await standalone.locator('.lp').waitFor();
+  assert.equal(await standalone.locator('#site-opening').count(),0);
+  assert.equal(await standalone.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),null);
   await links(standalone,'/auth/sign-in.html');
   await standalone.locator('.lp-copy a[href="#/feed"]').click();
   await standalone.locator('.discovery-page').waitFor();
   await standalone.close();
   console.log('OK standalone return targets and public browsing during an auth outage');
+
+  const first=await session('no-preference');
+  const filmRequests=trackIntro(first);
+  await first.goto(home+'intro',{waitUntil:'domcontentloaded'});
+  await first.locator('.opening-skip').waitFor();
+  await first.reload({waitUntil:'domcontentloaded'});
+  await first.locator('.lp').waitFor();
+  assert.equal(await first.locator('#site-opening').count(),0);
+  assert.equal(filmRequests.filter(path=>path==='/opening/index.html').length,1);
+  const again=await first.context().newPage();
+  await again.goto(home);
+  await again.locator('.lp').waitFor();
+  assert.equal(await again.locator('#site-opening').count(),0);
+  await first.context().close();
+  console.log('OK first guest intro, refresh during playback and returning guest in a new tab');
 
   for(const file of ['index.js','style.css']){
     const failed=await session();
