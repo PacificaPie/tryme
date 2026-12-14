@@ -85,7 +85,7 @@ try{
     const click=async selector=>width<600?page.locator(selector).tap():page.locator(selector).click();
     await page.waitForTimeout(1300);
     await shot(page,width+'-portrait');
-    await click('[data-flip]');
+    await click('.lp-object');
     await page.locator('.lp-open').waitFor();
     await page.waitForTimeout(2400);
     await shot(page,width+'-city');
@@ -153,10 +153,10 @@ try{
     assert.equal(await page.locator('.lp-assist[data-playing]').count(),0);
     assert.equal(await page.locator('.lp-frame').first().evaluate(el=>el.getAnimations().length),0);
     assert.ok(!await page.locator('[data-film]').isVisible());
-    await page.locator('[data-flip]').click();await page.locator('.lp-flat img').first().waitFor();
+    await page.locator('.lp-object').click();await page.locator('.lp-flat img').first().waitFor();
     await shot(page,w+'-fallback');
     await page.locator('.lp-flat img').first().click();await page.locator('dialog[open]').waitFor();
-    await page.keyboard.press('Escape');await page.locator('[data-flip]').click();
+    await page.keyboard.press('Escape');await page.locator('.lp-object').press('Escape');
     await page.locator('.lp-flat canvas').waitFor();
     await page.close();console.log('OK reduced-motion fallback',w);
   }
