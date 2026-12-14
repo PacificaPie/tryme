@@ -136,8 +136,8 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
   visibility.observe(stage);
   function draw(now){
     raf=0;
-    if(!visible||document.hidden||paused||!world||signal.aborted||fallback)return;
-    if(previous&&progress===target&&now-previous<30&&!motion.matches){wake();return;}
+    if(!visible||document.hidden||!world||signal.aborted||fallback)return;
+    if(!paused&&previous&&progress===target&&now-previous<30&&!motion.matches){wake();return;}
     const dt=previous?Math.min((now-previous)/1000,.075):.016;
     previous=now;clock+=dt;
     const reduce=motion.matches;
@@ -150,12 +150,11 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     const view={theta:-.105-.145*city+yaw,phi:1.21-.56*city+pitch,
       fill:.832+.042*city,cy:.474+.07*city+(reduce?0:.009*Math.sin(clock*1.26))};
     world.frame({tc:10.2-4.6*city,dt,clock:reduce?0:clock,inter:progress===1,demo:Math.PI*(1-angle),still:0,view});
-    // During autoplay the world can finish loading while drawing is paused.
-    // Keep the portrait visible through the film fade until we have a frame.
-    if(!stage.classList.contains('lp-ready'))stage.classList.add('lp-ready');
-    if(!reduce||progress!==target)wake();
+    // Paint a still portrait behind the film on load or resize. Only resume
+    // animation and the timed flip once the visitor can see the card.
+    if(!paused&&(!reduce||progress!==target))wake();
   }
-  function wake(){if(!raf&&world&&!fallback&&!paused&&visible&&!signal.aborted)raf=requestAnimationFrame(draw);}
+  function wake(){if(!raf&&world&&!fallback&&visible&&!signal.aborted)raf=requestAnimationFrame(draw);}
   function resize(){if(!world||fallback)return;world.resize();wake();}
   const observer=new ResizeObserver(resize);
   motion.addEventListener('change',()=>{schedule();wake();},{signal});
@@ -170,10 +169,10 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     world=LC.createWorld(canvas,true);world.setBack(img,LC.QR);
     world.resize();
     observer.observe(stage);
-    wake();schedule();
+    stage.classList.add('lp-ready');wake();schedule();
   }).catch(flatMode);
   return {
-    pause(){engage();flip(0);progress=0;previous=0;cancelAnimationFrame(raf);draw(performance.now());paused=true;},
+    pause(){engage();paused=true;progress=0;previous=0;flip(0);},
     resume(){paused=false;previous=0;seen=touched=false;wake();schedule();},
     dispose(){cancelAnimationFrame(raf);clearTimeout(timer);visibility.disconnect();observer.disconnect();world?.core.dispose();world=null;}
   };

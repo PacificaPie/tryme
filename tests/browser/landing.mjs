@@ -62,8 +62,10 @@ try{
   await guest.waitForFunction(()=>document.querySelector('#site-opening iframe')?.contentWindow.OpeningSequence?.elapsed>1);
   assert.equal(await guest.locator('.lp-open').count(),0);
   await shot(guest,'film-auto');
-  await guest.locator('#site-opening').waitFor({state:'detached',timeout:45000});
   await guest.locator('.lp-ready').waitFor();
+  await guest.waitForFunction(()=>getComputedStyle(document.querySelector('.lp-flat')).opacity==='0');
+  assert.equal(await guest.locator('#site-opening').count(),1,'portrait is ready before the film fades');
+  await guest.locator('#site-opening').waitFor({state:'detached',timeout:45000});
   assert.equal(await guest.locator('.lp-open').count(),0);
   assert.equal(await guest.locator('#site-shell').evaluate(n=>n.inert),false);
   await shot(guest,'film-return');
