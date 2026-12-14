@@ -23,7 +23,7 @@ function trackIntro(page){
   return paths;
 }
 async function links(page,base){
-  for(const [selector,route] of [['.lp-account a','feed'],['.lp-copy .lp-primary','publish'],['.lp-share a','cards/me']]){
+  for(const [selector,route] of [['.lp-account a','feed'],['.lp-copy .lp-primary','publish'],['.lp-studio a','publish'],['.lp-share a','cards/me'],['.lp-insights a','studio/data']]){
     const link=new URL(await page.locator(selector).getAttribute('href'),origin);
     assert.equal(link.origin,origin);assert.equal(link.pathname,base);
     assert.equal(link.searchParams.get('return_to'),'/site.html#/'+route);
@@ -53,12 +53,31 @@ try{
   await signed.locator('.lp').waitFor();
   assert.equal(await signed.locator('#site-opening').count(),0);
   assert.equal(await signed.locator('.lp-copy .lp-primary').getAttribute('href'),'#/publish');
+  assert.equal(await signed.locator('.lp-studio a').getAttribute('href'),'#/publish');
   assert.equal(await signed.locator('.lp-share a').getAttribute('href'),'#/cards/me');
+  assert.equal(await signed.locator('.lp-insights a').getAttribute('href'),'#/studio/data');
   await signed.locator('.lp-account a').click();
   await signed.locator('.discovery-page').waitFor();
   assert.equal(await signed.locator('html.intro-route,.lp,#site-opening').count(),0);
   await page.context().close();
   console.log('OK public search, guest actions, local sign-in, cold signed-in root (no tour assets), footer replay and exit');
+
+  const gallery=await session();
+  await gallery.goto(home);
+  await gallery.locator('.lp-end').scrollIntoViewIfNeeded();
+  await gallery.locator('.lp-end .feed-city.is-ready').waitFor();
+  await gallery.locator('.lp-search input').fill('  霓虹 & #1  ');
+  await gallery.locator('.lp-search input').press('Enter');
+  await gallery.locator('.discovery-page').waitFor();
+  assert.equal(await gallery.locator('#work-search').inputValue(),'霓虹 & #1');
+  assert.equal(new URLSearchParams(new URL(gallery.url()).hash.split('?')[1]).get('q'),'霓虹 & #1');
+  await gallery.goBack();
+  await gallery.locator('.lp-search input').fill('霓虹广场');
+  await gallery.locator('.lp-search button').click();
+  await gallery.locator('.discovery-page').waitFor();
+  assert.equal(await gallery.locator('#work-search').inputValue(),'霓虹广场');
+  await gallery.close();
+  console.log('OK Feed city, gallery search with special characters, back and submit button');
 
   // Exercise the standalone sign-in URL without loading a remote SDK or a real account.
   const standalone=await session('no-preference');

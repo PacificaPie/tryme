@@ -167,14 +167,14 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 @media(max-width:359px){.site-header{gap:7px;padding-inline:10px}.site-header nav{gap:8px;font-size:11px}.site-header .brand{font-size:19px}.locale-toggle{min-width:24px}.header-actions{gap:1px}}
 
-/* The search box sits in the header bar between the logo and the actions. */
-.site-header .header-search{display:flex;align-items:center;gap:10px;flex:1 1 auto;max-width:560px;height:44px;margin:0 auto;padding:0 18px;border-radius:999px;background:var(--soft);color:var(--text-secondary);transition:background var(--motion-fast)}
-.site-header .header-search:hover{background:var(--surface-hover)}
-.site-header .header-search:focus-within{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
-.site-header .header-search svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;opacity:.85}
-.site-header .header-search input{flex:1;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font-size:14px;outline:none;box-shadow:none}
-.site-header .header-search input::placeholder{color:var(--text-tertiary)}
-.site-header .header-search:focus-within input::placeholder{color:var(--text-tertiary)}
+/* Share search styling between the site header and the landing gallery. */
+:is(.site-header .header-search,.lp .lp-search){display:flex;align-items:center;gap:10px;flex:1 1 auto;max-width:560px;height:44px;margin:0 auto;padding:0 18px;border-radius:999px;background:var(--soft);color:var(--text-secondary);transition:background var(--motion-fast)}
+:is(.site-header .header-search,.lp .lp-search):hover{background:var(--surface-hover)}
+:is(.site-header .header-search,.lp .lp-search):focus-within{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+:is(.site-header .header-search,.lp .lp-search) svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;opacity:.85}
+:is(.site-header .header-search,.lp .lp-search) input{flex:1;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font-size:14px;outline:none;box-shadow:none}
+:is(.site-header .header-search,.lp .lp-search) input::placeholder{color:var(--text-tertiary)}
+:is(.site-header .header-search,.lp .lp-search):focus-within input::placeholder{color:var(--text-tertiary)}
 @media(max-width:720px){
   .site-header .header-search{display:none}
   /* On the Feed the search drops to a second row of the bar. */

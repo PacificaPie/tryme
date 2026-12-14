@@ -3,6 +3,7 @@ import {createOpening} from '../opening.js';
 import {mountCard} from './stage.js';
 import {mountGallery,revealFromCover} from './gallery.js';
 import {mountField} from './field.js';
+import {mountFeedCity} from '../feed-dots.js';
 import '../opening/card/config.js';
 
 const shapes = {
@@ -12,6 +13,7 @@ const shapes = {
   play:'M7 4v16l13-8z', plus:'M12 4v16M4 12h16', minus:'M4 12h16',
   globe:'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q9 10 0 20-9-10 0-20',
   sparkle:'M10 2q1 9 9 10-8 1-9 10-1-9-9-10Q9 11 10 2ZM20 2v6m-3-3h6',
+  pause:'M9 6v12M15 6v12', search:'M18 18l4 4M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',
 };
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${shapes[key]}"/></svg>`;
@@ -28,17 +30,18 @@ export function loadLandingStyles() {
   });
 }
 
-export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
+export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
   const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
   const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
+  const searchLabel=say('搜索作品或创作者','Search works or creators');
   const idLink=signedIn?'#/feed':link('/feed');
   const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
   const steps=[
-    [say('交给 Agent','Send with an agent'),say('把 TryMe 的提示词交给编程助手。它传回作品，你预览后再发布。','Give your coding agent the TryMe prompt. Preview the upload before publishing.')],
-    [say('AI 写简介','AI description'),say('AI 读取作品内容，帮你写好一句介绍。你可以接着改。','Get an editable one-line introduction based on your project.')],
-    [say('AI 画封面','AI cover'),say('用作品截图或一句介绍生成封面。喜欢就用，也可以换成自己的图。','Turn a screenshot or description into cover art. Keep it or use your own.')],
+    [say('交给 Agent','Upload with an agent'),say('把提示词发给编程助手，作品就会传回发布页。','Send the TryMe prompt to your coding agent to upload your project for review.')],
+    [say('AI 写简介','AI description'),say('AI 读完作品，用一句话介绍它。','AI reads your project and writes a one-line description.')],
+    [say('AI 画封面','AI cover'),say('用一张截图或一句描述生成封面。','Turn a screenshot or a short description into cover art.')],
   ];
   const metrics=[
     [say('访问人数','Visitors'),[34,51,43,86,59,88,107]],
@@ -62,7 +65,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
         <div class="lp-copy">
           <button class="lp-film" data-film>${icon('play')}${say('观看开场','Watch intro')}<small>00:24</small></button>
           <h1>${say('作品就是<br>你的名片','Your work.<br>Your card')}<i></i></h1>
-          <p>${say('把你做的网站和游戏装进一张名片。<br>分享一个链接，让别人亲手试试你的作品。','Publish games and websites on one interactive card. Share a link and let people try what you built.')}</p>
+          <p>${say('一个链接，分享你的网站和游戏。','Share your sites and games with one link.')}</p>
           ${calls}
         </div>
         <div class="lp-demo">
@@ -73,7 +76,11 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
             </button>
             <span class="lp-label"></span>
           </div>
-          <div class="lp-tools"><button data-flip>${icon('flip')}<span></span></button><span class="lp-guide"></span></div>
+          <div class="lp-tools">
+            <button data-flip>${icon('flip')}</button>
+            <span class="lp-guide"></span>
+            <button data-auto="on" hidden>${icon('pause')}${icon('play')}</button>
+          </div>
         </div>
       </div>
       <button class="lp-scroll" data-jump="studio">${icon('down')}<span>${say('下滑探索','Scroll to explore')}</span></button>
@@ -81,13 +88,14 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
     </section>
     <section class="lp-chapter lp-width lp-studio" data-part="studio">
       <div class="lp-text"><div class="lp-kicker">01 / PUBLISH</div>
-        <h2>${say('你做作品，<br>AI 帮你发布。','You build it.<br>AI helps you ship.')}</h2>
-        <p>${say('上传 HTML 或网站文件夹，导入 GitHub 项目，或直接粘贴已上线的网址。','Upload HTML or a folder, import from GitHub, or paste a live URL.')}</p>
+        <h2>${say('AI 写简介，<br>也帮你做封面。','AI writes the intro<br>and designs the cover.')}</h2>
+        <p>${say('上传 HTML 或文件夹，从 GitHub 导入项目，或粘贴网址。','Upload HTML or a folder, import from GitHub, or paste a live URL.')}</p>
         <div class="lp-steps">${steps.map(([name,desc],i)=>`<button data-step="${i}" aria-expanded="false">${name}<i>${icon('plus')}</i><span>${desc}</span></button>`).join('')}</div>
+        <a class="lp-more" href="${link('/publish')}">${publish}${icon('launch')}</a>
       </div>
       <div class="lp-assist">
         <div class="lp-window">
-          <div class="lp-window-top"><span>${icon('sparkle')} ${say('AI 发布助手','AI publishing assistant')}</span><small>${say('效果演示','DEMO')}</small></div>
+          <div class="lp-window-top"><span>${icon('sparkle')} ${say('AI 发布助手','AI publishing assistant')}</span><small>${say('示例','DEMO')}</small></div>
           <div class="lp-cover"><img alt="" src="${image('neon')}" loading="lazy"><div class="lp-poster" aria-hidden="true">NEON<br><em>PLAZA</em></div><div class="lp-agent"><b>neon-plaza</b><span>index.html</span><span>assets/</span><span>README.md</span></div></div>
           <div class="lp-draft"><b>${say('霓虹广场','Neon Plaza')}</b><div class="lp-typed"></div><div class="lp-progress"></div></div>
         </div>
@@ -95,28 +103,31 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
     </section>
     <section class="lp-chapter lp-gallery" data-part="gallery">
       <div class="lp-width"><div><div class="lp-kicker">02 / DISCOVER</div><h2>${say('每扇窗里，<span>都有一件作品。</span>','A project in every window.')}</h2>
-      <p>${say('点开灯城里的作品看预览。去发现页，还能找到更多创作者做的网站和游戏。','Preview the projects in this city, then explore games and websites from more creators.')}</p></div>
+      <form class="lp-search" role="search" aria-label="${searchLabel}">${icon('search')}<input type="search" name="q" maxlength="100" placeholder="${searchLabel}" aria-label="${searchLabel}" enterkeyhint="search"><button aria-label="${say('搜索','Search')}">${icon('arrow')}</button></form></div>
       <div class="lp-paging"><button data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
       <div class="lp-rail">${works.map(workButton).join('')}</div>
-      <div class="lp-width"><a class="lp-more" href="#/feed">${say('去发现更多作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
+      <div class="lp-width"><a class="lp-more" href="#/feed">${say('浏览全部作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
     </section>
     <section class="lp-chapter lp-width lp-share" data-part="share">
-      <div class="lp-text"><div class="lp-kicker">03 / CREATOR CARD</div><h2>${say('挑几件代表作，<br>分享一张名片。','Your best work,<br>in one link.')}</h2>
-      <p>${say('用 AI 把照片画成卡通形象，挑几件作品放在背面。对方无需登录就能看名片，登录后就能试玩。','Turn a photo into an AI portrait. Choose your projects and share your card. Anyone can view it and sign in to play.')}</p>
+      <div class="lp-text"><div class="lp-kicker">03 / CREATOR CARD</div><h2>${say('正面是你，<br>背面是作品。','You on one side.<br>Your work on the other.')}</h2>
+      <p>${say('用 AI 把照片画成头像，选几件代表作，发出你的名片。','Turn a photo into an AI portrait, pick your best work and share your card.')}</p>
       <a class="lp-more" href="${link('/cards/me')}">${say('制作我的名片','Make my card')}${icon('launch')}</a></div>
       <div class="lp-picker"><div class="lp-sample"><small>TRYME &nbsp; / &nbsp; CREATOR CARD</small><div></div><strong>阿成 <small>A CHENG</small></strong><span aria-live="polite"></span></div>
-        <p>${say('点选封面，试试不同组合','Choose the covers for this sample card')}</p>
+        <p>${say('点封面，换作品','Choose covers for the sample card')}</p>
         <div class="lp-shelf">${works.map((w,i)=>`<button data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
       </div>
     </section>
     <section class="lp-chapter lp-width lp-insights" data-part="insights">
-      <div class="lp-text"><div class="lp-kicker">04 / INSIGHTS</div><h2>${say('多少人看过，<br>多少人玩过？','Who tried<br>your work?')}</h2>
-      <p>${say('从访问到试玩，看看大家玩了多久。读读评论，再决定下一版改什么。','See how many visitors started playing and how long they stayed. Read comments before deciding what to change next.')}</p></div>
+      <div class="lp-text"><div class="lp-kicker">04 / INSIGHTS</div><h2>${say('多少人看过，<br>多少人玩过？','How many visited?<br>How many played?')}</h2>
+      <p>${say('看试玩时长，读玩家留言，找到下一版的改进方向。','See how long people play and what they say about your work.')}</p>
+      <a class="lp-more" href="${link('/studio/data')}">${say('查看我的数据','View my analytics')}${icon('launch')}</a></div>
       <div class="lp-chart"><div class="lp-window-top"><b>${say('霓虹广场','Neon Plaza')}</b><small>${say('7 天 · 示例数据','7 DAYS · SAMPLE DATA')}</small></div>
       <div class="lp-metrics">${metrics.map(([name,values],i)=>`<button data-metric="${i}">${name}<strong>${values.reduce((a,b)=>a+b)}</strong></button>`).join('')}</div>
       <div class="lp-plot"></div></div>
     </section>
-    <section class="lp-end"><h2>${say('现在，轮到你的作品了。','Your turn to share.')}</h2>${calls}</section>
+    <section class="lp-end"><h2>${say('把你的作品分享出去。','Share what you built.')}</h2>${calls}
+      <div class="feed-city" aria-hidden="true"><canvas></canvas></div>
+    </section>
     <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片作品预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
   </div>`);
   const el=root.querySelector('.lp'), find=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
@@ -133,6 +144,10 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
     dialog.showModal();
     if(cover&&!motion.matches)revealFromCover(dialog,cover);
   }
+  find('.lp-search').addEventListener('submit',event=>{
+    event.preventDefault();
+    search(event.currentTarget.elements.q.value);
+  },{signal});
   mountGallery(el,{signal,motion});
   const field=mountField(find('.lp-field'),motion,signal);
   const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
@@ -154,7 +169,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
     });
     assistant.dataset.show=i;
     const line=find('.lp-typed');
-    line.textContent=i===0?say('Agent 已上传，等待你确认发布。','Uploaded. Review before publishing.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
+    line.textContent=i===0?say('项目已上传，预览作品。','Project uploaded. Preview your work.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
     find('.lp-agent').setAttribute('aria-hidden',i!==0);
     if(!motion.matches&&i!==2)line.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,easing:'steps(26)'});
   }
@@ -249,14 +264,16 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false}){
   window.addEventListener('scroll',requestChapter,{passive:true,signal});
   window.addEventListener('resize',requestChapter,{signal});
   requestChapter();
+  let stopCity;
   const observer=new IntersectionObserver(entries=>{
     for(const {target,isIntersecting} of entries)if(isIntersecting){
       target.classList.add('lp-arrived');observer.unobserve(target);
+      if(target.classList.contains('lp-end'))stopCity=mountFeedCity(target);
     }
   },{threshold:.08});
   all('.lp-chapter,.lp-end,.lp-rail').forEach(node=>observer.observe(node));
   return {dispose(){
-    controller.abort();film.cancel();stopDemo();demoObserver.disconnect();
+    controller.abort();stopCity?.();film.cancel();stopDemo();demoObserver.disconnect();
     observer.disconnect();cancelAnimationFrame(navFrame);field.dispose();stage.dispose();
     if(dialog.open)dialog.close();
   }};
