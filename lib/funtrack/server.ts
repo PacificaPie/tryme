@@ -12,7 +12,7 @@ import { createAgentHandoffService } from './agent-handoff-service.mjs';
 import { captureVideoPreview } from './video-preview-capture.mjs';
 import { createNotificationService } from './notification-service.mjs';
 import { env } from 'cloudflare:workers';
-import { PUBLICATION_MAX_BYTES, NAME_MAX, DESC_MAX } from './limits.mjs';
+import { PUBLICATION_MAX_BYTES, HTML_MAX_BYTES, NAME_MAX, DESC_MAX } from './limits.mjs';
 import { createCoverDraftService } from './cover-draft-service.mjs';
 import { captureExternalCover } from './external-cover-capture.mjs';
 import { createEmbedCheck } from './external-embed.mjs';
@@ -242,7 +242,9 @@ const publishDrafts=createPublishDraftService({db,bucket,canCapture:async(draft:
  configured:(kind:string='')=>typeof bindings().BROWSER?.fetch==='function'&&(kind==='cover'?bindings().FUNTRACK_COVER_REVIEW_ENABLED:bindings().FUNTRACK_VIDEO_PREVIEW_ENABLED)==='1',
  captureCover:(content:string,options:{source:string;waitMs:number})=>options.source==='html'?captureHostedHTML(bindings().BROWSER,content,{settleMs:options.waitMs}):captureExternalCover(bindings().BROWSER,content,options),
  captureVideo:(content:string)=>captureVideoPreview(bindings().BROWSER,content)});
-const agentHandoffs=createAgentHandoffService({db,bucket,putObject:storageBudget.put,readForm:readPublicationForm,hash,
+const agentHandoffs=createAgentHandoffService({db,bucket,putObject:storageBudget.put,openObject:storageBudget.open,readForm:readPublicationForm,hash,
+ // The largest HTML the publish page may upload right now: an Agent may send as much, and no more.
+ maxHtmlBytes:async()=>{const allowed=await uploads.capabilities();return allowed.enabled?allowed.maxBytes:HTML_MAX_BYTES;},
  enabled:()=>bindings().FUNTRACK_AGENT_PUBLISH_ENABLED==='1',
  origin:(request:Request)=>bindings().APP_ORIGIN||new URL(request.url).origin});
 const duplicates=createDuplicateService({db});
