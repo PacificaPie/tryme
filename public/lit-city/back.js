@@ -18,23 +18,50 @@ export function wrapText(ctx, text, width, maxLines) {
 }
 export function createCardBack(core, group, author, wake) {
   const T=core.T,C=window.SP.CFG,{w,d,r,th}=C.CARD;
+  const portraitFace=!['ivory','cobalt'].includes(author.backStyle);
   const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=Math.round(2048*d/w);
   const texture=new T.CanvasTexture(canvas);texture.minFilter=T.LinearMipmapLinearFilter;texture.anisotropy=Math.min(8,core.renderer.capabilities.getMaxAnisotropy());
-  const uniforms={tMap:{value:texture},uHalf:{value:new T.Vector2(w/2,d/2)},uR:{value:r},uSheen:{value:.5}};
+  const uniforms={tMap:{value:texture},uHalf:{value:new T.Vector2(w/2,d/2)},uR:{value:r},uSheen:{value:.5},uPortrait:{value:portraitFace}};
   const geometry=new T.BufferGeometry(),y=-th-.003;
   geometry.setAttribute('position',new T.Float32BufferAttribute([-w/2,y,-d/2,w/2,y,-d/2,w/2,y,d/2,-w/2,y,d/2],3));
   // Winding faces down; printed left points toward -x when flipped around z.
   geometry.setAttribute('uv',new T.Float32BufferAttribute([1,1,0,1,0,0,1,0],2));geometry.setIndex([0,1,2,0,2,3]);
   const material=new T.ShaderMaterial({uniforms,extensions:{derivatives:true},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:`uniform sampler2D tMap;uniform vec2 uHalf;uniform float uR;uniform float uSheen;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D tMap;uniform vec2 uHalf;uniform float uR;uniform float uSheen;uniform bool uPortrait;varying vec2 vUv;
       void main(){vec2 p=(vUv-.5)*uHalf*2.;vec2 q=abs(p)-(uHalf-uR);float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-uR;if(sd>0.)discard;
       vec3 col=texture2D(tMap,vUv).rgb;float b=vUv.x*.92+vUv.y*.38-uSheen;
-      col+=vec3(.8,.84,.92)*(.018*exp(-b*b/.022)+.008*exp(-b*b/.26));gl_FragColor=vec4(col,1.);}`});
+      vec3 sheen=vec3(.8,.84,.92);
+      if(uPortrait){
+        // Satin stock and cool edge light from the landing card. Leave
+        // headroom for the highlight without changing bloom on the works face.
+        col=col*.89+sheen*(.075*exp(-b*b/.022)+.035*exp(-b*b/.26));
+        col+=vec3(.84,.90,.98)*.045*exp(sd/.11);
+      }else{
+        col+=sheen*(.018*exp(-b*b/.022)+.008*exp(-b*b/.26));
+      }
+      gl_FragColor=vec4(col,1.);}`});
   const mesh=new T.Mesh(geometry,material);mesh.name='creator-card-back';group.add(mesh);
+  // A soft shadow behind the printed face. The works side never sees this plane.
+  let shadow;
+  if(portraitFace){
+    shadow=new T.Mesh(new T.PlaneGeometry(w*1.4,d*1.6),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,side:T.BackSide,
+      vertexShader:'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      uniforms:{uHalf:uniforms.uHalf,uRes:core.shared.uRes},
+      fragmentShader:`uniform vec2 uHalf,uRes;varying vec2 p;
+        void main(){
+          vec2 q=max(abs(p)-uHalf*.84,0.);
+          vec2 margin=.5-abs(gl_FragCoord.xy/uRes-.5);
+          float fade=smoothstep(0.,.065,min(margin.x,margin.y));
+          gl_FragColor=vec4(0.,0.,0.,.62*fade*exp(-dot(q,q)*.84));
+        }`
+    }));
+    shadow.rotation.x=-Math.PI/2;shadow.position.set(0,.36,.22);group.add(shadow);
+  }
   let disposed=false,avatar=null,compact=null,websiteBox=null;
   // Cards saved with ivory or cobalt paper keep the text back they were made with.
-  const portraitFace=!['ivory','cobalt'].includes(author.backStyle),face=portraitFace?faceProfile(author,author.english===true):null,qr=portraitFace?qrRows(author.profileUrl):null;
+  const face=portraitFace?faceProfile(author,author.english===true):null,qr=portraitFace?qrRows(author.profileUrl):null;
   let figure=null;
   // Ink is the one dark paper new cards use; ivory and cobalt are kept for cards saved with them.
   const palettes={ivory:['#ebe6dc','#29282a','#735b37','#67635d'],cobalt:['#15264b','#eef2fa','#bfcee8','#b6c1d8'],ink:['#10151b','#e9e6de','#e6c98e','#b7b8bd']};
@@ -75,8 +102,12 @@ export function createCardBack(core, group, author, wake) {
     next();
   }else if(author.avatarUrl){avatar=new Image();avatar.onload=()=>{if(!disposed)draw();};avatar.onerror=()=>{avatar=null;};avatar.src=author.avatarUrl;}
   document.fonts?.ready.then(()=>{if(!disposed)draw();});
-  return {mesh,resize,update(angle){uniforms.uSheen.value=.55+.35*Math.cos(angle);},
+  return {mesh,resize,update(angle){
+      uniforms.uSheen.value=portraitFace ? .61+2.2*Math.sin(angle) : .55+.35*Math.cos(angle);
+    },
     websiteHit(ray){if(!websiteBox||ray.direction.y<=0)return false;const t=(y-ray.origin.y)/ray.direction.y;if(t<0)return false;const px=(.5-(ray.origin.x+t*ray.direction.x)/w)*1280,py=(.5+(ray.origin.z+t*ray.direction.z)/d)*810;return px>=websiteBox.x&&px<=websiteBox.x+websiteBox.w&&py>=websiteBox.y&&py<=websiteBox.y+websiteBox.h;},
-    dispose(){disposed=true;if(avatar){avatar.onload=avatar.onerror=null;avatar.src='';}group.remove(mesh);geometry.dispose();material.dispose();texture.dispose();}
+    dispose(){disposed=true;if(avatar){avatar.onload=avatar.onerror=null;avatar.src='';}
+      if(shadow){group.remove(shadow);shadow.geometry.dispose();shadow.material.dispose();}
+      group.remove(mesh);geometry.dispose();material.dispose();texture.dispose();}
   };
 }

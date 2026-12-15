@@ -135,15 +135,13 @@ test('a card opens on its portrait side until the viewer turns it over',()=>{
   assert.match(controller,/portraitFirst:portraitFirst\(data\.author\)/);assert.match(controller,/view=cityView\(payload,data\.works,data\.author\)/);
   // Without a 3D card there is no portrait side to look at: the fallback shows the works and their list.
   assert.match(controller,/function fallback\(\)\{failed=true;view\.face='front';/);
-  // The works-side entrance waits for the first look, and the portrait side is presented square on.
+  // The works-side entrance waits for the first look.
   assert.match(player,/var introPending=portraitFirst&&!saved&&!!options\.autoplay&&options\.face==='back';/);
   // The two camera positions are far apart, so the entrance is reached through a soft cut, never a turn or a jump.
   assert.match(player,/if\(intro\)\{flip=null;dip=\{out:true,k:0\};wake\(\);return;\}/);assert.match(player,/if\(dip\.out\)\{rotation\.yaw=[^;]+;rotation\.pitch=0;tt=0;playing=true;dip=\{out:false,k:0\};\}/);
   assert.doesNotMatch(player,/flip\.intro/);assert.match(player,/function settle\(\)\{if\(dip\)\{dip=null;canvas\.style\.opacity='';\}/,'Touching the card ends the cut at once');
   // Works already seen by dragging the card over are not introduced again later.
   assert.match(player,/if\(next!==facing\)\{facing=next;if\(next==='front'\)introPending=false;/);
-  assert.match(player,/var straight=portraitFirst&&\(saved\?saved\.straight===true:options\.face==='back'\);/);
-  assert.match(player,/function straightPitch\(\)\{[^}]*U\.track\(P\?C\.CAM\.phiP:C\.CAM\.phi,END\)-Math\.PI\/2;\}/);
   // Cards saved with ivory or cobalt paper keep the text back they were made with.
   assert.match(back,/const portraitFace=!\['ivory','cobalt'\]\.includes\(author\.backStyle\)/);
   assert.match(back,/const sources=\[author\.portraitUrl,author\.avatarUrl\]\.filter\(Boolean\)/);

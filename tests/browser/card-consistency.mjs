@@ -2,12 +2,30 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const out = process.env.CARD_CONSISTENCY_EVIDENCE || '.preview/card-consistency';
 await mkdir(out, { recursive: true });
 const server = spawn(process.execPath, ['diagnostics/feed-card-stats-preview.mjs'], { stdio: ['ignore', 'pipe', 'pipe'] });
 let browser;
 const results = [], errors = [];
+// Read the displayed pixels after perspective, lighting and compositing.
+async function displayedQR(page, frame, name, expected) {
+  const png = await frame.locator('#stage').screenshot({path: out + '/' + name + '.png', animations:'disabled'});
+  await page.addScriptTag({path:'node_modules/jsqr/dist/jsQR.js'});
+  const url = await page.evaluate(async data => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const image = ctx.getImageData(0, 0, img.width, img.height);
+    return window.jsQR(image.data, image.width, image.height)?.data;
+  }, png.toString('base64'));
+  assert.equal(url, expected, name + ' displayed QR');
+}
 try {
   const base = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Fixture timeout')), 15000);
@@ -15,7 +33,7 @@ try {
     server.stdout.on('data', data => { const match = String(data).match(/Owner: (http:\/\/127\.0\.0\.1:\d+)/); if (match) { clearTimeout(timer); resolve(match[1]); } });
     server.stderr.on('data', data => process.stderr.write(data));
   });
-  browser = await chromium.launch({ channel: 'chrome', headless: true });
+  browser = process.env.CARD_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: 'chrome', headless: true });
   const owner = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   await owner.request.get(base + '/__qa/owner');
   const state = await (await owner.request.get(base + '/__qa/state')).json();
@@ -38,18 +56,48 @@ try {
   await page.screenshot({ path: out + '/creation-desktop.png', fullPage: true });
   await page.locator('#card-profile button[type=submit]').click();
   await page.locator('#gallery-frame[data-gallery-handshake=rendered]').waitFor();
-  let frame = page.frames().find(f => f.url().includes('/lit-city/'));
+  let frame = page.frameLocator('#gallery-frame');
   assert.match(await frame.locator('#flip').innerText(), /看作品/);
   assert.equal(await frame.locator('#edition').innerText(), '');
+  const previewFrame = await page.locator('#gallery-frame').elementHandle();
   await page.locator('#save-card').click();
   await page.waitForURL(/#\/card\/.+saved=1/);
+  await page.waitForFunction(previous => !previous.isConnected, previewFrame);
   const current = (await (await owner.request.get(base + '/api/cards/me')).json()).card;
   assert.equal(current.template, 'city'); assert.equal(current.backStyle, 'ink');
   assert.equal(current.signature, '作品比简历诚实。');
   assert.equal(current.portraitUrl, (await portrait.json()).user.portraitUrl);
   results.push('Creation → preview → save retains portrait, signature, one default design and works');
   await page.locator('#gallery-frame[data-gallery-handshake=rendered]').waitFor();
+  await frame.locator('canvas.portrait-rest').waitFor();
   await page.screenshot({ path: out + '/saved-desktop.png', fullPage: true });
+  assert.equal(await frame.locator('#canvas').evaluate(c=>getComputedStyle(c).animationName), 'none');
+  await displayedQR(page,frame,'saved-tilt',base+current.profileUrl);
+  results.push('Tilted desktop QR decodes with reduced motion and no idle animation');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const stage = frame.locator('#stage');
+  const bounds = await stage.boundingBox();
+  const move = x => page.mouse.move(bounds.x + x * bounds.width, bounds.y + bounds.height / 2);
+  async function hoverShot(x,name) {
+    await move(x);
+    await stage.evaluate(() => new Promise(resolve => {
+      let n = 18;
+      function tick(){if(--n)requestAnimationFrame(tick);else resolve();}
+      tick();
+    }));
+    return stage.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
+  }
+  const left = await hoverShot(.16,'hover-left'), right = await hoverShot(.84,'hover-right');
+  assert(!left.equals(right), 'hover moves the portrait');
+  await page.mouse.down();
+  await move(.45);
+  await page.mouse.up();
+  await frame.locator('canvas[data-face=front]').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await frame.locator('#flip').click();
+  await frame.locator('canvas[data-face=back].portrait-rest').waitFor();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  results.push('Hover changes the image, dragging flips without opening a work, the flip button restores the portrait');
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
     for (const [name, route] of [['profile', '/author/' + state.user.id], ['workspace', '/cards']]) {
@@ -77,13 +125,13 @@ try {
   }, current);
   assert.equal(exportedQR, qr);
   results.push('Exported PNG QR and miniature QR decode to the same stable account works entry');
-  const visitor = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const visitor = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const publicPage = await visitor.newPage(); publicPage.on('pageerror', e => errors.push(e.message));
   await publicPage.goto(qr);
   assert.equal(new URL(publicPage.url()).pathname, '/c/' + current.id);
   assert.equal(new URL(publicPage.url()).searchParams.get('view'), 'works');
   await publicPage.locator('#public-gallery-frame[data-gallery-handshake=rendered]').waitFor();
-  frame = publicPage.frames().find(f => f.url().includes('/lit-city/'));
+  frame = publicPage.frameLocator('#public-gallery-frame');
   assert.match(await frame.locator('#flip').innerText(), /回到正面/);
   assert.equal(await frame.locator('#details').isVisible(), true);
   assert.equal(await publicPage.locator('.public-card-remix').count(), 0);
@@ -95,9 +143,22 @@ try {
   results.push('Actual QR decoded; anonymous scan opens settled works directly and a selected work opens');
   await publicPage.goto(base + '/c/' + current.id);
   await publicPage.locator('#public-gallery-frame[data-gallery-handshake=rendered]').waitFor();
-  frame = publicPage.frames().find(f => f.url().includes('/lit-city/'));
   assert.match(await frame.locator('#flip').innerText(), /看作品/);
   results.push('Ordinary card links still open the portrait front');
+  const canvas = frame.locator('#canvas');
+  await frame.locator('canvas.portrait-rest').waitFor();
+  assert.equal(await canvas.evaluate(c=>getComputedStyle(c).animationName),'portrait-float');
+  await displayedQR(publicPage,frame,'public-mobile',qr);
+  await canvas.press('Escape');
+  await frame.locator('canvas[data-face=back]:not(.portrait-rest)').waitFor();
+  await displayedQR(publicPage,frame,'level-mobile',qr);
+  await publicPage.emulateMedia({reducedMotion:'reduce'});
+  await frame.locator('#flip').click();
+  await frame.locator('canvas[data-face=front]').waitFor();
+  await frame.locator('#flip').click();
+  await frame.locator('canvas[data-face=back].portrait-rest').waitFor();
+  assert.equal(await canvas.evaluate(c=>getComputedStyle(c).animationName),'none');
+  results.push('Public mobile QR decodes on tilt and after Escape, both flip directions honor reduced motion');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/site.html#/cards');
   await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
