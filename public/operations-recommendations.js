@@ -14,6 +14,24 @@ const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
 const options=(entries,value)=>Object.entries(entries).map(([key,text])=>`<option value="${key}" ${value===key?'selected':''}>${text}</option>`).join('');
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
+// The board shows a live ranking. Moving only the rule would be a no-op for
+// adjacent automatic slots with the same rule. Bind just the chosen work.
+export function moveRecommendation(slots,works,from,to){
+  if(from===to||!slots[from]||!slots[to])return null;
+  const source=slots[from],work=works[from];
+  let moved=source;
+  if(!source.pin){
+    if(!work)return {error:'这个位置暂无作品，请先指定作品。'};
+    const existing=slots.findIndex(slot=>slot.pin?.workId===work.id);
+    if(existing!==-1)return {error:'这件作品已在第 '+pad(existing)+' 位设置了展示时段，请先编辑或取消原指定。'};
+    moved={...source,pin:{workId:work.id,start:null,end:null}};
+  }
+  const next=slots.slice();
+  next.splice(from,1);
+  next.splice(to,0,moved);
+  return {slots:next,newPin:!source.pin};
+}
+
 // A native modal makes the background inert, but its last Tab can still
 // leave the document. Treat the same-origin preview as part of the tab order.
 function tabStops(container){
@@ -51,7 +69,7 @@ function cycleFocus(dialog,event){
 }
 
 export function mountRecommendations(root,{api,esc}){
-  let state,config,sample,area='featured',loading,busy=false,epoch=0,pending,drag,chooser;
+  let state,config,sample,area='featured',loading,busy=false,epoch=0,pending,drag,chooser,matched=false;
   const $=selector=>root.querySelector(selector);
   const dirty=()=>state&&!equal(config,state.draft||state.published);
   const post=(action,body,key=crypto.randomUUID())=>api(base+'/'+action,body,key);
@@ -80,7 +98,7 @@ export function mountRecommendations(root,{api,esc}){
         <button class="rec-link" data-rec="titles">恢复默认名称</button>
       </div>
       <div class="rec-summary"><h2 id="rec-heading"></h2><span id="rec-count"></span></div>
-      <p class="help">拖动卡片或用箭头调整顺序。先保留手动指定的作品，再依次按规则选取，每个区域内自动去重。</p>
+      <p class="help">拖动卡片或点箭头，作品会固定在新位置。其他自动位继续更新。点「取消指定」恢复自动排序。</p>
       <div class="rec-grid" aria-labelledby="rec-heading"></div>
       <p class="help rec-foot">浏览量不计作者本人，浏览量和点赞量均为累计值，同分时新发布的作品在前。隐藏、下架、归档或排除推荐的作品不会入选。每个区域至少有 3 件作品才展示。</p>
     </div>
@@ -149,11 +167,12 @@ export function mountRecommendations(root,{api,esc}){
   }
   async function refresh(){
     const seq=++epoch;
+    matched=false;
     $('.rec-grid').setAttribute('aria-busy','true');
     try{
       const data=await post('preview',{config});
       if(seq!==epoch)return;
-      sample=data;
+      sample=data;matched=true;
       board();
     }catch(e){if(seq===epoch)message('预览未更新。'+e.message,true);}
     finally{if(seq===epoch)$('.rec-grid').removeAttribute('aria-busy');}
@@ -184,8 +203,26 @@ export function mountRecommendations(root,{api,esc}){
   }
   function move(from,to){
     const slots=config[area];
-    if(from===to||!slots[from]||!slots[to])return;
-    slots.splice(to,0,slots.splice(from,1)[0]);change();
+    if(busy||from===to||!slots[from]||!slots[to])return;
+    if(!matched&&!slots[from].pin){
+      message('推荐结果尚未更新，请等匹配完成后再移动。',true);return;
+    }
+    const works=sample?.shelves[area];
+    if(!works)return;
+    const result=moveRecommendation(slots,works,from,to);
+    if(result.error){message(result.error,true);return;}
+    const work=works[from];
+    config[area]=result.slots;
+    // Move the visible card immediately, then reconcile with the live ranking.
+    if(result.newPin)sample.pins.push({id:work.id,name:work.name,category:work.category,eligible:true});
+    works.splice(to,0,works.splice(from,1)[0]);
+    change();
+    const target=$('[data-slot="'+to+'"]');
+    const direction=to>from?'forward':'back';
+    (target.querySelector('[data-rec="'+direction+'"]:enabled')||target.querySelector('.rec-cover')).focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+    if(result.newPin)message('已将「'+work.name+'」指定到第 '+pad(to)+' 位，发布后长期展示。可在「编辑指定」中设置时段。');
+    else if(dirty())message('指定作品已移到第 '+pad(to)+' 位，原展示时段保留。');
   }
   const grid=$('.rec-grid');
   grid.addEventListener('dragstart',e=>{

@@ -26,6 +26,28 @@ try{
       assert.equal(await el('.rec-slot').count(),5);
       await page.waitForFunction(()=>document.querySelector('.rec-cover img')?.naturalWidth>0);
       await snap('banner');
+      // All five rules are identical. Verify the displayed works, not just the selects.
+      const slot=i=>el('[data-slot="'+i+'"]');
+      const names=()=>el('.rec-copy strong').allTextContents();
+      const initial=await names();
+      const originalBanner=(await preview.f.api('/api/public/discover?shelf=featured')).works;
+      assert.deepEqual(initial,originalBanner.map(w=>w.name));
+      await slot(1).locator('[data-rec=forward]').click();await ready();
+      assert.deepEqual(await names(),[0,2,1,3,4].map(i=>initial[i]));
+      assert.equal(await el('.rec-tag').count(),1);
+      assert(await slot(2).locator('[data-rec=unpin]').isVisible());
+      assert(await el('[data-rec=save]').isEnabled());
+      await slot(2).locator('[data-rec=back]').click();await ready();
+      assert.deepEqual(await names(),initial);
+      await slot(1).locator('[data-rec=unpin]').click();await ready();
+      assert(await el('[data-rec=save]').isDisabled());
+      if(width>500)await slot(3).locator('.rec-cover img').dragTo(slot(4).locator('.rec-cover img'));
+      else await slot(3).locator('[data-rec=forward]').click();
+      await ready();
+      assert.deepEqual(await names(),[0,1,2,4,3].map(i=>initial[i]));
+      assert.equal(await el('.rec-tag').count(),1);
+      assert(await slot(4).locator('[data-rec=unpin]').isVisible());
+      await snap('banner-moved');
       const original='本周精选',custom='周末 <精选> & 好玩';
       await el('[name=title-zh]').fill(custom);
       await el('[name=title-en]').fill('Editor’s <Picks>');
@@ -38,6 +60,8 @@ try{
       if(width>500)await el('[data-slot="1"] .rec-number').dragTo(el('[data-slot="0"] .rec-number'));
       else await el('[data-slot="1"] [data-rec=back]').click();
       await ready();assert.equal(await el('[data-slot="0"] select').inputValue(),'newest');
+      await slot(0).locator('[data-rec=unpin]').click();await ready();
+      assert.equal(await slot(0).locator('select').inputValue(),'newest');
       await el('[data-slot="1"] .rec-buttons [data-rec=choose]').click();
       await el('#rec-query').fill('像素果园');await el('#rec-search button').click();
       await el('#rec-results button').filter({hasText:'像素果园'}).waitFor();
@@ -53,6 +77,9 @@ try{
       assert.equal((await preview.f.api('/api/public/discover?shelf=featured')).title.zh,original);
       await page.reload();await ready();
       assert.equal(await el('[name=title-zh]').inputValue(),custom);
+      assert.equal((await names())[4],initial[3]);
+      assert(await slot(4).locator('[data-rec=unpin]').isVisible());
+      assert.equal((await preview.f.api('/api/public/discover?shelf=featured')).works[4].id,originalBanner[4].id);
       await el('[data-work-tab=list]').click();
       await el('.work').first().click();await el('#detail .recommend-work').click();
       assert.equal(await el('#rec-position').inputValue(),'auto');
@@ -62,6 +89,7 @@ try{
       const frame=page.frameLocator('#rec-frame');
       await frame.locator('#feed-hero-title').waitFor();
       assert.equal(await frame.locator('#feed-hero-title').textContent(),custom);
+      assert.equal(await frame.locator('.feed-hero-slide').nth(4).getAttribute('data-work-id'),originalBanner[3].id);
       assert.equal(await frame.locator('.feed-shelf--game article').nth(1).getAttribute('data-work-id'),choice);
       await frame.locator('.feed-hero-cover').first().evaluate(img=>img.decode());
       assert.equal(await frame.locator('#shelf-game').textContent(),'游戏');
@@ -111,6 +139,8 @@ try{
       }
       await el('#rec-confirm').click();await page.waitForFunction(()=>document.querySelector('#rec-state').textContent.includes('已发布'));
       assert.equal((await preview.f.api('/api/public/discover?shelf=game')).works[1].id,choice);
+      assert.equal((await preview.f.api('/api/public/discover?shelf=featured')).works[4].id,originalBanner[3].id);
+      assert.equal((await preview.f.api('/api/discover?shelf=featured')).works[4].id,originalBanner[3].id);
       assert.equal(preview.f.count('ft_runtime_config_revisions'),2);
       const web=await preview.f.api('/api/discover?shelf=website');
       assert.equal(web.works[0].name,'微光计时器 25');

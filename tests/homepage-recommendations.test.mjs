@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture,OWNER,OTHER,REVIEWER,handleAPI} from './helpers/router-fixture.mjs';
 import {defaultHomepage,HOME_TITLE} from '../public/homepage-rules.js';
+import {moveRecommendation} from '../public/operations-recommendations.js';
 
 const now=Date.parse('2026-12-14T15:00:00Z'),iso=ms=>new Date(ms).toISOString();
 const base='/api/operations/recommendations';
@@ -29,6 +30,48 @@ const publish=(f,config,expectedRevision=0,options)=>send(f,'publish',{config,ex
 const read=(f,area,signed=false)=>f.api('/api/'+(signed?'':'public/')+'discover?type=works&shelf='+area);
 const ids=works=>works.map(w=>w.id);
 const pin=(w,extra={})=>({workId:w.id,...extra});
+
+test('moving one of five identical likes slots pins just that work through preview, draft and publication',async t=>{
+  const f=setup(t),games=f.seed('game',8),config=defaultHomepage();
+  const initial=(await read(f,'featured')).works;
+  assert.deepEqual(ids(initial),ids(games.slice(0,5)));
+  assert.equal(moveRecommendation(config.featured,initial,1,1),null);
+  assert.equal(moveRecommendation(config.featured,initial,0,-1),null);
+  assert.equal(moveRecommendation(config.featured,initial,4,5),null);
+  const moved=moveRecommendation(config.featured,initial,1,2);
+  assert(moved.newPin);
+  assert.deepEqual(config,defaultHomepage());
+  config.featured=moved.slots;
+  assert.deepEqual(config.featured.filter(s=>s.pin),[{rule:'likes',pin:{workId:initial[1].id,start:null,end:null}}]);
+  assert(config.featured[2].pin);
+  const expected=[0,2,1,3,4].map(i=>games[i].id);
+  assert.deepEqual(ids((await send(f,'preview',{config})).shelves.featured),expected);
+  assert.equal((await send(f,'draft',{config,expectedRevision:0})).status,200);
+  assert.deepEqual((await inspect(f)).draft,config);
+  assert.deepEqual(ids((await read(f,'featured')).works),ids(initial));
+  assert.equal((await publish(f,config,1)).status,200);
+  for(const signed of [false,true])assert.deepEqual(ids((await read(f,'featured',signed)).works),expected);
+  f.likes(games[6],12);
+  assert.deepEqual(ids((await read(f,'featured')).works),[6,0,1,2,3].map(i=>games[i].id));
+  f.likes(games[1],20);
+  assert.deepEqual(ids((await read(f,'featured')).works),[6,0,1,2,3].map(i=>games[i].id));
+  delete config.featured[2].pin;
+  assert.equal((await publish(f,config,2)).status,200);
+  assert.deepEqual(ids((await read(f,'featured')).works),[1,6,0,2,3].map(i=>games[i].id));
+});
+
+test('moving a scheduled choice preserves its pin and rule, duplicate pins and empty slots cannot be moved as new choices',()=>{
+  const {game}=defaultHomepage(),works=game.map((_,i)=>({id:'work-'+i}));
+  const scheduled={rule:'newest',pin:pin(works[2],{start:iso(now+4000),end:iso(now+8000)})};
+  game[6]=scheduled;
+  const moved=moveRecommendation(game,works,6,1);
+  assert.equal(moved.newPin,false);
+  assert.deepEqual(moved.slots[1],scheduled);
+  assert.equal(moved.slots.filter(s=>s.pin).length,1);
+  assert.match(moveRecommendation(game,works,2,0).error,/第 07 位/);
+  assert.match(moveRecommendation(game,[],0,1).error,/暂无作品/);
+  assert.deepEqual(game[6],scheduled);
+});
 
 test('default category order matches hot-v1; pins reserve later positions before automatic selection and stay scoped to home',async t=>{
   const f=setup(t),games=f.seed('game',18),sites=f.seed('website',10);
