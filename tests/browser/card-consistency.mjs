@@ -12,7 +12,7 @@ const results = [], errors = [];
 async function displayedQR(page, frame, name, expected) {
   const png = await frame.locator('#stage').screenshot({path: out + '/' + name + '.png', animations:'disabled'});
   await page.addScriptTag({path:'node_modules/jsqr/dist/jsQR.js'});
-  const url = await page.evaluate(async data => {
+  const code = await page.evaluate(async data => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + data;
     await img.decode();
@@ -22,9 +22,35 @@ async function displayedQR(page, frame, name, expected) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0);
     const image = ctx.getImageData(0, 0, img.width, img.height);
-    return window.jsQR(image.data, image.width, image.height)?.data;
+    const result = window.jsQR(image.data, image.width, image.height);
+    return result && { url: result.data, ...result.location };
   }, png.toString('base64'));
-  assert.equal(url, expected, name + ' displayed QR');
+  assert.equal(code?.url, expected, name + ' displayed QR');
+  const {topLeftCorner:tl,topRightCorner:tr,bottomLeftCorner:bl} = code;
+  assert(Math.abs(tr.y-tl.y)<3 && Math.abs(bl.x-tl.x)<3, name + ' is square to the screen');
+  return {png,tl};
+}
+
+async function previewLight(page, selector, name) {
+  const face = page.locator(selector);
+  const position = () => face.evaluate(el => getComputedStyle(el, '::after').backgroundPosition);
+  const rest = await position();
+  const box = await face.boundingBox();
+  const hover = x => face.hover({position:{x:x*box.width,y:box.height/2}});
+  await hover(.8);
+  assert.equal(await position(), rest, name + ' honors reduced motion');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const shot = async x => {
+    await hover(x);
+    return face.screenshot({path:out+'/'+name+'-'+x+'.png',animations:'disabled'});
+  };
+  const left = await shot(.2), right = await shot(.8);
+  assert(!left.equals(right), name + ' reflects the pointer');
+  assert.equal(await face.evaluate(el=>getComputedStyle(el).transform), 'none');
+  await page.mouse.move(0,0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await position(), rest, name + ' light resets');
+  results.push(name + ' preview reflects the pointer without tilting');
 }
 try {
   const base = await new Promise((resolve, reject) => {
@@ -54,11 +80,15 @@ try {
   await page.locator('[data-face-canvas]').waitFor();
   await page.locator('#card-signature').fill('作品比简历诚实。');
   await page.screenshot({ path: out + '/creation-desktop.png', fullPage: true });
+  await previewLight(page,'.card-face-preview','editor');
   await page.locator('#card-profile button[type=submit]').click();
   await page.locator('#gallery-frame[data-gallery-handshake=rendered]').waitFor();
   let frame = page.frameLocator('#gallery-frame');
   assert.match(await frame.locator('#flip').innerText(), /看作品/);
   assert.equal(await frame.locator('#edition').innerText(), '');
+  await frame.locator('canvas.portrait-rest').waitFor();
+  const previous = (await (await owner.request.get(base + '/api/cards/me')).json()).card;
+  await displayedQR(page,frame,'preview-level',base+previous.profileUrl);
   const previewFrame = await page.locator('#gallery-frame').elementHandle();
   await page.locator('#save-card').click();
   await page.waitForURL(/#\/card\/.+saved=1/);
@@ -72,8 +102,8 @@ try {
   await frame.locator('canvas.portrait-rest').waitFor();
   await page.screenshot({ path: out + '/saved-desktop.png', fullPage: true });
   assert.equal(await frame.locator('#canvas').evaluate(c=>getComputedStyle(c).animationName), 'none');
-  await displayedQR(page,frame,'saved-tilt',base+current.profileUrl);
-  results.push('Tilted desktop QR decodes with reduced motion and no idle animation');
+  await displayedQR(page,frame,'saved-level',base+current.profileUrl);
+  results.push('Level desktop QR decodes with reduced motion and no idle animation');
   await page.emulateMedia({reducedMotion:'no-preference'});
   const stage = frame.locator('#stage');
   const bounds = await stage.boundingBox();
@@ -85,10 +115,11 @@ try {
       function tick(){if(--n)requestAnimationFrame(tick);else resolve();}
       tick();
     }));
-    return stage.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
+    return displayedQR(page,frame,name,base+current.profileUrl);
   }
   const left = await hoverShot(.16,'hover-left'), right = await hoverShot(.84,'hover-right');
-  assert(!left.equals(right), 'hover moves the portrait');
+  assert(!left.png.equals(right.png), 'hover moves the reflection');
+  assert(Math.abs(left.tl.x-right.tl.x)<2 && Math.abs(left.tl.y-right.tl.y)<2, 'hover keeps the QR in place');
   await page.mouse.down();
   await move(.45);
   await page.mouse.up();
@@ -97,6 +128,7 @@ try {
   await frame.locator('#flip').click();
   await frame.locator('canvas[data-face=back].portrait-rest').waitFor();
   await page.emulateMedia({reducedMotion:'reduce'});
+  await displayedQR(page,frame,'return-level',base+current.profileUrl);
   results.push('Hover changes the image, dragging flips without opening a work, the flip button restores the portrait');
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
@@ -109,6 +141,7 @@ try {
       assert.equal(overflow, false, name + ' overflow at ' + width);
       await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
       if(name === 'profile' && width === 1440) await page.locator('.creator-home-card').screenshot({path: out + '/profile-card-desktop.png'});
+      if(width === 1440) await previewLight(page,'.creator-card-face',name);
       results.push(`${name} ${width}px: portrait front, no old work-cover miniature, no overflow`);
     }
   }
@@ -158,7 +191,7 @@ try {
   await frame.locator('#flip').click();
   await frame.locator('canvas[data-face=back].portrait-rest').waitFor();
   assert.equal(await canvas.evaluate(c=>getComputedStyle(c).animationName),'none');
-  results.push('Public mobile QR decodes on tilt and after Escape, both flip directions honor reduced motion');
+  results.push('Public mobile portrait is square and scannable on open and after Escape, both flip directions honor reduced motion');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/site.html#/cards');
   await page.locator('[data-card-face-preview][data-portrait-ready=true]').waitFor();
@@ -177,6 +210,24 @@ try {
   assert.match(await page.locator('.card-workspace-heading').innerText(), /Cards/);
   assert(!/Lit city/.test(await page.locator('main').innerText()));
   results.push('English workspace uses the same face and neutral card labels');
+  // The profile thumbnail should pick up new counters without leaving the page.
+  await page.clock.install();
+  await page.goto(base + '/site.html#/author/' + state.user.id);
+  const miniature = page.locator('[data-card-face-preview][data-portrait-ready=true]');
+  await miniature.waitFor();
+  const original = await miniature.evaluate(c => c.toDataURL());
+  const endpoint = base + '/api/cards/' + current.id;
+  await page.route(endpoint, async route => {
+    const response = await route.fetch(), json = await response.json();
+    json.card.stats.plays += 10;
+    await route.fulfill({ response, json });
+  });
+  await page.clock.fastForward(61000);
+  const refreshed = page.waitForResponse(endpoint);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  assert((await refreshed).ok());
+  await page.waitForFunction(old => document.querySelector('[data-card-face-preview]').toDataURL() !== old, original);
+  results.push('Returning to the profile refreshes the displayed stats in place with simulated new plays');
   assert.deepEqual(errors, []);
   await writeFile(out + '/report.json', JSON.stringify({ results, errors, localFixture: true, realDevice: false, realAI: false }, null, 2));
   console.log(JSON.stringify({ results, errors }, null, 2));

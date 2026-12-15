@@ -94,7 +94,7 @@ try{
     assert.equal(await page.locator('[data-candidate-use]').evaluate(el=>{
       const rect=el.getBoundingClientRect();return el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
     }),true,'the focused acceptance button must not be covered by the next-step bar');
-    assert.match(await page.locator('.card-face-status').innerText(),locale==='en'?/save the portrait/:/保存形象/);
+    assert.equal(await page.locator('.card-face-status').innerText(),locale==='en'?'Save or cancel your portrait changes to continue.':'请先保存或取消这次形象调整。');
     await page.locator('#card-signature').fill('Keep my chosen portrait');await page.locator('#card-signature').press('Enter');
     assert.equal(new URL(page.url()).hash,'#/cards/me/template','Enter must not bypass the choice');
     if(width<640){
@@ -139,7 +139,7 @@ try{
           :route.abort(),{times:1});
         await page.goto('about:blank');await visit();await choose();
         assert.equal(await page.locator('[data-portrait-ai]').isDisabled(),true);
-        assert.match(await page.locator('[data-portrait-availability]').innerText(),exhausted?/次数用完/:/暂不可用/);
+        assert.equal(await page.locator('[data-portrait-availability]').innerText(),exhausted?'今天的 AI 次数已用完。':'AI 卡通暂不可用。');
         assert.equal(await page.locator('[data-candidate-use]').isEnabled(),true,'local processing survives quota or capabilities failure');
       }
       assert.equal(modelCalls.length,before);

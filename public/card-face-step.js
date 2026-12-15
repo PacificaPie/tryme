@@ -3,6 +3,7 @@
 import { t, registerMessages } from './i18n.js';
 import { cleanCardFace } from './lit-city/data.js';
 import { drawPortraitFace, faceProfile, initialPortrait, qrRows } from './lit-city/portrait-face.js';
+import { mountPortraitLight } from './lit-city/portrait-light.js';
 import { portraitFileError, preparePortrait, shrinkPhoto, tonePortraitCanvas, portraitCanvasBlob } from './portrait-prep.js';
 
 registerMessages({
@@ -56,6 +57,7 @@ export function cardFaceStepMarkup({signature='',person=''}={}){
 
 export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>true,onUser=()=>{},notify=()=>{}}){
   const q=selector=>root.querySelector(selector),canvas=q('[data-face-canvas]'),status=q('.card-face-status'),file=q('[data-portrait-file]');
+  const removeLight=mountPortraitLight(canvas);
   const signature=q('#card-signature'),candidateBar=q('.card-face-candidate'),consent=q('.card-face-consent'),consentBox=q('[data-portrait-consent]');
   const uploadButton=q('[data-portrait-upload]'),aiButton=q('[data-portrait-ai]'),localButton=q('[data-portrait-local]'),removeButton=q('[data-portrait-remove]');
   const adjust=q('.card-face-adjust'),brightness=q('[data-portrait-brightness]'),contrast=q('[data-portrait-contrast]'),background=q('[data-portrait-background]');
@@ -180,6 +182,6 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
       return true;
     },
     update(next){person={...person,...next};loadFigure();controls();repaint();},
-    dispose(){disposed=true;clearCandidate();observer?.disconnect();if(frame)cancelAnimationFrame(frame);},
+    dispose(){disposed=true;removeLight();clearCandidate();observer?.disconnect();if(frame)cancelAnimationFrame(frame);},
   };
 }
