@@ -735,7 +735,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 /* A larger tap area without a larger row. */
 @media(pointer:coarse){.feed-grid .tile-head .work-actions button{position:relative;min-width:0;min-height:24px}.feed-grid .tile-head .work-actions button::after{content:"";position:absolute;inset:-10px -6px}}
 
-/* Feed front page: 本周最受欢迎 turns one work at a time, then one sideways row per category. */
+/* Feed front page: 本周精选 turns one work at a time, then one sideways row per category. */
 .feed-shelves:empty{display:none}
 /* Every page of the Feed (the front page and the pages behind 看全部) wears the card's dot matrix: dust behind
    it, a halo round a work, a city at its foot; feed-dots.js draws them. The page is its own layer, so the dust
@@ -750,14 +750,16 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
    three px square, so the cells read as dots with a gap between them, as on the card. */
 .feed-hero-ground,.work-halo,.feed-city canvas{max-width:none;image-rendering:pixelated;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);mask-image:linear-gradient(90deg,#000 calc(var(--cell) - 1px),#0000 0),linear-gradient(#000 calc(var(--cell) - 1px),#0000 0);-webkit-mask-size:var(--cell) var(--cell);mask-size:var(--cell) var(--cell);-webkit-mask-composite:source-in;mask-composite:intersect}
 
-/* 本周最受欢迎: the cover (or its preview video) is shown whole, at the banner's height, at the right, and
+/* 本周精选: the cover (or its preview video) is shown whole, at the banner's height, at the right, and
    keeps its own colours. At its left edge it turns, cell by cell, into its own dots, black and white as on the
    card; left of that the same picture goes on mirrored, out of focus and fainter, still as dots. A near-black
    veil on the left carries the words; a lighter one along the bottom carries the small covers of the other works. */
 .feed-hero{margin:4px 0 60px}
 .feed-hero-frame{position:relative;border-radius:28px;overflow:hidden;background:var(--hero-ink);isolation:isolate}
 .feed-hero-label{position:absolute;z-index:3;left:56px;top:40px;margin:0;display:flex;align-items:center;gap:11px;font-size:13px;line-height:1;font-weight:600;letter-spacing:.14em;color:#ffffffc2;pointer-events:none}
-.feed-hero-label::before{content:"";width:7px;height:7px;border-radius:50%;background:#e23a2e;box-shadow:0 0 0 4px #e23a2e33}
+.feed-hero-label{max-width:calc(100% - 112px)}
+.feed-hero-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed-hero-label::before{flex:none;content:"";width:7px;height:7px;border-radius:50%;background:#e23a2e;box-shadow:0 0 0 4px #e23a2e33}
 .feed-hero-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .feed-hero-track::-webkit-scrollbar{display:none}
 .feed-hero-slide{position:relative;flex:0 0 100%;aspect-ratio:2.36;min-height:440px;max-height:560px;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;color:#fff;background:var(--hero-ink)}
@@ -817,7 +819,7 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 @media(max-width:720px){
   .feed-hero{margin:0 0 36px}
   .feed-hero-frame{border-radius:22px}
-  .feed-hero-label{left:20px;top:20px;font-size:12px}
+  .feed-hero-label{max-width:calc(100% - 40px);left:20px;top:20px;font-size:12px}
   .feed-hero-slide{aspect-ratio:4/5;min-height:420px;max-height:560px}
   .feed-hero-cover,.feed-hero-video{left:0;width:100%;object-fit:cover}
   .feed-hero-curtain,.feed-hero-ground{display:none}

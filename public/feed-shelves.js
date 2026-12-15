@@ -1,16 +1,18 @@
-import { t, registerMessages } from './i18n.js';
+import {HOME_TITLE,HOME_AREAS} from './homepage-rules.js';
+import { t, registerMessages, getLocale } from './i18n.js';
 import { WORK_CATEGORIES } from './work-categories.js';
+import './discovery-messages.js';
 import { mountFeedImpressions } from './feed-impressions.js';
 import { mountBannerDots } from './feed-dots.js';
 import { loadingMark } from './empty-state.js';
 
-registerMessages({ '本周最受欢迎': 'Popular this week', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
+registerMessages({ '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
 
-// The Feed's front page: the most liked works turn one at a time under 本周最受欢迎, then one
+// The Feed's front page: published picks turn one at a time under the configured title, then one
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
 // this (no category, recommended order, no search, not following, not 看全部).
 const ORDER = ['game', 'website'];
-const FEATURED = 5, MIN_HERO = 3, ROW = 8, MIN_ROW = 3, TURN = 4000;
+const FEATURED = HOME_AREAS.featured, MIN_HERO = 3, ROW = HOME_AREAS.game, MIN_ROW = 3, TURN = 4000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
 
@@ -43,9 +45,12 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     if (disposed) return;
     const state=JSON.stringify([data,slow,failures,[...reading]]);if(state===renderedState)return;renderedState=state;
     const slides = (data.featured||[]).slice(0, FEATURED);
-    const dots = slides.length > 1 ? `<div class="feed-hero-dots" role="group" aria-label="${esc(t('本周最受欢迎'))}">${slides.map((work, index) => `<button type="button" data-hero-dot="${index}" aria-label="${esc(t('第 {index} 件，共 {total} 件', { index: index + 1, total: slides.length }))}" aria-current="${index === 0}"></button>`).join('')}</div>` : '';
+    const locale = getLocale()==='en'?'en':'zh';
+    const title = esc(data.title?.[locale] || HOME_TITLE[locale]);
+    const bannerSort = data.bannerSort==='recommended'?'recommended':'likes';
+    const dots = slides.length > 1 ? `<div class="feed-hero-dots" role="group" aria-label="${title}">${slides.map((work, index) => `<button type="button" data-hero-dot="${index}" aria-label="${esc(t('第 {index} 件，共 {total} 件', { index: index + 1, total: slides.length }))}" aria-current="${index === 0}"></button>`).join('')}</div>` : '';
     // The name of the list sits on the banner itself, above the words of whichever work is showing.
-    const featured = slides.length >= MIN_HERO ? `<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label">${t('本周最受欢迎')}</h2>${dots}${slides.length > 1 ? `<div class="feed-hero-thumbs" role="group" aria-label="${esc(t('本周最受欢迎'))}"></div>` : ''}<div class="feed-hero-track" data-feed-sort="likes">${slides.map((work, index) => workHero(work, index)).join('')}</div></div></section>` : '';
+    const featured = slides.length >= MIN_HERO ? `<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label"><span>${title}</span></h2>${dots}${slides.length > 1 ? `<div class="feed-hero-thumbs" role="group" aria-label="${title}"></div>` : ''}<div class="feed-hero-track" data-feed-sort="${bannerSort}">${slides.map((work, index) => workHero(work, index)).join('')}</div></div></section>` : '';
     const rowHTML = {};
     ORDER.forEach(id => {
       const works = data.rows[id] || [];
@@ -194,7 +199,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     const requestedAt = performance.now(), current = ++version;
     controller?.abort(); controller = new AbortController();
     clearTimeout(slowTimer);clearTimeout(deadline);slow=false;failures=false;
-    const prior=availableData||cache.get(key),data={featured:prior?.featured??null,rows:{game:prior?.rows.game??null,website:prior?.rows.website??null}};
+    const prior=availableData||cache.get(key),data={title:prior?.title,bannerSort:prior?.bannerSort,featured:prior?.featured??null,rows:{game:prior?.rows.game??null,website:prior?.rows.website??null}};
     availableData=data;reading=new Set(['featured',...ORDER]);
     const active=()=>!disposed&&current===version;
     const draw=()=>{if(!active()||renderQueued)return;renderQueued=true;queueMicrotask(()=>{renderQueued=false;if(active())render(data);});};
@@ -204,7 +209,11 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     deadline=setTimeout(()=>{if(active())controller.abort();},15000);
     const read=async(id,params)=>{
       let works;
-      try{const response=await api(base+new URLSearchParams({...params,type:'works'}),{signal:controller.signal});works=(response.items||response.works||[]).filter(work=>work.type!=='card');}
+      try{
+        const response=await api(base+new URLSearchParams({...params,type:'works',shelf:id}),{signal:controller.signal});
+        works=(response.items||response.works||[]).filter(work=>work.type!=='card');
+        if(id==='featured'){data.title=response.title;data.bannerSort=response.sort;}
+      }
       catch{if(!active())return;failures=true;works=id==='featured'?(prior?.featured||[]):(prior?.rows[id]||[]);}
       if(!active())return;
       if(!guest)works.forEach(work=>syncSocial(work,requestedAt));

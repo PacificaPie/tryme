@@ -9,10 +9,10 @@ export function createI18n({ storage = () => globalThis.localStorage, events = (
   const messages = new Map();
   try { const saved = storage()?.getItem(LOCALE_STORAGE_KEY); if (supported(saved)) locale = saved; } catch { /* Private browsing can deny storage. */ }
   const getLocale = () => locale;
-  function setLocale(next) {
+  function setLocale(next, { persist = true } = {}) {
     if (!supported(next)) return locale;
     const changed = next !== locale; locale = next;
-    try { storage()?.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* The current page still changes language. */ }
+    if (persist) try { storage()?.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* The current page still changes language. */ }
     if (changed) {
       const target = events();
       if (target?.dispatchEvent) target.dispatchEvent(new CustomEvent(LOCALE_CHANGE_EVENT, { detail: { locale } }));

@@ -60,13 +60,13 @@ test('shelves are the Feed front page only: any category, search, order, followi
   for(const change of [{category:'game'},{q:'rain'},{sort:'newest'},{following:'1'},{type:'cards'},{view:'all'}])assert.equal(isShelfView({...base,...change}),false,JSON.stringify(change));
 });
 
-test('本周最受欢迎 turns through the five most liked, then one row per category with 看全部',async()=>{
+test('本周精选 turns through the five most liked, then one row per category with 看全部',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',2),website:works('web',8),other:works('fun',8)});
   f.panel.update(base);await settle();
   assert.equal(f.calls.length,3,'Most liked, 游戏 and 网站灵感');assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
   assert(f.calls.some(url=>/sort=likes/.test(url)&&/limit=5/.test(url)));
   const html=f.target.innerHTML;
-  assert.match(html,/本周最受欢迎/);assert.equal((html.match(/data-hero="hot-/g)||[]).length,5);assert.equal((html.match(/data-hero-dot=/g)||[]).length,5);
+  assert.match(html,/本周精选/);assert.equal((html.match(/data-hero="hot-/g)||[]).length,5);assert.equal((html.match(/data-hero-dot=/g)||[]).length,5);
   assert.match(html,/class="feed-hero-track" data-feed-sort="likes"/,'Slides are counted under their own ranking');
   assert.match(html,/data-shelf-category="website"/);assert.doesNotMatch(html,/data-shelf-category="game"/,'A category with fewer than three works gets no row');
   assert.doesNotMatch(html,/data-shelf-category="other"/,'趣味互动 has no row');assert(!f.calls.some(url=>/category=other/.test(url)));
@@ -107,7 +107,7 @@ test('shelf impressions use their actual ranking and stop on hide, replacement a
   f.panel.dispose();assert(f.observed.every(observer=>observer.disposed));assert.equal(f.target.listeners.length,0);
 });
 
-test('本周最受欢迎 needs three works; with fewer it is left out and the rows still show',async()=>{
+test('本周精选 needs three works; with fewer it is left out and the rows still show',async()=>{
   const f=mount({featured:works('hot',2),game:works('game',3)});
   f.panel.update(base);await settle();
   assert.doesNotMatch(f.target.innerHTML,/feed-hero/);assert.match(f.target.innerHTML,/data-shelf-category="game"/);
@@ -133,7 +133,7 @@ test('the banner names itself, tells each slide its place, and a row\'s title (w
   panel.update(base);await settle();
   const html=target.innerHTML;
   assert.deepEqual(places,[['hot-0',0],['hot-1',1],['hot-2',2],['hot-3',3],['hot-4',4]]);
-  assert.match(html,/<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label">本周最受欢迎<\/h2>/);
+  assert.match(html,/<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label"><span>本周精选<\/span><\/h2>/);
   assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
   for(const id of ['game','website']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
@@ -153,14 +153,14 @@ test('the banner names itself, tells each slide its place, and a row\'s title (w
 test('the banner shows the cover whole at its right, under a dark veil that carries the words',async()=>{
   const {readFileSync}=await import('node:fs');
   const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
-  const module=read('feed-shelves.js'),styles=read('surface.css'),site=read('site.js');
+  const module=read('feed-shelves.js'),styles=read('surface.css'),site=read('work-tiles.js');
   assert.doesNotMatch(module,/getImageData|willReadFrequently|--t[hsl]\b/,'The shelves read no picture themselves; what does is feed-dots.js');
   const block=styles.slice(styles.indexOf('/* Feed front page:'));
   assert.doesNotMatch(block,/--t[hsl]\b|hsl\(var\(/,'The banner is not washed in a colour taken from the cover');
   assert.match(block,/\.feed-hero-art\{position:absolute;inset:0;display:block\}/);
   // Whole: as tall as the banner and as wide as its own shape makes it. It used to fill the banner and lose its top and bottom.
   assert.match(block,/\.feed-hero-cover,\.feed-hero-video\{position:absolute;top:0;right:0;height:100%;width:auto;max-width:100%;object-fit:contain\}/);
-  const hero=site.slice(site.indexOf('function workHero('),site.indexOf('function workImage('));
+  const hero=site.slice(site.indexOf('function workHero('),site.indexOf('return {workTile,workHero,workHref}'));
   assert.match(hero,/<img class="feed-hero-cover" src="\$\{esc\(src\)\}" alt="" \$\{index\?'loading="lazy"':'fetchpriority="high"'\}>/,'The first slide is what the page opens on; the rest load when they are needed');
   assert.match(hero,/function workHero\(work,index=0\)\{/);
   assert.match(hero,/<div class="feed-hero-foot"><a class="feed-hero-play" href="\$\{esc\(href\)\}">\$\{t\(playWording\(work\.category\)\.start\)\} <span aria-hidden="true">→<\/span><\/a>\$\{feedStats\(work\)\}<\/div>/);
@@ -197,7 +197,7 @@ test('the banner shows the cover whole at its right, under a dark veil that carr
 test('a work lights up in its own colour: a ring and a halo, no fixed accent, and room for both in a row that scrolls',async()=>{
   const {readFileSync}=await import('node:fs');
   const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
-  const styles=read('surface.css'),site=read('site.js'),dots=read('feed-dots.js');
+  const styles=read('surface.css'),site=read('work-tiles.js'),dots=read('feed-dots.js');
   const block=styles.slice(styles.indexOf('/* Feed front page:'));
   // The ring takes --light, which feed-dots.js sets from the work's own cover; until then, and for a grey cover, it is bone.
   assert.match(block,/\.feed-dots \.feed-grid \.work-tile:hover \.cover,\.feed-dots \.feed-grid \.work-tile:focus-within \.cover\{transform:none;outline-color:#0000;box-shadow:0 0 0 1\.5px rgb\(var\(--light,var\(--dot\)\)\),0 0 30px -6px rgb\(var\(--light,var\(--dot\)\) \/ var\(--glow\)\)\}/);
