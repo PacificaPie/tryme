@@ -6,7 +6,7 @@
 // pins the numbers to those sources. Do not add a rule here that the code does
 // not enforce, or promise a feature the platform does not have.
 import { t, getLocale, registerMessages } from './i18n.js';
-import { HTML_MAX_BYTES, uploadMaxBytes, repositoryMaxBytes } from './import-status.js';
+import { uploadMaxBytes, repositoryMaxBytes } from './import-status.js';
 import { SAVE_MAX_BYTES } from './game-save-rules.js';
 import { NAME_MAX } from './publication-fields.js';
 import { AGENT_HANDOFF } from './agent-handoff-rules.js';
@@ -200,6 +200,7 @@ ${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML �
 ${f.command}
 
 把方括号连同里面的内容一起换掉；没有封面就删掉最后一个 -F。封面是 JPEG 或 WebP 时，把 cover.png 和 type 一起改成 cover.jpg、image/jpeg 或 cover.webp、image/webp；type 要和图片的真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
+- 文件大时上传要几分钟甚至更久：给这条命令留足运行时间，等它返回再继续，不要中途打断。
 - 返回 "ok":true 就是传好了，把结果告诉我。返回 error 时按 message 改好再传，同一个码可以再试。
 - 这个码 ${f.codeHours} 小时内有效，传成功一次就失效。不要把它写进项目文件或提交到仓库。
 
@@ -232,6 +233,7 @@ ${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'R
 ${f.command}
 
 Replace each [placeholder], brackets included; if there is no cover, delete the last -F. For a JPEG or WebP cover, change cover.png and the type together to cover.jpg and image/jpeg, or cover.webp and image/webp; the type must match the real format of the image. Text goes in with --form-string, so a value starting with @ or < is never read as a file.
+- A large file takes minutes to upload, sometimes longer: give this command enough time to run, wait for it to return, and do not interrupt it.
 - "ok":true means it is uploaded; tell me the result. If it returns an error, fix what its messageEn says and upload again; the same code can be tried again.
 - This code is valid for ${f.codeHours} hours and stops working after one successful upload. Do not write it into project files or commit it to a repository.
 
@@ -382,15 +384,18 @@ export function publishPrompt(source, locale = getLocale()) {
 
 // The prompt an Agent runs on the creator's computer: the packing rules of the
 // HTML prompt plus one curl command that uploads to this site with a one-time code.
-// The limit is the server's own 16 MB, never the larger live upload cap.
+// The limit is the page's own live upload limit (16 MB until large uploads are known
+// to be on): the server accepts from an Agent exactly what this page may then publish.
 export function agentPublishPrompt({ code, origin }, locale = getLocale()) {
   const base = new URL(origin), en = locale === 'en';
-  const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`, '-F "file=@index.html;type=text/html"',
+  // The texts go first: the server checks them before it takes the file, so a wrong one costs no upload.
+  // The cover goes last, so leaving it out is deleting the last -F.
+  const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`,
     ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', '[game or website]']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', '[game 或 website]']])
-      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "cover=@cover.png;type=image/png"'].join(' ');
+      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "file=@index.html;type=text/html"', '-F "cover=@cover.png;type=image/png"'].join(' ');
   return (prompts.agent[en ? 'en' : 'zh-CN'])({
     ...PROMPT_FACTS, host: base.host, command, nameMax: NAME_MAX, descWords: 40, codeHours: AGENT_HANDOFF.codeHours,
-    limit: `${Math.floor(HTML_MAX_BYTES / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,
+    limit: `${Math.floor(uploadMaxBytes() / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,
     cover_size: `${CAPTURE_SIZE.width}×${CAPTURE_SIZE.height}`, categories: PICKABLE_CATEGORIES.map(category => category.id),
     units: en ? '1 MB is 1,000,000 bytes.' : '1 MB 按 1,000,000 字节算。',
   });

@@ -187,10 +187,10 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       const zh=locale==='zh-CN',text=agentPublishPrompt({code,origin},locale),html=publishPrompt('html',locale);
       // Packing rules, sandbox and self-check are the HTML prompt's own, word for word.
       for(const [from,to] of zh?[['一、先检查','二、只交付'],['三、沙箱里的限制','四、体验'],['五、交付前自检','做完后请告诉我']]:[['1. Check first','2. Deliver'],['3. Limits of the sandbox','4. Experience'],['5. Check before you deliver','When you finish']]){
-        const part=between(html,from,to).trim();assert(part.length>200,from);assert(text.includes(part.replace(/100 MB/g,'16 MB')),from);
+        const part=between(html,from,to).trim();assert(part.length>200,from);assert(text.includes(part),from);
       }
-      // 16 MB is the server's limit; the larger live cap must not leak in.
-      assert(text.includes('16 MB')&&!text.includes('100 MB'),locale);
+      // The limit is the page's own: what the creator's page may upload is what the Agent may send.
+      assert(text.includes('100 MB')&&!text.includes('16 MB'),locale);
       assert.doesNotMatch(text,/TODO|undefined|NaN|\[object|\$\{|MiB/);
       assert.equal(chinese.test(text),zh,locale);
       for(const line of zh?['封面由我手动上传或用 AI 制作']:['I will upload a cover or create one with AI'])assert(!text.includes(line),line);
@@ -205,6 +205,9 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       for(const key of ['name','desc','category'])assert(command.includes('--form-string "'+key+'='),key);
       assert(command.includes('-F "cover=@cover.png;type=image/png"'));
       assert.doesNotMatch(command,/-F "(?:name|desc|category)=/);
+      // The texts come first: the server checks them before it takes the file. The cover is last, so leaving it out is deleting the last -F.
+      const order=['--form-string "name=','--form-string "desc=','--form-string "category=','-F "file=@index.html;type=text/html"','-F "cover=@cover.png;type=image/png"'].map(piece=>command.indexOf(piece));
+      assert(order.every((at,index)=>at>0&&(index===0||at>order[index-1])),command);assert(command.endsWith('-F "cover=@cover.png;type=image/png"'));
       for(const word of ['image/jpeg','image/webp','curl.exe','--form-string'])assert(text.includes(word),word);
       assert(text.includes('"ok":true'));
       // The placeholders go, brackets and all; the Agent reads the English line of an error.
@@ -219,6 +222,21 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
     }
   }finally{setUploadCapabilities(null);setRepositoryCapabilities(null);}
   assert.equal(agentPublishPrompt({code,origin}),agentPublishPrompt({code,origin},'zh-CN'));
+  // Whatever the page may upload right now is the size the Agent is given: 16 MB until large uploads are
+  // known to be on, then the live limit. The number is stated twice (packing, self-check) and no other is.
+  try{
+    for(const [capabilities,limit] of [[null,'16 MB'],[{enabled:false,maxBytes:100000000},'16 MB'],[{enabled:true,maxBytes:100000000},'100 MB'],[{enabled:true,maxBytes:50000000},'50 MB']]){
+      setUploadCapabilities(capabilities);
+      const zh=agentPublishPrompt({code,origin},'zh-CN'),en=agentPublishPrompt({code,origin},'en'),label=JSON.stringify(capabilities);
+      assert(zh.includes(`- 最终 HTML 文件不能超过 ${limit}。1 MB 按 1,000,000 字节算。`),label);assert(zh.includes(`看文件的实际字节数，不超过 ${limit}。`),label);
+      assert(en.includes(`- The final HTML file must not exceed ${limit}. 1 MB is 1,000,000 bytes.`),label);assert(en.includes(`It must not exceed ${limit}.`),label);
+      for(const other of ['16 MB','50 MB','100 MB'].filter(size=>size!==limit)){assert(!zh.includes(other),label+' '+other);assert(!en.includes(other),label+' '+other);}
+      assert.equal(zh.split(limit).length,3,label);assert.equal(en.split(limit).length,3,label);
+      // A large file takes minutes to send and the answer only comes at the end, so the Agent is told to let the command run.
+      assert(zh.includes('- 文件大时上传要几分钟甚至更久：给这条命令留足运行时间，等它返回再继续，不要中途打断。'),label);
+      assert(en.includes('- A large file takes minutes to upload, sometimes longer: give this command enough time to run, wait for it to return, and do not interrupt it.'),label);
+    }
+  }finally{setUploadCapabilities(null);}
   // The existing prompts keep their cover line.
   assert.match(publishPrompt('html','zh-CN'),/封面由我手动上传或用 AI 制作。/);assert.match(publishPrompt('html','en'),/I will upload a cover or create one with AI\./);
 });

@@ -263,6 +263,8 @@ export const largeUploadParts = sqliteTable('ft_large_upload_parts', {
 },t=>[primaryKey({columns:[t.uploadId,t.partNumber]}),check('ft_large_upload_part_number',sql`${t.partNumber} BETWEEN 1 AND 12`),check('ft_large_upload_part_bytes',sql`${t.byteSize}>0`)]);
 export const storageWrites = sqliteTable('ft_storage_writes', {
  id:text('id').primaryKey().references(()=>uploadReservations.id),objectKey:text('object_key').notNull(),succeeded:integer('succeeded').notNull(),createdAt:text('created_at').notNull(),checkedAt:text('checked_at'),
+ // Streamed writes only (migration 0036): the multipart upload under way, and when a part last arrived.
+ multipartId:text('multipart_id'),activeAt:text('active_at'),
 },t=>[index('ft_storage_writes_key').on(t.objectKey),index('ft_storage_writes_check').on(t.succeeded,t.checkedAt),check('ft_storage_writes_succeeded',sql`${t.succeeded} IN (0,1)`)]);
 
 export const publishDrafts = sqliteTable('ft_publish_drafts', {

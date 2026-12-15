@@ -4,6 +4,7 @@ import {mountAgentPanel,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,age
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
+import {setUploadCapabilities} from '../public/import-status.js';
 
 const chinese=new RegExp('['+String.fromCharCode(0x3400)+'-'+String.fromCharCode(0x9fff)+']');
 const NOW=Date.parse('2026-12-06T10:00:00.000Z'),ORIGIN='https://trymecard.com',KEY='tryme.agent.handoff:user-1',MINUTE=60000;
@@ -98,6 +99,30 @@ test('a fresh panel creates one code and shows the prompt with it',async()=>{
   assert.equal(p.node('[data-agent-renewal]').hidden,true);
   // The code was just made, so the first question waits one interval.
   assert.deepEqual(p.gets(),[]);assert.equal(p.timers.polls(),1);
+});
+
+test('the prompt on show follows the upload limit once the page has learned it',async()=>{
+  const p=await setup();
+  try{
+    // The page asks what it may upload after the panel is up; until the answer the prompt states 16 MB.
+    assert.match(p.node('[data-agent-prompt]').value,/不能超过 16 MB/);
+    setUploadCapabilities({enabled:true,maxBytes:100000000});
+    p.panel.refresh();
+    assert.equal(p.node('[data-agent-prompt]').value,agentPublishPrompt({code:codeOf(1),origin:ORIGIN}));
+    assert.match(p.node('[data-agent-prompt]').value,/不能超过 100 MB/);assert.doesNotMatch(p.node('[data-agent-prompt]').value,/16 MB/);
+    // Refreshing asks the server nothing and makes no new code.
+    assert.equal(p.posts(),1);assert.deepEqual(p.gets(),[]);
+    // Copying always writes the prompt as it stands now.
+    setUploadCapabilities(null);await p.click(p.node('[data-agent-copy-prompt]'));
+    assert.match(p.written[0],/不能超过 16 MB/);assert.equal(p.node('[data-agent-prompt]').value,p.written[0]);
+    // A panel that picked up a code from another page has no prompt to show, before or after.
+    const srv=server();srv.waiting='h9';const other=await setup({srv});
+    setUploadCapabilities({enabled:true,maxBytes:100000000});other.panel.refresh();
+    assert.equal(other.node('[data-agent-prompt]').value,'');assert.equal(other.node('[data-agent-code]').hidden,true);
+    // After the panel is gone a late answer changes nothing and does not throw.
+    p.panel.dispose();p.node('[data-agent-prompt]').value='left as it was';p.panel.refresh();
+    assert.equal(p.node('[data-agent-prompt]').value,'left as it was');
+  }finally{setUploadCapabilities(null);}
 });
 
 test('a stored code that has not expired is reused',async()=>{
@@ -518,6 +543,14 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   assert.match(load,/publishDraft\.via='self';publishDraft\.fromAgent=\{id\};savePublish\(\);refreshPublishState\(\);wizard\.goTo\(1\);/);
   // A second try in the page that already loaded it is not an error.
   assert.match(load,/if\(error\.code==='HANDOFF_CLAIMED'&&publishDraft\.fromAgent\?\.id===id\)return;/);
+  // A work above 16 MiB needs the page to know it may upload that much. The page asks again before it downloads
+  // and claims: once claimed, the server's copy is gone and nothing may come between the claim and the file being kept.
+  assert.match(load,/await api\('\/api\/uploads\/capabilities'\)\.then\(\(\{uploads\}\)=>setUploadCapabilities\(uploads\),\(\)=>\{\}\);\s*if\(!here\(\)\)return;\s*(?:\/\/[^\n]*\n\s*)*const received=await receiveHandoff\(/);
+  assert.doesNotMatch(load,/forgetHandoff\(owner,id\);[\s\S]*\/api\/uploads\/capabilities[\s\S]*selectGameFile/,'Nothing is asked between the claim and the file being kept');
+  // The page learns what it may upload after the panel is mounted: the prompt on show is then brought up to date.
+  assert.match(site,/api\('\/api\/uploads\/capabilities'\)\.then\(\(\{uploads\}\)=>\{setUploadCapabilities\(uploads\);agentPanel\?\.refresh\(\);/);
+  // A work too large to run in the page's own frame (above 16 MiB, as for a file the creator chose) has no 先玩一下.
+  assert.match(site,/play\.hidden=notices\.ready==='loading'\|\|publishFile\?\.size>HTML_MAX_BYTES;/);
   // 先玩一下 opens the cover slot's capture window over the Agent's file, under its own title.
   assert.match(site,/\$\('#agent-ready',form\)\.addEventListener\('click',[^\n]*openCapture\(\{mode:'frame',file:publishFile,title:'先玩一下'\}\)/);
   assert.match(site,/openCaptureWindow\(\{mode,file,link,title,server:/);
@@ -554,7 +587,8 @@ test('the page says the work is loading when the confirm link or 去确认 start
   assert.match(site,/markup=notices\.step0;/);
   assert.match(site,/ready\.hidden=!notices\.ready;/);
   assert.match(site,/\$\('p',ready\)\.textContent=t\(notices\.ready==='loading'\?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。'\)/);
-  assert.match(site,/play\.hidden=notices\.ready==='loading';/);
+  // No 先玩一下 while it loads, nor for a work too large for the page's own frame.
+  assert.match(site,/play\.hidden=notices\.ready==='loading'\|\|publishFile\?\.size>HTML_MAX_BYTES;/);
   // Screen readers hear the step-1 box change too.
   assert.match(site,/<div id="agent-ready" class="publish-agent-ready" hidden><p role="status">/);
 });
