@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fixture,OWNER} from './helpers/router-fixture.mjs';
 import {withMultipart} from './helpers/multipart-bucket.mjs';
 import {createStorageBudget} from '../lib/funtrack/storage-budget.mjs';
@@ -11,7 +12,7 @@ function setup(t,extra={}){
   f.database.prepare("UPDATE ft_upload_guard_inventory SET ready=1 WHERE owner_id='*'").run();
   const r2=withMultipart(f),clock={at:Date.parse('2026-12-15T08:00:00.000Z')};
   const service=createStorageBudget({db:()=>f.db,bucket:()=>f.bucket,env:()=>vars,now:()=>new Date(clock.at)});
-  const reservations=()=>f.database.prepare("SELECT r.id,r.bytes,r.state,w.succeeded,w.object_key FROM ft_upload_guard_reservations r JOIN ft_storage_writes w ON w.id=r.id ORDER BY r.created_at,r.id").all().map(row=>({...row}));
+  const reservations=()=>f.database.prepare("SELECT r.id,r.bytes,r.state,w.succeeded,w.object_key FROM ft_upload_guard_reservations r LEFT JOIN ft_storage_writes w ON w.id=r.id ORDER BY r.created_at,r.id").all().map(row=>({...row}));
   return {...f,service,vars,r2,clock,reservations};
 }
 const pattern=length=>new Uint8Array(length).map((_,i)=>(i*7+3)%251);
@@ -46,8 +47,8 @@ test('one piece larger than a part, and a size that is an exact number of parts,
   await writer.write(bytes.subarray(0,PART+PART/2));await writer.write(bytes.subarray(PART+PART/2));
   assert.deepEqual(await writer.close(),{size:bytes.length});
   assert.deepEqual(f.r2.log.parts,[PART,PART],'No empty part trails an exact fit');assert.deepEqual(f.objects.get('test/exact.html'),bytes);
-  // What is charged is what was reserved, even when the object turned out a little smaller.
-  assert.equal((await f.service.usage()).storage,bytes.length+5000);
+  // Reserved at the most it could be; once stored, charged at what it is.
+  assert.equal((await f.service.usage()).storage,bytes.length);assert.equal(f.reservations()[0].bytes,bytes.length);
   const small=await f.service.open(OWNER,'test/small.html',100,{});await small.write(pattern(60));
   assert.deepEqual(await small.close(),{size:60});assert.deepEqual(f.objects.get('test/small.html'),pattern(60));
 });
@@ -123,19 +124,123 @@ test('a reservation taken away while the bytes were arriving cannot be closed in
   assert.equal(g.objects.size,0);assert.equal(g.r2.open.size,0);
 });
 
-test('a write the Worker never finished is released once its reservation has run out',async t=>{
+const MINUTE=60_000;
+test('a write the Worker never finished is settled half an hour after its last part',async t=>{
   const f=setup(t),abandoned=await f.service.open(OWNER,'test/abandoned.html',50*MiB,{});
   await pour(abandoned,pattern(10*MiB));
-  // The Worker stops here: no close, no discard. Until the reservation runs out it stays charged and holds its slot.
-  await f.service.cleanup();
-  let usage=await f.service.usage();assert.equal(usage.storage,50*MiB);assert.equal(usage.sessions,1);
-  f.clock.at+=86400_000+1;await f.service.cleanup();
-  usage=await f.service.usage();assert.equal(usage.storage,0,'Nothing was stored, so nothing stays charged');assert.equal(usage.sessions,0);assert.equal(usage.daily,0,'A new day');
+  // The Worker stops here: no close, no discard. For as long as a slow upload may take between two parts it is left alone.
+  f.clock.at+=29*MINUTE;await f.service.cleanup();
+  let usage=await f.service.usage();assert.equal(usage.storage,50*MiB);assert.equal(usage.sessions,1);assert.equal(f.r2.open.size,1);
+  f.clock.at+=2*MINUTE;await f.service.cleanup();
+  usage=await f.service.usage();assert.equal(usage.storage,0,'Nothing was stored, so nothing stays charged');assert.equal(usage.sessions,0,'And the creator has the slot back');assert.equal(usage.daily,50*MiB,'The day stays used');
+  assert.equal(f.r2.open.size,0,'Its multipart upload is aborted, not left for the bucket to expire');assert.equal(f.r2.log.aborted,1);
   assert.deepEqual(f.reservations().map(r=>[r.state,r.succeeded]),[['deleted',0]]);
+  // Given back, it cannot be written or closed after all should the Worker have been alive.
+  await refuses(()=>abandoned.close(),410,'UPLOAD_EXPIRED');assert.equal(f.objects.size,0);
   // A bounded write that never reported back keeps its charge, as before: only streamed writes are settled this way.
   const g=setup(t);g.bucket.put=async()=>{throw Error('lost response');};
   await assert.rejects(g.service.put(OWNER,'test/uncertain',new Uint8Array(10),{}));
   g.clock.at+=86400_000+1;await g.service.cleanup();assert.equal((await g.service.usage()).storage,10);
+});
+
+test('an upload that keeps receiving parts is left alone however long it takes',async t=>{
+  const f=setup(t),bytes=pattern(33*MiB),slow=await f.service.open(OWNER,'test/slow.html',40*MiB,{});
+  // A part every 25 minutes, the cleanup running in between: two hours for the whole file.
+  for(let at=0;at<bytes.length;at+=PART){f.clock.at+=25*MINUTE;await f.service.cleanup();await slow.write(bytes.subarray(at,at+PART));}
+  assert.equal(f.r2.log.aborted,0);assert.deepEqual(f.reservations().map(r=>r.state),['active']);
+  assert.deepEqual(await slow.close(),{size:bytes.length});assert.deepEqual(f.objects.get('test/slow.html'),bytes);
+  // What counts is a part arriving, not a trickle of bytes: an upload that cannot fill a part in half an hour is cut off.
+  const trickle=await f.service.open(OWNER,'test/trickle.html',40*MiB,{});
+  for(let minute=0;minute<40;minute+=5){await trickle.write(pattern(1000));f.clock.at+=5*MINUTE;await f.service.cleanup();}
+  await refuses(()=>trickle.close(),410,'UPLOAD_EXPIRED');await trickle.discard();
+  assert.equal(f.objects.has('test/trickle.html'),false);assert.equal((await f.service.usage()).sessions,0);
+});
+
+test('settling an unfinished write is tried again until it succeeds; it is never written off as stored',async t=>{
+  const f=setup(t),abandoned=await f.service.open(OWNER,'test/retry.html',50*MiB,{});
+  await pour(abandoned,pattern(10*MiB));f.clock.at+=31*MINUTE;
+  const head=f.bucket.head;let failures=2;f.bucket.head=async key=>{if(failures-->0)throw Error('R2 unavailable');return head(key);};
+  await f.service.cleanup();await f.service.cleanup();
+  assert(['active','cleanup'].includes(f.reservations()[0].state),'Still unsettled, and still to be settled');assert.equal((await f.service.usage()).storage,50*MiB);
+  // Even a day later, past the reservation's own end, it is not turned into a stored object's charge.
+  f.clock.at+=86400_000;failures=1;await f.service.cleanup();
+  assert(['active','cleanup'].includes(f.reservations()[0].state));
+  await f.service.cleanup();
+  assert.deepEqual(f.reservations().map(r=>[r.state,r.succeeded]),[['deleted',0]]);assert.equal((await f.service.usage()).storage,0);
+  // More unfinished writes than one cleanup settles: the rest go the next time round.
+  const g=setup(t),old=new Date(g.clock.at-3600_000).toISOString(),later=new Date(g.clock.at+86400_000).toISOString();
+  for(let index=0;index<25;index++){
+    const id='object:stream:synthetic-'+String(index).padStart(2,'0');
+    g.database.prepare("INSERT INTO ft_upload_guard_reservations(id,owner_id,bytes,day,state,expires_at,policy_json,created_at) VALUES(?,?,?,?,'active',?,'{}',?)").run(id,'owner-'+index,1000,old.slice(0,10),later,old);
+    g.database.prepare('INSERT INTO ft_storage_writes(id,object_key,succeeded,created_at,active_at) VALUES(?,?,0,?,?)').run(id,'test/synthetic-'+index,old,old);
+  }
+  await g.service.cleanup();assert.equal(g.reservations().filter(r=>r.state==='deleted').length,20);assert.equal(g.reservations().filter(r=>r.state==='retained').length,0);
+  await g.service.cleanup();assert.equal(g.reservations().filter(r=>r.state==='deleted').length,25);
+});
+
+test('a reservation whose write was never recorded is given back at once, or by cleanup a few minutes later',async t=>{
+  const f=setup(t),prepare=f.db.prepare;
+  // The database fails right after the reservation is made, before the write is recorded.
+  f.db.prepare=function(query){const statement=prepare.call(this,query);if(/INSERT INTO ft_storage_writes/.test(query))statement.run=async()=>{throw Error('D1 unavailable');};return statement;};
+  await assert.rejects(()=>f.service.open(OWNER,'test/unrecorded-open.html',20*MiB,{}),/D1 unavailable/);
+  f.db.prepare=prepare;
+  assert.deepEqual(f.reservations().map(r=>[r.state,r.succeeded]),[['deleted',null]],'Given back in the same request');
+  assert.equal(f.r2.log.created,0);assert.equal((await f.service.usage()).sessions,0);
+  // The Worker stops between the two statements: nothing is given back in the request.
+  const g=setup(t),before=g.db.prepare;
+  g.db.prepare=function(query){const statement=before.call(this,query);if(/INSERT INTO ft_storage_writes|UPDATE ft_upload_guard_reservations SET state='cleanup'/.test(query))statement.run=async()=>{throw Error('D1 unavailable');};return statement;};
+  await assert.rejects(()=>g.service.open(OWNER,'test/stopped-open.html',20*MiB,{}),/D1 unavailable/);
+  g.db.prepare=before;
+  assert.deepEqual(g.reservations().map(r=>[r.state,r.succeeded]),[['active',null]]);
+  g.clock.at+=4*MINUTE;await g.service.cleanup();assert.equal((await g.service.usage()).sessions,1,'Not while an open could still be recording it');
+  g.clock.at+=2*MINUTE;await g.service.cleanup();
+  assert.deepEqual(g.reservations().map(r=>r.state),['deleted']);assert.equal((await g.service.usage()).storage,0);assert.equal((await g.service.usage()).sessions,0);
+});
+
+test('an object completed just as its reservation was given back does not stay stored',async t=>{
+  const f=setup(t),writer=await f.service.open(OWNER,'test/raced.html',20*MiB,{});
+  await pour(writer,pattern(10*MiB));
+  // Cleanup settles the write in the instant between the last part and the record of it.
+  f.r2.hooks.completed=()=>{f.database.prepare("UPDATE ft_upload_guard_reservations SET state='deleted'").run();};
+  await refuses(()=>writer.close(),410,'UPLOAD_EXPIRED');
+  assert.equal(f.objects.size,0,'Stored with no charge behind it, it is deleted again');assert.equal((await f.service.usage()).storage,0);
+  await writer.discard();assert.equal(f.objects.size,0);
+});
+
+test('only a few large writes are received at once, since each holds a part in memory',async t=>{
+  const f=setup(t,{FUNTRACK_UPLOAD_OWNER_SESSIONS:'10',FUNTRACK_UPLOAD_SITE_SESSIONS:'100'}),open=(owner,n)=>f.service.open(owner,'test/'+owner+'-'+n+'.html',20*MiB,{});
+  const first=await open(OWNER,1),second=await open(OWNER,2);
+  await refuses(()=>open(OWNER,3),429,'UPLOAD_BUSY');
+  const others=[];for(const owner of ['owner-b','owner-c'])for(const n of [1,2])others.push(await open(owner,n));
+  await refuses(()=>open('owner-d',1),429,'UPLOAD_BUSY');
+  assert.equal(f.count('ft_storage_writes'),6,'A refused one reserves nothing');
+  // A write that is over, either way, frees its place.
+  await first.discard();const third=await open(OWNER,3);await third.write(pattern(100));assert.deepEqual(await third.close(),{size:100});
+  await second.write(pattern(100));await second.close();
+  const fourth=await open(OWNER,4),fifth=await open('owner-d',1);
+  await refuses(()=>open('owner-d',2),429,'UPLOAD_BUSY');
+  for(const writer of [...others,fourth,fifth])await writer.discard();
+  assert.equal((await f.service.usage()).sessions,0);
+  // Bounded writes are not counted and not held back.
+  const g=setup(t);for(let n=0;n<8;n++)await g.service.put(OWNER,'test/small-'+n,new Uint8Array(10),{});
+  assert.equal(g.objects.size,8);
+});
+
+test('migration 0036 is additive: two nullable columns on the write ledger, journaled',async t=>{
+  const f=fixture(t,{through:35,bindings:{FUNTRACK_UPLOAD_GUARDRAILS_ENABLED:'1'}});
+  f.database.prepare("UPDATE ft_upload_guard_inventory SET ready=1 WHERE owner_id='*'").run();
+  const service=createStorageBudget({db:()=>f.db,bucket:()=>f.bucket,env:()=>({FUNTRACK_UPLOAD_GUARDRAILS_ENABLED:'1'})});
+  await service.put(OWNER,'test/before',new Uint8Array(10),{});
+  const columns=()=>f.database.prepare('PRAGMA table_info("ft_storage_writes")').all().map(column=>column.name),before=columns(),row={...f.database.prepare('SELECT * FROM ft_storage_writes').get()};
+  const tables=()=>f.database.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','trigger','index') ORDER BY name").all().map(item=>item.name),objects=tables();
+  f.database.exec(readFileSync('drizzle/0036_streamed_storage_writes.sql','utf8'));
+  assert.deepEqual(columns().filter(name=>!before.includes(name)),['multipart_id','active_at']);assert.deepEqual(tables(),objects,'No table, index or trigger is added or dropped');
+  assert.deepEqual({...f.database.prepare('SELECT * FROM ft_storage_writes').get()},{...row,multipart_id:null,active_at:null});
+  // A bounded write made afterwards leaves both empty.
+  await service.put(OWNER,'test/after',new Uint8Array(10),{});
+  assert.deepEqual(f.database.prepare('SELECT multipart_id,active_at FROM ft_storage_writes').all().map(item=>[item.multipart_id,item.active_at]),[[null,null],[null,null]]);
+  const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json','utf8')).entries;
+  assert.equal(journal.find(entry=>entry.idx===36)?.tag,'0036_streamed_storage_writes');assert.equal(journal.at(-1).idx>=36,true);
 });
 
 test('a streamed write that did store its object, but never recorded it, stays charged until the object is gone',async t=>{
@@ -146,9 +251,9 @@ test('a streamed write that did store its object, but never recorded it, stays c
   await assert.rejects(()=>writer.close(),/D1 unavailable/);
   f.db.batch=batch;
   assert.deepEqual(f.objects.get('test/unrecorded.html'),bytes);assert.deepEqual(f.reservations().map(r=>[r.state,r.succeeded]),[['active',0]]);
-  f.clock.at+=86400_000+1;await f.service.cleanup();
+  f.clock.at+=31*MINUTE;await f.service.cleanup();
   assert.deepEqual(f.reservations().map(r=>[r.state,r.succeeded]),[['retained',1]],'Found in the bucket: it was stored after all');
-  assert.equal((await f.service.usage()).storage,bytes.length);
+  assert.equal((await f.service.usage()).storage,bytes.length);assert.equal((await f.service.usage()).sessions,0,'And it holds no slot any more');
   await f.bucket.delete('test/unrecorded.html');await f.service.cleanup();
   assert.equal((await f.service.usage()).storage,0);
 });
