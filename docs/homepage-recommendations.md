@@ -18,6 +18,10 @@ Banner 默认为「本周精选」和「This Week’s Picks」。中英文可分
 4. 「保存草稿」保留全部区域的改动，仅管理员可见。重新打开会载入这份草稿。「载入已发布设置」可撤销当前编辑，需再保存或发布才会覆盖已存草稿。
 5. 「预览与发布」使用与首页一致的作品卡片和轮播，以访客视角展示。可切换语言、模拟指定作品的展示时间，模拟时沿用当前数据。即使选了过去的日期，后来发布的作品也可能入选，当前已隐藏的作品仍会被过滤。未来时点同样只模拟指定时段，不预测新增作品或未来热度。预览不写曝光，也不会修改浏览偏好。填写原因并确认发布后，三个区域和双语标题同时写入。首页下次请求时读取，已打开的页面需刷新。
 
+## 键盘操作
+
+用 Tab 和 Shift+Tab 在弹窗内往返，包括预览内页的控件。关闭时焦点回到打开弹窗的按钮。从作品列表或详情进入快速推荐，取消后会回到原入口。按 Escape 关闭不会发布或丢弃本页的选品修改。确认发布后，等待结果期间暂时禁用关闭，防止将关窗误认为撤销请求。
+
 ## 排序与边界
 
 - 先筛选公开、未归档、未下架且未排除推荐的作品，游戏和网站灵感额外要求分类匹配。普通榜单、搜索、关注和「看全部」保留原规则。
@@ -64,8 +68,9 @@ npm run check
 npm test
 npm run build:standalone
 node tests/integration/homepage-browser.mjs
+node tests/integration/homepage-keyboard.mjs
 node tests/integration/operations-browser.mjs
 node tests/integration/operations-config-browser.mjs
 ```
 
-浏览器脚本依赖本机 Playwright，可用 PLAYWRIGHT_MODULE 指定模块。默认使用 Chromium，设置 TEST_ENGINE=webkit 可对推荐流程运行 WebKit。推荐测试使用 8976 端口，其余两组使用 8907，和独立验收的 8914 互不影响。测试覆盖的是本地路由、页面和 SQL，真实账号、远程服务和实体手机需要另行验证。
+浏览器脚本依赖本机 Playwright，可用 PLAYWRIGHT_MODULE 指定模块。默认使用 Chromium，设置 TEST_ENGINE=webkit 可对推荐流程运行 WebKit。推荐流程和键盘测试分别使用 8976、8978 端口，其余两组使用 8907，和独立验收的 8914 互不影响。测试覆盖的是本地路由、页面和 SQL，真实账号、远程服务和实体手机需要另行验证。

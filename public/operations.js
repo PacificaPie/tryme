@@ -112,7 +112,7 @@ $('#detail').addEventListener('submit',async e=>{
   catch(error){$('#action-status').textContent=error.status===409?error.message+' 请点击“刷新详情”，重新确认后提交。':error.message+' 如连接中断，可直接重试同一操作。';notice('操作未确认完成，请查看详情中的提示。',true);}
   finally{lock(false);}
 });
-function workTab(name,work){
+function workTab(name,work,onCancel){
   const editing=name==='recommendations';
   $('#works-list').hidden=editing;$('#recommendations').hidden=!editing;$('#reload-works').hidden=editing;
   document.querySelectorAll('[data-work-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.workTab===name)));
@@ -121,17 +121,22 @@ function workTab(name,work){
   history.replaceState(null,'',location.pathname+location.search+(editing?'#recommendations':''));
   if(editing){
     recommendationManager??=mountRecommendations($('#recommendations'),{api,esc});
-    if(work)recommendationManager.place(work);
+    if(work)recommendationManager.place(work,onCancel);
     else recommendationManager.open();
   }
 }
 document.querySelectorAll('[data-work-tab]').forEach(button=>button.addEventListener('click',()=>workTab(button.dataset.workTab)));
 document.addEventListener('click',event=>{
   const button=event.target.closest('[data-recommend]');if(!button||busy)return;
-  const work=$('#work-drawer').open?selected:works.find(w=>w.id===button.dataset.recommend);
+  const drawer=$('#work-drawer'),fromDrawer=drawer.open;
+  const work=fromDrawer?selected:works.find(w=>w.id===button.dataset.recommend);
   if(!work)return;
-  if($('#work-drawer').open){++detailEpoch;$('#work-drawer').close();}
-  workTab('recommendations',work);
+  if(fromDrawer){++detailEpoch;drawer.close();}
+  workTab('recommendations',work,()=>{
+    workTab('list');
+    if(fromDrawer)drawer.showModal();
+    (button.isConnected?button:$('[data-work-tab=list]')).focus();
+  });
 });
 async function section(name){
   if(busy)return;

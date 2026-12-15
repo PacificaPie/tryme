@@ -14,6 +14,42 @@ const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
 const options=(entries,value)=>Object.entries(entries).map(([key,text])=>`<option value="${key}" ${value===key?'selected':''}>${text}</option>`).join('');
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
+// A native modal makes the background inert, but its last Tab can still
+// leave the document. Treat the same-origin preview as part of the tab order.
+function tabStops(container){
+  if(!container)return [];
+  return [...container.querySelectorAll('a[href],button,input,select,textarea,iframe,[tabindex]')]
+    .filter(node=>node.tabIndex>=0&&!node.matches(':disabled')&&!node.closest('[inert],[aria-hidden="true"]')&&
+      node.getClientRects().length&&node.ownerDocument.defaultView.getComputedStyle(node).visibility==='visible');
+}
+
+function cycleFocus(dialog,event){
+  // Date controls have multiple native editable segments. Their neighboring
+  // controls are always inside the dialog, so leave navigation within them intact.
+  if(event.target.matches?.('input[type="datetime-local"]'))return;
+  const step=event.shiftKey?-1:1;
+  const outer=tabStops(dialog);
+  const current=document.activeElement;
+  let index=outer.indexOf(current);
+  event.preventDefault();
+  if(index===-1){
+    (event.shiftKey?outer.at(-1):outer[0])?.focus();
+    return;
+  }
+  if(current.tagName==='IFRAME'){
+    const inner=tabStops(current.contentDocument);
+    const i=inner.indexOf(current.contentDocument?.activeElement);
+    if(i>=0&&inner[i+step]){inner[i+step].focus();return;}
+  }
+  for(let n=0;n<outer.length;n++){
+    index=(index+step+outer.length)%outer.length;
+    const target=outer[index];
+    if(target.tagName!=='IFRAME'){target.focus();return;}
+    const inner=tabStops(target.contentDocument);
+    if(inner.length){(event.shiftKey?inner.at(-1):inner[0]).focus();return;}
+  }
+}
+
 export function mountRecommendations(root,{api,esc}){
   let state,config,sample,area='featured',loading,busy=false,epoch=0,pending,drag,chooser;
   const $=selector=>root.querySelector(selector);
@@ -94,8 +130,18 @@ export function mountRecommendations(root,{api,esc}){
     const sparse=sample&&sample.shelves[area].filter(Boolean).length<3;
     $('#rec-count').textContent=Object.entries(counts).map(([key,n])=>key+' '+n).join('  ·  ')+(sparse?' · 不足 3 件，首页暂不展示':'');
     const grid=$('.rec-grid');
+    // A refreshed preview replaces the slot DOM. Keep keyboard focus on
+    // the corresponding control, including after applying a manual choice.
+    const focused=grid.contains(document.activeElement)?document.activeElement:null;
+    const slotId=focused?.closest('[data-slot]')?.dataset.slot;
+    const control=focused?.matches('select')?'select':focused?.matches('.rec-cover')?'.rec-cover':
+      focused?.dataset.rec==='choose'?'.rec-buttons [data-rec=choose]':'[data-rec="'+focused?.dataset.rec+'"]';
     grid.dataset.zone=area;
     grid.innerHTML=config[area].map(card).join('');
+    if(slotId!==undefined){
+      const slot=grid.querySelector('[data-slot="'+slotId+'"]');
+      (slot?.querySelector(control)||slot?.querySelector('.rec-cover'))?.focus({preventScroll:true});
+    }
     status();
   }
   function titles(){
@@ -216,10 +262,10 @@ export function mountRecommendations(root,{api,esc}){
       $('#rec-more').hidden=!data.next;selected();
     }catch(e){if(seq===searchEpoch)$('#rec-error').textContent=e.message;}
   }
-  function choose(i,work=null){
+  function choose(i,work=null,opener=null,onCancel=null){
     const quick=Boolean(work),pin=quick?null:config[area][i].pin;
     const current=pin&&sample?.pins.find(w=>w.id===pin.workId&&w.eligible&&(area==='featured'||w.category===area));
-    chooser={quick,i,work:work||current,zone:quick?'featured':area,results:[]};
+    chooser={quick,i,opener,onCancel,work:work||current,zone:quick?'featured':area,results:[]};
     picker.innerHTML=`<div class="rec-dialog-head"><h2 id="rec-picker-title">${quick?'推荐到首页':'指定作品'}</h2><button data-rec="close" aria-label="关闭选择">×</button></div>
       <div class="rec-pair">
         <label>推荐区域<select id="rec-zone" ${quick?'':'disabled'}>${areas.filter(a=>!quick||a==='featured'||a===work.category).map(a=>`<option value="${a}">${labels[a]}</option>`).join('')}</select></label>
@@ -243,7 +289,14 @@ export function mountRecommendations(root,{api,esc}){
     if(!quick)void search();
     picker.showModal();
   }
-  picker.addEventListener('close',()=>{++searchEpoch;});
+  picker.addEventListener('close',()=>{
+    ++searchEpoch;
+    if(picker.open)return;
+    const {opener,applied,i,onCancel}=chooser;
+    if(applied===undefined&&onCancel){onCancel();return;}
+    const fallback=$('[data-slot="'+(applied??i??0)+'"] .rec-cover');
+    (opener?.isConnected?opener:fallback)?.focus();
+  });
   picker.addEventListener('change',e=>{
     if(e.target.id==='rec-zone'){chooser.zone=e.target.value;positions();}
     if(e.target.id==='rec-position')schedule();
@@ -269,7 +322,7 @@ export function mountRecommendations(root,{api,esc}){
     if(end&&(end<=new Date().toISOString()||(start&&end<=start))){$('#rec-error').textContent='结束时间须晚于开始时间和当前时间。';return;}
     if(slots.some((s,j)=>i!==j&&s.pin?.workId===work.id)){$('#rec-error').textContent='同一区域已指定过这件作品，可直接拖动原卡片。';return;}
     slots[i].pin={workId:work.id,start,end};area=target;
-    picker.close();change();
+    chooser.applied=i;picker.close();change();
     $('[data-slot="'+i+'"]').scrollIntoView({block:'nearest'});
   });
 
@@ -288,6 +341,9 @@ export function mountRecommendations(root,{api,esc}){
       const hidden=areas.filter(a=>result.shelves[a].filter(Boolean).length<3);
       frame.onload=()=>{
         if(seq!==previewEpoch||!preview.open)return;
+        // Key events inside an iframe do not bubble to the parent dialog.
+        // A replaced frame loses its listener along with its document.
+        frame.contentDocument?.addEventListener('keydown',dialogKey);
         frame.contentWindow.postMessage({type:'homepage-preview',lang:$('#rec-lang').value,title:result.title,shelves:result.shelves},location.origin);
         $('#rec-preview-status').textContent=hidden.length?hidden.map(a=>labels[a]).join('、')+'不足 3 件，暂不展示。':'';
         $('#rec-confirm').disabled=equal(config,state.published)&&!state.draft;
@@ -316,7 +372,24 @@ export function mountRecommendations(root,{api,esc}){
     preview.showModal();void showPreview();
   }
   preview.addEventListener('change',e=>{if(e.target.id==='rec-at'||e.target.id==='rec-lang')void showPreview();});
-  preview.addEventListener('close',()=>{++previewEpoch;preview.replaceChildren();});
+  function dialogKey(event){
+    const dialog=preview.open?preview:picker.open?picker:null;
+    if(!dialog||event.defaultPrevented||event.isComposing||event.keyCode===229||
+       event.metaKey||event.altKey||event.ctrlKey)return;
+    if(event.key==='Escape'){
+      event.preventDefault();
+      if(!busy)dialog.close();
+    }else if(event.key==='Tab'){
+      if(busy)event.preventDefault();
+      else cycleFocus(dialog,event);
+    }
+  }
+  document.addEventListener('keydown',dialogKey);
+  preview.addEventListener('close',()=>{
+    if(preview.open)return;
+    ++previewEpoch;preview.replaceChildren();
+    $('[data-rec=preview]').focus();
+  });
   preview.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   preview.addEventListener('submit',e=>{
     e.preventDefault();
@@ -347,7 +420,10 @@ export function mountRecommendations(root,{api,esc}){
       const text=e.message+(e.status===409&&publishing?' 请关闭预览并重新加载。':!e.status||e.status>=500?' 可直接重试同一提交。':'');
       if(publishing)$('#rec-preview-status').textContent=text;
       else message(text,true);
-    }finally{busy=false;root.inert=false;preview.inert=false;}
+    }finally{
+      busy=false;root.inert=false;preview.inert=false;
+      if(publishing&&preview.open)$('#rec-confirm').focus();
+    }
   }
   root.addEventListener('click',e=>{
     if(busy)return;
@@ -371,15 +447,15 @@ export function mountRecommendations(root,{api,esc}){
       case 'restore':if(!dirty()||confirm('放弃本页未保存的修改，载入已发布设置吗？')){
         config=structuredClone(state.published);titles();change();
       }break;
-      case 'choose':choose(i);break;
+      case 'choose':choose(i,null,b);break;
       case 'more':void search(true);break;
       case 'unpin':delete config[area][i].pin;change();break;
       case 'back':move(i,i-1);break;
       case 'forward':move(i,i+1);break;
     }
   });
-  return {open,async place(work){
+  return {open,async place(work,onCancel){
     await open();
-    if(state&&!busy&&!root.closest('[hidden]')&&!picker.open)choose(null,work);
+    if(state&&!busy&&!root.closest('[hidden]')&&!picker.open)choose(null,work,null,onCancel);
   }};
 }
