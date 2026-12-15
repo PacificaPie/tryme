@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {fixture,OWNER,handleAPI} from './helpers/router-fixture.mjs';
 import {withMultipart} from './helpers/multipart-bucket.mjs';
 import {createStorageBudget} from '../lib/funtrack/storage-budget.mjs';
-import {UPLOAD_ENGLISH,GENERIC_ENGLISH} from '../lib/funtrack/agent-handoff-service.mjs';
+import {UPLOAD_ENGLISH,GENERIC_ENGLISH,createAgentHandoffService} from '../lib/funtrack/agent-handoff-service.mjs';
 
 // 交给 Agent with large uploads on: the one curl command of the prompt carries an HTML file of up to the
 // size the publish page allows (100 MB in production), not only the 16 MiB a buffered form can hold.
@@ -99,7 +99,7 @@ test('with large uploads off, not ready or paused, the limit stays 16 MiB and no
     const f=setup(t,vars,options),{code,handoff}=await create(f);
     assert.equal((await f.api('/api/uploads/capabilities')).uploads.maxBytes,16*MiB);
     const sent=await send(code,standard(work(file)));
-    assert.equal(sent.status,413,JSON.stringify(sent));assert.equal(sent.error.code,'HTML_TOO_LARGE');assert.match(sent.error.message,/16 MiB/);
+    assert.equal(sent.status,413,JSON.stringify(sent));assert.equal(sent.error.code,'HTML_TOO_LARGE');assert.match(sent.error.message,/16 MiB/);assert.match(sent.error.messageEn,/16 MiB/);
     assert.equal(f.r2.log.created,0);assert.equal(f.objects.size,0);assert.equal(f.streamed().length,0);assert.equal(f.row(handoff.id).failed_attempts,1);
   }
 });
@@ -225,6 +225,81 @@ test('every refusal a large upload can meet has a plain English line for the Age
   for(const code of ['HTML_TOO_LARGE','BODY_TOO_LARGE','INVALID_FORM','FORM_REQUIRED','UPLOAD_BUDGET_LIMIT','UPLOAD_PAUSED','LARGE_UPLOAD_PAUSED','LARGE_UPLOAD_DISABLED','UPLOAD_SIZE_LIMIT','UPLOAD_SIZE_INVALID','UPLOAD_INVENTORY_UNVERIFIED','UPLOAD_CONFIG_INVALID','UPLOAD_EXPIRED','UPLOAD_OBJECT_CHANGED','UPLOAD_PART_SIZE']){
     assert(code in UPLOAD_ENGLISH,code);english(UPLOAD_ENGLISH[code]);
   }
-  // No line promises a size the server may not have: the number comes with the refusal itself.
-  for(const line of Object.values(UPLOAD_ENGLISH))assert.doesNotMatch(line,/16 Mi?B|100 Mi?B/,line);
+  for(const code of ['UPLOAD_BUSY'])english(UPLOAD_ENGLISH[code]);
+  // The table's own line is the buffered form's, whose limit is always 16 MiB. A larger limit is live and comes with the refusal itself.
+  assert.match(UPLOAD_ENGLISH.HTML_TOO_LARGE,/16 MiB/);for(const line of Object.values(UPLOAD_ENGLISH))assert.doesNotMatch(line,/100 Mi?B/,line);
+});
+
+test('a large file sent without a stated length is told why it was read as a small upload',async t=>{
+  const f=setup(t),{code}=await create(f);
+  const sent=await send(code,standard(work(page(17*MiB))),{declared:false});
+  assert.equal(sent.status,413,JSON.stringify(sent));assert.equal(sent.error.code,'HTML_TOO_LARGE');
+  assert.match(sent.error.messageEn,/did not state its length/);assert.match(sent.error.messageEn,/curl -F/);english(sent.error.messageEn);
+  assert.equal(f.r2.log.created,0);
+  // With large uploads off there is nothing to explain: 16 MiB is simply the limit.
+  const g=setup(t,{FUNTRACK_LARGE_UPLOAD_ENABLED:'0'}),made=await create(g),plain=await send(made.code,standard(work(page(17*MiB))),{declared:false});
+  assert.equal(plain.error.messageEn,UPLOAD_ENGLISH.HTML_TOO_LARGE);
+});
+
+test('texts that come before the file are checked before any of the file is taken',async t=>{
+  const f=setup(t),{code,handoff}=await create(f),good=page(17*MiB),texts=(name,desc,category)=>[field('name',name),field('desc',desc),field('category',category)];
+  // The order of the prompt's command: the three texts, the file, the cover.
+  for(const [what,entries,errorCode] of [
+    ['another category',[...texts('n','d','other'),work(good)],'INVALID_CATEGORY'],
+    ['a name that is too long',[...texts('n'.repeat(81),'d','game'),work(good)],'INVALID_FIELD'],
+    ['an empty description',[...texts('n','   ','game'),work(good)],'INVALID_FIELD'],
+    ['a text field called file ahead of the file',[field('file','index.html'),...texts('n','d','game'),work(good)],'FILE_REQUIRED'],
+  ]){
+    const sent=await send(code,entries,{pieces:300000});
+    assert.equal(sent.status,422,what+': '+JSON.stringify(sent));assert.equal(sent.error.code,errorCode,what);
+  }
+  assert.equal(f.r2.log.created,0,'Nothing was stored for any of them');assert.equal(f.streamed().length,0);assert.equal((await f.budget.usage()).daily,0,'Nor taken from the creator\'s day');
+  assert.equal(f.row(handoff.id).failed_attempts,4);
+  const ok=await send(code,[...texts('Agent game','Made by an Agent','game'),work(good),cover(png(100))],{pieces:300000});
+  assert.equal(ok.status,201,JSON.stringify(ok));assert.deepEqual(f.objects.get(f.row(handoff.id).game_key),good);assert.equal(f.row(handoff.id).cover_mime,'image/png');
+});
+
+test('an object under the handoff prefix that no record points at is swept away after an hour',async t=>{
+  const f=setup(t),clock={at:Date.parse('2026-12-15T09:00:20.000Z')},{code,handoff}=await create(f);
+  assert.equal((await send(code,standard(work(page(17*MiB)),cover(png(100))),{pieces:300000})).status,201);
+  const row=f.row(handoff.id);
+  // What a request leaves when the Worker is stopped after storing and before recording: an object, charged, with no record of it.
+  const orphan='agent-handoffs/'+handoff.id+'/'+randomUUID()+'.html',recent='agent-handoffs/'+handoff.id+'/'+randomUUID()+'.cover',elsewhere='games/not-ours.html';
+  await f.budget.put(OWNER,orphan,page(5000),{httpMetadata:{contentType:'text/html'}});await f.budget.put(OWNER,recent,png(50),{});await f.bucket.put(elsewhere,page(100));
+  for(const key of [orphan,row.game_key,row.cover_key,elsewhere])f.r2.stored.set(key,new Date(clock.at-61*60000));
+  f.r2.stored.set(recent,new Date(clock.at-59*60000));
+  const service=createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,enabled:()=>true,now:()=>new Date(clock.at)});
+  await service.cleanup();
+  assert.equal(f.objects.has(orphan),false,'An hour old and unrecorded: gone');
+  assert(f.objects.has(recent),'Too young to be sure no request still has it');assert(f.objects.has(row.game_key)&&f.objects.has(row.cover_key),'What a record points at stays');assert(f.objects.has(elsewhere),'Only this service\'s prefix');
+  const charged=(await f.budget.usage()).storage;await f.budget.cleanup();assert.equal((await f.budget.usage()).storage,charged-5000,'Its storage is then given back');
+  // The bucket is listed four times an hour, not every minute.
+  let listed=0;const list=f.bucket.list;f.bucket.list=async(...args)=>{listed++;return list(...args);};
+  f.r2.stored.set(recent,new Date(0));clock.at+=7*60000;await service.cleanup();assert.equal(listed,0);assert(f.objects.has(recent));
+  clock.at+=8*60000;await service.cleanup();assert.equal(listed,1);assert.equal(f.objects.has(recent),false);
+  // A bucket that cannot be listed just now does not stop the rest of the cleanup.
+  f.bucket.list=async()=>{throw Error('R2 unavailable');};f.database.prepare("UPDATE ft_agent_handoffs SET keep_until='2026-01-01T00:00:00.000Z' WHERE id=?").run(handoff.id);
+  clock.at+=15*60000;await service.cleanup();
+  assert.equal(f.objects.has(row.game_key),false,'The expired upload is still released');
+});
+
+test('only two large uploads of one creator are received at once',async t=>{
+  const f=setup(t),payload=body(standard(work(page(17*MiB))));
+  // Two uploads that have sent their first part and then stall.
+  const stalled=[];
+  for(let n=0;n<2;n++){
+    const {code}=await create(f);let release,at=0;const wait=new Promise(resolve=>{release=resolve;});
+    const arriving=new ReadableStream({async pull(controller){if(at>=9*MiB)await wait;if(at>=payload.length){controller.close();return;}controller.enqueue(payload.slice(at,at+300000));at+=300000;}});
+    stalled.push({release,done:send(code,[],{payload:arriving,length:payload.length})});
+  }
+  while(f.r2.log.parts.length<1)await new Promise(resolve=>setTimeout(resolve,5));
+  // create() replaces the creator's waiting code, so the first of the two is refused in the end; both are still arriving now.
+  const third=await create(f),busy=await send(third.code,standard(work(page(17*MiB))),{pieces:300000});
+  assert.equal(busy.status,429,JSON.stringify(busy));assert.equal(busy.error.code,'UPLOAD_BUSY');english(busy.error.messageEn);assert.notEqual(busy.error.messageEn,GENERIC_ENGLISH);
+  assert.equal(f.row(third.handoff.id).failed_attempts,0,'Being busy is not the Agent\'s mistake');
+  for(const upload of stalled)upload.release();
+  const results=await Promise.all(stalled.map(upload=>upload.done));
+  assert.deepEqual(results.map(result=>result.status).sort(),[410,410],JSON.stringify(results));
+  // Both gone, the third code uploads.
+  const after=await send(third.code,standard(work(page(17*MiB))),{pieces:300000});assert.equal(after.status,201,JSON.stringify(after));
 });

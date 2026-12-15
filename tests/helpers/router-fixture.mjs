@@ -48,7 +48,9 @@ export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=fals
     }};
   const bucket={async put(key,value){if(faults.put){faults.put=false;throw Error('R2 unavailable');}objects.set(key,new Uint8Array(value));},
     async delete(keys){for(const key of Array.isArray(keys)?keys:[keys]){deleted.push(key);objects.delete(key);}},
-    async get(key){const bytes=objects.get(key);return bytes?{size:bytes.length,body:bytes,async text(){return new TextDecoder().decode(bytes);},async arrayBuffer(){return bytes.slice().buffer;}}:null;}};
+    async get(key){const bytes=objects.get(key);return bytes?{size:bytes.length,body:bytes,async text(){return new TextDecoder().decode(bytes);},async arrayBuffer(){return bytes.slice().buffer;}}:null;},
+    // Everything here counts as just stored; tests that care when an object was stored give the bucket its own list (helpers/multipart-bucket.mjs).
+    async list({prefix='',limit=1000}={}){return {objects:[...objects.keys()].filter(key=>key.startsWith(prefix)).sort().slice(0,limit).map(key=>({key,size:objects.get(key).length,uploaded:new Date()})),truncated:false};}};
   testBindings({...bindings,DB:db,BUCKET:bucket,...prepublish?{FUNTRACK_PREPUBLISH_MEDIA_REQUIRED:"1"}:{},FUNTRACK_REVIEWER_IDS:REVIEWER,testBuilds,...autoCover?{FUNTRACK_AUTO_COVER_ENABLED:'1',BROWSER:{fetch:async()=>{throw Error('No real browser in the local fixture');}}}:{},...externalCover?{FUNTRACK_COVER_REVIEW_ENABLED:'1',BROWSER:{fetch:async()=>{throw Error('No real browser in the local fixture');}}}:{},...autoPreview?{FUNTRACK_VIDEO_PREVIEW_ENABLED:'1',BROWSER:{fetch:async()=>{throw Error('No real browser in the local fixture');}}}:{}});
   function request(path,{method='GET',body,owner=OWNER,key=randomUUID(),extraHeaders={}}={}){
     const headers={'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@example.test','oai-authenticated-user-full-name':owner};
