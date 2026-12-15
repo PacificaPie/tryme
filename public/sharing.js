@@ -6,8 +6,10 @@ registerMessages({
   '来看看 {name} 在 TryMe 的名片吧！': 'Take a look at {name}’s card on TryMe!',
   '分享给朋友': 'Share with friends', '分享文案': 'Share message',
   '复制文案和链接': 'Copy message and link', '只复制链接': 'Copy link only',
-  '文案和链接已复制，发给朋友吧！': 'Message and link copied. Send it to a friend!',
-  '请选中上方内容手动复制。': 'Select the text above to copy it manually.',
+  '正在复制…': 'Copying…', '文案和链接已复制。': 'Message and link copied.', '链接已复制。': 'Link copied.',
+  '复制失败，请手动复制选中的内容。': 'Copy failed. Copy the selected text manually.',
+  '关闭': 'Close', '更多分享方式': 'More ways to share',
+  '未能打开系统分享，请复制链接。': "Couldn't open the share menu. Copy the link instead.",
   '扫码查看名片':'Scan to view card', '生成分享图':'Create share image', '生成中…':'Creating…',
   '保存图片':'Save image', '分享图':'Share image', '分享名片':'Share card',
   '打开原图':'Open full image', '分享图片':'Share image file',
@@ -41,17 +43,44 @@ export function openShareDialog({ url, title = '', text = '', returnFocus = null
   q('.share-copy').textContent = t(text ? '复制文案和链接' : '复制链接');
   q('.share-link-only').textContent = t('只复制链接'); q('.share-link-only').hidden = !text;
   q('.share-native').textContent = t('更多分享方式'); q('.share-native').hidden = typeof navigator.share !== 'function';
-  const copy = async (value, button) => {
-    button.disabled = true;
-    try { await navigator.clipboard.writeText(value); q('.share-status').className = 'share-status success'; q('.share-status').textContent = t(value === message && text ? '文案和链接已复制，发给朋友吧！' : '链接已复制。'); }
-    catch { q('textarea').value = value; q('textarea').focus(); q('textarea').select(); q('.share-status').className = 'share-status'; q('.share-status').textContent = t('请选中上方内容手动复制。'); }
-    finally { button.disabled = false; }
-  };
-  q('.share-copy').onclick = event => copy(message, event.currentTarget);
-  q('.share-link-only').onclick = event => copy(url, event.currentTarget);
+  const status = q('.share-status'), actions = dialog.querySelectorAll('.share-dialog-actions button');
+  let copying = false, resetTimer;
+  function feedback(label = '', state = '') {
+    clearTimeout(resetTimer);
+    status.className = state ? 'share-status ' + state : 'share-status';
+    status.textContent = t(label);
+    if (label) status.scrollIntoView({ block: 'nearest' });
+    if (state === 'success') resetTimer = setTimeout(() => feedback(), 3000);
+  }
+  async function copy(value) {
+    if (copying) return;
+    copying = true;
+    // Keep keyboard focus while serializing writes from both copy buttons.
+    actions.forEach(button => button.setAttribute('aria-disabled', 'true'));
+    feedback('正在复制…');
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      if (!dialog.open) return;
+      const area = q('textarea');
+      area.focus();
+      // The URL is the final line. Keep the full share message intact on retry.
+      area.setSelectionRange(value === message ? 0 : area.value.length - url.length, area.value.length);
+      feedback('复制失败，请手动复制选中的内容。', 'error');
+      return;
+    } finally {
+      copying = false;
+      actions.forEach(button => button.removeAttribute('aria-disabled'));
+    }
+    if (dialog.open) feedback(text && value === message ? '文案和链接已复制。' : '链接已复制。', 'success');
+  }
+  q('.share-copy').onclick = () => copy(message);
+  q('.share-link-only').onclick = () => copy(url);
   q('.share-native').onclick = async () => {
+    if (copying) return;
+    feedback();
     try { await navigator.share({ title: title || 'TryMe', text, url }); }
-    catch (error) { if (error?.name !== 'AbortError') q('.share-status').textContent = t('未能打开系统分享，请复制链接。'); }
+    catch (error) { if (dialog.open && error?.name !== 'AbortError') feedback('未能打开系统分享，请复制链接。', 'error'); }
   };
   q('.share-close').onclick = () => closeDialog(dialog);
   dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(dialog); });
@@ -60,7 +89,11 @@ export function openShareDialog({ url, title = '', text = '', returnFocus = null
     const b = dialog.getBoundingClientRect();
     if (event.clientX < b.left || event.clientX > b.right || event.clientY < b.top || event.clientY > b.bottom) closeDialog(dialog);
   });
-  dialog.addEventListener('close', () => { dialog.remove(); if (previous?.isConnected) previous.focus({ preventScroll: true }); }, { once: true });
+  dialog.addEventListener('close', () => {
+    clearTimeout(resetTimer);
+    dialog.remove();
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
+  }, { once: true });
   document.body.appendChild(dialog); dialog.showModal(); q('.share-copy').focus();
   mountCardExport(dialog, url);
   return dialog;
@@ -74,9 +107,10 @@ async function mountCardExport(dialog, url) {
     const { exportCardTarget, qrMatrix, drawQR, renderCardPoster } = await import('./card-export.js');
     const target = exportCardTarget(url); if (!target || !dialog.isConnected || task.signal.aborted) return;
     const section = document.createElement('section'); section.className = 'share-card-tools';
-    section.innerHTML = `<div class="share-qr-row"><canvas width="220" height="220" role="img"></canvas><div><strong></strong><p></p><button class="button" type="button"></button></div></div><div class="share-poster-preview" hidden><img alt=""><div class="share-image-actions"><a class="button primary" data-download download="TryMe-card.png"></a><a class="button" data-open-image target="_blank" rel="noopener"></a><button class="button" data-share-image hidden type="button"></button></div><p class="tiny muted"></p></div>`;
-    dialog.querySelector('.share-status').before(section);
-    const qr = section.querySelector('canvas'), button = section.querySelector('.share-qr-row button'), status = dialog.querySelector('.share-status');
+    section.innerHTML = `<div class="share-qr-row"><canvas width="220" height="220" role="img"></canvas><div><strong></strong><p></p><button class="button" type="button"></button></div></div><div class="share-poster-preview" hidden><img alt=""><div class="share-image-actions"><a class="button primary" data-download download="TryMe-card.png"></a><a class="button" data-open-image target="_blank" rel="noopener"></a><button class="button" data-share-image hidden type="button"></button></div><p class="tiny muted"></p></div><p class="share-image-status" role="status"></p>`;
+    const status = section.querySelector('.share-image-status');
+    dialog.appendChild(section);
+    const qr = section.querySelector('canvas'), button = section.querySelector('.share-qr-row button');
     qr.setAttribute('aria-label', t('扫码查看名片')); drawQR(qr.getContext('2d'), qrMatrix(target.url), 0, 0, 220);
     section.querySelector('strong').textContent = t('扫码查看名片');
     section.querySelector('.share-qr-row p').textContent = t('分享图包含姓名和二维码；动态效果需打开链接查看。');

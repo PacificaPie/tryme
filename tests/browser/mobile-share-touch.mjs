@@ -23,6 +23,9 @@ for(const [name,engine] of [['chrome',chromium],['webkit',webkit]]){
       await page.locator('[data-public-card-share]').tap();await page.locator('.share-qr-row').waitFor();
       await page.locator('.share-copy').tap();
       await page.waitForFunction(()=>document.querySelector('.share-status').textContent.includes('Message and link copied'));
+      await page.locator('.share-link-only').tap();
+      await page.waitForFunction(()=>document.querySelector('.share-status.success')?.textContent==='Link copied.');
+      assert(await page.locator('.share-status').evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('dialog').getBoundingClientRect().bottom));
       const dimensions=await page.locator('#share-link-dialog').evaluate(el=>{
         const rect=el.getBoundingClientRect();
         return {width:innerWidth,touch:navigator.maxTouchPoints,client:el.clientWidth,scroll:el.scrollWidth,lang:document.documentElement.lang,visible:rect.top>=0&&rect.bottom<=innerHeight&&getComputedStyle(el).opacity==='1'};
