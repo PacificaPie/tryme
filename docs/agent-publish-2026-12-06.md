@@ -24,14 +24,14 @@ PM 组会 4（12-05）提出「入口：两条路」。越来越多的创作者�
 
 Agent 写的作品名和介绍，算你自己填的文字，不是灰色的建议。Agent 没传封面时，封面栏照常给你选。
 
-只收单个 HTML，最大 16 MiB。文件夹、GitHub、链接和更大的文件，还是用「自己上传」。「先玩一下」目前只在 Agent 传来的作品上显示。
+只收单个 HTML。大小上限和发布页「自己上传」一致：大文件上传开着时是 100 MB，否则是 16 MiB（2026-12-15 起，见 [上传上限提到和发布页一致](agent-upload-100mb-2026-12-15.md)；在那之前固定是 16 MiB）。文件夹、GitHub 和链接，还是用「自己上传」。「先玩一下」目前只在 Agent 传来的作品上显示，16 MiB 以上的作品不显示。
 
 ## 接口
 
 都在 `/api/agent/` 下。
 
 - `POST /api/agent/upload`：给 Agent 用，不用登录，用 `Authorization: Bearer tma_…` 认人。收 `file`、`name`、`desc`、`category`，`cover` 可选。成功返回 `{"ok":true,"confirmUrl":…}`。提示词里的 curl 用 `--form-string` 传文字，这样开头是 `@` 或 `<` 的名字不会被当成文件。
-- 上传的检查和手动发布用同一套函数，上限和错误码都一样。分类只能是 `game` 或 `website`，否则 422 `INVALID_CATEGORY`。
+- 上传的检查和手动发布用同一套函数，上限和错误码都一样。分类只能是 `game` 或 `website`，否则 422 `INVALID_CATEGORY`。超过 16 MiB 的请求是边收边存的，检查相同，另有几种和额度有关的返回，见上面那份说明的第 5 节。
 - 码的错误：401 `CODE_INVALID`（码不对）、410 `CODE_EXPIRED`（过期或已换成新码）、409 `CODE_USED`（已经用过，带上第一次的 `confirmUrl`）、429 `TOO_MANY_ATTEMPTS`（失败 10 次，码作废）。码通过以后每次 4xx 失败算一次，5xx 不算。
 - `GET /api/agent/capabilities`：功能关着时返回 `{enabled:false}`。
 - `POST /api/agent/handoffs`：生成码。每人每天（UTC）最多 20 个，生成新码时，旧的等待中的码作废。

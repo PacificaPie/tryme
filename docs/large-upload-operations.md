@@ -26,6 +26,12 @@ All bounded single-object writers (legacy publications, versions, builds, portra
 
 The scheduled worker cleans expired sessions. A bucket lifecycle rule aborts **incomplete multipart only** under `games/uploads/` after one day; it must not expire completed objects under that prefix. Session/part records remain for retry fencing. Capacity warnings at 70%, 85% and 100% are emitted to Worker logs every 15 minutes while above a threshold. Email/notification delivery is not configured or verified by this change; the hard admission limits operate independently of warning delivery.
 
+## Agent uploads above 16 MiB (2026-12-15)
+
+`POST /api/agent/upload` accepts an HTML file up to the same limit `/api/uploads/capabilities` reports to the publish page. A request of more than 16 MiB is read as it arrives and its file is stored in 8 MiB parts as **one streamed object** under `agent-handoffs/`, through `storageBudget.open()`: the bytes are reserved before anything is stored (reservation ids begin `object:stream:`), so the owner and site budgets, the session limit, `FUNTRACK_UPLOAD_PAUSED`, `FUNTRACK_LARGE_UPLOAD_PAUSED` and `FUNTRACK_UPLOAD_MAX_BYTES` all apply. With the large route off, unverified or paused the Agent limit is 16 MiB and the request is the buffered form it always was.
+
+A refused or interrupted upload aborts its multipart upload and releases its storage charge at once; the day's transfer stays charged. A streamed write whose Worker stopped mid-upload is settled by `storageBudget.cleanup()` once its reservation has expired: no object means its charge is released, an object means it is recorded as stored. Its incomplete multipart upload is not under `games/uploads/`, so the lifecycle rule above does not abort it; R2's own default (seven days) does. The stored copy is temporary: it is deleted when the creator's page claims it or after 24 hours, and the creator's browser then uploads the file through the resumable route as usual, which reserves it a second time for that day.
+
 ## Enable and pause
 
 Migration `0028_large_uploads.sql` adds reservations, multipart state, storage accounting and two nullable draft columns. It seeds global inventory as unverified. Large routes are gated by `FUNTRACK_LARGE_UPLOAD_ENABLED=1`; bounded writers are guarded by that flag or `FUNTRACK_UPLOAD_GUARDRAILS_ENABLED=1`.
