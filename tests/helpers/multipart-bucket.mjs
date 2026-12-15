@@ -5,13 +5,13 @@ import {randomUUID} from 'node:crypto';
 // 5 MiB, and a part is read while uploadPart runs (so the caller may reuse its buffer afterwards).
 // `now` dates what is stored, for list(). hooks.completed runs right after an upload has completed.
 export function withMultipart(f,{now=()=>new Date()}={}){
-  const open=new Map(),log={created:0,completed:0,aborted:0,parts:[],keys:[]},faults={part:0},hooks={completed:null},stored=new Map();
+  const open=new Map(),log={created:0,completed:0,aborted:0,parts:[],keys:[]},faults={part:0,abort:0},hooks={completed:null},stored=new Map();
   const get=f.bucket.get.bind(f.bucket),put=f.bucket.put.bind(f.bucket);
   f.bucket.put=async(key,...rest)=>{const result=await put(key,...rest);stored.set(key,now());return result;};
   f.bucket.head=async key=>f.objects.has(key)?{key,size:f.objects.get(key).length}:null;
   // R2's list: keys under a prefix in order, a page at a time, each with when it was stored.
-  f.bucket.list=async({prefix='',limit=1000,cursor}={})=>{
-    const keys=[...f.objects.keys()].filter(key=>key.startsWith(prefix)).sort(),from=cursor?keys.indexOf(cursor)+1:0,page=keys.slice(from,from+limit),truncated=from+limit<keys.length;
+  f.bucket.list=async({prefix='',limit=1000,cursor,startAfter}={})=>{
+    const keys=[...f.objects.keys()].filter(key=>key.startsWith(prefix)&&(cursor||!startAfter||key>startAfter)).sort(),from=cursor?keys.indexOf(cursor)+1:0,page=keys.slice(from,from+limit),truncated=from+limit<keys.length;
     return {objects:page.map(key=>({key,size:f.objects.get(key).length,uploaded:stored.get(key)??new Date(0)})),truncated,...truncated?{cursor:page.at(-1)}:{}};
   };
   f.bucket.get=async key=>{const object=await get(key);return object?{...object,body:new Blob([f.objects.get(key)]).stream()}:null;};
@@ -34,7 +34,7 @@ export function withMultipart(f,{now=()=>new Date()}={}){
       await hooks.completed?.(key);
       return f.bucket.head(key);
     },
-    async abort(){if(!open.delete(uploadId))throw Error('NoSuchUpload');log.aborted++;},
+    async abort(){if(faults.abort){faults.abort--;throw Error('R2 unavailable');}if(!open.delete(uploadId))throw Error('NoSuchUpload');log.aborted++;},
   });
   f.bucket.createMultipartUpload=async(key,options)=>{const uploadId=randomUUID();open.set(uploadId,{key,options,parts:new Map()});log.created++;return handle(key,uploadId);};
   f.bucket.resumeMultipartUpload=handle;
