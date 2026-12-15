@@ -139,7 +139,7 @@ try{
           :route.abort(),{times:1});
         await page.goto('about:blank');await visit();await choose();
         assert.equal(await page.locator('[data-portrait-ai]').isDisabled(),true);
-        assert.match(await page.locator('[data-portrait-availability]').innerText(),exhausted?/次数用完/:/暂不可用/);
+        assert.equal(await page.locator('[data-portrait-availability]').innerText(),exhausted?'今天的 AI 次数已用完。':'AI 卡通暂不可用。');
         assert.equal(await page.locator('[data-candidate-use]').isEnabled(),true,'local processing survives quota or capabilities failure');
       }
       assert.equal(modelCalls.length,before);
