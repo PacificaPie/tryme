@@ -206,9 +206,13 @@ export function mountAgentPanel(root, {
   const stored = recall();
   if (stored) { current = stored; intro.hidden = false; q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text(); waiting = true; tick(); }
   else pickUp();
+  let gone = false;
   return {
+    // The prompt states how large a file may be, which the page learns after this panel is up: the one on
+    // show is written again. Nothing is asked of the server, and a panel without a code of its own has none.
+    refresh() { if (!gone && current?.code) copies.prompt.area.value = copies.prompt.text(); },
     dispose() {
-      halt(); labels();
+      gone = true; halt(); labels();
       root.removeEventListener('click', click);
       events?.removeEventListener?.('visibilitychange', onVisibility);
     },

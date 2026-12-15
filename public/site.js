@@ -56,7 +56,7 @@ import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-c
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
-import {setUploadCapabilities,uploadSizeHint} from './import-status.js';
+import {setUploadCapabilities,uploadSizeHint,HTML_MAX_BYTES} from './import-status.js';
 // Keep authoring tools out of the browsing module graph. Load only the route's tools;
 // the route-number check below prevents a late import from mounting a departed page.
 let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES,
@@ -611,7 +611,7 @@ function renderPublish(number,r){
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
-  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
+  api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);agentPanel?.refresh();if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
   form.addEventListener('input',event=>{
     if(!['name','desc','url','source','githubURL','category'].includes(event.target.name))return;
     if(['source','url','githubURL'].includes(event.target.name))publishDesc?.invalidate();
@@ -759,7 +759,8 @@ function renderPublish(number,r){
     const ready=$('#agent-ready',form),play=$('[data-agent-play]',ready);
     ready.hidden=!notices.ready;
     $('p',ready).textContent=t(notices.ready==='loading'?'正在载入 Agent 传来的作品…':'Agent 已经填好了，检查一下，没问题就点确认并发布。');
-    play.hidden=notices.ready==='loading';play.disabled=publishPending||githubPending;
+    // Above 16 MiB a work is not run in the page's own frame (the cover slot does not capture from one either): no 先玩一下 then.
+    play.hidden=notices.ready==='loading'||publishFile?.size>HTML_MAX_BYTES;play.disabled=publishPending||githubPending;
   };
   $('#publish-via',form).addEventListener('change',event=>{runtimeUpload.invalidatePending();const value=event.target.value==='agent'?'agent':'self';publishDraft.via=value;rememberVia(value);publishError='';savePublish();refreshPublishState();});
   $('#agent-pending',form).addEventListener('click',event=>{if(event.target.closest('[data-agent-confirm]')&&agentPending)void loadAgentWork(agentPending.id);});
