@@ -543,6 +543,8 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   assert.match(load,/publishDraft\.via='self';publishDraft\.fromAgent=\{id\};savePublish\(\);refreshPublishState\(\);wizard\.goTo\(1\);/);
   // A second try in the page that already loaded it is not an error.
   assert.match(load,/if\(error\.code==='HANDOFF_CLAIMED'&&publishDraft\.fromAgent\?\.id===id\)return;/);
+  // A work above 16 MiB needs the page to know it may upload that much. If the first question failed, it is asked again before the file is taken.
+  assert.match(load,/if\(file\.size>HTML_MAX_BYTES\)await api\('\/api\/uploads\/capabilities'\)\.then\(\(\{uploads\}\)=>setUploadCapabilities\(uploads\),\(\)=>\{\}\);\s*await selectGameFile\(file\);/);
   // The page learns what it may upload after the panel is mounted: the prompt on show is then brought up to date.
   assert.match(site,/api\('\/api\/uploads\/capabilities'\)\.then\(\(\{uploads\}\)=>\{setUploadCapabilities\(uploads\);agentPanel\?\.refresh\(\);/);
   // A work too large to run in the page's own frame (above 16 MiB, as for a file the creator chose) has no 先玩一下.

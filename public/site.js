@@ -729,6 +729,8 @@ function renderPublish(number,r){
       forgetHandoff(owner,id);
       if(!here())return;
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
+      // A work above 16 MiB needs this page to know it may upload that much; if its first question went unanswered, it asks once more.
+      if(file.size>HTML_MAX_BYTES)await api('/api/uploads/capabilities').then(({uploads})=>setUploadCapabilities(uploads),()=>{});
       await selectGameFile(file);if(!here())return;
       for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category',handoff.category]]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
       delete publishDraft.autoName;delete publishDraft.autoDesc;

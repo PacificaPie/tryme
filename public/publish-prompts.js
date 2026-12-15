@@ -388,9 +388,11 @@ export function publishPrompt(source, locale = getLocale()) {
 // to be on): the server accepts from an Agent exactly what this page may then publish.
 export function agentPublishPrompt({ code, origin }, locale = getLocale()) {
   const base = new URL(origin), en = locale === 'en';
-  const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`, '-F "file=@index.html;type=text/html"',
+  // The texts go first: the server checks them before it takes the file, so a wrong one costs no upload.
+  // The cover goes last, so leaving it out is deleting the last -F.
+  const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`,
     ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', '[game or website]']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', '[game 或 website]']])
-      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "cover=@cover.png;type=image/png"'].join(' ');
+      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "file=@index.html;type=text/html"', '-F "cover=@cover.png;type=image/png"'].join(' ');
   return (prompts.agent[en ? 'en' : 'zh-CN'])({
     ...PROMPT_FACTS, host: base.host, command, nameMax: NAME_MAX, descWords: 40, codeHours: AGENT_HANDOFF.codeHours,
     limit: `${Math.floor(uploadMaxBytes() / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,

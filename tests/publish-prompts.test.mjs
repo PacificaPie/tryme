@@ -205,6 +205,9 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       for(const key of ['name','desc','category'])assert(command.includes('--form-string "'+key+'='),key);
       assert(command.includes('-F "cover=@cover.png;type=image/png"'));
       assert.doesNotMatch(command,/-F "(?:name|desc|category)=/);
+      // The texts come first: the server checks them before it takes the file. The cover is last, so leaving it out is deleting the last -F.
+      const order=['--form-string "name=','--form-string "desc=','--form-string "category=','-F "file=@index.html;type=text/html"','-F "cover=@cover.png;type=image/png"'].map(piece=>command.indexOf(piece));
+      assert(order.every((at,index)=>at>0&&(index===0||at>order[index-1])),command);assert(command.endsWith('-F "cover=@cover.png;type=image/png"'));
       for(const word of ['image/jpeg','image/webp','curl.exe','--form-string'])assert(text.includes(word),word);
       assert(text.includes('"ok":true'));
       // The placeholders go, brackets and all; the Agent reads the English line of an error.
