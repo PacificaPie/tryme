@@ -227,13 +227,16 @@ test('every refusal a large upload can meet has a plain English line for the Age
   }
   for(const code of ['UPLOAD_BUSY'])english(UPLOAD_ENGLISH[code]);
   // The table's own line is the buffered form's, whose limit is always 16 MiB. A larger limit is live and comes with the refusal itself.
-  assert.match(UPLOAD_ENGLISH.HTML_TOO_LARGE,/16 MiB/);for(const line of Object.values(UPLOAD_ENGLISH))assert.doesNotMatch(line,/100 Mi?B/,line);
+  assert.equal(UPLOAD_ENGLISH.HTML_TOO_LARGE,'The HTML file is empty or larger than 16 MiB. Pack it into one smaller self-contained file.');
+  for(const line of Object.values(UPLOAD_ENGLISH))assert.doesNotMatch(line,/100 Mi?B|right now\b.*16 MiB|16 MiB.*right now/,line);
 });
 
 test('a large file sent without a stated length is told why it was read as a small upload',async t=>{
   const f=setup(t),{code}=await create(f);
   const sent=await send(code,standard(work(page(17*MiB))),{declared:false});
   assert.equal(sent.status,413,JSON.stringify(sent));assert.equal(sent.error.code,'HTML_TOO_LARGE');
+  // What the refusal says of any buffered form, and then why this one was read as one.
+  assert(sent.error.messageEn.startsWith(UPLOAD_ENGLISH.HTML_TOO_LARGE+' '),sent.error.messageEn);
   assert.match(sent.error.messageEn,/did not state its length/);assert.match(sent.error.messageEn,/curl -F/);english(sent.error.messageEn);
   assert.equal(f.r2.log.created,0);
   // With large uploads off there is nothing to explain: 16 MiB is simply the limit.
@@ -265,22 +268,52 @@ test('an object under the handoff prefix that no record points at is swept away 
   const row=f.row(handoff.id);
   // What a request leaves when the Worker is stopped after storing and before recording: an object, charged, with no record of it.
   const orphan='agent-handoffs/'+handoff.id+'/'+randomUUID()+'.html',recent='agent-handoffs/'+handoff.id+'/'+randomUUID()+'.cover',elsewhere='games/not-ours.html';
-  await f.budget.put(OWNER,orphan,page(5000),{httpMetadata:{contentType:'text/html'}});await f.budget.put(OWNER,recent,png(50),{});await f.bucket.put(elsewhere,page(100));
-  for(const key of [orphan,row.game_key,row.cover_key,elsewhere])f.r2.stored.set(key,new Date(clock.at-61*60000));
+  const forgotten='agent-handoffs/'+randomUUID()+'/'+randomUUID()+'.html',odd='agent-handoffs/stray';
+  await f.budget.put(OWNER,orphan,page(5000),{httpMetadata:{contentType:'text/html'}});await f.budget.put(OWNER,recent,png(50),{});
+  for(const key of [elsewhere,forgotten,odd])await f.bucket.put(key,page(100));
+  const old=new Date(clock.at-61*60000);
+  for(const key of [orphan,row.game_key,row.cover_key,elsewhere,forgotten,odd])f.r2.stored.set(key,old);
   f.r2.stored.set(recent,new Date(clock.at-59*60000));
   const service=createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,enabled:()=>true,now:()=>new Date(clock.at)});
-  await service.cleanup();
+  const queries=[],prepare=f.db.prepare;f.db.prepare=function(query){queries.push(query);return prepare.call(this,query);};
+  await service.cleanup();f.db.prepare=prepare;
   assert.equal(f.objects.has(orphan),false,'An hour old and unrecorded: gone');
+  assert.equal(f.objects.has(forgotten),false,'So is one whose record is gone altogether');assert.equal(f.objects.has(odd),false);
   assert(f.objects.has(recent),'Too young to be sure no request still has it');assert(f.objects.has(row.game_key)&&f.objects.has(row.cover_key),'What a record points at stays');assert(f.objects.has(elsewhere),'Only this service\'s prefix');
+  // Each object's record is found by its id, which is in the key; the table is never searched by key.
+  assert(queries.some(query=>/FROM ft_agent_handoffs WHERE id=\?/.test(query)));assert(!queries.some(query=>/game_key=\? OR cover_key=\?/.test(query)));
   const charged=(await f.budget.usage()).storage;await f.budget.cleanup();assert.equal((await f.budget.usage()).storage,charged-5000,'Its storage is then given back');
   // The bucket is listed four times an hour, not every minute.
-  let listed=0;const list=f.bucket.list;f.bucket.list=async(...args)=>{listed++;return list(...args);};
-  f.r2.stored.set(recent,new Date(0));clock.at+=7*60000;await service.cleanup();assert.equal(listed,0);assert(f.objects.has(recent));
-  clock.at+=8*60000;await service.cleanup();assert.equal(listed,1);assert.equal(f.objects.has(recent),false);
+  let listed=[];const list=f.bucket.list;f.bucket.list=async options=>{listed.push(options);return list(options);};
+  f.r2.stored.set(recent,new Date(0));clock.at+=7*60000;await service.cleanup();assert.equal(listed.length,0);assert(f.objects.has(recent));
+  clock.at+=8*60000;await service.cleanup();assert(listed.length>=1);assert.equal(f.objects.has(recent),false);
+  // Each time it begins somewhere else under the prefix and comes round to the beginning, so that a prefix
+  // holding more than one sweep reads is still covered over a day.
+  const starts=new Set();for(let quarter=0;quarter<8;quarter++){listed=[];clock.at+=15*60000;await service.cleanup();starts.add(listed[0].startAfter);assert(listed.every(options=>options.prefix==='agent-handoffs/'&&options.limit<=100));}
+  assert(starts.size>=4,[...starts].join(' '));
   // A bucket that cannot be listed just now does not stop the rest of the cleanup.
   f.bucket.list=async()=>{throw Error('R2 unavailable');};f.database.prepare("UPDATE ft_agent_handoffs SET keep_until='2026-01-01T00:00:00.000Z' WHERE id=?").run(handoff.id);
   clock.at+=15*60000;await service.cleanup();
   assert.equal(f.objects.has(row.game_key),false,'The expired upload is still released');
+});
+
+test('the sweep leaves alone what a request still under way may be about to record',async t=>{
+  const f=setup(t),clock={at:Date.parse('2026-12-15T09:00:20.000Z')},waiting=await create(f);
+  // A code still waiting and still valid: an upload with it can be running, its file stored, its cover still arriving.
+  const stored='agent-handoffs/'+waiting.handoff.id+'/'+randomUUID()+'.html';
+  await f.bucket.put(stored,page(100));f.r2.stored.set(stored,new Date(clock.at-90*60000));
+  f.database.prepare('UPDATE ft_agent_handoffs SET code_expires_at=? WHERE id=?').run(new Date(clock.at+3600000).toISOString(),waiting.handoff.id);
+  const service=createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket,enabled:()=>true,now:()=>new Date(clock.at)});
+  await service.cleanup();assert(f.objects.has(stored),'Old, unrecorded, but its code can still succeed');
+  // Once the code can no longer succeed (expired, replaced, locked, or used for another upload), nothing will record it.
+  clock.at+=75*60000;await service.cleanup();
+  assert.equal(f.objects.has(stored),false);
+  for(const status of ['replaced','locked','uploaded','claimed']){
+    const made=await create(f),key='agent-handoffs/'+made.handoff.id+'/'+randomUUID()+'.html';
+    await f.bucket.put(key,page(100));f.r2.stored.set(key,new Date(clock.at-90*60000));
+    f.database.prepare('UPDATE ft_agent_handoffs SET status=?,code_expires_at=? WHERE id=?').run(status,new Date(clock.at+86400000).toISOString(),made.handoff.id);
+    clock.at+=15*60000;await service.cleanup();assert.equal(f.objects.has(key),false,status);
+  }
 });
 
 test('only two large uploads of one creator are received at once',async t=>{
