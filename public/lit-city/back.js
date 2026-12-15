@@ -102,8 +102,8 @@ export function createCardBack(core, group, author, wake) {
     next();
   }else if(author.avatarUrl){avatar=new Image();avatar.onload=()=>{if(!disposed)draw();};avatar.onerror=()=>{avatar=null;};avatar.src=author.avatarUrl;}
   document.fonts?.ready.then(()=>{if(!disposed)draw();});
-  return {mesh,resize,update(angle){
-      uniforms.uSheen.value=portraitFace ? .61+2.2*Math.sin(angle) : .55+.35*Math.cos(angle);
+  return {mesh,resize,update(angle,light){
+      uniforms.uSheen.value=portraitFace ? 1.30*light+2.2*Math.sin(angle) : .55+.35*Math.cos(angle);
     },
     websiteHit(ray){if(!websiteBox||ray.direction.y<=0)return false;const t=(y-ray.origin.y)/ray.direction.y;if(t<0)return false;const px=(.5-(ray.origin.x+t*ray.direction.x)/w)*1280,py=(.5+(ray.origin.z+t*ray.direction.z)/d)*810;return px>=websiteBox.x&&px<=websiteBox.x+websiteBox.w&&py>=websiteBox.y&&py<=websiteBox.y+websiteBox.h;},
     dispose(){disposed=true;if(avatar){avatar.onload=avatar.onerror=null;avatar.src='';}

@@ -1,6 +1,6 @@
 import { t, registerMessages, localeNumber } from './i18n.js';
 import { avatarMarkup } from './avatars.js';
-import { hasPortraitFace, mountCardFacePreview } from './card-face-preview.js';
+import { hasPortraitFace, mountLiveCardFace } from './card-face-preview.js';
 import { CARD_TEMPLATES } from './card-templates.js';
 import { cardRemixPath, remixActionLabel } from './card-remix.js';
 
@@ -95,7 +95,9 @@ export function mountCreatorHome(root, options) {
   const profileURL = options.profileURL || (origin ? origin + (publicPath || creatorProfilePath(creator.id)) : '');
   root.classList.add('creator-home-page');
   root.innerHTML = creatorHomeMarkup({ ...options, profileURL });
-  const facePreview = mountCardFacePreview(root, options.card);
+  const facePreview = mountLiveCardFace(root, options.card, {
+    read: async () => (await api('/api/cards/' + encodeURIComponent(options.card.id), { cache: 'no-store' })).card,
+  });
   let disposed = false, pending = false, following = Boolean(creator.followedByMe);
   const button = root.querySelector('[data-creator-follow]');
   const status = root.querySelector('.creator-follow-status');

@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mountCardFacePreview,mountLiveCardFace,hasPortraitFace} from '../public/card-face-preview.js';
+import {mountPortraitLight,portraitLight,REST_LIGHT} from '../public/lit-city/portrait-light.js';
+
+test('the preview follows the same diagonal as the 3D face and releases its light on leave, cancel or disposal',()=>{
+  let light;
+  const host=Object.assign(new EventTarget(),{
+    getBoundingClientRect:()=>({left:10,bottom:120,width:160,height:100}),
+    style:{setProperty:(_,value)=>{light=value;},removeProperty:()=>{light=undefined;}},
+  });
+  const remove=mountPortraitLight({parentElement:host});
+  const move=pointerType=>host.dispatchEvent(Object.assign(new Event('pointermove'),{clientX:90,clientY:70,pointerType}));
+  assert.equal(portraitLight(host,null),REST_LIGHT);
+  assert.equal(portraitLight(host,{clientX:10,clientY:120}),0);
+  assert.equal(portraitLight(host,{clientX:170,clientY:20}),1);
+  move('touch');assert.equal(light,undefined);
+  for(const event of ['pointerleave','pointercancel']){
+    move('mouse');assert.equal(light,'50%');
+    host.dispatchEvent(new Event(event));assert.equal(light,undefined);
+  }
+  move('mouse');remove();assert.equal(light,undefined);
+  move('mouse');assert.equal(light,undefined);
+});
 
 const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 const card=(stats={works:8,viewers:2,plays:5})=>({id:'card',template:'city',backStyle:'ink',name:'林间',stats});

@@ -1,13 +1,11 @@
 /* Adapted from the user-supplied 灯城名片 scene. Data, lifecycle and UI are owned by TryMe. */
 import {attachCityGestures} from './gestures.js';
 import {createCardBack} from './back.js';
+import {portraitLight, REST_LIGHT} from './portrait-light.js';
 
-// Use the same physical turn as dragging. Leave more room for the QR and
-// lettering on narrow cards. Escape provides a completely level reading view.
-export function portraitPose(elevation,compact,x=0,y=0,level=false){
-  const tilt = level ? 0 : (compact ? .16 : .31) + y*.065;
-  const turn = level ? 0 : (compact ? .085 : .20) - x*.115;
-  return {yaw:Math.PI+turn,pitch:elevation-Math.PI/2+tilt};
+// Cancel the orbit camera's elevation so the printed face is square to the viewer.
+export function portraitPose(elevation){
+  return {yaw:Math.PI,pitch:elevation-Math.PI/2};
 }
 
 export function createCityPlayer(canvas,onSelect,onHover,options={}) {
@@ -19,17 +17,15 @@ var tt=saved?saved.time:options.autoplay&&!reduce.matches&&options.face!=='back'
 var rotation={yaw:saved?.rotation?.yaw??(options.face==='back'?Math.PI:0),pitch:saved?.rotation?.pitch||0},touchIdx=saved?.touchIndex??-1;
 var facing=options.face||'front',frontAmount=1,flip=saved?.flip?structuredClone(saved.flip):null;
 var portraitFirst=options.portraitFirst!==false;
-var pose=portraitFirst&&options.face==='back'?(saved?.pose||'display'):'free';
-var aimX=0,aimY=0;
+var pose=portraitFirst&&options.face==='back'?(saved?.face==='back'?saved.pose:'display'):'free';
+var light=REST_LIGHT,targetLight=REST_LIGHT;
 function targetPose(){
   const s=core.size(),compact=s.w<600||s.w/s.h<.9;
-  return portraitPose(U.track(compact?C.CAM.phiP:C.CAM.phi,END),compact,aimX,aimY,pose==='level');
+  return portraitPose(U.track(compact?C.CAM.phiP:C.CAM.phi,END));
 }
 function aimAt(e){
   if(pose!=='display'||reduce.matches)return;
-  const rect=canvas.getBoundingClientRect();
-  aimX=e?U.c01((e.clientX-rect.left)/rect.width)*2-1:0;
-  aimY=e?U.c01((e.clientY-rect.top)/rect.height)*2-1:0;
+  targetLight=portraitLight(canvas,e);
   wake();
 }
 /* 作品那一面的入场（楼一栋栋升起来）留到第一次翻过去的时候放 */
@@ -80,7 +76,7 @@ function isCard(){return tt>=TM.home;}
 function draw(dt){
   core.shared.uTime.value=clock;compute(dt);
   var s=core.size(),cs=cam.at(tt,s.w/s.h,{x:0,y:0},{city:U.eio(cityK),hov:U.eio(popMax),rotation:rotation,height:Math.max(0,...heroes.map((h,i)=>h.H*st.rise[i]))});
-  scene.setPortrait(s.w<600);scene.update(st);back.resize();back.update(rotation.yaw);core.render({tilt:0,focus:cs.focus});
+  scene.setPortrait(s.w<600);scene.update(st);back.resize();back.update(rotation.yaw,light);core.render({tilt:0,focus:cs.focus});
   frontAmount=cs.front;var next=frontAmount<-.02?'back':frontAmount>.02?'front':facing;
   canvas.dataset.playback=playing?'intro':'settled';canvas.dataset.face=next;canvas.dataset.turning=String(!!flip||!!dip);
   canvas.classList.toggle('portrait-rest',pose==='display'&&!flip&&!dip&&next==='back');
@@ -103,11 +99,8 @@ function frame(now){
     }
   }
   if(reduce.matches){dt=2;tt=END;playing=false;}
-  if(pose!=='free'&&!flip&&!dip){
-    const target=targetPose(),k=reduce.matches?1:1-Math.exp(-dt*9);
-    rotation.yaw=U.lerp(rotation.yaw,target.yaw,k);
-    rotation.pitch=U.lerp(rotation.pitch,target.pitch,k);
-  }
+  if(pose!=='free'&&!flip&&!dip)Object.assign(rotation,targetPose());
+  light=U.lerp(light,targetLight,1-Math.exp(-dt*10));
   draw(dt);if(playing||flip||dip||(!reduce.matches&&(city||now<until)))request();else last=0;
 }
 function rayAt(e){var r=canvas.getBoundingClientRect(),ray=new T.Raycaster();core.camera.updateMatrixWorld(true);ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),core.camera);return ray.ray;}
@@ -118,7 +111,7 @@ function hover(i){hoverIdx=i;canvas.style.cursor=i>=0?'pointer':'grab';onHover(i
 function settle(){if(dip){dip=null;canvas.style.opacity='';}var wasPlaying=playing;tt=END;playing=false;if(wasPlaying)draw(reduce.matches?2:0);wake();return wasPlaying;}
 function rotate(yaw,pitch){settle();flip=null;pose='free';touchIdx=-1;hover(-1);rotation.yaw=(rotation.yaw+yaw)%(Math.PI*2);rotation.pitch=(rotation.pitch+pitch)%(Math.PI*2);draw(reduce.matches?2:0);wake();}
 function showFace(face,animate=true,level=false){
-  settle();touchIdx=-1;hover(-1);aimX=aimY=0;
+  settle();touchIdx=-1;hover(-1);light=targetLight=REST_LIGHT;
   pose=portraitFirst&&face==='back'?(level?'level':'display'):'free';
   var intro=face==='front'&&introPending&&animate&&!reduce.matches;if(face==='front')introPending=false;
   if(intro){flip=null;dip={out:true,k:0};wake();return;}
@@ -138,11 +131,11 @@ const gestures=attachCityGestures(canvas,{
   onTap:e=>{if(websiteHit(e)){options.onWebsite?.();return;}var i=hit(e);if(e.pointerType!=='mouse'){if(i<0){touchIdx=-1;hover(-1);}else if(touchIdx===i)onSelect(i);else{touchIdx=i;hover(i);}}else if(i>=0)onSelect(i);},
   onDrag:(dx,dy)=>rotate(-dx*.009,dy*.009),
 });
-function motionChange(){aimX=aimY=0;if(reduce.matches)settle();wake();}
+function motionChange(){light=targetLight=REST_LIGHT;if(reduce.matches)settle();wake();}
 reduce.addEventListener('change',motionChange);
 core.onMedia=wake;core.resize();if(pose!=='free'&&!flip)Object.assign(rotation,targetPose());draw(2);if(hoverIdx>=0)onHover(hoverIdx);wake();
 return {
-  setWork:scene.setWork,resize:function(){core.resize();aimX=aimY=0;wake();},
+  setWork:scene.setWork,resize:function(){core.resize();targetLight=REST_LIGHT;wake();},
   snapshot:()=>({time:tt,playing,face:facing,pose,rotation:{...rotation},touchIndex:touchIdx,hoverIndex:hoverIdx,flip:flip?structuredClone(flip):null}),
   canSelect,rotate,showFace,flip:function(){showFace((flip?.face||facing)==='back'?'front':'back');},/* Esc：结束入场、把当前这一面摆正，不替人翻面 */
   resetView:function(){showFace(facing==='back'?'back':'front',false,true);},

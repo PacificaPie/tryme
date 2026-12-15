@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { mountPortraitLight } from './lit-city/portrait-light.js';
 
 // A still of the actual face, without starting a WebGL scene on the profile page.
 export const hasPortraitFace = card => card?.template === 'city' && !['ivory', 'cobalt'].includes(card.backStyle);
@@ -6,6 +7,7 @@ export const hasPortraitFace = card => card?.template === 'city' && !['ivory', '
 export function mountCardFacePreview(root, card) {
   const canvas = root.querySelector('[data-card-face-preview]');
   if (!canvas || !hasPortraitFace(card)) return { dispose() {} };
+  const removeLight = mountPortraitLight(canvas);
   let disposed = false, observer = null, frame = 0, pendingImage = null, restate = null;
   const alive = () => !disposed && canvas.isConnected;
   const ready = import('./lit-city/portrait-face.js').then(async ({ drawPortraitFace, faceProfile, initialPortrait, qrRows }) => {
@@ -43,7 +45,7 @@ export function mountCardFacePreview(root, card) {
     // New numbers under a face that stays on screen. Only they are redrawn: the picture already loaded is kept.
     setStats(stats) { card = { ...card, stats: stats ?? null }; restate?.(); },
     dispose() {
-      disposed = true; observer?.disconnect(); if (frame) cancelAnimationFrame(frame);
+      disposed = true; removeLight(); observer?.disconnect(); if (frame) cancelAnimationFrame(frame);
       if (pendingImage) { pendingImage.onload = null; pendingImage.onerror = null; pendingImage.src = ''; }
     } };
 }
