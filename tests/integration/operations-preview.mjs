@@ -8,9 +8,23 @@ import {fixture,OWNER,OTHER,REVIEWER,handleAPI,html} from '../helpers/router-fix
 
 export async function startOperationsPreview(port=8907){
   const cleanup=[],f=fixture({after:fn=>cleanup.push(fn)},{bindings:{FUNTRACK_ADMIN_IDS:REVIEWER}});
-  const names=['像素森林 · Pixel Forest','微光计时器','银河漫游','一座可以弹奏的城市','灵感花园','纸上迷宫'];
+  // First-party sample covers and synthetic counts make rank changes visible in local reviews.
+  const games=JSON.parse(await readFile(new URL('../../public/examples/catalog.json',import.meta.url),'utf8'));
+  const sites=['sakura','neon','giza','citadel','slipway','witch','redhood','magma','sandstorm'];
+  const titles=['樱 · 盆景','霓虹广场','吉萨自驾','法老王城','九号船台','枯朽古树','森林漫游','熔火之峰','微光计时器 25'];
+  const like=f.database.prepare('INSERT INTO ft_work_likes(work_id,actor_id,created_at) VALUES(?,?,?)');
+  const view=f.database.prepare("INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,event_type,received_at) VALUES(?,?,?,?,?,'work_view',?)");
   for(let i=0;i<26;i++){
-    const w=(await f.publish({name:names[i%names.length]+(i>=6?' '+i:''),bytes:html('fixture-'+i),category:['game','website','other'][i%3],owner:i%2?OTHER:OWNER})).work;
+    const category=['game','website','other'][i%3],n=Math.floor(i/3);
+    const {name,cover,desc}=category==='game'?games[n]:category==='website'?
+      {name:titles[n],cover:'/opening/works/'+sites[n]+'.jpg',desc:'探索互动网站的场景设计。'}:
+      {name:'互动实验 '+(n+1),cover:'/opening/works/'+sites[(n+3)%sites.length]+'.jpg',desc:'试试这些不同的互动方式。'};
+    const bytes=await readFile(new URL('../../public'+cover,import.meta.url));
+    const extra={desc,cover:new File([bytes],cover.split('/').pop(),{type:cover.endsWith('.png')?'image/png':'image/jpeg'})};
+    const w=(await f.publish({name,bytes:html('fixture-'+i),extra,category,owner:i%2?OTHER:OWNER})).work;
+    const at=new Date().toISOString();
+    for(let j=0;j<(i*13)%27;j++)like.run(w.id,'fan-'+j,at);
+    for(let j=0;j<(i*47)%131;j++)view.run(crypto.randomUUID(),crypto.randomUUID(),'viewer-'+j,w.id,w.versionId,at);
     if(i===4)await f.api('/api/works/'+w.id+'/archive',{method:'POST',owner:OWNER,body:{action:'archive',expectedRevision:1}});
     if(i===3)await f.api('/api/works/'+w.id+'/discovery',{method:'PATCH',owner:OTHER,body:{action:'hide',expectedRevision:1}});
   }
@@ -30,7 +44,7 @@ export async function startOperationsPreview(port=8907){
       }
       const file=resolve(root,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(root))throw Error('Not found');
       let bytes=await readFile(file);
-      if(url.pathname==='/operations.html')bytes=Buffer.from(bytes.toString().replace('</body>','<p style="margin:0;padding:12px 24px;background:#303c23;color:white;font:12px system-ui">LOCAL FIXTURE · 合成身份 + 实际 API / SQLite · 非生产</p></body>'));
+      if(url.pathname==='/operations.html')bytes=Buffer.from(bytes.toString().replace('>运营后台</span>','>运营后台 · 本地演示</span>').replace('</body>','<p style="margin:0;padding:12px 24px;background:#303c23;color:white;font:12px system-ui">LOCAL FIXTURE · 合成身份 + 实际 API / SQLite · 非生产</p></body>'));
       res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'}[extname(file)]||'application/octet-stream')+'; charset=utf-8'});res.end(bytes);
     }catch(error){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:error.message}}));}
   });

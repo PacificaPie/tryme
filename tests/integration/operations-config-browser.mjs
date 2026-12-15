@@ -17,6 +17,9 @@ try{
   await page.getByLabel('搜索作品或作者').fill('NO_MATCH_1728');await page.getByRole('button',{name:'查询',exact:true}).click();await page.locator('#empty-results').waitFor();
   await page.getByRole('button',{name:'重置',exact:true}).click();await page.locator('.work').first().waitFor();await page.locator('.work').first().click();await page.locator('#action-form').waitFor();await page.keyboard.press('Escape');assert(!(await page.locator('#work-drawer').isVisible()));
   await page.getByRole('button',{name:'AI 动态配置',exact:false}).click();await page.getByLabel('提示词内容').waitFor();
+  // The retry and concurrent edit below target polish, which is no longer the first prompt.
+  await page.locator('[data-config-key="prompt.polish"]').click();
+  await page.locator('[data-config-key="prompt.polish"][aria-current=true]').waitFor();
   const current=await page.getByLabel('提示词内容').inputValue(),prompt='用清楚自然的语言介绍作品；优先解释用途和操作，不编造材料中没有的功能。'+width;
   await page.getByLabel('提示词内容').fill(prompt);await page.getByRole('button',{name:'预览改动',exact:true}).click();assert.equal(await page.locator('[data-diff-current]').innerText(),current.trim());assert.equal(await page.locator('[data-diff-next]').innerText(),prompt);
   await page.getByLabel('配置修改原因').fill('浏览器验收：更新简介提示词');await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:output+`/config-diff-${width}.png`,fullPage:true});
