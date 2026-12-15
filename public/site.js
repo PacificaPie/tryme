@@ -19,7 +19,7 @@ import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
-import { safePreviewURL } from './video-preview.js';
+import { createWorkTiles, safeCover, playIcon, heartIcon, viewCount } from './work-tiles.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
@@ -193,36 +193,14 @@ function urlFor(path){return '#'+path;}
 function go(path){if(location.hash==='#'+path)renderRoute();else location.hash=path;}
 function canonicalPath(path){if(path==='/'||path==='/discover')return '/feed';if(path==='/creators')return '/cards';if(path==='/studio/review')return '/studio/works';if(path==='/studio/card/templates'||path==='/cards/me/templates')return '/cards/me/template';if(path==='/studio/card'||path.startsWith('/studio/card/'))return '/cards/me'+path.slice('/studio/card'.length);return path;}
 function route(){const raw=(location.hash.slice(1)||'/');const index=raw.indexOf('?');return {path:canonicalPath(index<0?raw:raw.slice(0,index)),params:new URLSearchParams(index<0?'':raw.slice(index+1)),raw};}
-function safeCover(value){try{const u=new URL(value,location.origin);return value&&u.origin===location.origin?u.href:'';}catch{return '';}}
 function safeExternal(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function date(value){if(!value)return '';const d=new Date(typeof value==='number'&&value<1e12?value*1000:value);return Number.isNaN(d.valueOf())?'':d.toLocaleDateString(getLocale(),{month:'short',day:'numeric'});}
 function n(value){return typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(getLocale()):'—';}
 // The work page's back link says where it goes: the Feed, or the category it was opened from.
 function backLabel(from){const [path,search='']=from.split('?');if(path!=='/feed'&&path!=='/')return t('← 返回');const category=new URLSearchParams(search).get('category'),found=WORK_CATEGORIES.find(item=>item.id===category);return found?t('← 返回{category}',{category:t(found.short)}):t('← 返回发现');}
-function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
 function cover(work, href, label=true){const src=safeCover(work.coverUrl);return `<a class="cover${src?'':' empty-cover'}" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}">${src?`<img src="${esc(src)}" alt="${esc(work.name)}" loading="lazy">`:`<span aria-hidden="true">${esc(work.name)}</span>`}${label?`<span class="tag">${t(workCategoryLabel(work.category))}</span>`:''}</a>`;}
-function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false}={}){
-  const href=workHref(work,from,cardId),src=safeCover(work.coverUrl);
-  const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;
-  const creatorMarkup=work.authorId?`<a class="creator-link" href="#/author/${encodeURIComponent(work.authorId)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
-  // Feed meta: avatar across two lines; the title with ♡ and views on the first, the author under it.
-  const authorLink=(cls,inner,extra='')=>work.authorId?`<a class="${cls}" href="#/author/${encodeURIComponent(work.authorId)}"${extra}>${inner}</a>`:`<span class="${cls}">${inner}</span>`;
-  const feedMeta=feed?`<div class="tile-info tile-meta">${creator?authorLink('tile-avatar',avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'}),' tabindex="-1" aria-hidden="true"'):''}<div class="tile-copy"><div class="tile-head"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3>${social?socialControls(work,{share:false,views:true}):feedStats(work)}</div>${creator?authorLink('creator-link',`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`):''}</div></div>`:'';
-  return `<article class="work-tile" data-work-id="${esc(work.id)}"><div class="work-tile-media"><a class="work-entry" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}"><div class="cover${src?'':' empty-cover'}">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:`<span>${esc(work.name)}</span>`}<span class="cover-action" aria-hidden="true">${feed&&me?`${playIcon()}${t(work.category==='website'?"浏览网站":work.category==='game'?"试玩":"开始体验")}`:`${t(me?"查看作品":"登录后试玩")} ↗`}</span></div></a></div>${feed?feedMeta:`<div class="tile-info"><div class="tile-copy"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3><p class="tile-desc">${esc(work.desc)}</p></div></div><div class="tile-bottom">${creator?creatorMarkup:''}${social?socialControls(work,{share:false,comments:true}):''}</div>`}</article>`;
-}
-// One slide of 本周最受欢迎 on the Feed: the cover (or its preview video) on a gradient in its own colour;
-// over it, who made it, the work's name and line, then a button that says what opening it does (开始试玩, 浏览网站, 开始体验) and its counts.
-// A work with a ready preview video plays it over the cover; feed-shelves.js loads it only when its slide is showing.
-function workHero(work,index=0){
-  const href=workHref(work,route().raw),src=safeCover(work.coverUrl),video=safePreviewURL(work.preview?.url);
-  const who=`${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-hero-avatar'})}<span>${esc(work.authorName||t('创作者'))}</span>`;
-  // The cover is shown whole (feed-hero-cover); feed-dots.js fills the rest of the banner with dots made from it.
-  // The first slide is what the page opens on, so its cover is not left to lazy loading.
-  const art=`<a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img class="feed-hero-cover" src="${esc(src)}" alt="" ${index?'loading="lazy"':'fetchpriority="high"'}>`:''}${video?`<video class="feed-hero-video" data-src="${esc(video)}" muted playsinline preload="none" tabindex="-1"></video>`:''}</a>`;
-  return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${esc(work.name)}</a></h3>${work.desc?`<p class="feed-hero-desc">${esc(work.desc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t(playWording(work.category).start)} <span aria-hidden="true">→</span></a>${feedStats(work)}</div></div></article>`;
-}
+const {workTile,workHero,workHref}=createWorkTiles({route,signedIn:()=>Boolean(me),socialControls});
 function workImage(work,className=''){const src=safeCover(work.coverUrl);return src?`<img class="${className}" src="${esc(src)}" alt="${esc(work.name)}">`:`<div class="image-placeholder ${className}">${esc(work.name)}</div>`;}
-function playIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>';}
 function commentIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H4l1.7-4.1A8 8 0 1 1 20 11.5Z"/></svg>';}
 
 
@@ -984,12 +962,7 @@ function syncSocial(work,requestedAt=performance.now()){
   if(likePending.has(work.id)||(socialState.get(work.id)?.confirmedAt||0)>requestedAt)return;
   if(typeof work.likesCount==='number'&&typeof work.likedByMe==='boolean'){socialState.set(work.id,{liked:work.likedByMe,likesCount:work.likesCount});likeRetry.delete(work.id);}
 }
-function heartIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 4.9a5.3 5.3 0 0 0-7.5 0L12 6l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.5-8.6a5.3 5.3 0 0 0 0-7.5Z"/></svg>';}
 function shareIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg>';}
-function eyeIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C6.5 5 2.7 9.4 1.5 12c1.2 2.6 5 7 10.5 7s9.3-4.4 10.5-7C21.3 9.4 17.5 5 12 5Zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-2.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg>';}
-function viewCount(work){const label=esc(t('浏览 {count} 次',{count:n(work.viewsCount||0)}));return `<span class="work-view-count" title="${label}" aria-label="${label}">${eyeIcon()}<span aria-hidden="true">${n(work.viewsCount||0)}</span></span>`;}
-// Guests see the same two numbers as plain text: liking needs an account.
-function feedStats(work){const label=esc(t('{count} 个赞',{count:n(work.likesCount||0)}));return `<div class="work-actions"><span class="work-like-count" title="${label}" aria-label="${label}">${heartIcon()}<span aria-hidden="true">${n(work.likesCount||0)}</span></span>${viewCount(work)}</div>`;}
 function socialControls(work,{share=true,comments=false,favorite=share,views=false}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${views?viewCount(work):''}${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${favorite?favorites.button(work):''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
 function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':'';});}
 function acceptLike(id,response){if(response.workId!==id||typeof response.liked!=='boolean'||!Number.isInteger(response.likesCount)||response.likesCount<0)throw new Error(t("暂时没有收到点赞结果。"));socialState.set(id,{liked:response.liked,likesCount:response.likesCount,confirmedAt:performance.now()});}

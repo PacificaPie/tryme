@@ -1,0 +1,146 @@
+#admin-main:has(#recommendations:not([hidden])) .page-heading {margin-bottom:20px}
+#admin-main:has(#recommendations:not([hidden])) .status-line {margin-bottom:10px}
+.work-tabs {margin-bottom:16px}
+.work-tabs button {font-size:15px;font-weight:550}
+#works-list .config-tabs {flex-wrap:wrap}
+#works-list .config-tabs button {padding:5px 12px;min-height:32px}
+.recommend-work,#recommendations .rec-link {background:none;border:0;padding:0;color:var(--text-secondary);font-size:12px;min-height:26px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border)}
+.recommend-work {display:block;font-size:11px;color:var(--text)}
+.recommend-work:hover,#recommendations .rec-link:hover {color:var(--text);text-decoration-color:currentColor}
+#recommendations {font-size:13px}
+#recommendations button,#recommendations input,#recommendations select {font-size:12px}
+#recommendations .button {padding:9px 16px}
+.rec-toolbar,.rec-switch,.rec-summary,.rec-card-head,.rec-shift,.rec-dialog-head,.rec-simulation,#rec-publish,.rec-actions,.rec-duration,.rec-buttons,#rec-search {display:flex;align-items:center;gap:10px}
+.rec-toolbar,.rec-switch,.rec-card-head,.rec-dialog-head {justify-content:space-between}
+.rec-toolbar,.rec-switch,.rec-summary,.rec-simulation,.rec-actions {flex-wrap:wrap}
+.rec-toolbar strong {font-size:13px;font-weight:550;margin-right:12px}
+.rec-toolbar strong:before {content:"";display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;margin:0 8px 1px 0}
+#rec-message,#rec-preview-status,.rec-error {font-size:12px;color:var(--text-secondary);margin:8px 0;overflow-wrap:anywhere}
+#rec-message {margin:6px 0 16px}
+#rec-message:empty {margin:16px 0 0}
+#recommendations .rec-error {color:var(--danger)}
+.rec-switch .config-tabs {margin:0}
+.rec-switch .config-tabs span {opacity:.72;padding-left:3px;font-variant-numeric:tabular-nums}
+.rec-switch {margin-bottom:16px}
+.rec-titles,.rec-pair {display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:16px}
+.rec-titles {padding:16px 20px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+#recommendations label {display:grid;gap:6px;min-width:0;font-size:12px;color:var(--text-secondary)}
+#recommendations input,#recommendations select {border:1px solid var(--border);padding:9px 11px;background:var(--bg);border-radius:8px;min-width:0;width:100%;min-height:38px;color:var(--text)}
+#recommendations select {padding-right:24px}
+#recommendations .rec-titles button {min-height:38px}
+.rec-summary {gap:16px;margin:18px 0 7px}
+.rec-summary h2,.rec-dialog-head h2 {margin:0;font-size:18px;font-weight:600;letter-spacing:-.3px}
+#rec-count {font-size:12px;color:var(--text-secondary)}
+.rec-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}
+.rec-grid[data-zone="featured"] {grid-template-columns:repeat(5,minmax(0,1fr))}
+.rec-slot {display:flex;flex-direction:column;min-width:0;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px 14px}
+.rec-card-head {cursor:grab}
+.rec-slot.rec-target {outline:2px solid var(--accent);outline-offset:2px}
+.rec-slot.is-pinned {border-color:var(--text-tertiary)}
+.rec-number {font-size:13px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.rec-number span {color:var(--text-tertiary);margin-right:2px}
+.rec-shift {gap:2px}
+#recommendations .rec-shift button,#recommendations .rec-dialog-head button {background:transparent;min-height:28px;width:28px;padding:0;color:var(--text-secondary);border:0;font-size:16px}
+#recommendations .rec-shift button:hover,#recommendations .rec-dialog-head button:hover {background:var(--soft);color:var(--text)}
+#recommendations button:disabled {opacity:.42;cursor:default}
+#recommendations .rec-cover {border:0;padding:0;display:block;position:relative;width:100%;overflow:hidden;border-radius:8px;aspect-ratio:1.65;background:var(--soft)}
+.rec-cover img,.rec-art {width:100%;height:100%;display:block;object-fit:cover}
+.rec-art {display:grid;place-items:center;text-align:center;padding:10px;font-weight:600;font-size:16px;line-height:1.4;overflow:hidden;background:linear-gradient(125deg,var(--soft),var(--surface-hover));overflow-wrap:anywhere}
+.rec-tag {position:absolute;top:7px;left:7px;padding:4px 8px;font-size:10px;background:var(--primary);color:var(--on-primary);border-radius:5px}
+.rec-copy,.rec-pin {display:grid;gap:4px;min-width:0}
+.rec-copy strong,.rec-pin strong,#rec-results strong,.rec-copy small,.rec-pin small,#rec-results small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rec-copy strong,.rec-pin strong,#rec-results strong {font-weight:550}
+.rec-copy small,.rec-pin small,#rec-results small {color:var(--text-tertiary);font-size:11px}
+.rec-pin {background:var(--soft);padding:8px;border-radius:6px;font-size:12px}
+#recommendations .rec-rule {grid-template-columns:auto minmax(0,1fr);align-items:center;margin-top:auto}
+#recommendations .rec-rule select {min-height:34px;padding:6px}
+.rec-buttons {gap:5px}
+.rec-buttons button {flex:1;min-width:0;min-height:34px;white-space:nowrap;background:transparent;padding:6px;border-radius:7px}
+.rec-buttons button:hover {background:var(--soft)}
+.rec-foot {max-width:700px}
+.rec-dialog {margin:auto;border:1px solid var(--border);border-radius:18px;padding:24px;color:var(--text);background:var(--bg);box-shadow:var(--shadow-popover);width:min(540px,94vw);max-width:none;max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+.rec-dialog::backdrop {background:var(--backdrop);backdrop-filter:blur(5px)}
+body:has(.rec-dialog[open]) {overflow:hidden}
+.rec-dialog-head {margin-bottom:18px}
+#recommendations .rec-dialog-head button {font-size:24px}
+.rec-pair {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+#rec-search {margin:16px 0 8px}
+#rec-search button,#rec-publish button {white-space:nowrap}
+#rec-results {display:grid;gap:3px;max-height:clamp(150px,25dvh,270px);overflow:auto;overscroll-behavior:contain}
+#rec-results button {display:flex;gap:12px;align-items:center;min-width:0;text-align:left;padding:8px;background:transparent;border:1px solid transparent;border-radius:8px}
+#rec-results button:hover {background:var(--surface-hover)}
+#rec-results button[aria-pressed="true"] {border-color:var(--text-secondary);background:var(--soft)}
+#rec-results button>span {min-width:0}
+#rec-results img,#rec-results .rec-art {height:34px;width:52px;flex:none;border-radius:5px;object-fit:cover;padding:0;font-size:9px}
+#rec-results small {margin-top:3px}
+#rec-picked {margin:14px 0;overflow-wrap:anywhere;font-size:13px;font-weight:600}
+#rec-assign .help {margin:9px 0}
+.rec-duration {gap:6px;flex-wrap:wrap}
+.rec-duration button {border-radius:18px;font-size:11px;padding:6px 14px;min-height:32px}
+#rec-apply {width:100%;margin-top:8px}
+/* Reserve the header and publishing row first. The stage takes all remaining
+   space, independent of the iframe's intrinsic size and the settings wrapping. */
+#rec-preview {position:fixed;inset:0;width:min(1500px,97vw);height:96vh;height:96dvh;max-height:none;box-sizing:border-box;overflow:hidden;padding:12px 16px}
+#rec-preview[open] {display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+.rec-preview-bar {display:flex;align-items:center;gap:16px;padding-bottom:10px}
+.rec-preview-bar h2 {margin:0;font-size:16px;font-weight:600;white-space:nowrap}
+.rec-preview-bar [data-rec=settings] {margin-left:auto}
+.rec-preview-bar button {white-space:nowrap;flex:none}
+#recommendations .rec-preview-bar .icon-button {min-height:32px;width:32px;padding:0;font-size:21px}
+.rec-simulation {gap:8px 16px}
+#recommendations .rec-simulation label {display:flex;align-items:center;gap:8px;white-space:nowrap}
+#recommendations .rec-simulation select,#recommendations .rec-simulation input {width:auto;max-width:100%;padding-block:6px;min-height:34px}
+#rec-scope {font-size:12px;line-height:1.5;margin:0 0 8px;color:var(--text-secondary)}
+#rec-scope strong {color:var(--text);font-weight:550}
+#rec-preview-status {margin:0;line-height:1.5}
+#rec-preview-status:not(:empty) {padding-bottom:8px}
+.rec-stage {min-width:0;min-height:0;position:relative;overflow:hidden;border-radius:10px;border:1px solid var(--line)}
+#rec-frame {display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;border:0}
+#rec-publish {padding-top:10px}
+#rec-publish input {flex:1}
+@media(max-height:800px),(max-width:1100px){
+  #rec-preview {width:100vw;height:100vh;height:100dvh;max-width:none;border:0;border-radius:0;padding:8px 12px}
+  .rec-preview-bar {padding-bottom:8px}
+  #rec-publish {padding-top:8px}
+}
+@media(max-width:959px){
+  .rec-preview-bar {flex-wrap:wrap;gap:6px 12px}
+  .rec-simulation {order:1;flex-basis:100%}
+}
+@media(max-width:630px){
+  #rec-preview {padding:6px 8px}
+  #recommendations .rec-simulation {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+  #recommendations .rec-simulation label {display:grid;gap:4px;font-size:11px;white-space:normal}
+  #recommendations .rec-simulation select,#recommendations .rec-simulation input {width:100%;padding-inline:5px}
+  #recommendations .rec-simulation [data-rec=now] {align-self:end;min-height:34px}
+  #recommendations #rec-publish .button {padding:8px 10px}
+}
+@media(max-width:370px){
+  #recommendations .rec-simulation {grid-template-columns:auto minmax(0,1fr)}
+  #recommendations .rec-simulation [data-rec=now] {min-height:22px}
+}
+@media(max-width:1300px){
+  .rec-grid[data-zone="featured"],.rec-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .rec-grid[data-zone="featured"],.rec-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .rec-titles {grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}
+  #recommendations .rec-titles button {min-height:26px;justify-self:start}
+  .rec-dialog {padding:16px}
+  .rec-card-head {gap:4px}
+  .rec-slot {padding:8px;gap:9px}
+  .rec-number {font-size:12px}
+  .rec-buttons {flex-wrap:wrap}
+  .rec-buttons button {flex:1 1 64px;padding:4px}
+  .rec-copy small,.rec-pin small {font-size:10px}
+  .rec-summary {gap:10px}
+  .rec-summary h2 {font-size:16px}
+  .rec-switch .config-tabs {flex-wrap:wrap;gap:5px}
+  .rec-switch .config-tabs button {padding:7px 11px}
+  .rec-art {font-size:13px}
+  .rec-pair:has(input) {grid-template-columns:minmax(0,1fr)}
+  #rec-count {font-size:11px}
+}
+@media(max-width:365px){
+  .rec-grid[data-zone="featured"],.rec-grid {grid-template-columns:minmax(0,1fr)}
+}

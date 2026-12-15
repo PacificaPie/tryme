@@ -14,8 +14,10 @@ import '../public/site.messages.js';
 import '../public/creator-social.messages.js';
 
 const source=ts.createSourceFile('site.js',readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+const tileSource=ts.createSourceFile('work-tiles.js',readFileSync(new URL('../public/work-tiles.js',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 const functions=['identity','renderCards','renderFollowing','cardsPage','head','empty','safeCover'].map(name=>{
-  const node=source.statements.find(item=>ts.isFunctionDeclaration(item)&&item.name?.text===name);assert(node,name);return node.getText(source);
+  const module=name==='safeCover'?tileSource:source;
+  const node=module.statements.find(item=>ts.isFunctionDeclaration(item)&&item.name?.text===name);assert(node,name);return node.getText(module).replace(/^export /,'');
 }).join('\n');
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail;});return {promise,resolve,reject};};

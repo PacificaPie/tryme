@@ -1,3 +1,4 @@
+import {createHomepageService,selectShelf} from './homepage-service.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
@@ -73,7 +74,8 @@ async function bodyJSON(request:Request,maxBytes=65536):Promise<Row> {
   try {const body=JSON.parse(new TextDecoder().decode(await limitedBody(request,maxBytes)));if(!body||typeof body!=='object'||Array.isArray(body))throw new Error();return body;}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'INVALID_JSON','JSON 格式无效');}
 }
 const notificationAPI=createNotificationService({db,bodyJSON,json});
-const operations=createOperationsService({db,bodyJSON,json,hash,env:()=>env,bucket,putObject:storageBudget.put,readForm:readPublicationForm,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
+const homepage=createHomepageService({db,bodyJSON,json,hash,renderShelves});
+const operations=createOperationsService({homepage,db,bodyJSON,json,hash,env:()=>env,bucket,putObject:storageBudget.put,readForm:readPublicationForm,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
 function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
 async function getWork(id:unknown,withProfile=true):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');if(!withProfile)return w;const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
@@ -118,9 +120,25 @@ async function worksByIds(ids:string[],user:User) {
   const byId=new Map((await rows(WORK_QUERY+` WHERE w.id IN (${ids.map(()=>'?').join(',')})`,...ids)).map(w=>[w.id,w]));
   return withWorkStats(ids.flatMap(id=>byId.has(id)?[workJSON(byId.get(id)!)]:[]),user);
 }
+function publicWorks(works:Row[]){
+  // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
+  // provenance, moderation state or viewer-specific data cross this boundary.
+  return works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
+}
+// Preview and both public/signed-in shelves use identical selection. Decorate
+// the unique works once even when a banner work also appears in its category.
+async function renderShelves(config:Row,areas:string[],at:string,user:User|null){
+  const lists=await Promise.all(areas.map(area=>selectShelf(db,WORK_QUERY,area,config[area],at)));
+  const unique=new Map<string,Row>();
+  for(const list of lists)for(const row of list)if(row)unique.set(row.id,row);
+  const works=await withWorkStats([...unique.values()].map(workJSON),user);
+  const byId=new Map((user?works:publicWorks(works)).map((w:Row)=>[w.id,w]));
+  return Object.fromEntries(areas.map((area,i)=>[area,lists[i].map((row:Row|null)=>row?byId.get(row.id):null)]));
+}
 async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Promise<any> {
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
+  if(!mine&&!traversal&&params.has('shelf'))return homepage.read(params,user);
   if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor','page'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
   const state=mine?mineWorkState(params.get('state')):'active';
   const query=discoverQuery(params),cursor=decodeDiscoverCursor(params.get('cursor'),query),scope=!user?'public-feed':mine?'mine:'+user.id+':'+state:query.following?'following:'+user.id:'public',asOf=cursor?.asOf||traversal?.asOf||iso();
@@ -162,10 +180,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   // snapshot high-water marks. Scores remain fixed; visibility remains live.
   // Unlike removes historical rows, so likes ordering is not a strict snapshot.
   const works=await withWorkStats(page.map(workJSON),user);
-  // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
-  // provenance, moderation state or viewer-specific data cross this boundary.
-  const publicWorks=()=>works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
-  const result={works:user?works:publicWorks(),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(query.page?{page:query.page}:{}),...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
+  const result={works:user?works:publicWorks(works),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(query.page?{page:query.page}:{}),...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
   return traversal?{...result,positions:page.map(position)}:json(result);
 }
 async function publicFeedAPI(request:Request) {

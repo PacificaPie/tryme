@@ -22,15 +22,14 @@ try{
     await page.getByLabel('操作',{exact:true}).selectOption('categorize');await page.getByLabel('新分类').selectOption('game');await page.getByLabel('操作原因').fill('浏览器验收：核对玩法后调整分类');
     await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));
     assert.match(await page.locator('.facts').innerText(),/游戏/);
-    await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('加权分数（0–200）').fill('100');await page.getByLabel('操作原因').fill('浏览器验收：有限的推荐加权');
-    await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));
-    assert.match(await page.locator('.facts').innerText(),/推荐加权 \+100/);
+    await page.getByLabel('操作',{exact:true}).selectOption('recommend');assert.equal(await page.getByLabel('历史加权（已停用）',{exact:true}).isEditable(),false);
+    assert.match(await page.locator('#effect').innerText(),/历史加权不影响排序/);
     await page.getByLabel('操作',{exact:true}).selectOption('hide');await page.getByLabel('操作原因').fill('浏览器验收：可恢复下架');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));
     assert.match(await page.locator('.facts').innerText(),/运营已下架/);
     await page.screenshot({path:output+`/hidden-${viewport.width}.png`,fullPage:true});
     await page.getByLabel('操作原因').fill('浏览器验收：恢复展示');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));
     assert.match(await page.locator('.facts').innerText(),/公开展示中/);
-    await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('推荐模式').selectOption('1');assert.equal(await page.getByLabel('加权分数（0–200）').inputValue(),'0');assert(await page.getByLabel('加权分数（0–200）').isDisabled());await page.getByLabel('操作原因').fill('浏览器验收：排除推荐');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));assert.match(await page.locator('.facts').innerText(),/排除推荐/);
+    await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('推荐模式').selectOption('1');assert.equal(await page.getByLabel('历史加权（已停用）',{exact:true}).inputValue(),'0');assert(await page.getByLabel('历史加权（已停用）',{exact:true}).isDisabled());await page.getByLabel('操作原因').fill('浏览器验收：排除推荐');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));assert.match(await page.locator('.facts').innerText(),/排除推荐/);
     await page.getByLabel('操作',{exact:true}).selectOption('recommend');await page.getByLabel('推荐模式').selectOption('0');await page.getByLabel('操作原因').fill('浏览器验收：恢复默认算法');await page.getByRole('button',{name:'确认执行',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已完成'));assert.match(await page.locator('.facts').innerText(),/默认推荐/);
     await page.getByLabel('操作',{exact:true}).selectOption('cover');
     await page.getByLabel('新封面图片').setInputFiles({name:'new-cover.png',mimeType:'image/png',buffer:Buffer.from(testPNG())});
@@ -74,7 +73,7 @@ try{
       report.checks.push({lostResponseRetry:true,auditWrittenOnce:true});
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    report.checks.push({viewport,pagination:true,search:true,category:true,boost:true,hideRestore:true,excludeRestore:true,concurrentConflict:true,horizontalOverflow:false});await page.close();
+    report.checks.push({viewport,pagination:true,search:true,category:true,legacyBoostReadOnly:true,hideRestore:true,excludeRestore:true,concurrentConflict:true,horizontalOverflow:false});await page.close();
   }
   for(const actor of ['author','guest']){const page=await browser.newPage();await page.goto(preview.origin+'/operations.html?actor='+actor);await page.waitForFunction(()=>!document.querySelector('#status').textContent.includes('正在验证'));assert(await page.locator('#console').isHidden());report.checks.push({actor,consoleDenied:true});await page.screenshot({path:output+`/denied-${actor}.png`});await page.close();}
   assert.deepEqual(report.errors,[]);
