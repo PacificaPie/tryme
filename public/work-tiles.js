@@ -15,7 +15,7 @@ function feedStats(work){const label=esc(t('{count} 个赞',{count:n(work.likesC
 // The operations preview renders the same guest tiles, without mounting the site or recording impressions.
 export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,socialControls}={}) {
   function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
-  function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false}={}){
+  function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false,publishedActions=''}={}){
     const href=workHref(work,from,cardId),src=safeCover(work.coverUrl);
     const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;
     const creatorMarkup=work.authorId?`<a class="creator-link" href="#/author/${encodeURIComponent(work.authorId)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
@@ -31,7 +31,7 @@ export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,so
           </div>
         </a></div>
         ${showDescription?`<p class="tile-desc">${esc(description)}</p>`:''}
-        <div class="tile-bottom">${creatorMarkup}</div>
+        <div class="tile-bottom">${creatorMarkup}${publishedActions}</div>
       </article>`;
     }
     // Feed meta: avatar across two lines; the title with ♡ and views on the first, the author under it.
