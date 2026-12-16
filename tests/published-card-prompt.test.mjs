@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { createPublishedCardPrompt, mountPublishedCardChoice } from '../public/published-card-prompt.js';
+import { createPublishedCardPrompt, mountPublishedCardChoice, publishedCardChoiceMarkup, explainFirstCard } from '../public/published-card-prompt.js';
 
 const owner = 'owner', work = { id: 'new-work-123', authorId: owner };
 
@@ -35,7 +35,7 @@ test('same-route rerenders keep the choice; leaving, returning and refresh do no
   assert.equal(prompt.published(owner, { ...work, id: 'another-work' }), true);
 });
 
-test('confirmation navigates once; not-now stays put; stale callbacks cannot resolve a choice', () => {
+test('confirmation navigates once; not-now returns to the published work; stale callbacks cannot resolve a choice', () => {
   for (const choice of ['add', 'later']) for (const stale of [false, true]) {
     const prompt = createPublishedCardPrompt(); prompt.published(owner, work);
     let handler, focused = 0;
@@ -43,9 +43,9 @@ test('confirmation navigates once; not-now stays put; stale callbacks cannot res
     const root = { querySelectorAll: () => [{ dataset: { publishedCard: choice }, addEventListener: (_, fn) => { handler = fn; } }], querySelector: selector => selector === '.published-card-prompt' ? panel : later };
     mountPublishedCardChoice(root, { prompt, owner, work, current: () => !stale, go: path => navigation.push(path) });
     handler(); handler();
-    assert.deepEqual(navigation, !stale && choice === 'add' ? ['/cards/me?addWork=' + work.id] : []);
+    assert.deepEqual(navigation, stale ? [] : [(choice === 'add' ? '/cards/me?addWork=' : '/studio/works?work=') + work.id]);
     assert.equal(panel.hidden, !stale); assert.equal(later.hidden, stale);
-    assert.equal(focused, !stale && choice === 'later' ? 1 : 0);
+    assert.equal(focused,0);
     assert.equal(prompt.shouldOffer(owner, work), stale);
   }
 });
@@ -88,6 +88,41 @@ test('the published page keeps only the card prompt and the work, with no action
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   const start=site.indexOf('async function renderPublished('),page=site.slice(start,site.indexOf('\n}\n',start));
   assert.match(page,/publishedCardChoiceMarkup\(/);assert.match(page,/id="published-work-tile"/);
+  assert(page.indexOf('id="published-work-tile"')<page.indexOf('publishedCardChoiceMarkup('),'Preview precedes the optional card action');
   assert.doesNotMatch(page,/form-footer|published-result-note|version-secondary/);
   for(const text of ['返回作品管理','完成，去看 Feed','试玩作品','展示设置','可以查看展示效果'])assert.doesNotMatch(page,new RegExp(text));
+});
+
+test('published card action stays consistent for an initial offer and a repeat visit',()=>{
+  for(const offered of [true,false]){
+    const html=publishedCardChoiceMarkup(owner,work,offered);
+    assert.doesNotMatch(html,/草稿|制作第一张名片|加入或更新名片/);
+    assert.match(html,/加入名片/);
+    assert.match(html,/暂不加入/);
+  }
+  const source=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const page=source.slice(source.indexOf('async function renderPublished(')).split('\n}')[0];
+  assert.doesNotMatch(page,/api\/cards\/me|加入或更新名片/);
+  assert.equal(page.match(/esc\(work.name\)/g).length,1);
+});
+
+test('declining either direct offer returns to the correct work only once',async()=>{
+  for(const [response,current,offer] of [[{card:null},true,true],[{card:{}},true,true],[{status:503},true,false],[{status:404,code:'CARD_NOT_FOUND'},true,true],[{card:null},false,false]]){
+    const navigation=[],go=path=>navigation.push(path);
+    const skip={hidden:true},label={},link={focus(){}};
+    const later={querySelector:key=>key==='a'?link:key==='[data-card-label]'?label:skip};
+    const root={isConnected:true,querySelector:()=>later};
+    const api=async()=>{if(response.status)throw response;return response;};
+    await explainFirstCard(root,{api,work,go,current:()=>current});
+    assert.equal(!skip.hidden,offer);
+    if(offer){
+      assert.equal(skip.textContent,response.card?'暂不加入':'暂不制作');
+      assert.equal(label.textContent,response.card?'加入名片':'制作你的第一张名片');
+      skip.onclick();skip.onclick();
+      assert.deepEqual(navigation,['/studio/works?work='+work.id]);
+      await explainFirstCard(root,{api,work,go,current:()=>true});
+      assert.equal(skip.hidden,true);
+      assert.equal(label.textContent,response.card?'加入名片':'制作名片');
+    }
+  }
 });
