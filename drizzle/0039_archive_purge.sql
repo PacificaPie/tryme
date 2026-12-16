@@ -12,3 +12,11 @@ CREATE TRIGGER ft_draft_update_no_purged_work BEFORE UPDATE OF content_json ON f
 WHEN EXISTS (SELECT 1 FROM json_each(NEW.content_json,'$.ids') j JOIN ft_purged_works p ON p.id=j.value)
  OR EXISTS (SELECT 1 FROM json_each(NEW.content_json,'$.update.works') j JOIN ft_purged_works p ON p.id=json_extract(j.value,'$.id'))
 BEGIN SELECT RAISE(ABORT,'purged work'); END;
+
+-- Preserve the global spend counters without retaining user or work identifiers.
+CREATE TABLE ft_purged_media_usage (
+ kind TEXT NOT NULL CHECK(kind IN ('cover','video')),
+ day TEXT NOT NULL,
+ reserved_seconds INTEGER NOT NULL,
+ PRIMARY KEY(kind,day)
+);

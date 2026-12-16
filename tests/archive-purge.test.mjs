@@ -1,6 +1,7 @@
+import {COVER_RESERVATIONS,VIDEO_RESERVATIONS} from '../lib/funtrack/media-budget.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,OTHER} from './helpers/router-fixture.mjs';
+import {fixture,OTHER,OWNER} from './helpers/router-fixture.mjs';
 const post=body=>({method:'POST',body});
 const archive=(f,w,action='archive')=>f.api('/api/works/'+w.id+'/archive',post({action,expectedRevision:w.revision}));
 test('purge requires ownership, archive, unchanged impact and atomic completion',async t=>{
@@ -74,4 +75,28 @@ test('purge removes multiple versions, likes, feedback and events only after con
  for(const table of ['ft_works','ft_work_versions','ft_work_metadata','ft_feedback','ft_work_likes','ft_events','ft_notifications'])
    assert.equal(f.count(table),0,table);
  assert.equal(f.objects.size,0);
+});
+
+test('purging jobs preserves global daily and monthly browser charges exactly once',async t=>{
+ const f=fixture(t),{work}=await f.publish({cover:true});
+ const db=f.database;
+ for(const name of ['auto_cover','cover_review','video_preview']){
+   const extra=name==='cover_review'?',base_revision':name==='video_preview'?',content_hash':'';
+   const value=name==='cover_review'?',1':name==='video_preview'?",'hash'":'';
+   const job=crypto.randomUUID();
+   db.prepare(`INSERT INTO ft_${name}_jobs(id,work_id,version_id,owner_id,status,created_at,updated_at${extra}) VALUES(?,?,?,?,'queued','2026-12-11','2026-12-11'${value})`).run(job,work.id,work.versionId,OWNER);
+   for(const day of ['10','11','11'])db.prepare(`INSERT INTO ft_${name}_attempts(id,job_id,reserved_seconds,created_at) VALUES(?,?,90,?)`).run(crypto.randomUUID(),job,`2026-12-${day}T12:00:00Z`);
+ }
+ const totals=()=>[COVER_RESERVATIONS,VIDEO_RESERVATIONS].map(view=>db.prepare(`SELECT sum(reserved_seconds) monthly,sum(CASE WHEN created_at>='2026-12-11' THEN reserved_seconds ELSE 0 END) daily FROM ${view} WHERE created_at>='2026-12'`).get());
+ const before=totals();
+ assert.equal(before[1].monthly,270);
+ await archive(f,work);
+ const path='/api/works/'+work.id+'/purge',body={...await f.api(path),action:'purge'};
+ f.faults.beforeCommit=true;
+ assert.equal((await f.api(path,post(body))).status,500);
+ assert.equal(f.count('ft_purged_media_usage'),0);
+ assert.equal((await f.api(path,post(body))).status,200);
+ assert.deepEqual(totals(),before);
+ assert.equal(f.count('ft_purged_media_usage'),4);
+ assert.equal(f.count('ft_video_preview_attempts'),0);
 });
