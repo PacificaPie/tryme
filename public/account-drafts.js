@@ -18,6 +18,11 @@ export const removeAccountDraft=(api,{id,revision})=>send(api,{action:'delete',i
 
 export async function saveAccountDraft(api,ref,draft){
   const content={ids:[...draft.ids],signature:draft.signature||'',baseId:draft.update?.baseId,...(draft.fromHistory?{fromHistory:true}:{})};
+  if(draft.update?.works){
+    content.pins=draft.update.works.filter(w=>draft.ids.includes(w.id)).map(w=>({
+      id:w.id,versionId:w.versionId,metadataId:w.metadataId||null,revision:w.revision
+    }));
+  }
   const save=source=>send(api,{action:'save',...source,draft:content});
   try{return {...await save(ref),copy:false};}
   catch(error){

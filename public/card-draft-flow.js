@@ -1,12 +1,15 @@
 import { t, registerMessages } from './i18n.js';
 import { isCardId, isPublicWorkId } from './public-card-links.js';
 import { planCardAddition } from './card-addition.js';
+import {archivedWorksPath} from './archive-controls.js';
 import {planCardEdit} from './card-edit-draft.js';
 import { earlierTemplateNotice } from './card-templates.js';
 
 registerMessages({
   '加入或更新名片':'Add to or update a card', '更新名片':'Update card', '加入名片':'Add to card',
   '加入现有名片':'Add to current card', '查看当前名片':'View current card',
+  '原名片有 {count} 件作品不可用，恢复后可加入。':'Restore the {count} unavailable works on your card before adding this one.',
+  '查看归档':'View archive','有作品不可用':'Works unavailable',
   '新建名片':'Create a new card',
   '把这件作品加入原来的名片':'Add this work to your existing card.',
   '只用这件作品做一张新名片':'Make a new card with just this work.',
@@ -46,7 +49,7 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
   const begin = source => {
     if (started || !current()) return;
     const plan = planCardAddition({workId, works, ownerId:owner, card, source});
-    if (plan.error || plan.removedCount) {
+    if (plan.error) {
       notify(t('这件作品当前不可加入名片。'));
       return;
     }
@@ -62,11 +65,11 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
   const ids = card?.workIds ?? card?.works?.map(item => item.id) ?? [];
   const count = ids.length;
   const included = ids.includes(workId);
-  const viewOnly = card && (included || count >= 30);
+  const viewOnly = card && (included || count >= 30 || removed > 0);
   const viewUrl = viewOnly ? '#/cards/' + encodeURIComponent(card.id) +
     (included ? '?focusWork=' + encodeURIComponent(workId) : '') : '';
   const summary = included ? t('已在名片中') : count >= 30 ? t('已满 30 件')
-    : t('把这件作品加入原来的名片');
+    : removed ? t('有作品不可用') : t('把这件作品加入原来的名片');
   const thumbnail = item => {
     const url = item?.coverUrl;
     if (typeof url === 'string' && /^\/media\/[\w-]+$/.test(url)) return `<img alt="" src="${esc(url)}">`;
@@ -89,7 +92,7 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
       ${card ? choice('card',viewOnly?'查看当前名片':'加入现有名片',summary,samples) : ''}
       ${choice('new','新建名片',t('只用这件作品做一张新名片'),[work])}
     </div>
-    ${removed ? `<p>${t('{count} 件作品已不可用。', { count: removed })}</p>` : ''}
+    ${removed && !included && count < 30 ? `<p>${t('原名片有 {count} 件作品不可用，恢复后可加入。', { count: removed })} <a class="text-link" href="#${archivedWorksPath}">${t('查看归档')}</a></p>` : ''}
     ${earlier ? `<p>${esc(earlier)}</p>` : ''}
     <p id="card-addition-error" class="error" role="alert"></p></div>`)) return;
   document.querySelectorAll('[data-add-source]').forEach(button => button.addEventListener('click', () => {

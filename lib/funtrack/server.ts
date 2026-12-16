@@ -624,7 +624,7 @@ export async function handleAPI(request:Request) {
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
     if(url.pathname==='/api/card-history')return await handleCardHistory(request,user,{first,rows,sql,bodyJSON,json,iso,uuid,identities:(page:Row[])=>cardRowIdentities(db(),page)});
-    if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso});
+    if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso,workJSON});
     const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){
       const c=connectedConfig(),enabled=Boolean(c&&typeof runtimeEnv().FUNTRACK_GAME_RUNTIME?.launch==='function');
