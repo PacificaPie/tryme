@@ -9,7 +9,7 @@ test('workspace contains management subroutes, preserves work context and exclud
     assert.equal(workspaceSection(route),section);
     const html=creatorWorkspace('<h1>Current content</h1>',{route,user:{id:'owner/with?chars'}});
     assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
-    assert.match(html,/#\/author\/owner%2Fwith%3Fchars/);
+    assert.match(html,/#\/author\/owner%2Fwith%3Fchars"[^>]*>前往个人主页 ↗<\/a>/);
     // Three sections: works, cards, data. The 互动反馈 section is gone; interactions live behind the bell.
     const nav=/<nav class="creator-workspace-nav"[^>]*>(.*?)<\/nav>/.exec(html)[1];
     assert.deepEqual([...nav.matchAll(/<a href="#([^"]+)"/g)].map(match=>match[1]),['/studio/works','/cards','/studio/data']);
@@ -39,7 +39,7 @@ test('workspace navigation and draft continuation localize together',()=>{
   setLocale('en');
   try{
     const html=creatorWorkspace(publishResumeMarkup({name:'Draft'}),{route:{path:'/studio/works'},user:{id:'me'}});
-    assert.match(html,/Public profile/);assert.match(html,/Browse Feed/);assert.match(html,/Continue draft/);
+    assert.match(html,/Go to profile ↗/);assert.match(html,/Browse Feed/);assert.match(html,/Continue draft/);
     assert.doesNotMatch(html,/[\u3400-\u9fff]/);
   }finally{setLocale('zh-CN');}
 });
