@@ -94,6 +94,22 @@ try{
       await frame.locator('.feed-hero-cover').first().evaluate(img=>img.decode());
       assert.equal(await frame.locator('#shelf-game').textContent(),'游戏');
       assert.equal(await frame.locator('#shelf-website').textContent(),'网站灵感');
+      // A real image can overflow even when the avatar wrapper has a size.
+      async function checkAvatars(root){
+        const tileSize=width<=720?24:28;
+        for(const [selector,size] of [
+          ['.feed-shelf--website .feed-author-avatar img',tileSize],
+          ['.feed-shelf--game .feed-author-avatar img',tileSize],
+          ['.feed-hero-avatar img',width<=720?26:30],
+        ]){
+          const dimensions=await root.locator(selector).first().evaluate(async img=>{
+            await img.decode();
+            return [img.width,img.height];
+          });
+          assert.deepEqual(dimensions,[size,size],selector);
+        }
+      }
+      await checkAvatars(frame);
       const scope=el('#rec-scope');
       assert.match(await scope.textContent(),/仅模拟手动指定的生效时段.*展示资格和热度均以当前数据为准.*无法还原历史或预测未来/);
       async function checkLayout(){
@@ -149,6 +165,7 @@ try{
       assert.equal(await el('#feed-hero-title').textContent(),custom);
       await el('.feed-shelf--game article').nth(1).waitFor();
       assert.equal(await el('.feed-shelf--game article').nth(1).getAttribute('data-work-id'),choice);
+      await checkAvatars(page);
       await snap('feed');
       await page.evaluate(()=>localStorage.setItem('funtrack.locale','en'));
       await page.reload();await el('#feed-hero-title').waitFor();
