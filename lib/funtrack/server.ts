@@ -1,3 +1,4 @@
+import {workInbox,consumeInbox,inboxRef,cleanInbox} from './work-inbox.mjs';
 import {handleCardHistory,headSQL,historyToken} from './card-history.mjs';
 import {draftRef,handleCardDrafts} from './card-drafts.mjs';
 import {createHomepageService,selectShelf} from './homepage-service.mjs';
@@ -287,9 +288,10 @@ async function publish(request:Request,user:User) {
   const category=form.has('category')?workCategory(form.get('category')):'other';
   const url=source==='url'?safeURL(form.get('url')):null;
   let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
+  const inbox=form.has('inboxId')?inboxRef(form.get('inboxId'),Number(form.get('inboxRevision'))):null;
   const mediaChoices=publicationChoices(form);
   const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
-  const requestHash=await hash(JSON.stringify({name,description,source,url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
+  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
@@ -305,6 +307,7 @@ async function publish(request:Request,user:User) {
     if(coverKey&&coverBytes){await storageBudget.put(user.id,coverKey,coverBytes,{httpMetadata:{contentType:coverMime!}});written.push(coverKey);}
     if(previewKey&&prepared?.video){await storageBudget.put(user.id,previewKey,prepared.video.bytes,{httpMetadata:{contentType:'video/mp4'}});written.push(previewKey);}
     await db().batch([
+      ...(inbox?consumeInbox(sql,user.id,inbox):[]),
       sql('INSERT INTO ft_works (id,author_id,author_name,name,description,source,current_version_id,url,created_at,idempotency_key,request_hash,revision,updated_at,current_metadata_id,initial_metadata_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)',id,user.id,(await userProfile(user)).name,name,description,source,versionId,url,createdAt,key,requestHash,createdAt,initialMetadataId,initialMetadataId),
       sql('INSERT INTO ft_work_versions (id,work_id,version,game_key,cover_key,cover_mime,created_at,provenance_json,ordinal,content_hash,created_by) VALUES (?,?,?,?,?,?,?,?,1,?,?)',versionId,id,'v1',gameKey,coverKey,coverMime,createdAt,provenanceJSON,source==='html'?fingerprint:null,user.id),
       sql('INSERT INTO ft_work_metadata(id,work_id,name,description,cover_key,cover_mime,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)',initialMetadataId,id,name,description,coverKey,coverMime,createdAt,user.id),
@@ -321,8 +324,10 @@ async function publish(request:Request,user:User) {
     if(committed?.id===id)return initialResponse(committed,201);
     if(written.length)try{await bucket().delete(written);}catch{/* unreachable objects can be cleaned later; never delete another attempt */}
     if(committed)return initialResponse(committed);
+    if(inbox&&String(e).includes('ft_work_inbox_cleanup.prefix'))fail(409,'DRAFT_CHANGED','草稿已更新、发布或删除，请重新打开草稿箱。');
     await duplicates.assertNew(user.id,source,fingerprint);throw e;
   }
+  if(inbox)await cleanInbox(user.id,{rows,sql,bucket});
   return initialResponse((await first(initialQuery+' WHERE w.id=?',id))!,201);
 }
 
@@ -680,6 +685,7 @@ export async function handleAPI(request:Request) {
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
     if(url.pathname==='/api/card-history')return await handleCardHistory(request,user,{first,rows,sql,bodyJSON,json,iso,uuid,identities:(page:Row[])=>cardRowIdentities(db(),page)});
+    if(url.pathname==='/api/work-inbox')return await workInbox(request,user,{first,rows,sql,db,bodyJSON,readPublicationForm,json,uuid,iso,bucket,put:storageBudget.put});
     if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso,workJSON});
     const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){

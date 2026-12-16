@@ -19,6 +19,7 @@ import {PICKABLE_CATEGORIES} from '../public/work-categories.js';
 import {HTML_UPLOAD_HINT,htmlFileError,uploadSizeHint} from '../public/import-status.js';
 // The page registers these while loading its other modules.
 import '../public/site.messages.js';
+import '../public/work-inbox.js';
 import '../public/creator-module.messages.js';
 import '../public/discovery-messages.js';
 import '../public/work-edit.messages.js';
