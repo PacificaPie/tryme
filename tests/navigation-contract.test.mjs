@@ -27,7 +27,7 @@ const otherCard={id:'81160f2c-1946-4d96-a85c-bfdaf5940fe8',authorId:'someone-els
 
 function siteFixture(){
   const requests=[],renders=[],mounts=[],workspaces=[],identity={innerHTML:''},directory={isConnected:true},context=vm.createContext({
-    inbox,inboxMarkup,draftOwner:'my/id',localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},readMine:async()=>[], $$:()=>[],
+    inbox,inboxMarkup,mountDraftFaces(){return {dispose(){}};},draftOwner:'my/id',localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},readMine:async()=>[], $$:()=>[],
     main:{},cardFacePreview:null,mountLiveCardFace(){return {dispose(){}};},notificationCenter:{setUser(){}},hasCardDraft,cardDraft:{ids:[],template:'wall'},preview:null,t,esc,avatarMarkup,emptyState,cardShareText,publicCardPath,URL,
     me:{id:'my/id',name:'Profile <name>',avatarUrl:'/avatars/moon.svg'},onboardingState:null,routeNumber:1,creatorPanel:null,
     route:()=>({path:'/cards'}),location:{origin:'https://funtrack.test'},
@@ -188,6 +188,7 @@ test('a direct arrival at a personal page does not create a phantom primary indi
 
 test('the real card route exposes an unfinished draft without writing or replacing the saved card',async()=>{
   const f=siteFixture();f.context.cardDraft={ids:['draft-work'],template:'editorial',signature:'Keep this'};
+  f.context.route=()=>({path:'/cards',params:{get:key=>key==='inbox'?'1':null}});
   const before=structuredClone(ownCard),pending=f.context.renderCards(1);
   f.requests[0].resolve({card:ownCard});await pending;
   assert.match(f.renders[0].html,/class="card-inbox"/);assert.match(f.renders[0].html,/Keep this/);

@@ -1,4 +1,4 @@
-import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,askToLeave} from './card-inbox.js';
+import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,mountDraftFaces,askToLeave} from './card-inbox.js';
 import {normalizeSave} from './game-save-rules.js';
 import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
 import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
@@ -472,20 +472,23 @@ async function renderCards(number){
   if(hasCardDraft(cardDraft,preview,card)&&!items.some(item=>item.id==='legacy')){
     items.push({id:'legacy',draft:cardDraft,preview});
   }
-  const works=items.length?await readMine().catch(()=>[]):[];
+  const showingInbox=route().params?.get('inbox')==='1';
+  const works=showingInbox&&items.length?await readMine().catch(()=>[]):[];
   if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
-  applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}
-    ${inboxMarkup(items,works,esc)}</div>`,number);
-  if(items.length && route().params?.get('inbox')==='1'){
-    requestAnimationFrame(()=>{
-      if(number===routeNumber&&draftOwner===owner)main.querySelector('.card-inbox')?.scrollIntoView({block:'center'});
-    });
-  }
+  const content=showingInbox?inboxMarkup(items,works,esc,{...card,...me}):renderCardWorkspace({
+    card,user:me,esc,safeCover,inboxLink:true,
+    shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''
+  });
+  applyHTML(`<div class="page card-workspace-page">${content}</div>`,number);
   $$('[data-open-edit]').forEach(button=>button.onclick=()=>{
     if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
     const item=items[Number(button.dataset.openEdit)];
     if(item&&openEditor(item.draft,item.preview,item.id,storedIds.has(item.id)?JSON.stringify(item):undefined))go('/cards/me');
   });
+  if(showingInbox){
+    cardFacePreview=mountDraftFaces($$('[data-open-edit]'),items,{...card,...me});
+    return;
+  }
   // The numbers on the face are live totals: read again when this page comes back into view, and hourly while it stays open.
   cardFacePreview=mountLiveCardFace(main,card,{read:async()=>number===routeNumber&&me?.id===owner?(await api('/api/cards/me',{cache:'no-store'})).card:null});
 }

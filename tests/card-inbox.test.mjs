@@ -35,7 +35,7 @@ test('explicit draft saves are scoped, replace one entry only and preserve versi
   assert.deepEqual(a.list()[0].preview,preview);
 });
 test('inbox only appears with explicit entries and escapes user text',()=>{
-  assert.equal(inboxMarkup([],[],String),'');
+  assert.match(inboxMarkup([],[],String),/暂无草稿/);
   const markup=inboxMarkup([{draft:{...draft,signature:'<unsafe>'}}],[{id:'a',name:'<title>'}],s=>s.replaceAll('<','&lt;'));
   assert.doesNotMatch(markup,/<unsafe>|<title>/);
   assert.match(markup,/data-open-edit="0"/);
@@ -47,6 +47,20 @@ test('finishing an older draft preserves its nested backup including pinned work
   box.save('legacy',{...draft,previousDraft:previous},null);
   box.finish('legacy',previous);
   assert.deepEqual(box.list(),[{id:'legacy-previous',draft,preview}]);
+});
+
+test('draft page shows separate thumbnails without visible editing prose or external images',()=>{
+  const items=[{draft:{template:'city',ids:['a','b'],signature:'Private line'}},{draft:{template:'city',ids:['b']}}];
+  const works=[{id:'a',name:'Sky',coverUrl:'/media/valid-id'},{id:'b',name:'Sea',coverUrl:'https://outside.invalid/x'}];
+  const markup=inboxMarkup(items,works,String);
+  assert.equal((markup.match(/data-card-face-preview/g)||[]).length,2);
+  assert.match(markup,/<section class="card-inbox">/);
+  assert.match(markup,/href="#\/cards"/);
+  assert.equal((markup.match(/data-open-edit=/g)||[]).length,2);
+  assert.match(markup,/src="\/media\/valid-id"/);
+  assert.doesNotMatch(markup,/outside.invalid|仅此标签页|Private line/);
+  assert.doesNotMatch(markup.replace(/<[^>]+>/g,''),/继续编辑|名片中有/);
+  assert.deepEqual(items[0].draft.ids,['a','b']);
 });
 
 test('tab inbox migrates once, survives reopening and never replaces another owner',async()=>{

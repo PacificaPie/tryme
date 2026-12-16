@@ -11,7 +11,7 @@ const shareURL='https://funtrack.test/c/'+card.id;
 test('workspace displays only the current own card and exposes its view/share/remake/delete controls',()=>{
   const before=structuredClone(card),html=renderCardWorkspace({card,user,shareURL,shareText:'Take a look at my card!'});
   assert.match(html,/<h1>名片<\/h1>/);assert.match(html,/当前名片/);assert.match(html,/My saved card/);assert.match(html,/Small things I made/);
-  assert.match(html,new RegExp(`href="#/card/${card.id}"`));assert(html.includes(`href="#/cards/me?editCard=${card.id}">更新名片</a>`));
+  assert.match(html,new RegExp(`href="#/card/${card.id}"`));assert(html.includes(`href="#/cards/me?editCard=${card.id}">`));
   assert(html.includes(`data-share-url="${shareURL}"`));assert.match(html,/data-share-title="My saved card"/);assert.match(html,/data-share-text="Take a look at my card!"/);
   assert(html.includes(`data-delete-card="${card.id}"`));assert.match(html,/data-card-name="My saved card"/);
   assert.match(html,/src="\/media\/version-one"/);assert.match(html,/名片中有 1 件作品/);assert.deepEqual(card,before);
@@ -55,7 +55,7 @@ test('saved-card and sharing values are escaped, while cover resolution uses the
 
 test('workspace actions stay accessible and do not reuse the legacy hover-only creator-card class',()=>{
   const html=renderCardWorkspace({card,user,shareURL}),classes=[...html.matchAll(/class="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
-  assert(classes.includes('card-workspace-actions'));assert(!classes.includes('creator-card-actions'));
+  assert.equal(classes.filter(name=>name==='tool-item').length,4);assert.doesNotMatch(html,/这是你已保存的名片/);assert(classes.includes('card-workspace-actions'));assert(!classes.includes('creator-card-actions'));
   assert.equal((html.match(/<h1>/g)||[]).length,1);assert.match(html,/aria-labelledby="card-workspace-current-title"/);assert.match(html,/id="card-workspace-current-title"/);
   assert.match(html,/role="group" aria-label="名片操作"/);
   assert.equal((html.match(/<section\b/g)||[]).length,1);

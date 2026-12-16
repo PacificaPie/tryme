@@ -12,7 +12,6 @@
 .card-workspace-current-copy h2{font-size:24px;line-height:1.4;margin:0;overflow-wrap:anywhere}
 .card-workspace-card-intro{font-size:14px;line-height:1.7;color:var(--text-secondary);margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .card-workspace-card-meta{font-size:12px;color:var(--text-tertiary);margin:13px 0 0}
-.card-workspace-current-note{font-size:12px;color:var(--text-secondary);margin:20px 0 0}
 .card-workspace-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:20px}
 .card-workspace-actions .button{font-size:12px;min-height:40px;padding:9px 13px}
 .card-workspace-draft{display:flex;align-items:center;justify-content:space-between;gap:18px;border-top:1px solid var(--line);padding-top:17px;margin-top:23px}
@@ -27,4 +26,32 @@
 .card-workspace-blank-card>i+i{width:42%}
 .card-workspace-blank-card>b{display:grid;place-items:center;flex:1;color:var(--text-tertiary);font-size:33px;font-weight:300}
 @media(max-width:850px){.card-workspace-current{gap:28px;grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr)}.card-workspace-current-copy h2{font-size:22px}}
-@media(max-width:650px){.card-workspace-current{grid-template-columns:1fr;gap:24px;margin-bottom:34px}.card-workspace-stage{min-height:278px;padding:24px}.card-workspace-stage .creator-card-object{width:160px;height:242px}.card-workspace-current-copy h2{font-size:22px}.card-workspace-eyebrow{margin-bottom:8px}.card-workspace-card-intro{font-size:13px}.card-workspace-current-note{margin-top:15px}.card-workspace-actions{gap:5px;margin-top:17px}.card-workspace-actions .button{min-height:44px}.card-workspace-draft{gap:12px;margin-top:19px}.card-workspace-draft>.text-link{min-height:44px;display:flex;align-items:center}.card-workspace-blank-card{height:200px;width:140px}}
+@media(max-width:650px){.card-workspace-current{grid-template-columns:1fr;gap:24px;margin-bottom:34px}.card-workspace-stage{min-height:278px;padding:24px}.card-workspace-stage .creator-card-object{width:160px;height:242px}.card-workspace-current-copy h2{font-size:22px}.card-workspace-eyebrow{margin-bottom:8px}.card-workspace-card-intro{font-size:13px}.card-workspace-actions{gap:5px;margin-top:17px}.card-workspace-actions .button{min-height:44px}.card-workspace-draft{gap:12px;margin-top:19px}.card-workspace-draft>.text-link{min-height:44px;display:flex;align-items:center}.card-workspace-blank-card{height:200px;width:140px}}
+
+.card-workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.draft-nav{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--text-secondary);text-decoration:none;font-size:14px}
+.draft-nav:hover{color:var(--text)}
+.card-workspace-actions.card-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;max-width:380px;margin-inline:-8px}
+.card-tools .tool-item{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:transparent;border-radius:10px;color:var(--text);font:inherit;font-size:14px;line-height:1.3;min-height:44px;padding:0;text-decoration:none;cursor:pointer}
+.card-tools .tool-item+.tool-item::before{content:"";position:absolute;left:0;height:15px;width:1px;background:var(--line)}
+.card-tools .tool-item:is(:hover,:focus-visible){background:var(--soft)}
+.card-tools [data-delete-card]:is(:hover,:focus-visible){color:var(--danger)}
+.card-tools .tool-item:active{transform:scale(.96)}
+.card-tools .tool-item:focus-visible,.draft-nav:focus-visible,.draft-shelf button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.card-tools .tool-item svg{pointer-events:none;width:17px;height:17px}
+.draft-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:24px 20px}
+.draft-shelf button{display:grid;justify-items:center;align-content:space-between;min-width:0;border:0;background:none;color:var(--text);border-radius:12px;padding:0;cursor:pointer}
+.draft-shelf .creator-card-face{max-width:none}
+.draft-info{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px}
+.draft-art{display:flex;padding-left:6px}
+.draft-art>*{object-fit:cover;width:34px;height:23px;border-radius:5px;border:1px solid var(--surface);margin-left:-6px;background:var(--soft)}
+.draft-placeholder,.draft-badge{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;color:var(--text-secondary)}
+.draft-tray{color:var(--text)}
+@media(max-width:600px){.card-workspace-actions.card-tools{max-width:none}}
+@media(prefers-reduced-motion:no-preference){
+  .card-tools .tool-item,.card-tools svg,.draft-tray g,.draft-shelf .creator-card-face{transition:transform .22s ease,background-color .18s ease}
+  .card-tools .tool-item:is(:hover,:focus-visible) svg{transform:translateY(-2px)}
+  .card-inbox .draft-shelf{animation:open-drafts .24s ease-out}
+  .draft-nav:is(:hover,:focus-visible) .draft-tray g,.draft-shelf button:is(:hover,:focus-visible) .creator-card-face{transform:translateY(-3px)}
+  @keyframes open-drafts{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+}
