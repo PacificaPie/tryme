@@ -50,6 +50,7 @@ export function mountHistory({page,before,owner,stats,apply,esc,safeCover,link,s
         <div class="history-options">
           <button data-share-url="${esc(link(card))}" data-share-title="${esc(card.name)}" data-share-text="${esc(shareText(card))}">${t('分享')}</button>
           <button data-copy>${t('基于此版本编辑')}</button>
+          <button class="danger-text" data-history-delete data-delete-card="${esc(card.id)}" data-card-name="${esc(labels[i])}">${t('永久删除')}</button>
           <button data-restore>${t('恢复为当前版本')}</button>
         </div>
       </details>

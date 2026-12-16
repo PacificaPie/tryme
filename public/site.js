@@ -526,6 +526,18 @@ async function renderCards(number){
   });
   if(showingInbox){
     const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
+    $$('[data-local-remove]').forEach(button=>button.onclick=async()=>{
+      const item=items[Number(button.dataset.localRemove)];
+      if(!item||item.revision||!current()||!await confirmDraftDelete()||!current())return;
+      try{
+        if(storedIds.has(item.id))await withInbox(owner,box=>box.finish(item.id,item.draft.previousDraft,JSON.stringify(item)));
+        else if(item.id==='legacy'){
+          sessionStorage.removeItem(storage.preview);sessionStorage.removeItem(storage.card);
+          closeEditor();
+        }
+        if(current())go('/cards?inbox=1');
+      }catch{if(current())notify(t('未能完成操作，请刷新草稿箱重试。'));}
+    });
     $$('[data-draft-action]').forEach(button=>button.onclick=async()=>{
       const item=items[Number(button.dataset.draftAction)];
       if(!current()||!item||button.disabled)return;
@@ -1186,7 +1198,7 @@ async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
   const historyView=own&&r.params.get('history')==='1';
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${historyView?historyBack:'#/cards'}">← ${t(historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own&&!historyView?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${historyView?historyBack:'#/cards'}">← ${t(historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');
@@ -1377,7 +1389,7 @@ document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action="reload"]');if(button){authChecked=false;clearDiscovery();renderRoute();}
   const like=event.target.closest('[data-like]');if(like)toggleLike(like.dataset.like);
   const share=event.target.closest('[data-share-url]');if(share)shareLink(share.dataset.shareTitle,share.dataset.shareUrl,share.dataset.shareText);
-  const remove=event.target.closest('[data-delete-card]');if(remove){const originRoute=routeNumber;confirmCardDeletion({id:remove.dataset.deleteCard,name:remove.dataset.cardName},{api,notify,onDeleted:()=>{if(preview){preview={...preview,saveKey:uid()};write(storage.preview,preview);}cardError='';if(originRoute===routeNumber){if(route().path.startsWith('/author/'))renderRoute();else go('/cards');}}});}
+  const remove=event.target.closest('[data-delete-card]');if(remove){const originRoute=routeNumber;confirmCardDeletion({id:remove.dataset.deleteCard,name:remove.dataset.cardName},{api,notify,onDeleted:()=>{if(preview){preview={...preview,saveKey:uid()};write(storage.preview,preview);}cardError='';if(originRoute===routeNumber){if(remove.hasAttribute('data-history-delete'))go('/cards?history=1');else if(route().path.startsWith('/author/'))renderRoute();else go('/cards');}}});}
   const copy=event.target.closest('[data-copy-url]');if(copy)copyLink(copy.dataset.copyUrl);
 });
 function renderChrome(){

@@ -2,9 +2,10 @@ import { t, registerMessages } from './i18n.js';
 import { closeDialog } from './experience.js?v=20261117-creator-actions';
 
 registerMessages({
+  '永久删除':'Delete permanently',
   '名片操作': 'Card actions', '删除名片': 'Delete card', '取消': 'Cancel',
-  '删除这张名片？': 'Delete this card?',
-  '删除后，这张名片将从列表移除，分享链接也会失效。作品和试玩数据会保留。': 'This card will be removed from the list and its shared link will stop working. Your works and play data will be kept.',
+  '永久删除这张名片？': 'Permanently delete this card?',
+  '名片内容将永久删除，分享链接立即失效。作品和其他名片不受影响。': 'This permanently removes the card and disables its link. Your works and other cards stay intact.',
   '正在删除…': 'Deleting…', '名片已删除': 'Card deleted',
   '删除结果尚未确认，请重试。': 'Deletion is not yet confirmed. Please retry.',
   '删除结果尚未确认，请重试。重复操作不会删除其他名片。': 'Deletion is not yet confirmed. Retry safely; it will not affect other cards.',
@@ -28,9 +29,9 @@ export function confirmCardDeletion(card, { api, notify, onDeleted }) {
   dialog.setAttribute('aria-labelledby', 'delete-card-title'); dialog.setAttribute('aria-describedby', 'delete-card-description');
   dialog.innerHTML = `<h2 id="delete-card-title"></h2><p class="delete-card-name"></p><p id="delete-card-description"></p><p class="error" role="alert"></p><div class="form-footer"><button class="button quiet" data-cancel type="button"></button><button class="button danger" data-confirm type="button"></button></div>`;
   const q = selector => dialog.querySelector(selector), confirm = q('[data-confirm]'), cancel = q('[data-cancel]');
-  q('h2').textContent = t('删除这张名片？'); q('.delete-card-name').textContent = card.name;
-  q('#delete-card-description').textContent = t('删除后，这张名片将从列表移除，分享链接也会失效。作品和试玩数据会保留。');
-  confirm.textContent = t('删除名片'); cancel.textContent = t('取消');
+  q('h2').textContent = t('永久删除这张名片？'); q('.delete-card-name').textContent = card.name;
+  q('#delete-card-description').textContent = t('名片内容将永久删除，分享链接立即失效。作品和其他名片不受影响。');
+  confirm.textContent = t('永久删除'); cancel.textContent = t('取消');
   cancel.onclick = () => closeDialog(dialog);
   dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(dialog); });
   dialog.addEventListener('close', () => { dialog.remove(); if (previous?.isConnected) previous.focus({ preventScroll: true }); }, { once: true });

@@ -751,9 +751,9 @@ export async function handleAPI(request:Request) {
       if(parts[0]==='cards'&&parts.length===3&&parts[2]==='delete'){
         const card=await first('SELECT id FROM ft_cards WHERE id=? AND author_id=?',parts[1],user.id);
         if(!card)throw new ApiError(404,'CARD_NOT_FOUND','名片不存在');
-        // Tombstone only this snapshot: keep historical events and work references.
+        // Erase the snapshot. The marker keeps event FKs and prevents an older card becoming current.
         // Repeated requests are safe, including after a lost response.
-        await sql('UPDATE ft_cards SET deleted_at=COALESCE(deleted_at,?) WHERE id=? AND author_id=?',iso(),card.id,user.id).run();
+        await sql("UPDATE ft_cards SET snapshot_json='{}',deleted_at=COALESCE(deleted_at,?) WHERE id=? AND author_id=?",iso(),card.id,user.id).run();
         return json({cardId:card.id,deleted:true});
       }
     }

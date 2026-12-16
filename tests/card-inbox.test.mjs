@@ -100,3 +100,14 @@ test('draft thumbnails use pinned covers and fall back to live covers for new se
   assert.match(html,/added-cover/);
   assert.doesNotMatch(html,/newer-cover/);
 });
+
+test('card draft deletion is inside collapsed actions for account and legacy items',()=>{
+  const draft={ids:[],signature:'example'};
+  const html=inboxMarkup([{draft,revision:1},{draft}],[],String);
+  const menus=[...html.matchAll(/<details class="draft-more" name="card-draft-actions">([\s\S]*?)<\/details>/g)];
+  assert.equal(menus.length,2);
+  assert.match(menus[0][1],/class="draft-remove" data-draft-action="0"/);
+  assert.match(menus[1][1],/data-draft-action="1"/);
+  assert.match(menus[1][1],/class="draft-remove" data-local-remove="1"/);
+  assert.equal(html.match(/class="draft-remove"/g).length,2);
+});

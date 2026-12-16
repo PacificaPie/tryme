@@ -19,7 +19,7 @@ test('only the card owner can delete; anonymous and CSRF failures leave it avail
   assert.equal((await f.api('/api/cards/'+card.id)).status,200);
 });
 
-test('deletion revokes all card reads and covers while preserving snapshots, works, events and other cards',async t=>{
+test('deletion revokes all card reads and covers and erases snapshot content while preserving works, events and other cards',async t=>{
   const f=fixture(t),{work}=await f.publish({cover:true}),{card:old}=await save(f,work),key=randomUUID(),{card}=await save(f,work,key);
   await f.api('/api/events',{method:'POST',body:{eventId:randomUUID(),type:'card_view',cardId:card.id}});
   const before=f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json;
@@ -36,7 +36,8 @@ test('deletion revokes all card reads and covers while preserving snapshots, wor
   assert.equal((await f.api('/api/cards/'+old.id)).status,200);
   assert.equal((await f.get(work.id)).status,200);
   assert.deepEqual(['ft_works','ft_work_versions','ft_events','ft_cards'].map(table=>f.count(table)),counts);
-  assert.equal(f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json,before);
+  assert.equal(f.database.prepare('SELECT snapshot_json FROM ft_cards WHERE id=?').get(card.id).snapshot_json,'{}');
+  assert.notEqual(before,'{}');
   assert.equal((await save(f,work,key)).error.code,'CARD_DELETED');
   const next=await save(f,work);assert.equal(next.status,201);
   assert.deepEqual((await f.api('/api/cards')).cards.map(c=>c.id),[next.card.id]);
