@@ -6,7 +6,7 @@ import { mountFeedImpressions } from './feed-impressions.js';
 import { mountBannerDots } from './feed-dots.js';
 import { loadingMark } from './empty-state.js';
 
-registerMessages({ '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
+registerMessages({ '查看全部游戏':'See all games', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
 
 // The Feed's front page: published picks turn one at a time under the configured title, then one
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
@@ -22,6 +22,18 @@ export function isShelfView(query) {
 
 // A row shows a part of the next work at its edge, and moves a little less than its width, so a step never skips one.
 const EDGE = 96;
+function gameShelfEnd(action) {
+  return `<div class="feed-shelf-more" role="listitem"><button type="button" data-shelf-category="game" aria-label="${action}">
+    <span class="feed-more-stack" aria-hidden="true">
+      <svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 10c4 2 14 2 18 0 7-2 11 2 13 9l3 14c1 6-4 9-9 5l-7-7H23l-7 7c-5 4-10 1-9-5l3-14c2-7 6-11 13-9Z"/>
+        <path d="M16 21h10m-5-5v10"/><circle cx="40" cy="23" r="2.3" stroke="none" fill="currentColor"/><circle cx="46" cy="18" r="2.3" stroke="none" fill="currentColor"/>
+      </svg>
+    </span>
+    <span class="tile-info tile-meta"><span class="tile-title">${action}</span><span class="feed-more-arrow" aria-hidden="true">→</span></span>
+  </button></div>`;
+}
+
 const outward = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 16.5 16.5 7.5M9 7.5h7.5V15"/></svg>';
 const chevron = direction => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction < 0 ? 'm14.5 5.5-6.5 6.5 6.5 6.5' : 'm9.5 5.5 6.5 6.5-6.5 6.5'}"/></svg>`;
 
@@ -57,7 +69,13 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       if (works.length < MIN_ROW) return rowHTML[id]=data.rows[id]===null?placeholder(id):'';
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
       const steps = `<button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="${esc(t('上一组'))}" disabled>${chevron(-1)}</button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="${esc(t('下一组'))}">${chevron(1)}</button>`;
-      return rowHTML[id]=`<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${esc(t('看全部{category}', { category: label }))}"><span id="shelf-${id}">${esc(label)}</span>${outward}</button></h2><div class="feed-shelf-tools">${steps}</div></div><div class="feed-grid feed-shelf-row is-start" data-feed-sort="recommended" role="list">${works.map(tile).join('')}</div></section>`;
+      const game = id === 'game';
+      const action = esc(game ? t('查看全部游戏') : t('看全部{category}', { category: label }));
+      const hint = game ? `<span class="feed-shelf-hint" aria-hidden="true">${action}</span>` : '';
+      // Keep navigation outside the work tiles so it never generates impressions.
+      const end = game ? gameShelfEnd(action) : '';
+      const tracks = game ? ` style="--game-count:${works.length}"` : '';
+      return rowHTML[id]=`<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${action}"><span id="shelf-${id}">${esc(label)}</span>${outward}${hint}</button></h2><div class="feed-shelf-tools">${steps}</div></div><div class="feed-grid feed-shelf-row is-start" data-feed-sort="recommended" role="list"${tracks}>${works.map(tile).join('')}${end}</div></section>`;
     });
     const ready = Boolean(featured || ORDER.some(id=>(data.rows[id]||[]).length>=MIN_ROW));
     const pending = reading.size>0;

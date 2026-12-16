@@ -852,6 +852,21 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelf-title svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:opacity .2s ease,transform .25s var(--glide)}
 .feed-shelf-title:hover svg,.feed-shelf-title:focus-visible svg{opacity:1;transform:translate(2px,-2px)}
 /* Two small, quiet arrows; the one that has nowhere to go nearly disappears. */
+.feed-shelf--game .feed-shelf-title{position:relative;gap:13px}
+.feed-shelf--game .feed-shelf-title svg{width:24px;height:24px;stroke-width:2.7;opacity:.85}
+.feed-shelf--game .feed-shelf-title:is(:hover,:focus-visible) svg{opacity:1}
+.feed-shelf-hint{position:absolute;left:100%;padding-left:10px;white-space:nowrap;font-size:14px;font-weight:500;letter-spacing:normal;color:var(--text-secondary);opacity:0;pointer-events:none;clip-path:inset(0 30% 0 0);transform:translateX(-4px);transition:opacity .18s ease,clip-path .18s ease,transform .18s ease}
+.feed-shelf-title:focus-visible .feed-shelf-hint{opacity:1;clip-path:inset(0);transform:none}
+@media(hover:hover){
+  .feed-shelf-title:hover .feed-shelf-hint{opacity:1;clip-path:inset(0);transform:none;pointer-events:auto}
+}
+@media(pointer:coarse){
+  .feed-shelf--game .feed-shelf-title{min-height:44px;margin-block:-6px}
+}
+@media(max-width:360px){.feed-shelf-hint{padding-left:6px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){
+  .feed-shelf--game .feed-shelf-title svg,.feed-shelf-hint{transition:none;transform:none}
+}
 .feed-shelf-tools{display:flex;align-items:center;gap:5px;flex:0 0 auto}
 .feed-shelf-step{display:grid;place-items:center;width:32px;height:32px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--text) 15%,transparent);color:color-mix(in srgb,var(--text) 40%,transparent);cursor:pointer;transition:background .2s ease,color .2s ease}
 .feed-shelf-step svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -859,11 +874,40 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
 .feed-shelf-step:disabled{background:color-mix(in srgb,var(--text) .3%,transparent);color:color-mix(in srgb,var(--text) 1.5%,transparent);cursor:default}
 .feed-shelf-step[hidden]{display:none}
 @media(hover:none){.feed-shelf-step{display:none}}
-.feed-grid.feed-shelf-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 96px)/4.35);gap:24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.feed-grid.feed-shelf-row{grid-template-columns:none;grid-auto-flow:column;--shelf-width:calc((100% - 96px)/4.35);grid-auto-columns:var(--shelf-width);gap:24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
 /* Room for a lifted tile and its halo, which a scrolling row would otherwise clip. At the sides it is exactly the
    gap between two works, so the next work stays out of sight until the row is moved. */
 .feed-shelves .feed-grid.feed-shelf-row{padding:30px 24px 32px;margin:-30px -24px -32px;scroll-padding-inline:24px}
 .feed-shelf-row::-webkit-scrollbar{display:none}
+/* Match the 16:10 cover, excluding the creator and title below it. */
+.feed-shelf--game .feed-shelf-row[role=list]{
+  --end-width:.78;
+  grid-template-columns:repeat(var(--game-count),var(--shelf-width)) calc(var(--shelf-width) * var(--end-width));
+}
+.feed-shelf-more{min-width:0;align-self:start;scroll-snap-align:end;container-type:inline-size}
+.feed-shelf-more button{display:block;width:100%;padding:0;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;cursor:pointer}
+.feed-more-stack{display:grid;place-items:center;isolation:isolate;aspect-ratio:calc(16 * var(--end-width)) / 10}
+.feed-more-stack::before,.feed-more-stack::after,.feed-more-stack svg{
+  grid-area:1/1;width:58%;aspect-ratio:1.18;border-radius:12%;box-sizing:border-box;
+  box-shadow:0 3px 10px #0003,inset 0 0 0 1px #ffffff24;
+}
+.feed-more-stack::before,.feed-more-stack::after{content:"";z-index:-1;background:var(--surface-raised);transform:translate(calc(-1 * var(--spread,21%)),-5%) rotate(calc(-1 * var(--tilt,12deg)))}
+.feed-more-stack::after{background:var(--border);transform:translate(var(--spread,21%),-5%) rotate(var(--tilt,12deg))}
+.feed-more-stack svg{padding:12%;color:var(--primary);background:linear-gradient(150deg,color-mix(in srgb,var(--surface-hover) 78%,var(--text)),var(--surface-hover));transform:translateY(var(--lift,6%))}
+.feed-shelf-more .tile-meta{justify-content:center;align-items:center;min-height:24px;box-sizing:content-box}
+.feed-grid .feed-shelf-more .tile-title{flex:0 1 auto}
+.feed-more-arrow{font-size:18px;line-height:1}
+.feed-shelf-more button:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+/* 78% of the 240px breakpoint used by the adjoining game tiles. */
+@container (max-width:187.2px){.feed-shelf-more .tile-meta{min-height:0}}
+@media(prefers-reduced-motion:no-preference){
+  .feed-more-stack::before,.feed-more-stack::after,.feed-more-stack svg,.feed-more-arrow{transition:transform .2s ease}
+  .feed-shelf-more button:focus-visible,.feed-shelf-more button:active{--spread:28%;--tilt:16deg;--lift:1%;--shift:3px}
+  @media(hover:hover) and (pointer:fine){
+    .feed-shelf-more button:hover{--spread:28%;--tilt:16deg;--lift:1%;--shift:3px}
+  }
+  .feed-more-arrow{transform:translateX(var(--shift,0))}
+}
 .feed-shelf-row>.work-tile{scroll-snap-align:start}
 .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 72px)/3.3)}
 /* The row's edges: a part of the next work shows at the side, and where there is more to see the row fades out
@@ -902,14 +946,14 @@ input[type=file]::file-selector-button:hover{background:var(--soft)}
   .feed-dots .work-tile:hover .cover img{transform:scale(1.035)}
 }
 @media(max-width:1000px){
-  .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 72px)/3.35)}
+  .feed-grid.feed-shelf-row{--shelf-width:calc((100% - 72px)/3.35);grid-auto-columns:var(--shelf-width)}
   .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:calc((100% - 48px)/2.3)}
 }
 @media(max-width:720px){
   .feed-shelf{margin-bottom:36px}
   .feed-shelf-head{margin-bottom:12px}
   .feed-shelf-head h2{font-size:20px}
-  .feed-shelves .feed-grid.feed-shelf-row{grid-auto-columns:58%;gap:12px;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
+  .feed-shelves .feed-grid.feed-shelf-row{--shelf-width:58%;grid-auto-columns:var(--shelf-width);gap:12px;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}
   .feed-shelves .feed-shelf--website .feed-grid.feed-shelf-row{grid-auto-columns:80%}
 }
 @media(max-width:420px){.feed-shelves .feed-grid.feed-shelf-row{margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}}
