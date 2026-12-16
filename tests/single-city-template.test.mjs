@@ -174,18 +174,42 @@ test('through the real API, an old client’s earlier-layout card is updated int
 
 // Links to the five earlier layout pages: see tests/card-template-route.test.mjs.
 
-function cardPageFixture(card,viewer='visitor'){
+function cardPageFixture(card,viewer='visitor',query=''){
+  const positions=new Map(),events=[];
   const html=[],mounted=[];
   const context=vm.createContext({FEED_CARDS_ENABLED:false,cardStatsMarkup:()=>'',mountLiveCardStats(){},t,esc,CARD_TEMPLATES,remixActionLabel,renderPortfolioCard,avatarMarkup,cardShareText,publicCardPath,getLocale,encodeURIComponent,decodeURIComponent,URL,
-    me:{id:viewer},location:{origin:'https://tryme.test'},visitRecorded:false,discoveryPanel:null,
+    galleryViews:positions,me:{id:viewer},location:{origin:'https://tryme.test'},visitRecorded:false,discoveryPanel:null,
     api:async()=>({card:structuredClone(card)}),applyHTML:value=>{html.push(value);return true;},
     safeCover:value=>value||'',safeExternal:()=>'',workHref:work=>'#/work/'+work.id,workTile:work=>`<article data-wall-tile="${work.id}"></article>`,
-    mountCard:value=>mounted.push(value.template),mountCardDiscovery:()=>({dispose(){}}),$:()=>({}),clearDiscovery(){},postAction(){},
+    mountCard:value=>mounted.push(value.template),mountCardDiscovery:()=>({dispose(){}}),$:()=>({}),clearDiscovery(){},postAction:type=>events.push(type),
   });
   vm.runInContext(['renderCard','cardMarkup','cardProfile'].map(declaration).join('\n'),context);
-  return {html,mounted,render:()=>context.renderCard({path:'/card/'+card.id,raw:'/card/'+card.id,params:new URLSearchParams()},1,false)};
+  return {html,mounted,positions,events,render:()=>context.renderCard({path:'/card/'+card.id,raw:'/card/'+card.id,params:new URLSearchParams(query)},1,true)};
 }
 const ownRenderer={wall:/class="white-card"/,fold:/src="\/gallery\/\?lang=/,collection:/src="\/collection\/\?lang=/,editorial:/portfolio-editorial/,filmstrip:/portfolio-filmstrip/,city:/src="\/lit-city\/\?lang=/};
+
+test('viewing a duplicate targets only a saved work on the owner’s card and sends no view event',async()=>{
+  const card=savedCard('city',{authorId:'owner'});
+  for(const [viewer,id,allowed] of [['owner','work-0002',true],['visitor','work-0002',false],['owner','work-gone',false]]){
+    const f=cardPageFixture(card,viewer,'focusWork='+id);
+    await f.render();
+    assert.deepEqual(f.events,allowed?[]:['card_view']);
+    const view=f.positions.get('/card/'+card.id);
+    if(!allowed){assert.equal(view,undefined);continue;}
+    assert.equal(view.face,'front');assert.equal(view.open,true);
+    assert.equal(view.focusWorkId,id);assert.equal(view.revealWorkId,id);
+  }
+});
+
+test('the signed-in owner sees the snapshot count and account scope without changing other views',async()=>{
+  const card=savedCard('city',{stats:{works:31}});
+  for(const viewer of [card.authorId,'visitor']){
+    const f=cardPageFixture(card,viewer);await f.render();
+    assert.equal(f.html[0].includes('card-count-scope'),viewer===card.authorId);
+    assert.equal(f.html[0].includes('account-counts'),viewer===card.authorId);
+    if(viewer===card.authorId)assert.match(f.html[0],/本卡收录 2 件/);
+  }
+});
 
 test('saved cards preserve their renderer without the retired template promotion strip',async()=>{
   for(const template of [...OLD,'city']){

@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {beginEdit,inbox,inboxMarkup,migrateInbox} from '../public/card-inbox.js';
+
+const draft={ids:['a','b'],signature:'Old',template:'city',backStyle:'ink'};
+const preview={authorId:'alice',saveKey:'once',works:[{id:'a',versionId:'v2'}]};
+function store(){
+  const data=new Map();
+  return {removeItem:key=>data.delete(key),getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+}
+test('opening, previewing and reverting do not count as editing',()=>{
+  const session=beginEdit('alice',draft,preview);
+  assert.equal(session.changed(session.draft),false);
+  session.preview.saveKey='other';
+  assert.equal(session.changed(session.draft),false);
+  for(const change of [{ids:['a']},{ids:['b','a']},{signature:''},{template:'new'},{backStyle:'paper'}]){
+    assert(session.changed({...draft,...change}));
+  }
+  session.draft.ids.reverse();session.draft.ids.reverse();
+  assert(!session.changed(session.draft));
+  assert.equal(preview.saveKey,'once');
+});
+test('explicit draft saves are scoped, replace one entry only and preserve versioned selections',()=>{
+  const db=store(),a=inbox(db,'alice'),b=inbox(db,'bob');
+  assert.deepEqual(a.list(),[]);
+  a.save('old',draft,preview);a.save('new',{...draft,ids:['c']},null);
+  const next=beginEdit('alice',a.list()[0].draft,null,'new');
+  next.draft.signature='Discard';
+  assert.equal(a.list()[0].draft.signature,'Old');
+  assert.deepEqual(b.list(),[]);assert.throws(()=>b.save('x',draft,preview));
+  a.save('new',next.draft,null);assert.equal(a.list().length,2);
+  a.finish('new');assert.deepEqual(a.list(),[{id:'old',draft,preview}]);
+  db.setItem=()=>{throw Error('quota');};
+  assert.throws(()=>a.save('new',draft,null));
+  assert.deepEqual(a.list()[0].preview,preview);
+});
+test('inbox only appears with explicit entries and escapes user text',()=>{
+  assert.equal(inboxMarkup([],[],String),'');
+  const markup=inboxMarkup([{draft:{...draft,signature:'<unsafe>'}}],[{id:'a',name:'<title>'}],s=>s.replaceAll('<','&lt;'));
+  assert.doesNotMatch(markup,/<unsafe>|<title>/);
+  assert.match(markup,/data-open-edit="0"/);
+});
+
+test('finishing an older draft preserves its nested backup including pinned works',()=>{
+  const box=inbox(store(),'alice');
+  const previous={draft,preview};
+  box.save('legacy',{...draft,previousDraft:previous},null);
+  box.finish('legacy',previous);
+  assert.deepEqual(box.list(),[{id:'legacy-previous',draft,preview}]);
+});
+
+test('tab inbox migrates once, survives reopening and never replaces another owner',async()=>{
+  const tab=store(),db=store(),key='funtrack.card.inbox:alice';
+  inbox(tab,'alice').save('d',draft,preview);
+  const source=tab.getItem(key);
+  await migrateInbox('alice',tab,db);
+  assert.equal(tab.getItem(key),undefined);
+  assert.deepEqual(inbox(db,'alice').list(),[{id:'d',draft,preview}]);
+  assert.deepEqual(inbox(db,'bob').list(),[]);
+  inbox(db,'alice').finish('d');
+  tab.setItem(key,source);
+  await migrateInbox('alice',tab,db);
+  assert.deepEqual(inbox(db,'alice').list(),[]);
+});
+test('failed migration keeps the old tab copy intact',async()=>{
+  const tab=store(),db=store();
+  inbox(tab,'alice').save('d',draft,preview);
+  db.setItem=()=>{throw Error('quota');};
+  await assert.rejects(migrateInbox('alice',tab,db));
+  assert.deepEqual(inbox(tab,'alice').list(),[{id:'d',draft,preview}]);
+});
+test('stale edits save separately and stale publication cannot delete a newer draft',()=>{
+  const db=store(),box=inbox(db,'alice');
+  box.save('d',draft,preview);
+  const expected=JSON.stringify(box.list()[0]);
+  box.save('d',{...draft,signature:'Newest'},preview,expected);
+  assert.equal(box.save('d',draft,preview,expected),true);
+  box.finish('d',null,expected);
+  assert.deepEqual(box.list().map(item=>item.draft.signature),['Old','Newest']);
+});

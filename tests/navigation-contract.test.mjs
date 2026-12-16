@@ -1,3 +1,4 @@
+import {inbox,inboxMarkup} from '../public/card-inbox.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -26,6 +27,7 @@ const otherCard={id:'81160f2c-1946-4d96-a85c-bfdaf5940fe8',authorId:'someone-els
 
 function siteFixture(){
   const requests=[],renders=[],mounts=[],workspaces=[],identity={innerHTML:''},directory={isConnected:true},context=vm.createContext({
+    inbox,inboxMarkup,draftOwner:'my/id',localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},readMine:async()=>[], $$:()=>[],
     main:{},cardFacePreview:null,mountLiveCardFace(){return {dispose(){}};},notificationCenter:{setUser(){}},hasCardDraft,cardDraft:{ids:[],template:'wall'},preview:null,t,esc,avatarMarkup,emptyState,cardShareText,publicCardPath,URL,
     me:{id:'my/id',name:'Profile <name>',avatarUrl:'/avatars/moon.svg'},onboardingState:null,routeNumber:1,creatorPanel:null,
     route:()=>({path:'/cards'}),location:{origin:'https://funtrack.test'},
@@ -188,7 +190,7 @@ test('the real card route exposes an unfinished draft without writing or replaci
   const f=siteFixture();f.context.cardDraft={ids:['draft-work'],template:'editorial',signature:'Keep this'};
   const before=structuredClone(ownCard),pending=f.context.renderCards(1);
   f.requests[0].resolve({card:ownCard});await pending;
-  assert.equal(f.workspaces[0].hasDraft,true);
+  assert.match(f.renders[0].html,/class="card-inbox"/);assert.match(f.renders[0].html,/Keep this/);
   assert.deepEqual(ownCard,before);assert.equal(f.context.cardDraft.signature,'Keep this');
   assert.deepEqual(f.requests.map(request=>request.url),['/api/cards/me']);
 });

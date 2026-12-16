@@ -1,3 +1,4 @@
+import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,askToLeave} from './card-inbox.js';
 import {normalizeSave} from './game-save-rules.js';
 import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
 import {cardStatsMarkup,mountCardStats} from './card-stats-refresh.js';
@@ -91,7 +92,7 @@ let finishRouteLoading = null, publishUploadDraft = null, publishWizard = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => crypto.randomUUID();
 const read = (key, fallback) => { try { return JSON.parse(sessionStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const write = (key,value) => { try { sessionStorage.setItem(key,JSON.stringify(value)); } catch {} };
+const write = (key,value) => { if(editing&&(key===storage.card||key===storage.preview))return; try { sessionStorage.setItem(key,JSON.stringify(value)); } catch {} };
 const storage = {publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
 const storageBase={...storage};let draftOwner=null,fileScope='';
 let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=null, creatorPanel=null, visitRecorded=false, publishAvailability=null;
@@ -260,6 +261,7 @@ async function readMine(state='active'){
 async function activateDrafts(user){
   if(draftOwner===user.id){syncCardPreview(user);return;}
   const legacyOwner=read('funtrack.real.owner',null),canMigrate=(!legacyOwner||legacyOwner===user.id)&&!read('funtrack.real.migrated:'+user.id,false);
+  if(typeof editing!=='undefined')editing=null;
   draftOwner=user.id;cardPending=false;cardError='';stopBuildPolling();githubJob++;githubPending=false;clearDiscovery();socialState.clear();likePending.clear();likeRetry.clear();fileScope=user.id+':';Object.keys(storage).forEach(key=>storage[key]=storageBase[key]+':'+user.id);
   const stored=(key,fallback)=>read(storage[key],canMigrate?read(storageBase[key],fallback):fallback);
   publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...stored('publish',{})});
@@ -270,9 +272,83 @@ async function activateDrafts(user){
   if(canMigrate){if(!publishFile){publishFile=await fileStore('get','game',null,true);if(publishFile)await fileStore('put','game',publishFile);}if(!coverFile){coverFile=await fileStore('get','cover',null,true);if(coverFile)await fileStore('put','cover',coverFile);}}
   refreshCoverPreview();savePublish();saveCardDraft();saveFeedback();write(storage.preview,preview);write(storage.views,Object.fromEntries(galleryViews));if(!legacyOwner)write('funtrack.real.owner',user.id);write('funtrack.real.migrated:'+user.id,true);
 }
-async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;}catch(e){if(e.status!==401)throw e;me=null;}finally{identity();}authChecked=true;if(me)await activateDrafts(me);}
+async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;}catch(e){if(e.status!==401)throw e;me=null;}finally{identity();}authChecked=true;if(me){
+    await activateDrafts(me);
+    try{await migrateInbox(me.id);}catch{notify(t('无法读取草稿箱。'));}
+  }
+}
 
 function applyHTML(html,number){if(number!==routeNumber)return false;finishRouteLoading?.();finishRouteLoading=null;main.innerHTML=creatorWorkspace(html,{route:route(),user:me});syncNavigation();const key=route().raw;requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(key)||0);});return true;}
+// Publication starts a temporary editor. The previous tab draft stays intact
+// until its owner explicitly opens it from the workspace.
+let editing=null,asking=false;
+const editorPage=r=>['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path)
+  && !['addWork','editCard','append','templateFrom','restoreDraft'].some(key=>r.params.has(key));
+function openEditor(draft,view=null,id=null,expected){
+  if(cardPending||!draftOwner||me?.id!==draftOwner)return false;
+  editing=beginEdit(draftOwner,{...draft,...NEW_CARD_STYLE},view,id);
+  editing.expected=expected;
+  cardDraft=editing.draft;preview=editing.preview;cardError='';cardKey=uid();
+  return true;
+}
+function closeEditor(){
+  editing=null;
+  cardDraft={ids:[],signature:'',...read(storage.card,{}),...NEW_CARD_STYLE};
+  preview=read(storage.preview,null);cardError='';cardKey=uid();
+}
+function dirtyEditor(){
+  return editing&&!editing.saved&&editing.owner===draftOwner&&me?.id===draftOwner&&editing.changed(cardDraft);
+}
+window.addEventListener('beforeunload',event=>{
+  if(dirtyEditor()){event.preventDefault();event.returnValue=true;}
+});
+function guardEditor(next){
+  if(!editing)return false;
+  if(editing.owner!==draftOwner||draftOwner!==me?.id){closeEditor();return false;}
+  if(editorPage(next))return false;
+  if(!cardPending&&!dirtyEditor()){closeEditor();return false;}
+  // Preserve the actual form, focus and 3D view while the decision is pending.
+  history.replaceState(null,'','#'+currentRoute);
+  if(cardPending){notify(t('请等待名片保存完成。'));return true;}
+  if(asking)return true;
+  const active=editing;
+  asking=true;
+  askToLeave(async action=>{
+    if(active===editing&&me?.id===active.owner&&draftOwner===active.owner&&action!=='stay'){
+      if(action==='save'){
+        let copy;
+        try{
+          copy=await withInbox(active.owner,box=>{
+            if(active!==editing||me?.id!==active.owner||draftOwner!==active.owner)return;
+            return box.save(active.id||uid(),cardDraft,preview,active.expected);
+          });
+        }catch{return false;}
+        if(active!==editing||me?.id!==active.owner||draftOwner!==active.owner){asking=false;return true;}
+        notify(t(copy?'其他页面已修改这份草稿，已另存一份。':'已保存到草稿箱'));
+      }
+      closeEditor();go(next.raw);
+    }
+    asking=false;
+    return true;
+  });
+  return true;
+}
+async function finishEditor(){
+  if(!editing)return;
+  editing.saved=true;
+  if(editing.id){
+    try{
+      const active=editing,previous=cardDraft.previousDraft;
+      await withInbox(active.owner,box=>box.finish(active.id,previous,active.expected));
+      if(active!==editing||me?.id!==active.owner||draftOwner!==active.owner)return;
+      if(editing.id==='legacy'){
+        sessionStorage.removeItem(storage.preview);
+        sessionStorage.removeItem(storage.card);
+      }
+    }
+    catch{notify(t('已保存名片，但未能移除本地草稿。'));}
+  }
+}
 async function renderRoute(options={}){
   // Existing shared hash links should reach the public card before Clerk or
   // private APIs load. In-app navigation keeps the signed-in management view.
@@ -352,8 +428,15 @@ async function renderRoute(options={}){
     }
     else if(r.path.startsWith('/cards/covers/'))location.replace('#/cards/me?editCard='+encodeURIComponent(decodeURIComponent(r.path.split('/')[3]||'')));
     else if(r.path.startsWith('/cards/templates/'))renderTemplateExperience(r,number);
-    else if(['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path))await renderBuilder(r,number);
-    else if(r.path.startsWith('/card/'))await renderCard(r,number,!visitRecorded);
+    else if(['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path)){
+      if(editorPage(r)&&!editing){
+        if(r.path!=='/cards/me'){location.replace('#/cards');return;}
+        openEditor({ids:[],signature:'',...NEW_CARD_STYLE});
+      }
+      await renderBuilder(r,number);
+    }
+    // The private chooser must survive reload. Legacy #/card/ links still open public shares.
+    else if(r.path.startsWith('/card/') || (r.path.startsWith('/cards/') && publicCardPath(r.path.slice(7))))await renderCard(r,number,!visitRecorded);
     else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
   }catch(error){if(number===routeNumber){document.documentElement.classList.remove('home-pending','intro-route');applyHTML(pageError(error),number);}}
 }
@@ -379,7 +462,27 @@ async function renderCards(number){
   const owner=me.id;let card=null;
   try{card=(await api('/api/cards/me')).card;}catch(error){if(error.status!==404)throw error;}
   if(number!==routeNumber||me?.id!==owner)return;
-  applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,hasDraft:hasCardDraft(cardDraft,preview,card),shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}</div>`,number);
+  let items=[];
+  try{items=inbox(localStorage,owner).list();}catch{notify(t('无法读取草稿箱。'));}
+  const storedIds=new Set(items.map(item=>item.id));
+  // Legacy local edits remain available without implicitly using them as a starting point.
+  if(hasCardDraft(cardDraft,preview,card)&&!items.some(item=>item.id==='legacy')){
+    items.push({id:'legacy',draft:cardDraft,preview});
+  }
+  const works=items.length?await readMine().catch(()=>[]):[];
+  if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
+  applyHTML(`<div class="page card-workspace-page">${renderCardWorkspace({card,user:me,esc,safeCover,shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''})}
+    ${inboxMarkup(items,works,esc)}</div>`,number);
+  if(items.length && route().params?.get('inbox')==='1'){
+    requestAnimationFrame(()=>{
+      if(number===routeNumber&&draftOwner===owner)main.querySelector('.card-inbox')?.scrollIntoView({block:'center'});
+    });
+  }
+  $$('[data-open-edit]').forEach(button=>button.onclick=()=>{
+    if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
+    const item=items[Number(button.dataset.openEdit)];
+    if(item&&openEditor(item.draft,item.preview,item.id,storedIds.has(item.id)?JSON.stringify(item):undefined))go('/cards/me');
+  });
   // The numbers on the face are live totals: read again when this page comes back into view, and hourly while it stays open.
   cardFacePreview=mountLiveCardFace(main,card,{read:async()=>number===routeNumber&&me?.id===owner?(await api('/api/cards/me',{cache:'no-store'})).card:null});
 }
@@ -819,8 +922,8 @@ async function renderBuilder(r,number){
   }
   if(r.params.has('addWork')||r.params.has('editCard')){
     const owner=draftOwner;
-    return renderCardDraftStart(r,{api,readMine,owner,current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner,getDraft:()=>cardDraft,getPreview:()=>preview,
-      commit:draft=>{cardDraft=draft;preview=null;cardError='';cardKey=uid();saveCardDraft();write(storage.preview,null);},
+    return renderCardDraftStart(r,{api,readMine,owner,current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner,getDraft:()=>r.params.has('editCard')?null:cardDraft,getPreview:()=>r.params.has('editCard')?null:preview,
+      commit:draft=>openEditor(draft),
       render:html=>applyHTML(html,number),esc,notify,go,replace:path=>location.replace('#'+path)});
   }
   if(r.params.has('templateFrom'))return renderCardRemix(r,number);
@@ -867,7 +970,7 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1>${cardDraft.editingCardId?`<p class="card-save-note">${t("保存后会生成新的名片链接。")}</p>`:''}<div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("请重新预览后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存后生成新链接，旧链接仍可访问。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("请重新预览后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
   mountCard(preview,'/cards/me/preview');mountLiveCardStats(preview,number);$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
@@ -898,6 +1001,8 @@ function normalizeGalleryView(card,view={}){
 registerMessages({
   '没有可选作品':'No works available to select',
   '已保存的名片仍可访问。':'Your saved card is still available.',
+  '本卡收录 {count} 件 · 正面作品数为账号公开作品总数':'{count} on this card · The front counts all public works on your account',
+  '账号统计':'Account totals',
   '正在加载 3D 名片…':'Loading 3D card…',
   '3D 名片加载超时，请重试。':'The 3D card took too long to load. Try again.',
   '当前浏览器暂未显示 3D，作品列表仍可查看。':'3D is unavailable in this browser. Your works are still available below.',
@@ -920,7 +1025,7 @@ function mountCard(card,key){
 function initializeGallery(gallery){
   gallery.view=normalizeGalleryView(gallery.card,gallery.view);
   const card=gallery.card;
-  return {locale:getLocale(),author:{id:card.authorId,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||"",...cardProfile(card),
+  return {locale:getLocale(),revealWorkId:galleryViews.get(gallery.key)?.revealWorkId,author:{id:card.authorId,name:card.name,bio:card.bio,avatarUrl:card.avatarUrl||"",...cardProfile(card),
     latin:card.latin||'',serial:card.serial??null,since:card.since||'',portraitUrl:card.portraitUrl||'',profileUrl:card.profileUrl||'',stats:card.stats||null},works:gallery.card.works.map(w=>({id:w.id,name:w.name,desc:w.desc,cover:safeCover(w.coverUrl),kind:w.source==='url'?"外链作品":"网页游戏",version:w.version})),...gallery.view};
 }
 function mountLiveCardStats(card,number){
@@ -938,6 +1043,7 @@ async function saveCard(){
   try{
     const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
     if(!current())return;
+    if(typeof editing!=='undefined'&&editing){await finishEditor();if(!current())return;}
     if(onboardingState)onboardingState={...onboardingState,hasCard:true,creatorReady:true,needsCreatorProfile:false,required:false};
     if(route().path==='/cards/me/preview')go('/card/'+encodeURIComponent(card.id)+'?saved=1');else notify(t("名片已保存。"));
   }catch(error){
@@ -954,9 +1060,25 @@ async function saveCard(){
 }
 async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?cardStatsMarkup():''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
-  mountCard(card,r.raw);if(card.template==='city')mountLiveCardStats(card,number);if(countView){postAction('card_view',{cardId:card.id});visitRecorded=true;}
+  // A link from the add-work chooser opens the saved snapshot without entering the editor.
+  const focus = own && r.params.get('focusWork');
+  const selected = focus && card.works.find(work=>work.id===focus);
+  if(selected)galleryViews.set(r.raw,{v:2,face:'front',open:true,inside:card.template==='fold',focusWorkId:selected.id,revealWorkId:selected.id});
+  mountCard(card,r.raw);
+  if(selected && !['city','fold','collection'].includes(card.template)){
+    const target=Array.from(document.querySelectorAll('.card-preview [data-card-work],.card-preview [data-work-id]'))
+      .find(node=>(node.dataset.cardWork||node.dataset.workId)===selected.id);
+    // Run after the page scroll reset and the filmstrip's initial position.
+    if(target)requestAnimationFrame(()=>{
+      if(number!==routeNumber || !target.isConnected)return;
+      target.setAttribute('data-located-work','');
+      target.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    });
+  }
+  if(card.template==='city')mountLiveCardStats(card,number);
+  if(countView&&!selected){postAction('card_view',{cardId:card.id});visitRecorded=true;}
 }
 
 function syncSocial(work,requestedAt=performance.now()){
@@ -1115,7 +1237,7 @@ function receiveGallery(event){
 window.addEventListener('message',event=>{receiveGame(event);receiveGallery(event);});
 document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisible(!document.hidden);if(document.hidden)void activeSession?.saves?.flush();});
 // The header search belongs to the Feed; leaving it empties the box, and Enter elsewhere goes to the Feed.
-window.addEventListener('hashchange',()=>{if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
+window.addEventListener('hashchange',()=>{if(guardEditor(route()))return;if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
 window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});

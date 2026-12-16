@@ -77,25 +77,35 @@ test('draft presence is selected works, a signature or a preview; the fixed temp
   assert(hasCardDraft({ ids: ['work-one'] })); assert(hasCardDraft({ signature: 'A line' })); assert(hasCardDraft({}, { works: [] }));
 });
 
-test('start route is read-only until confirmation and ignores callbacks after account/route changes', async t => {
+test('publication offers only saved or new; never opens an existing draft', async t => {
   const oldDocument = globalThis.document; t.after(() => { globalThis.document = oldDocument; });
-  for (const stale of [false, true]) {
-    let active = true, commits = [], html = '', handler;
+  for (const source of ['card','new']) for (const stale of [false, true]) {
+    let active = true, commits = [], html = '', handler, navigations=0;
     const card = { id: randomUUID(), authorId: OWNER, workIds: ['work-old'], template: 'city' };
     // The draft competes with the saved card through its own signature; its layout is always the same.
     const draft = { ids: ['work-old'], template: 'city', signature: 'Unsaved line' }, preview = { saveKey: 'old-preview' };
     const before = structuredClone({ card, draft, preview });
-    globalThis.document = { querySelectorAll: () => [{ dataset: { addSource: 'card' }, addEventListener: (_, callback) => { handler = callback; } }] };
+    const button={dataset:{addSource:source},focus(){},addEventListener:(_,fn)=>{handler=fn;}};
+    globalThis.document={querySelectorAll:()=>[button]};
+    draft.previousDraft={draft:{ids:['earlier'],signature:'earlier'},preview:{saveKey:'recover'}};
+    before.draft=structuredClone(draft);
     await renderCardDraftStart({ params: new URLSearchParams({ addWork: 'work-new' }) }, {
       api: async () => ({ card }), readMine: async () => ['work-old', 'work-new'].map(id => ({ id, authorId: OWNER })), owner: OWNER,
       current: () => active, getDraft: () => draft, getPreview: () => preview, commit: value => commits.push(value),
-      render: value => { html = value; return true; }, esc: String, notify() {}, go() {},
+      render: value => { html = value; return true; }, esc: String, notify() {}, go() {navigations++;},
     });
     assert.equal(commits.length, 0); assert.deepEqual({ card, draft, preview }, before);
-    assert.match(html, /选择其他起点会替换当前未保存草稿/);
-    if (stale) active = false; handler();
+    assert.doesNotMatch(html,/草稿|上次没做完|确认替换|data-add-source="draft"/);
+    assert.match(html,/加入现有名片/);assert.match(html,/新建名片/);
+    if(stale)active=false;
+    handler();handler();
+    assert.deepEqual({card,draft,preview},before);
+    assert.equal(navigations,stale?0:1);
     assert.equal(commits.length, stale ? 0 : 1);
-    if (!stale) assert.deepEqual(commits[0].ids, ['work-old', 'work-new']);
+    if(!stale){
+      assert.deepEqual(commits[0].ids,source==='new'?['work-new']:['work-old','work-new']);
+      assert.equal(commits[0].signature,'');
+    }
   }
 });
 
@@ -110,5 +120,30 @@ test('a draft matching the saved card is not offered as unfinished, while newer 
 test('empty or ambiguous start parameters fail before data loading or draft mutation', async () => {
   for (const query of ['addWork=', 'editCard=', 'addWork=work-new&editCard=71160f2c-1946-4d96-a85c-bfdaf5940fe8']) {
     await assert.rejects(renderCardDraftStart({ params: new URLSearchParams(query) }, { api() { throw Error('must not load'); } }), error => error.status === 404);
+  }
+});
+
+test('source choices explain the result, distinguish duplicate and full cards and omit unused draft controls', async () => {
+  const works = Array.from({length:31}, (_,i) => ({
+    id:'work-demo-'+i, authorId:OWNER, name:'Demo '+i, coverUrl:i===1?'https://external.invalid/private':'/media/cover-'+i
+  }));
+  for (const [n,index,expected] of [[17,17,'把这件作品加入原来的名片'],[17,2,'已在名片中'],[30,30,'已满 30 件'],[30,29,'已在名片中']]) {
+    const card={id:randomUUID(),authorId:OWNER,template:'city',works:works.slice(0,n)};
+    let markup;
+    await renderCardDraftStart({params:new URLSearchParams({addWork:works[index].id})}, {
+      api:async()=>({card}),readMine:async()=>works,owner:OWNER,current:()=>true,
+      getDraft:()=>({ids:[]}),getPreview:()=>null,esc:String,render:html=>{markup=html;return false;}
+    });
+    assert(markup.includes(expected));
+    assert.doesNotMatch(markup,/17 → 18|暂不加入/);
+    assert.match(markup,/新建名片/);
+    assert.match(markup,/data-add-source="new"/);
+    if(index<n || n===30){
+      assert.doesNotMatch(markup,/data-add-source="card"/);
+      assert.match(markup,/查看当前名片/);
+      assert(markup.includes('#/cards/'+card.id+(index<n?'?focusWork='+works[index].id:'' )+'"'));
+    }else assert.match(markup,/data-add-source="card"/);
+    assert.match(markup,/src="\/media\/cover-0"/);
+    assert.doesNotMatch(markup,/external.invalid|replace-draft|data-add-source="draft"|31 件/);
   }
 });

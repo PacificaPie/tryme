@@ -65,10 +65,19 @@ function rebuild(){
 function initialize(payload){
   document.body.dataset.cityPhase='initializing';const next=cleanCityCard(payload,location.origin);if(!next){document.body.dataset.cityPhase='invalid-data';return false;}
   $('flip').disabled=false;
+  const reveal = !key && payload.open===true && payload.face==='front' && payload.revealWorkId;
   // A QR opens straight onto the settled works, without replaying the opening.
   if(!key&&payload.open===true){presented=true;$('details').open=true;}
   en=payload.locale==='en';const nextKey=JSON.stringify({en,data:next}),oldPage=view.page,oldFace=view.face;data=next;view=cityView(payload,data.works,data.author);
-  if(key!==nextKey||oldPage!==view.page||(!player&&data.works.length&&!failed)){key=nextKey;rebuild();}else{if(oldFace!==view.face)player?.showFace(view.face,false);text();}state();document.body.dataset.cityPhase=failed?'fallback':'ready';return true;
+  if(key!==nextKey||oldPage!==view.page||(!player&&data.works.length&&!failed)){key=nextKey;rebuild();}else{if(oldFace!==view.face)player?.showFace(view.face,false);text();}
+  if(reveal && view.focusWorkId===reveal){
+    const i=current().findIndex(work=>work.id===reveal);
+    if(i>=0){
+      player?.focus(i);
+      $('works').querySelectorAll('.work')[i]?.setAttribute('aria-current','true');
+    }
+  }
+  state();document.body.dataset.cityPhase=failed?'fallback':'ready';return true;
 }
 listen(window,'message',event=>{if(event.source!==parent||event.origin!==location.origin||disposed)return;const message=event.data;if(message?.type!=='funtrack:gallery:init')return;if(message.requestId!==requestId||requestId===null){if(!initialize(message.payload))return;requestId=message.requestId;}send({type:'funtrack:gallery:initialized',requestId:message.requestId,state:failed?'fallback':data.works.length?'rendered':'empty'});});
 listen($('flip'),'click',()=>{if(player)player.flip();else{view.face=view.face==='back'?'front':'back';text();state();}});
