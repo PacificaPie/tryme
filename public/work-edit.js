@@ -133,7 +133,7 @@ export async function renderWorkEdit(route, h) {
   });
   query('#work-edit-rebase').addEventListener('click', () => rebase(view));
   form.addEventListener('submit', event => { event.preventDefault(); submit(view); });
-  view.ai=mountPublishAi(form,{api:h.api,isCurrent:()=>visible(view),applyCover:file=>{if(!ctx.pending&&!ctx.rebasing&&!ctx.archived)void useCover(file);},
-    getCoverSource:async()=>{if(ctx.cover)return ctx.cover;const url=safeCover(ctx.draft.base.coverUrl);if(!url)return null;const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
+  view.ai=mountPublishAi(form,{api:h.api,getCategory:()=>ctx.work.category||'',isCurrent:()=>visible(view),applyCover:file=>{if(!ctx.pending&&!ctx.rebasing&&!ctx.archived)void useCover(file);},
+    getCoverSource:async()=>{if(ctx.work.category==='game')return null;if(ctx.cover)return ctx.cover;const url=safeCover(ctx.draft.base.coverUrl);if(!url)return null;const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
   refresh(view); return true;
 }
