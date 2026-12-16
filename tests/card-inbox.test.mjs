@@ -92,3 +92,11 @@ test('stale edits save separately and stale publication cannot delete a newer dr
   box.finish('d',null,expected);
   assert.deepEqual(box.list().map(item=>item.draft.signature),['Old','Newest']);
 });
+
+test('draft thumbnails use pinned covers and fall back to live covers for new selections',()=>{
+  const item={draft:{...draft,update:{works:[{id:'a',coverUrl:'/media/pinned-cover'}]}}};
+  const html=inboxMarkup([item],[{id:'a',coverUrl:'/media/newer-cover'},{id:'b',coverUrl:'/media/added-cover'}],String);
+  assert.match(html,/pinned-cover/);
+  assert.match(html,/added-cover/);
+  assert.doesNotMatch(html,/newer-cover/);
+});

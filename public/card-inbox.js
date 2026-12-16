@@ -119,7 +119,10 @@ export function inboxMarkup(items,works,esc,account={},unavailable=false){
   const available=new Map(works.map(work=>[work.id,work]));
   const icon=path=>`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
   const layers=icon('m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5');
-  const covers=items.map(({draft})=>draft.ids.map(id=>available.get(id)).filter(Boolean));
+  const covers=items.map(({draft})=>{
+    const pinned=new Map((draft.update?.works||[]).map(work=>[work.id,work]));
+    return draft.ids.map(id=>pinned.get(id)??available.get(id)).filter(Boolean);
+  });
   const thumb=work=>{
     const src=work?.coverUrl;
     return typeof src==='string'&&/^\/media\/[\w-]+$/.test(src)
