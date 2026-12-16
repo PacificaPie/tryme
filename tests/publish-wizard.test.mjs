@@ -111,11 +111,11 @@ function fakeParse(html){
  }
  return root.children.slice();
 }
-function mountedWizard(state){
+function mountedWizard(state,initialStep=0){
  const saved={document:globalThis.document,matchMedia:globalThis.matchMedia};
  globalThis.document={createElement:tag=>new FakeNode(tag)};globalThis.matchMedia=()=>({matches:true});
  const [form]=fakeParse('<form><div id="agent-pending" hidden></div><fieldset id="publish-via" hidden></fieldset><section id="agent-panel" hidden></section><fieldset class="field source-picker"></fieldset><div class="field"><input id="game-file"></div><div class="field"><input id="publish-name"></div><div class="field"><textarea id="publish-desc"></textarea></div><div class="field"><select id="publish-category"></select></div><div id="agent-ready" hidden></div><section id="publish-upload-status"></section><div class="form-footer"><button type="submit">发布作品</button><a>保存草稿并返回</a></div></form>');
- const steps=[],wizard=mountPublishWizard(form,{getState:()=>state,onStep:step=>steps.push(step),onError(){}});
+ const steps=[],wizard=mountPublishWizard(form,{initialStep,getState:()=>state,onStep:step=>steps.push(step),onError(){}});
  const [first,second]=form.querySelector('.publish-stage').children,next=form.querySelector('.form-footer').children.find(node=>node.textContent==='下一步');
  return {form,wizard,steps,first,second,next,restore(){wizard.dispose();Object.assign(globalThis,saved);}};
 }
@@ -157,5 +157,28 @@ test('in 交给 Agent the first step has no 下一步; it returns with 自己上
   // The Agent's upload is not here yet, so going on is not possible either.
   w.wizard.goTo(1);assert.deepEqual([w.first.hidden,w.second.hidden],[false,true]);assert.equal(w.next.hidden,true);
   state.via='self';w.wizard.refresh();assert.equal(w.next.hidden,false);
+ }finally{w.restore();}
+});
+
+test('a resumed details step can return to the source without submitting or clearing fields',()=>{
+ const state={source:'html',file:{name:'sample.html'},name:'Example',desc:'A test',category:'game'};
+ const before=structuredClone(state);
+ const w=mountedWizard(state,1);
+ try{
+  const button=w.form.querySelector('.publish-step-back');
+  assert.equal(button.attrs.type,'button');
+  state.pending=true;w.wizard.refresh();
+  assert.equal(button.disabled,true);
+  button.onclick();assert.deepEqual(w.steps,[1]);
+  delete state.pending;w.wizard.refresh();
+  assert.equal(button.disabled,false);
+  button.onclick();
+  assert.deepEqual(w.steps,[1,0]);
+  assert.equal(w.first.hidden,false);
+  assert.equal(w.form.querySelector('.publish-step-back'),null);
+  w.wizard.goTo(1);
+  assert.deepEqual(state,before);
+  assert.equal(w.second.hidden,false);
+  assert.doesNotMatch(wizard.publishProgress(2),/<button/);
  }finally{w.restore();}
 });
