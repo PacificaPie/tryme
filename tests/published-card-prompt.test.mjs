@@ -10,17 +10,17 @@ const owner = 'owner', work = { id: 'new-work-123', authorId: owner };
 
 test('only the successful, owned, active work is offered, once per publication', () => {
   const prompt = createPublishedCardPrompt();
-  assert.equal(prompt.shouldOffer(owner, work), false);
+  assert.equal(Boolean(prompt.choiceFor(owner, work)), false);
   for (const unavailable of [null, { ...work, id: '' }, { ...work, authorId: 'other' }, { ...work, archivedAt: 'today' }]) {
     assert.equal(prompt.published(owner, unavailable), false);
   }
   assert.equal(prompt.published(owner, work), true);
-  assert.equal(prompt.shouldOffer('other', work), false);
-  assert.equal(prompt.shouldOffer(owner, { ...work, id: 'different-work' }), false);
-  assert.equal(prompt.shouldOffer(owner, { ...work, archivedAt: 'today' }), false);
-  assert.equal(prompt.shouldOffer(owner, work), true);
-  assert.equal(prompt.resolve(owner, work), true);
-  assert.equal(prompt.resolve(owner, work), false);
+  assert.equal(Boolean(prompt.choiceFor('other', work)), false);
+  assert.equal(Boolean(prompt.choiceFor(owner, { ...work, id: 'different-work' })), false);
+  assert.equal(Boolean(prompt.choiceFor(owner, { ...work, archivedAt: 'today' })), false);
+  assert.equal(Boolean(prompt.choiceFor(owner, work)), true);
+  assert.equal(prompt.dismiss(owner, work), true);
+  assert.equal(prompt.dismiss(owner, work), false);
   assert.equal(prompt.published(owner, work), false);
 });
 
@@ -28,25 +28,72 @@ test('same-route rerenders keep the choice; leaving, returning and refresh do no
   const prompt = createPublishedCardPrompt(), path = '/published/' + work.id;
   prompt.published(owner, work);
   prompt.onRoute(path); prompt.onRoute(path);
-  assert.equal(prompt.shouldOffer(owner, work), true);
+  assert.equal(Boolean(prompt.choiceFor(owner, work)), true);
   prompt.onRoute('/studio/works'); prompt.onRoute(path);
-  assert.equal(prompt.shouldOffer(owner, work), false);
-  assert.equal(createPublishedCardPrompt().shouldOffer(owner, work), false);
+  assert.equal(Boolean(prompt.choiceFor(owner, work)), false);
+  assert.equal(Boolean(createPublishedCardPrompt().choiceFor(owner, work)), false);
   assert.equal(prompt.published(owner, { ...work, id: 'another-work' }), true);
 });
 
-test('confirmation navigates once; not-now stays put; stale callbacks cannot resolve a choice', () => {
-  for (const choice of ['add', 'later']) for (const stale of [false, true]) {
-    const prompt = createPublishedCardPrompt(); prompt.published(owner, work);
-    let handler, focused = 0;
-    const navigation = [], panel = { hidden: false }, later = { hidden: true, querySelector: () => ({ focus: () => focused++ }) };
-    const root = { querySelectorAll: () => [{ dataset: { publishedCard: choice }, addEventListener: (_, fn) => { handler = fn; } }], querySelector: selector => selector === '.published-card-prompt' ? panel : later };
-    mountPublishedCardChoice(root, { prompt, owner, work, current: () => !stale, go: path => navigation.push(path) });
-    handler(); handler();
-    assert.deepEqual(navigation, !stale && choice === 'add' ? ['/cards/me?addWork=' + work.id] : []);
-    assert.equal(panel.hidden, !stale); assert.equal(later.hidden, stale);
-    assert.equal(focused, !stale && choice === 'later' ? 1 : 0);
-    assert.equal(prompt.shouldOffer(owner, work), stale);
+const cardId = '74408da1-fa69-4af6-bd84-ac85283a2184';
+function mounted(api) {
+  const prompt = createPublishedCardPrompt();
+  prompt.published(owner, work);
+  const view = { active: true, saved: 0, dismissed: 0 };
+  const root = {
+    addEventListener(_, fn) { view.click = action => fn({ target: { closest: () => ({ dataset: { publishedCard: action } }) } }); },
+    querySelector() { return null; },
+    replaceChildren() { this.innerHTML = ''; },
+  };
+  mountPublishedCardChoice(root, { prompt, owner, work, api, current: () => view.active,
+    onSaved: () => view.saved++, onDismiss: () => view.dismissed++ });
+  return { root, view };
+}
+
+test('one click saves only this work, suppresses double submits and shows the saved link in place', async () => {
+  const calls = [];
+  const { root, view } = mounted(async (path, options) => { calls.push({ path, options }); return { cardId }; });
+  assert.match(root.innerHTML, /加入名片/);
+  assert.doesNotMatch(root.innerHTML, /预览|制作|cards\/me/);
+  assert.equal(calls.length, 0);
+  const save = view.click('add');
+  assert.equal((root.innerHTML.match(/disabled/g) || []).length, 2);
+  await Promise.all([view.click('add'), view.click('later'), save]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/api/cards/me/works');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.deepEqual(calls[0].options.body, { workId: work.id });
+  assert.equal(view.saved, 1); assert.equal(view.dismissed, 0);
+  assert.match(root.innerHTML, /已加入名片/);
+  assert(root.innerHTML.includes('#/card/' + cardId));
+});
+
+test('deferral dismisses the question without any writes and stale clicks do nothing', async () => {
+  let writes = 0;
+  for (const stale of [true, false]) {
+    const { root, view } = mounted(async () => { writes++; });
+    view.active = !stale;
+    await view.click('later'); await view.click('add');
+    assert.equal(view.dismissed, stale ? 0 : 1);
+    assert.equal(root.innerHTML === '', !stale);
+  }
+  assert.equal(writes, 0);
+});
+
+test('a late reply cannot replace another page and errors never show success', async () => {
+  const { root, view } = mounted(async () => ({ cardId }));
+  const pending = view.click('add');
+  view.active = false;
+  root.innerHTML = 'another page';
+  await pending;
+  assert.equal(root.innerHTML, 'another page');
+  for (const code of ['CARD_FULL', 'WORK_ARCHIVED', 'CARD_CHANGED', 'NETWORK']) {
+    const { root, view } = mounted(async () => { throw Object.assign(Error(), { code }); });
+    await view.click('add');
+    assert.match(root.innerHTML, /role="alert"/);
+    assert.doesNotMatch(root.innerHTML, /已加入名片|cards\/me/);
+    assert.match(root.innerHTML, ['CARD_FULL', 'WORK_ARCHIVED'].includes(code) ? /管理名片/ : /重试/);
+    assert.equal(view.saved, 0);
   }
 });
 
@@ -77,7 +124,7 @@ for (const kind of ['html', 'folder', 'github', 'url']) test(`${kind}: only succ
     const f = submission(kind, options);
     await Promise.all([f.context.submitPublish(), f.context.submitPublish()]);
     const success = !options.fail && !options.leave && !options.invalid;
-    assert.equal(f.prompt.shouldOffer(owner, work), success);
+    assert.equal(Boolean(f.prompt.choiceFor(owner, work)), success);
     assert.deepEqual(f.paths, success ? ['/published/' + work.id] : []);
     assert.equal(f.requests.length, options.invalid ? 0 : 1);
   }
@@ -87,7 +134,7 @@ test('the published page keeps only the card prompt and the work, with no action
   const {readFileSync}=await import('node:fs');
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   const start=site.indexOf('async function renderPublished('),page=site.slice(start,site.indexOf('\n}\n',start));
-  assert.match(page,/publishedCardChoiceMarkup\(/);assert.match(page,/id="published-work-tile"/);
+  assert.match(page,/mountPublishedCardChoice\(/);assert.match(page,/id="published-work-tile"/);
   assert.doesNotMatch(page,/form-footer|published-result-note|version-secondary/);
   for(const text of ['返回作品管理','完成，去看 Feed','试玩作品','展示设置','可以查看展示效果'])assert.doesNotMatch(page,new RegExp(text));
 });

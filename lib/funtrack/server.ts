@@ -519,6 +519,62 @@ async function commentLike(request:Request,user:User,id:string) {
   const result=await db().batch<Row>([mutation,query]);return response(result[1].results[0]);
 }
 
+// Append to the current saved card only. The browser supplies no profile,
+// selection, or draft data. Old links keep their exact versions and covers.
+async function addWorkToCard(request:Request,user:User) {
+  const input=await bodyJSON(request),workId=eventId(input.workId);
+  const key=eventId(request.headers.get('Idempotency-Key'));
+  const requestHash=await hash(JSON.stringify({operation:'add-card-work',workId}));
+  async function replay(){
+    const row=await first('SELECT id,request_hash,deleted_at FROM ft_cards WHERE author_id=? AND idempotency_key=?',user.id,key);
+    if(!row)return null;
+    if(row.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','名片提交内容已变化，请使用新的提交标识');
+    if(row.deleted_at)throw new ApiError(409,'CARD_DELETED','这张名片已删除。');
+    return json({cardId:row.id});
+  }
+  const prior=await replay();if(prior)return prior;
+  const work=await ownWork(workId,user);requireActiveWork(work);
+  // A tombstone hides all previous editions, just like GET /api/cards/me.
+  async function latest():Promise<Row|null>{
+    const row=await first('SELECT id,snapshot_json,deleted_at FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1',user.id);
+    if(!row||row.deleted_at)return null;
+    const saved=JSON.parse(row.snapshot_json);
+    if(!Array.isArray(saved?.works))throw new ApiError(409,'INVALID_CARD','请先检查当前名片。');
+    return {...saved,id:row.id};
+  }
+  const saved=await latest();
+  const selected:Row[]=saved?saved.works:[];
+  if(saved&&selected.some(item=>item.id===workId))return json({cardId:saved.id});
+  if(selected.length>=30)throw new ApiError(409,'CARD_FULL','名片已有 30 件作品，请先移除一件。');
+  const {name,bio,headline,website,avatarUrl}=await userProfile(user);
+  const works=[...selected,workJSON(work)];
+  const card={
+    template:'city',backStyle:'ink',signature:'',...saved,
+    id:uuid(),createdAt:iso(),authorId:user.id,name,bio,headline,website,avatarUrl,
+    workIds:works.map(item=>item.id),works,
+  };
+  // Check the base in the same statement as the insert. A save or deletion
+  // in another tab must never be overwritten by a delayed click.
+  try{
+    const [insert]=await db().batch([
+      sql(`INSERT INTO ft_cards (id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
+        SELECT ?,?,?,?,?,? WHERE
+        (SELECT CASE WHEN deleted_at IS NULL THEN id END FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1) IS ?`,
+        card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,user.id,saved?.id??null),
+      sql(`INSERT INTO ft_profiles (id,name,bio) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM ft_cards WHERE id=?)
+        ON CONFLICT(id) DO NOTHING`,user.id,name,bio,card.id),
+    ]);
+    if(insert.meta.changes)return json({cardId:card.id},201);
+  }catch(error){
+    const committed=await replay();if(committed)return committed;
+    if(archiveConstraint(error))throw new ApiError(409,'WORK_ARCHIVED','所选作品中有已归档的作品。');
+    throw error;
+  }
+  const current=await latest();
+  if(current?.works.some((item:Row)=>item.id===workId))return json({cardId:current.id});
+  throw new ApiError(409,'CARD_CHANGED','当前名片已变化，请重试。');
+}
+
 async function createCard(request:Request,user:User) {
   const input=await bodyJSON(request),name=requiredText(input.name,'名片名称',80),bio=requiredText(input.bio??'','简介',500,0);
   const details=cardDetails(input);
@@ -639,6 +695,7 @@ export async function handleAPI(request:Request) {
       if(parts[0]==='events'&&parts.length===1)return await ingestEvent(request,user);
       if(parts[0]==='feedback'&&parts.length===1)return await addFeedback(request,user);
       if(parts[0]==='cards'&&parts.length===1)return await createCard(request,user);
+      if(url.pathname==='/api/cards/me/works')return await addWorkToCard(request,user);
       if(parts[0]==='cards'&&parts.length===3&&parts[2]==='delete'){
         const card=await first('SELECT id FROM ft_cards WHERE id=? AND author_id=?',parts[1],user.id);
         if(!card)throw new ApiError(404,'CARD_NOT_FOUND','名片不存在');
