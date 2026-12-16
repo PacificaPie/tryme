@@ -55,3 +55,10 @@
   .draft-nav:is(:hover,:focus-visible) .draft-tray g,.draft-shelf button:is(:hover,:focus-visible) .creator-card-face{transform:translateY(-3px)}
   @keyframes open-drafts{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
 }
+.draft-entry{position:relative;min-width:0}
+.draft-entry [data-open-edit]{width:100%}
+.draft-entry .draft-info{padding-right:44px}
+.draft-entry:has(.draft-option:not(:has(svg))) .draft-info{padding-right:96px}
+.draft-entry .draft-option{position:absolute;right:0;bottom:-10px;min-height:44px;min-width:40px;align-content:center;color:var(--text-secondary);font-size:13px}
+.draft-entry .draft-option:is(:hover,:focus-visible){color:var(--text)}
+.draft-entry .draft-option:has(svg):is(:hover,:focus-visible){color:var(--danger)}

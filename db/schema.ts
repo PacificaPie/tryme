@@ -274,3 +274,8 @@ export const publishDrafts = sqliteTable('ft_publish_drafts', {
 export const publishCaptures = sqliteTable('ft_publish_captures', {
  id:text('id').primaryKey(),draftId:text('draft_id').notNull().references(()=>publishDrafts.id),kind:text('kind').notNull(),status:text('status').notNull(),waitMs:integer('wait_ms').notNull(),reservedSeconds:integer('reserved_seconds').notNull(),leaseUntil:text('lease_until').notNull(),objectKey:text('object_key'),byteSize:integer('byte_size'),durationMs:integer('duration_ms'),reason:text('reason'),elapsedMs:integer('elapsed_ms'),createdAt:text('created_at').notNull(),
 },t=>[index('ft_publish_captures_draft').on(t.draftId,t.kind,t.createdAt),index('ft_publish_captures_budget').on(t.kind,t.createdAt)]);
+
+export const cardDrafts = sqliteTable('ft_card_drafts', {
+  ownerId:text('owner_id').notNull(), id:text('id').notNull(), revision:integer('revision').notNull(),
+  contentJson:text('content_json'), updatedAt:text('updated_at').notNull(),
+}, t=>[primaryKey({columns:[t.ownerId,t.id]}),index('ft_card_drafts_owner_updated').on(t.ownerId,t.updatedAt)]);

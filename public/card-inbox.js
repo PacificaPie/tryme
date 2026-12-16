@@ -114,7 +114,7 @@ export function mountDraftFaces(buttons,items,account){
   return {dispose(){observer?.disconnect();mounted.forEach(face=>face.dispose());mounted.clear();}};
 }
 
-export function inboxMarkup(items,works,esc,account={}){
+export function inboxMarkup(items,works,esc,account={},unavailable=false){
 
   const available=new Map(works.map(work=>[work.id,work]));
   const icon=path=>`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
@@ -130,17 +130,20 @@ export function inboxMarkup(items,works,esc,account={}){
     <header class="card-workspace-heading"><h1>${t('草稿箱')}</h1>
       <a class="draft-nav" href="#/cards">${icon('M20 12H4m7-7-7 7 7 7')}${t('返回名片')}</a>
     </header>
-    ${items.length?'':`<p>${t('暂无草稿')}</p>`}
+    ${unavailable?`<p role="alert">${t('暂时无法读取账号草稿，请刷新重试。')}</p>`:items.length?'':`<p>${t('暂无草稿')}</p>`}
     <div class="draft-shelf">${items.map(({draft},index)=>{
       const group=covers[index],label=group.map(w=>w.name).join(' · ')||draft.signature||t('未命名名片');
       const count=draft.ids.length;
       const accessible=t('继续编辑')+' '+(index+1)+' · '+label+' · '+t('名片中有 {count} 件作品',{count});
-      return `<button type="button" data-open-edit="${index}" aria-label="${esc(accessible)}">
+      return `<div class="draft-entry"><button type="button" data-open-edit="${index}" aria-label="${esc(accessible)}">
         ${creatorCardPreview(draftFace(items[index],account,group),{esc,safeCover:src=>typeof src==='string'&&/^\/media\/[\w-]+$/.test(src)?src:''})}
         <span class="draft-info" aria-hidden="true">
           <span class="draft-art">${group.slice(0,3).map(thumb).join('')}</span>
         <span class="draft-badge" aria-hidden="true">${layers}${count}</span></span>
-      </button>`;
+      </button>
+      <button class="draft-option" type="button" data-draft-action="${index}" aria-label="${items[index].revision?t('删除草稿'):t('同步到账号')}">
+        ${items[index].revision?icon('M4 6h16M9 6V3h6v3M6 9l1 12h10l1-12M10 10v7m4-7v7'):t('同步到账号')}
+      </button></div>`;
     }).join('')}</div>
   </section>`;
 }
@@ -158,9 +161,12 @@ export function askToLeave(onChoice){
   const choose=async action=>{
     if(!dialog.open||busy)return;
     busy=true;
+    const buttons=dialog.querySelectorAll('button');
+    buttons.forEach(button=>button.disabled=true);
     if(!await onChoice(action)){
+      buttons.forEach(button=>button.disabled=false);
       busy=false;
-      dialog.querySelector('[role=alert]').textContent=t('草稿未保存，请检查浏览器存储空间。');
+      dialog.querySelector('[role=alert]').textContent=t('草稿未保存，请稍后重试。');
       return;
     }
     dialog.close();dialog.remove();

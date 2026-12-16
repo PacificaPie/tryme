@@ -1,3 +1,4 @@
+import {draftRef,handleCardDrafts} from './card-drafts.mjs';
 import {createHomepageService,selectShelf} from './homepage-service.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
@@ -532,13 +533,14 @@ async function createCard(request:Request,user:User) {
   }
   if(!Array.isArray(input.workIds)||input.workIds.length<1||input.workIds.length>30||input.workIds.some((id:unknown)=>typeof id!=='string')||new Set(input.workIds).size!==input.workIds.length)throw new ApiError(422,'INVALID_WORK_SELECTION','请选择 1–30 个不同的作品');
   const workRefs=cardWorkRefs(input.workIds,input.workRefs);
+  const sourceDraft=Object.hasOwn(input,'sourceDraft')?draftRef(input.sourceDraft):null;
   const expectedCardId=Object.hasOwn(input,'expectedCardId')?eventId(input.expectedCardId):null;
   if(expectedCardId&&!workRefs)fail(422,'INVALID_WORK_SELECTION','请提供名片预览中的作品版本。');
   const keyHeader=request.headers.get('idempotency-key'),key=keyHeader?eventId(keyHeader):null;
-  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...(expectedCardId?{expectedCardId}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
+  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...(expectedCardId?{expectedCardId}:{}),...(sourceDraft?{sourceDraft}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
   // A pre-upgrade request without the new details can still replay its original
   // immutable snapshot. New detail values must never reuse that old request key.
-  const legacyHash=!pinnedAvatar&&!workRefs&&!details.signature&&!details.headline&&!details.website&&details.backStyle==='ink'?await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds})):null;
+  const legacyHash=!sourceDraft&&!pinnedAvatar&&!workRefs&&!details.signature&&!details.headline&&!details.website&&details.backStyle==='ink'?await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds})):null;
   async function replay(){if(!key)return null;const row=await first('SELECT * FROM ft_cards WHERE author_id=? AND idempotency_key=?',user.id,key);if(!row)return null;if(row.deleted_at)throw new ApiError(409,'CARD_DELETED','这张名片已删除，请重新生成预览后保存。');if(row.request_hash!==requestHash&&row.request_hash!==legacyHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','名片提交内容已变化，请使用新的提交标识');return json({card:await cardIdentity(db(),{...JSON.parse(row.snapshot_json),id:row.id},row.author_id)});}
   const prior=await replay();if(prior)return prior;
   // Keep the whole saved entry, including a separately refreshed cover.
@@ -565,7 +567,22 @@ async function createCard(request:Request,user:User) {
   }
   const card={id:uuid(),authorId:user.id,name,bio,...details,avatarUrl:pinnedAvatar?avatarUrl:(await userProfile(user)).avatarUrl,template:input.template,workIds:input.workIds,works,createdAt:iso()};
   try{
-    if(expectedCardId){
+    if(sourceDraft){
+      // Guard both writes in the same D1 batch. A failed insert consumes nothing.
+      const {id,revision}=sourceDraft;
+      const insert=sql(`INSERT INTO ft_cards(id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
+        SELECT ?,?,?,?,?,? FROM ft_card_drafts
+        WHERE owner_id=? AND id=? AND revision=? AND content_json IS NOT NULL
+        AND (? IS NULL OR ?=(SELECT id FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1)
+          AND EXISTS(SELECT 1 FROM ft_cards WHERE author_id=? AND id=? AND deleted_at IS NULL))`,
+        card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,user.id,id,revision,
+        expectedCardId,expectedCardId,user.id,user.id,expectedCardId);
+      const consume=sql(`UPDATE ft_card_drafts SET content_json=NULL,revision=revision+1,updated_at=?
+        WHERE owner_id=? AND id=? AND revision=? AND EXISTS(SELECT 1 FROM ft_cards WHERE id=? AND author_id=?)`,
+        iso(),user.id,id,revision,card.id,user.id);
+      const [created]=await db().batch([insert,consume]);
+      if(!created.meta.changes)fail(409,'DRAFT_CHANGED','草稿或当前名片已变化，请返回草稿箱重新打开。');
+    }else if(expectedCardId){
       // An update is a new snapshot only. Never write account data from a
       // preview. Test the live head and insert atomically, as for card covers.
       const result=await sql(`INSERT INTO ft_cards(id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
@@ -602,6 +619,7 @@ export async function handleAPI(request:Request) {
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
+    if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso});
     const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){
       const c=connectedConfig(),enabled=Boolean(c&&typeof runtimeEnv().FUNTRACK_GAME_RUNTIME?.launch==='function');
