@@ -1,6 +1,7 @@
-// An AI cover is a background; this lays the work's name over it in one fixed layout, the same on every cover.
+// The client adds the real title to a text-free background. Games use a heavier, higher-contrast treatment.
 // The layout leaves the lower-left to the title, and the cover prompts ask the model to keep that area quiet.
 export const TITLE_LAYOUT=Object.freeze({width:1280,height:800,left:72,bottom:64,maxWidth:1136,maxSize:88,minSize:56,step:4,lineHeight:1.18,shadeStart:0.55,shade:0.55});
+export const GAME_TITLE_LAYOUT=Object.freeze({...TITLE_LAYOUT,maxSize:112,maxWidth:960,shadeStart:.47,shade:.79,weight:900});
 export const TITLE_FONT='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
 
 // measure(text,size) → width in pixels. Returns the font size and at most two lines; a cut second line ends in "…".
@@ -39,7 +40,7 @@ export async function composeCover(background,name,{decode=source=>createImageBi
     const top=H*layout.shadeStart,gradient=ctx.createLinearGradient(0,top,0,H);
     gradient.addColorStop(0,'rgba(0,0,0,0)');gradient.addColorStop(1,`rgba(0,0,0,${layout.shade})`);
     ctx.fillStyle=gradient;ctx.fillRect(0,top,W,H-top);
-    const font=size=>`700 ${size}px ${TITLE_FONT}`;
+    const font=size=>`${layout.weight||700} ${size}px ${TITLE_FONT}`;
     const {size,lines}=fitTitle(name,(text,size)=>{ctx.font=font(size);return ctx.measureText(text).width;},layout);
     if(lines.length){
       ctx.font=font(size);ctx.fillStyle='#fff';ctx.textBaseline='alphabetic';

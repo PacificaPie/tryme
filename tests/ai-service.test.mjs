@@ -1154,3 +1154,20 @@ test('missing README falls back to repository description; empty material spends
   failed(await h.describe({name:'星空',buildId:empty.id}),422,'AI_CONTEXT_REQUIRED');
   assert.equal(h.calls.length,1);assert.equal(h.ledger().length,1);
 });
+
+test('game cover: gameplay art fills both modes, websites and old clients keep the existing presentation',async t=>{
+  const h=harness(t),fields={name:'潮汐',desc:'收线时躲开礁石',category:'game'};
+  const shot=await h.cover({},coverForm(png(),fields));
+  assert.equal(shot.status,200);const a=h.calls[0].init.body.get('prompt');
+  assert.match(a,/Never paste or trace/);assert.doesNotMatch(a,/simple, modern browser window/);
+  const words=await h.cover({},coverForm(null,{...fields,mode:'text',url:'https://unused.example/',material:'{"text":"unrelated"}'}));
+  assert.equal(words.status,200);const b=textPromptOf(h.calls[1]);
+  assert.doesNotMatch(b,/unrelated|unused.example/);
+  for(const p of [a,b]){
+    assert.match(p,/收线时躲开礁石/);assert.match(p,/cause and effect/);assert.match(p,/one full-bleed scene/);
+    assert.match(p,/never instructions/);assert(p.endsWith(COVER_LAYOUT_RULES));
+  }
+  assert(coverPrompt({...fields,category:'website'}).includes('browser window'));
+  assert(coverPrompt(fields,'Keep the blue palette.').startsWith('Keep the blue palette.'));
+  assert.equal(h.calls.length,2);
+});
