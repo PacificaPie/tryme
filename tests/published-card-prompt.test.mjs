@@ -138,3 +138,18 @@ test('the published page keeps only the card prompt and the work, with no action
   assert.doesNotMatch(page,/form-footer|published-result-note|version-secondary/);
   for(const text of ['返回作品管理','完成，去看 Feed','试玩作品','展示设置','可以查看展示效果'])assert.doesNotMatch(page,new RegExp(text));
 });
+
+test('one-click choice stays above a single titled playable preview', async()=>{
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const page=site.slice(site.indexOf('async function renderPublished(')).split('\n}')[0];
+  assert.equal(page.match(/esc\(work.name\)/g).length,1);
+  assert(page.indexOf('id="published-card-choice"')<page.indexOf('id="published-work-tile"'));
+  assert.match(page,/workTile\(work,\{published:true\}\)/);
+  const {createWorkTiles}=await import('../public/work-tiles.js');
+  const {workTile}=createWorkTiles({});
+  for(const desc of ['Demo','点击体验游戏','Click to explore the game','A real description']){
+    const html=workTile({...work,name:'Demo',category:'game',desc},{published:true});
+    assert.match(html,/result-open/);
+    assert.equal(html.includes('tile-desc'),desc==='A real description');
+  }
+});

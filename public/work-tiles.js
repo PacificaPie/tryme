@@ -15,10 +15,25 @@ function feedStats(work){const label=esc(t('{count} 个赞',{count:n(work.likesC
 // The operations preview renders the same guest tiles, without mounting the site or recording impressions.
 export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,socialControls}={}) {
   function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
-  function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false}={}){
+  function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false}={}){
     const href=workHref(work,from,cardId),src=safeCover(work.coverUrl);
     const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;
     const creatorMarkup=work.authorId?`<a class="creator-link" href="#/author/${encodeURIComponent(work.authorId)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
+    if(published){
+      const game=work.category==='game';
+      const action=t(game?'试玩':work.category==='website'?'浏览网站':'查看作品');
+      const description=work.desc?.trim();
+      const showDescription=description && description!==work.name.trim() && !/^(?:点击体验游戏|click to explore the game)[。！!.]?$/i.test(description);
+      return `<article class="work-tile" data-work-id="${esc(work.id)}">
+        <div class="work-tile-media"><a class="work-entry" href="${esc(href)}" aria-label="${esc(action)} ${esc(work.name)}">
+          <div class="cover${src?'':' empty-cover'}">${src?`<img src="${esc(src)}" alt="">`:''}
+            <span class="result-open" aria-hidden="true">${game?playIcon():'↗'}${esc(action)}</span>
+          </div>
+        </a></div>
+        ${showDescription?`<p class="tile-desc">${esc(description)}</p>`:''}
+        <div class="tile-bottom">${creatorMarkup}</div>
+      </article>`;
+    }
     // Feed meta: avatar across two lines; the title with ♡ and views on the first, the author under it.
     const authorLink=(cls,inner,extra='')=>work.authorId?`<a class="${cls}" href="#/author/${encodeURIComponent(work.authorId)}"${extra}>${inner}</a>`:`<span class="${cls}">${inner}</span>`;
     const feedMeta=feed?`<div class="tile-info tile-meta">${creator?authorLink('tile-avatar',avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'}),' tabindex="-1" aria-hidden="true"'):''}<div class="tile-copy"><div class="tile-head"><h3 class="tile-title"><a href="${esc(href)}">${esc(work.name)}</a></h3>${social?socialControls(work,{share:false,views:true}):feedStats(work)}</div>${creator?authorLink('creator-link',`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`):''}</div></div>`:'';

@@ -173,3 +173,18 @@
 @media(max-width:480px){.cover-slot-pair{flex-direction:column;border-radius:20px}.cover-slot-pair button+button{border-left:0;border-top:1px solid var(--line)}
 /* Stacked buttons are taller than a 16:10 frame this narrow, so the empty slot grows and its line stays clear of the corners. */
 .cover-slot:not(.filled){aspect-ratio:auto;min-height:200px}.cover-slot:not(.filled) .cover-slot-center{position:relative;inset:auto;min-height:200px;padding:50px 28px}}
+
+.creator-workspace-body>.page.narrow.published-result,.page.narrow.published-result{max-width:580px;margin-inline:auto}
+.result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px}
+.result-heading h1{font-family:inherit;font-weight:600;font-size:clamp(23px,4vw,28px);line-height:1.35;margin:0;overflow-wrap:anywhere}
+.result-heading svg{color:#49bf83}
+.result-heading>span{display:flex;align-items:center;gap:6px;color:var(--text-secondary);font-size:13px;flex:none}
+.published-result #published-work-tile{grid-template-columns:minmax(0,1fr)}
+.published-result #published-work-tile .tile-desc{margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--text-secondary);overflow-wrap:anywhere}
+.published-result #published-work-tile .tile-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;padding:0;flex-wrap:wrap}
+.published-result #published-work-tile .creator-link{min-width:0;flex:1 1 96px}
+.published-result #published-work-tile .creator-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.published-result #published-work-tile .cover{border-radius:16px;position:relative}
+.published-result .result-open{position:absolute;right:12px;bottom:12px;display:inline-flex;align-items:center;gap:4px;padding:7px 12px;border-radius:20px;background:#101214cf;border:1px solid #ffffff38;color:#fff;font-size:12px;line-height:1.35;backdrop-filter:blur(8px)}
+.published-result .result-open svg{width:16px;height:16px;fill:currentColor}
+.published-result .work-entry:is(:hover,:focus-visible) .result-open{background:#fff;color:#151515}
