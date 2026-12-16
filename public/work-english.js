@@ -1,7 +1,9 @@
-// Reviewed English copy for the 2026-12-15 public discovery list.
+// Reviewed English copy for the 2026-12-16 public discovery list.
 // Keys are the first 96 bits of SHA-256(field + newline + trimmed source).
 // Only exact text matches. Edits do not inherit a stale translation.
 export const reviewedEnglish = Object.freeze({
+  "9d30bd3ff2edb1e054ef88e2": "Test",
+  "7a0076f53b4660da257e48b7": "In this first-person 3D blacksmithing game, will your sword be worth a fortune or end up as scrap metal?",
   "fe6ff363b0e323d6201bb29d": "Think it's easy? See if you can make it to level two.",
   "acc71397b513bc2f47f5fde8": "Grandma's Wi-Fi Puzzle",
   "5346c6ded96770e1f9314f90": "You're visiting Grandma for Lunar New Year. She can't remember the Wi-Fi password, so it's up to you to crack it.",
