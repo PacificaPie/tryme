@@ -89,4 +89,5 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0;
 
 /* Creator details are only a fallback when the canvas cannot render. */
 #back { animation: none; }
+.update-preview #hover-title { color: #e1e5eb; font-weight: 500; bottom: 2px; }
 .work[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }

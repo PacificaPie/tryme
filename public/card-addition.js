@@ -5,6 +5,7 @@ import { NEW_CARD_STYLE } from './card-templates.js';
 // and back are never what makes it one; they only tell it apart from a saved
 // card that was made with another layout or back.
 export function hasCardDraft(draft, preview, savedCard = null) {
+  if (draft?.previousDraft) return true;
   const content = (value, style) => JSON.stringify({ ids: value?.ids || value?.workIds || [], template: style?.template || 'wall', signature: value?.signature || '', backStyle: style?.backStyle || 'ink' });
   const references = value => JSON.stringify((value?.works || []).map(work => [work.id, work.versionId, work.metadataId, work.coverUrl]));
   if (savedCard && content(draft, NEW_CARD_STYLE) === content(savedCard, savedCard) && (!preview || references(preview) === references(savedCard))) return false;
@@ -28,11 +29,12 @@ export function planCardAddition({ workId, works, ownerId, draft, card, source =
     base = draft || { ids: [], signature: '' };
   } else return { error: 'INVALID_SOURCE' };
   const original = Array.isArray(base.ids) ? [...new Set(base.ids)] : [];
+  if (base.update && original.some(id=>!available.has(id))) return {error:'WORK_UNAVAILABLE'};
   const ids = original.filter(id => available.has(id));
   if (workId && !ids.includes(workId)) ids.push(workId);
   if (ids.length > 30) return { error: 'CARD_FULL' };
   return { removedCount: original.filter(id => !available.has(id)).length, draft: {
-    ids, template: NEW_CARD_STYLE.template,
+    ...(base.update?base:{}), ids, template: NEW_CARD_STYLE.template,
     signature: typeof base.signature === 'string' ? base.signature : '',
     backStyle: NEW_CARD_STYLE.backStyle,
   } };

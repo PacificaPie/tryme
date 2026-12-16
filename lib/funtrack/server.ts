@@ -588,22 +588,51 @@ async function createCard(request:Request,user:User) {
   }
   if(!Array.isArray(input.workIds)||input.workIds.length<1||input.workIds.length>30||input.workIds.some((id:unknown)=>typeof id!=='string')||new Set(input.workIds).size!==input.workIds.length)throw new ApiError(422,'INVALID_WORK_SELECTION','请选择 1–30 个不同的作品');
   const workRefs=cardWorkRefs(input.workIds,input.workRefs);
+  const expectedCardId=Object.hasOwn(input,'expectedCardId')?eventId(input.expectedCardId):null;
+  if(expectedCardId&&!workRefs)fail(422,'INVALID_WORK_SELECTION','请提供名片预览中的作品版本。');
   const keyHeader=request.headers.get('idempotency-key'),key=keyHeader?eventId(keyHeader):null;
-  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
+  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...(expectedCardId?{expectedCardId}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
   // A pre-upgrade request without the new details can still replay its original
   // immutable snapshot. New detail values must never reuse that old request key.
   const legacyHash=!pinnedAvatar&&!workRefs&&!details.signature&&!details.headline&&!details.website&&details.backStyle==='ink'?await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds})):null;
   async function replay(){if(!key)return null;const row=await first('SELECT * FROM ft_cards WHERE author_id=? AND idempotency_key=?',user.id,key);if(!row)return null;if(row.deleted_at)throw new ApiError(409,'CARD_DELETED','这张名片已删除，请重新生成预览后保存。');if(row.request_hash!==requestHash&&row.request_hash!==legacyHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','名片提交内容已变化，请使用新的提交标识');return json({card:await cardIdentity(db(),{...JSON.parse(row.snapshot_json),id:row.id},row.author_id)});}
   const prior=await replay();if(prior)return prior;
+  // Keep the whole saved entry, including a separately refreshed cover.
+  // Never trust a version supplied by the browser for a retained work.
+  const originals=new Map<string,Row>();
+  if(expectedCardId){
+    const base=await first('SELECT snapshot_json FROM ft_cards WHERE id=? AND author_id=? AND deleted_at IS NULL',expectedCardId,user.id);
+    if(!base)throw new ApiError(409,'CARD_CHANGED','当前名片已变化，未保存此次更新。请检查最新名片后重新选择。');
+    for(const entry of JSON.parse(base.snapshot_json).works)originals.set(entry.id,entry);
+  }
   const works=[];for(let i=0;i<input.workIds.length;i++){
     const w=await ownWork(input.workIds[i],user);requireActiveWork(w);
+    const original=originals.get(w.id);
+    if(original){
+      const ref=workRefs[i];
+      if(original.versionId!==ref.versionId||(original.metadataId||null)!==(ref.metadataId||null))
+        fail(409,'WORK_CONFLICT','名片预览信息已变化，请重新生成预览');
+      works.push(original);continue;
+    }
     if(workRefs&&!workRefs[i].metadataId&&workRefs[i].expectedRevision!==undefined&&workRefs[i].expectedRevision!==w.revision){const error=new ApiError(409,'WORK_CONFLICT','名片预览信息已变化，请重新生成预览');(error as ApiError&{current:unknown}).current={versionId:w.current_version_id,revision:w.revision,metadataId:w.current_metadata_id||null};throw error;}
     if(workRefs){const v=await first('SELECT * FROM ft_work_versions WHERE id=? AND work_id=?',workRefs[i].versionId,w.id);if(!v)throw new ApiError(422,'INVALID_VERSION','名片预览版本不属于该作品');Object.assign(w,{current_version_id:v.id,current_metadata_id:null,version:v.version,game_key:v.game_key,cover_key:v.cover_key,cover_mime:v.cover_mime,provenance_json:v.provenance_json});
       if(workRefs[i].metadataId){const m=await first('SELECT * FROM ft_work_metadata WHERE id=? AND work_id=?',workRefs[i].metadataId,w.id);if(!m)throw new ApiError(422,'INVALID_METADATA','名片预览信息不属于该作品');Object.assign(w,{current_metadata_id:m.id,name:m.name,description:m.description,cover_key:m.cover_key,cover_mime:m.cover_mime});}}
     works.push({...workJSON(w),authorName:name});
   }
   const card={id:uuid(),authorId:user.id,name,bio,...details,avatarUrl:pinnedAvatar?avatarUrl:(await userProfile(user)).avatarUrl,template:input.template,workIds:input.workIds,works,createdAt:iso()};
-  try{await db().batch([
+  try{
+    if(expectedCardId){
+      // An update is a new snapshot only. Never write account data from a
+      // preview. Test the live head and insert atomically, as for card covers.
+      const result=await sql(`INSERT INTO ft_cards(id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
+        SELECT ?,?,?,?,?,? FROM ft_cards WHERE id=? AND author_id=? AND deleted_at IS NULL
+        AND id=(SELECT id FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1)`,
+        card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,expectedCardId,user.id,user.id).run();
+      if(!result.meta?.changes){
+        const duplicate=await replay();if(duplicate)return duplicate;
+        fail(409,'CARD_CHANGED','当前名片已变化，未保存此次更新。请检查最新名片后重新选择。');
+      }
+    }else await db().batch([
     sql('INSERT INTO ft_cards (id,author_id,snapshot_json,created_at,idempotency_key,request_hash) VALUES (?,?,?,?,?,?)',card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash),
     sql('INSERT INTO ft_profiles (id,name,bio,signature,headline,website,back_style) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',user.id,name,bio,details.signature,details.headline,details.website,details.backStyle),
     sql('UPDATE ft_works SET author_name=(SELECT name FROM ft_profiles WHERE id=?) WHERE author_id=?',user.id,user.id),

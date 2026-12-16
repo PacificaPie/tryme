@@ -58,7 +58,7 @@ export function cardFaceStepMarkup({signature='',person=''}={}){
 export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>true,onUser=()=>{},notify=()=>{}}){
   const q=selector=>root.querySelector(selector),canvas=q('[data-face-canvas]'),status=q('.card-face-status'),file=q('[data-portrait-file]');
   const removeLight=mountPortraitLight(canvas);
-  const signature=q('#card-signature'),candidateBar=q('.card-face-candidate'),consent=q('.card-face-consent'),consentBox=q('[data-portrait-consent]');
+  const signature=q('#card-signature'),candidateBar=q('.card-face-candidate'),consentBox=q('[data-portrait-consent]'),consent=consentBox.closest('.card-face-consent');
   const uploadButton=q('[data-portrait-upload]'),aiButton=q('[data-portrait-ai]'),localButton=q('[data-portrait-local]'),removeButton=q('[data-portrait-remove]');
   const adjust=q('.card-face-adjust'),brightness=q('[data-portrait-brightness]'),contrast=q('[data-portrait-contrast]'),background=q('[data-portrait-background]');
   let person=user,figure=null,figureSource='',candidate=null,photo=null,busy=false,disposed=false,frame=0,drawing=false;

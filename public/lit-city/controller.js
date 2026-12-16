@@ -67,7 +67,9 @@ function initialize(payload){
   $('flip').disabled=false;
   const reveal = !key && payload.open===true && payload.face==='front' && payload.revealWorkId;
   // A QR opens straight onto the settled works, without replaying the opening.
-  if(!key&&payload.open===true){presented=true;$('details').open=true;}
+  const addition=!key&&payload.open===true&&payload.addedWorkId===payload.focusWorkId&&payload.addedWorkId;
+  if(addition)presented=true;
+  else if(!key&&payload.open===true){presented=true;$('details').open=true;}
   en=payload.locale==='en';const nextKey=JSON.stringify({en,data:next}),oldPage=view.page,oldFace=view.face;data=next;view=cityView(payload,data.works,data.author);
   if(key!==nextKey||oldPage!==view.page||(!player&&data.works.length&&!failed)){key=nextKey;rebuild();}else{if(oldFace!==view.face)player?.showFace(view.face,false);text();}
   if(reveal && view.focusWorkId===reveal){
@@ -75,6 +77,16 @@ function initialize(payload){
     if(i>=0){
       player?.focus(i);
       $('works').querySelectorAll('.work')[i]?.setAttribute('aria-current','true');
+    }
+  }
+
+  if(addition){
+    const index=current().findIndex(w=>w.id===addition);
+    if(index>=0){
+      $('stage').classList.add('update-preview');
+      player?.spotlight(index,Boolean(current()[index].cover),$('hover-title'));
+      $('works').querySelectorAll('.work')[index]?.setAttribute('aria-current','true');
+      if(!player)$('details').open=true;
     }
   }
   state();document.body.dataset.cityPhase=failed?'fallback':'ready';return true;

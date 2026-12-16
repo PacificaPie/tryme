@@ -21,7 +21,7 @@ registerMessages({
   '返回发布结果':'Back to published work', '返回名片':'Back to cards',
 });
 
-export async function renderCardDraftStart(r, { api, readMine, owner, current, getDraft, getPreview, commit, render, esc, notify, go, replace = go }) {
+export async function renderCardDraftStart(r, { api, readMine, owner, current, getDraft, getPreview, commit, render, esc, notify, go, previewCurrent, replace = go }) {
   const workId = r.params.get('addWork'), cardId = r.params.get('editCard');
   if (r.params.has('addWork') && (!isPublicWorkId(workId) || r.params.has('editCard'))) throw Object.assign(Error(t('这件作品当前不可加入名片。')), { status: 404 });
   if (r.params.has('editCard') && !isCardId(cardId)) throw Object.assign(Error(t('这张名片不可编辑。')), { status: 404 });
@@ -97,6 +97,10 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
     <p id="card-addition-error" class="error" role="alert"></p></div>`)) return;
   document.querySelectorAll('[data-add-source]').forEach(button => button.addEventListener('click', () => {
     if (!current()) return;
+    if (button.dataset.addSource === 'card' && card && previewCurrent) {
+      previewCurrent(card.id, workId);
+      return;
+    }
     if (button.dataset.addSource === 'new' || button.dataset.addSource === 'card') begin(button.dataset.addSource);
   }));
 }
