@@ -131,5 +131,5 @@ test('first card carries the published real work into city; no snapshot or compe
   const base={api:async()=>({card:null}),readMine:async()=>[work],owner:OWNER,current:()=>true,getDraft:()=>({ids:[],template:'wall'}),getPreview:()=>null,commit:value=>draft=value,render:()=>{rendered=true;return false;},esc:x=>x,notify:()=>{},go:value=>route=value};
   await renderCardDraftStart(r,base);assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.template,'city');assert.equal(route,'/cards/me/template');assert.equal(rendered,false);
   draft=route=null;
-  await renderCardDraftStart(r,{...base,getDraft:()=>({ids:[work.id],template:'fold'})});assert.equal(draft,null);assert.equal(route,null);assert.equal(rendered,true);
+  await renderCardDraftStart(r,{...base,getDraft:()=>({ids:[work.id],template:'fold'})});assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.signature,'');assert.equal(route,'/cards/me/template');assert.equal(rendered,false);
 });
