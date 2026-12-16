@@ -2,6 +2,7 @@ import {workInbox,consumeInbox,inboxRef,cleanInbox} from './work-inbox.mjs';
 import {handleCardHistory,headSQL,historyToken} from './card-history.mjs';
 import {draftRef,handleCardDrafts} from './card-drafts.mjs';
 import {createHomepageService,selectShelf} from './homepage-service.mjs';
+import { purgeWork, drainPurge } from './archive-purge.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
@@ -715,6 +716,10 @@ export async function handleAPI(request:Request) {
     const autoPreviewResponse=await autoPreviews.handle(request,user);if(autoPreviewResponse)return autoPreviewResponse;
     const previewMatch=/^\/api\/works\/([A-Za-z0-9_-]{8,128})\/preview\/([A-Za-z0-9_-]{8,128})$/.exec(url.pathname);
     if(previewMatch&&['GET','HEAD'].includes(request.method))return await autoPreviews.media(request,previewMatch[1],previewMatch[2],user);
+    if(parts.length===3&&parts[0]==='works'&&parts[2]==='purge')
+      return await purgeWork(request,user,parts[1],{first,rows,bodyJSON,json,db,sql,iso,bucket});
+    if(request.method==='GET'&&url.pathname==='/api/works'&&url.searchParams.get('state')==='archived'&&url.searchParams.get('mine')==='1')
+      await drainPurge(user.id,{rows,first,bucket,sql});
     const archiveResponse=await handleArchiveAPI(request,user);if(archiveResponse)return archiveResponse;
     const saveResponse=await saves.handle(request,user);if(saveResponse)return saveResponse;
     const discoveryResponse=await handleDiscoveryAPI(request,user);if(discoveryResponse)return discoveryResponse;

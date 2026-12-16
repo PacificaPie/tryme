@@ -118,3 +118,35 @@ test('completed multipart uploads accept a 4 MiB cover for publication and versi
  const oversized=new Uint8Array(cover.length+1);oversized.set(cover);version.set('cover',new File([oversized],'cover.png',{type:'image/png'}));version.set('expectedRevision','2');
  assert.equal((await f.api('/api/works/'+result.work.id+'/versions',{method:'POST',body:version})).error.code,'COVER_TOO_LARGE');
 });
+
+test('only the final purge releases a retained multipart upload through verified cleanup',async t=>{
+  const f=setup(t),id=await f.upload(f.body('shared upload'));
+  const state=()=>f.database.prepare('SELECT state FROM ft_upload_guard_reservations WHERE id=?').get(id).state;
+  const publish=async name=>{
+    const form=new FormData();
+    for(const [key,value] of Object.entries({name,desc:'A complete playable HTML',source:'html',uploadId:id}))form.set(key,value);
+    const result=await f.api('/api/works',{method:'POST',body:form});
+    assert.equal(result.status,201,JSON.stringify(result));
+    return result.work;
+  };
+  const a=await publish('first'),{work:b}=await f.publish({bytes:'<!doctype html><html>other</html>'});
+  // Model a shared historical reference without publishing duplicate content.
+  const key='games/uploads/'+id+'.html';
+  f.database.prepare('UPDATE ft_work_versions SET game_key=? WHERE work_id=?').run(key,b.id);
+  const purge=async work=>{
+    const path='/api/works/'+work.id;
+    await f.api(path+'/archive',{method:'POST',body:{action:'archive',expectedRevision:work.revision}});
+    const impact=await f.api(path+'/purge');
+    const result=await f.api(path+'/purge',{method:'POST',body:{...impact,action:'purge'}});
+    assert.equal(result.status,200,JSON.stringify(result));
+  };
+  await purge(a);
+  assert.equal(state(),'retained');
+  await f.service.cleanup();
+  assert.ok(f.objects.has(key));
+  await purge(b);
+  assert.equal(state(),'cleanup');
+  await f.service.cleanup();
+  assert.equal(state(),'deleted');
+  assert.ok(!f.objects.has(key));
+});
