@@ -1,8 +1,10 @@
+import {creatorCardPreview} from './creator-home.js';
+import {mountCardFacePreview} from './card-face-preview.js';
 import {registerMessages,t} from './i18n.js';
 
 registerMessages({
   '无法读取草稿箱。':'Cannot open drafts.',
-  '草稿箱':'Drafts','继续编辑':'Keep editing',
+  '返回名片':'Back to cards','暂无草稿':'No drafts yet','草稿箱':'Drafts','继续编辑':'Keep editing',
   '离开名片编辑？':'Leave the card editor?',
   '存为草稿':'Save draft','放弃修改':'Discard changes',
   '草稿未保存，请检查浏览器存储空间。':'Draft not saved. Check browser storage.',
@@ -92,16 +94,58 @@ export function inbox(store,owner){
   };
 }
 
-export function inboxMarkup(items,works,esc){
-  if(!items.length)return '';
-  const names=new Map(works.map(work=>[work.id,work.name]));
-  return `<section class="card-inbox"><h2>${t('草稿箱')} <small>${items.length}</small></h2>
-    ${items.map(({draft},index)=>{
-      const label=draft.ids.map(id=>names.get(id)).filter(Boolean).slice(0,2).join(' · ');
-      return `<button type="button" data-open-edit="${index}"><span>${esc(label||draft.signature||t('未命名名片'))}
-        <small>${esc(t('名片中有 {count} 件作品',{count:draft.ids.length}))}${label&&draft.signature?' · '+esc(draft.signature):''}</small></span>
-        <strong>${t('继续编辑')} →</strong></button>`;
-    }).join('')}</section>`;
+function draftFace({draft,preview},account,works){
+  return {...preview,...account,template:draft.template,backStyle:draft.backStyle,
+    signature:draft.signature||'',works};
+}
+
+// A single observer keeps off-screen drafts from allocating full-size canvases.
+export function mountDraftFaces(buttons,items,account){
+  const mounted=new Map();
+  const paint=button=>{
+    if(mounted.has(button))return;
+    const item=items[Number(button.dataset.openEdit)];
+    if(item)mounted.set(button,mountCardFacePreview(button,draftFace(item,account,[])));
+  };
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting){paint(entry.target);observer.unobserve(entry.target);}
+  }):null;
+  buttons.forEach((button,index)=>index<4||!observer?paint(button):observer.observe(button));
+  return {dispose(){observer?.disconnect();mounted.forEach(face=>face.dispose());mounted.clear();}};
+}
+
+export function inboxMarkup(items,works,esc,account={}){
+
+  const available=new Map(works.map(work=>[work.id,work]));
+  const icon=path=>`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
+  const layers=icon('m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5');
+  const covers=items.map(({draft})=>{
+    const pinned=new Map((draft.update?.works||[]).map(work=>[work.id,work]));
+    return draft.ids.map(id=>pinned.get(id)??available.get(id)).filter(Boolean);
+  });
+  const thumb=work=>{
+    const src=work?.coverUrl;
+    return typeof src==='string'&&/^\/media\/[\w-]+$/.test(src)
+      ?`<img alt="" loading="lazy" src="${esc(src)}">`
+      :`<span class="draft-placeholder">${layers}</span>`;
+  };
+  return `<section class="card-inbox">
+    <header class="card-workspace-heading"><h1>${t('草稿箱')}</h1>
+      <a class="draft-nav" href="#/cards">${icon('M20 12H4m7-7-7 7 7 7')}${t('返回名片')}</a>
+    </header>
+    ${items.length?'':`<p>${t('暂无草稿')}</p>`}
+    <div class="draft-shelf">${items.map(({draft},index)=>{
+      const group=covers[index],label=group.map(w=>w.name).join(' · ')||draft.signature||t('未命名名片');
+      const count=draft.ids.length;
+      const accessible=t('继续编辑')+' '+(index+1)+' · '+label+' · '+t('名片中有 {count} 件作品',{count});
+      return `<button type="button" data-open-edit="${index}" aria-label="${esc(accessible)}">
+        ${creatorCardPreview(draftFace(items[index],account,group),{esc,safeCover:src=>typeof src==='string'&&/^\/media\/[\w-]+$/.test(src)?src:''})}
+        <span class="draft-info" aria-hidden="true">
+          <span class="draft-art">${group.slice(0,3).map(thumb).join('')}</span>
+        <span class="draft-badge" aria-hidden="true">${layers}${count}</span></span>
+      </button>`;
+    }).join('')}</div>
+  </section>`;
 }
 
 export function askToLeave(onChoice){

@@ -35,7 +35,7 @@ test('explicit draft saves are scoped, replace one entry only and preserve versi
   assert.deepEqual(a.list()[0].preview,preview);
 });
 test('inbox only appears with explicit entries and escapes user text',()=>{
-  assert.equal(inboxMarkup([],[],String),'');
+  assert.match(inboxMarkup([],[],String),/暂无草稿/);
   const markup=inboxMarkup([{draft:{...draft,signature:'<unsafe>'}}],[{id:'a',name:'<title>'}],s=>s.replaceAll('<','&lt;'));
   assert.doesNotMatch(markup,/<unsafe>|<title>/);
   assert.match(markup,/data-open-edit="0"/);
@@ -47,6 +47,20 @@ test('finishing an older draft preserves its nested backup including pinned work
   box.save('legacy',{...draft,previousDraft:previous},null);
   box.finish('legacy',previous);
   assert.deepEqual(box.list(),[{id:'legacy-previous',draft,preview}]);
+});
+
+test('draft page shows separate thumbnails without visible editing prose or external images',()=>{
+  const items=[{draft:{template:'city',ids:['a','b'],signature:'Private line'}},{draft:{template:'city',ids:['b']}}];
+  const works=[{id:'a',name:'Sky',coverUrl:'/media/valid-id'},{id:'b',name:'Sea',coverUrl:'https://outside.invalid/x'}];
+  const markup=inboxMarkup(items,works,String);
+  assert.equal((markup.match(/data-card-face-preview/g)||[]).length,2);
+  assert.match(markup,/<section class="card-inbox">/);
+  assert.match(markup,/href="#\/cards"/);
+  assert.equal((markup.match(/data-open-edit=/g)||[]).length,2);
+  assert.match(markup,/src="\/media\/valid-id"/);
+  assert.doesNotMatch(markup,/outside.invalid|仅此标签页|Private line/);
+  assert.doesNotMatch(markup.replace(/<[^>]+>/g,''),/继续编辑|名片中有/);
+  assert.deepEqual(items[0].draft.ids,['a','b']);
 });
 
 test('tab inbox migrates once, survives reopening and never replaces another owner',async()=>{
@@ -77,4 +91,12 @@ test('stale edits save separately and stale publication cannot delete a newer dr
   assert.equal(box.save('d',draft,preview,expected),true);
   box.finish('d',null,expected);
   assert.deepEqual(box.list().map(item=>item.draft.signature),['Old','Newest']);
+});
+
+test('draft thumbnails use pinned covers and fall back to live covers for new selections',()=>{
+  const item={draft:{...draft,update:{works:[{id:'a',coverUrl:'/media/pinned-cover'}]}}};
+  const html=inboxMarkup([item],[{id:'a',coverUrl:'/media/newer-cover'},{id:'b',coverUrl:'/media/added-cover'}],String);
+  assert.match(html,/pinned-cover/);
+  assert.match(html,/added-cover/);
+  assert.doesNotMatch(html,/newer-cover/);
 });
