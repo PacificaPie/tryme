@@ -135,8 +135,8 @@ test('nextCoverMode alternates and starts with the work’s text',()=>{
   assert.equal(nextCoverMode('description'),'screenshot');assert.equal(nextCoverMode('screenshot'),'description');
 });
 
-test('the first draw sends material, the next a screenshot, the third material again',async()=>{
-  const f=page({answers:PNG_ANSWER});let shots=0;const views=[];
+test('without a game description use material, then a screenshot, then material again',async()=>{
+  const f=page({answers:PNG_ANSWER});let shots=0;const views=[];f.desc.value='';
   const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverContext:()=>manual,getFile:workFile,getCoverSource:async()=>{shots++;return shot();},onCover:view=>views.push(view)});await settle();
   await helper.cover.draw();await settle();
   assert.equal(shots,0,'The first draw takes no screenshot');assert.equal(views.at(-1).basis,'description');
@@ -144,7 +144,7 @@ test('the first draw sends material, the next a screenshot, the third material a
   const [one,two,three]=coverCalls(f);
   assert(!one.has('image'));assert.equal(one.get('mode'),'text');assert.equal(one.get('category'),'game');assert(!one.has('url'));
   const material=JSON.parse(one.get('material'));assert.equal(material.title,'星空连线');assert.match(material.text,/把星星连起来/);
-  assert(two.has('image'));assert(!two.has('mode'));
+  assert(two.has('image'));assert(!two.has('mode'));assert.equal(two.get('category'),'game');
   assert(!three.has('image'));assert.equal(three.get('mode'),'text');
   assert.equal(shots,1,'The screenshot is asked for only when it is used');
   helper.dispose();
@@ -169,8 +169,8 @@ test('with no screenshot the draw falls back to text, and with no text to a scre
   three.dispose();
 });
 
-test('a link work sends its address for text mode',async()=>{
-  const f=page({answers:PNG_ANSWER});
+test('a website sends its address for text mode',async()=>{
+  const f=page({answers:PNG_ANSWER});f.form.elements.category.value='website';
   const helper=mountPublishAi(f.form,{api:f.api,compose:f.compose,getCoverContext:()=>manual,getLink:()=>'https://stars.example.test/',getCoverSource:async()=>null,onCover(){}});await settle();
   await helper.cover.draw();await settle();
   const [body]=coverCalls(f);assert.equal(body.get('mode'),'text');assert.equal(body.get('url'),'https://stars.example.test/');assert(!body.has('material'));
@@ -209,3 +209,31 @@ test('accepting while the new title is still being laid on uses the new title',a
   helper.dispose();
 });
 
+
+test('games with a description send just their title and pitch first, then an image with the category',async()=>{
+  const f=page({answers:PNG_ANSWER}),layouts=[];
+  const helper=mountPublishAi(f.form,{api:f.api,compose:(file,name,options)=>{layouts.push(options.layout);return f.compose(file,name);},
+    getCoverContext:()=>manual,getFile:()=>{throw Error('unneeded file read');},getLink:()=>'https://example.test/',getCoverSource:async()=>shot(),onCover(){}});
+  await settle();await helper.cover.draw();await settle();await helper.cover.draw();await settle();
+  const [one,two]=coverCalls(f);
+  assert.deepEqual([...one.keys()].sort(),['category','desc','mode','name']);
+  assert.equal(one.get('desc'),'草稿');assert.equal(two.get('category'),'game');assert(two.has('image'));
+  assert.equal(layouts.length,2);assert(layouts.every(layout=>layout.maxSize===112&&layout.weight===900));
+  helper.dispose();
+});
+
+test('switching to game retires website artwork and waits for an explicit draw',async()=>{
+  const f=page({answers:PNG_ANSWER}),layouts=[];
+  const field=f.form.elements.category=node({value:'website'});
+  const helper=mountPublishAi(f.form,{api:f.api,compose:(file,name,options)=>{layouts.push(options.layout);return f.compose(file,name);}});
+  await settle();await helper.cover.draw();await settle();
+  assert.equal(layouts[0],undefined);
+  field.value='game';field.listeners.change();await settle();
+  assert.equal(f.cover.parts['.publish-ai-result'].hidden,true);
+  await helper.cover.use();assert.equal(layouts.length,1);
+  assert.equal(coverCalls(f).length,1);
+  await helper.cover.draw();await settle();
+  assert.equal(coverCalls(f)[1].get('category'),'game');
+  assert.equal(layouts[1].weight,900);
+  helper.dispose();
+});
