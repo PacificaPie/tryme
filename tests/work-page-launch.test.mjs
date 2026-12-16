@@ -48,7 +48,7 @@ test('the work page opens a hosted website straight into the frame and keeps the
 test('the frame toolbar shows the title only; a website has no exit control and is not scrolled into view',()=>{
   const start=site.slice(site.indexOf('async function startGame('),site.indexOf('function restoreGameCover('));
   assert.match(start,/async function startGame\(work,\{auto=false\}=\{\}\)/);
-  assert.match(start,/<span class="game-title">\$\{esc\(work\.name\)\}<\/span>/);assert.doesNotMatch(start,/game-title">[^<]*work\.version/);
+  assert.match(start,/<span class="game-title">\$\{workText\('name',work\.name,esc\)\}<\/span>/);assert.doesNotMatch(start,/game-title">[^<]*work\.version/);
   assert.match(start,/\$\{auto\?'':`<button class="button quiet small" id="exit-game" type="button">\$\{t\(wording\.exit\)\}<\/button>`\}/);
   assert.match(start,/id="expand-game"[^>]*hidden>\$\{t\("全屏"\)\}<\/button>/,'Full screen stays for every kind of work');
   assert.match(start,/if\(auto\)\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=true;\}\);\n\s*else area\.scrollIntoView\(/);

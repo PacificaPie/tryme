@@ -1,3 +1,4 @@
+import {workText} from './work-localization.js';
 // An external-link work shown inside its page.
 //
 // The work is someone else's site. Whether it may be framed is that site's
@@ -33,7 +34,7 @@ export function frameableAddress(value,siteOrigin){
 }
 
 export function siteFrameMarkup({work,url,esc,loading}){
-  return `<section class="game-shell outside-site" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${esc(work.name)}</span><div class="game-tool-actions"><a class="button quiet small" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(work.id)}" data-version="${esc(work.versionId)}">${t('新窗口打开')} <span aria-hidden="true">↗</span></a><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t('全屏')}</button></div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${esc(loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="${SITE_FRAME_SANDBOX}" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe></section>`;
+  return `<section class="game-shell outside-site" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${workText('name',work.name,esc)}</span><div class="game-tool-actions"><a class="button quiet small" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(work.id)}" data-version="${esc(work.versionId)}">${t('新窗口打开')} <span aria-hidden="true">↗</span></a><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t('全屏')}</button></div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${esc(loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="${SITE_FRAME_SANDBOX}" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe></section>`;
 }
 
 // Replaces the cover in `area` with the framed site. The caller disposes it when the page changes.

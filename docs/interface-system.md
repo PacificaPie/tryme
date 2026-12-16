@@ -10,7 +10,9 @@ Feed layout progressively enhances CSS grid with shortest-column placement. DOM 
 
 ## Language
 
-Chinese is the default. `public/i18n.js` owns the persisted `zh-CN` / `en` preference, explicit text lookup, safe one-pass interpolation and locale-aware dates/numbers. Each feature registers its static interface strings. Never run automatic text replacement on the whole DOM: names, titles, descriptions, comments, release notes, build logs and games remain original content.
+Chinese is the default. `public/i18n.js` owns the persisted `zh-CN` / `en` preference, explicit text lookup, safe one-pass interpolation and locale-aware dates/numbers. Each feature registers its static interface strings. Use explicit renderers for work titles and descriptions. Other user content, including author names, comments and build logs, stays in its original language.
+
+In English, `public/work-localization.js` translates only marked work fields in viewer-facing tiles, banners, detail pages and player toolbars. The source remains available under Show original. The reviewed English entries in `public/work-english.js` match exact source strings. To refresh an entry, compute the first 24 hex digits of SHA-256 over the UTF-8 field name (`name` or `desc`), one newline and the trimmed source. A changed field misses the old key. When a translation is missing, a ready on-device translator can translate Chinese text. The detail page offers a button when a language pack is downloadable. Unsupported devices and failed translations retain the source. There is no external translation request. Editing, publishing, search indexing, card snapshots and the content of game files use the originals.
 
 The header toggle remounts the current route with its query and scroll position. Drafts and the saved gallery view are retained. Switching language does not record a second work or card view. Active game sessions and in-flight publication/version mutations prevent a language change until they finish. Gallery/collection iframe chrome receives the same locale; immutable saved work/version references are unchanged.
 
