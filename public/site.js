@@ -11,7 +11,7 @@ import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardin
 import { isIntroRoute } from './landing/route.js';
 import { renderCardUpdate, updatePreviewWork, editorWorks, switchDraft, changedSinceAppend, confirmRestore, sharedIdentityGate } from './card-update-preview.js';
 import { renderCardDraftStart } from './card-draft-flow.js';
-import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
+import { createPublishedCardPrompt, mountPublishedCardChoice } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
@@ -985,11 +985,13 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(number!==routeNumber||owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
-  const root=$('#published-card-choice'),current=()=>number===routeNumber&&owner===draftOwner&&me?.id===owner;
-  mountPublishedCardChoice(root,{prompt:publishedCardPrompt,owner,work,current,go});
-  void explainFirstCard(root,{api,current,work,go});
-
+  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-card-choice"></div><div id="published-work-tile" class="work-grid">${workTile(work,{published:true})}</div></div>`,number))return;
+  mountPublishedCardChoice($('#published-card-choice'),{
+    prompt:publishedCardPrompt,owner,work,api,
+    current:()=>number===routeNumber&&owner===draftOwner&&me?.id===owner,
+    onDismiss:()=>$('#published-work-tile .work-entry')?.focus({preventScroll:true}),
+    onSaved:()=>{if(owner===draftOwner&&me?.id===owner)markCardSaved();},
+  });
 }
 const steps = current => `<nav class="steps" aria-label="${t("制作步骤")}">${[t("选作品"),t("资料与形象"),t("预览保存")].map((name,index)=>index<current?`<a href="${index===0?'#/cards/me':'#/cards/me/template'}"><b>${index+1}</b>${name}</a>`:`<span class="${index===current?'active':''}" ${index===current?'aria-current="step"':''}><b>${index+1}</b>${name}</span>`).join('')}</nav>`;
 function restorePreviousDraft(trigger){
@@ -1159,6 +1161,7 @@ function mountLiveCardStats(card,number){
     onStats:stats=>{card.stats=stats;if(card===preview&&card.authorId===me?.id){me={...me,stats};syncCardPreview(me);}if(currentGallery?.card===card)currentGallery.refresh();},
   });
 }
+function markCardSaved(){if(onboardingState)onboardingState={...onboardingState,hasCard:true,creatorReady:true,needsCreatorProfile:false,required:false};}
 async function saveCard(){
   if(cardPending||!preview)return;syncCardPreview(me);if(!isPinnedPreview(preview)){go('/cards/me/template');return;}
   const saving=preview,owner=draftOwner,saveKey=saving.saveKey,operation={owner,saveKey};
@@ -1168,7 +1171,7 @@ async function saveCard(){
     const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{...(typeof editing!=='undefined'&&editing?.sourceDraft?{sourceDraft:editing.sourceDraft}:{}),...(saving.expectedCardId?{expectedCardId:saving.expectedCardId}:{}),...(typeof cardDraft!=='undefined'&&cardDraft?.fromHistory?{historyHead:cardDraft.historyHead}:{}),workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
     if(!current())return;
     if(typeof editing!=='undefined'&&editing){await finishEditor();if(!current())return;}
-    if(onboardingState)onboardingState={...onboardingState,hasCard:true,creatorReady:true,needsCreatorProfile:false,required:false};
+    markCardSaved();
     if(route().path==='/cards/me/preview'&&!route().params.has('append'))go('/card/'+encodeURIComponent(card.id)+'?saved=1');else notify(t("名片已保存。"));
   }catch(error){
     if(!current())return;

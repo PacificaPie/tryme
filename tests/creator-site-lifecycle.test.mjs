@@ -14,7 +14,7 @@ import '../public/creator-social.messages.js';
 // Run production functions with deferred requests. Only browser chrome and
 // network transport are fixtures; the draft transitions and guards are real.
 const source=ts.createSourceFile('site.js',readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const functions=['restorePreviousDraft','editProfile','renderBuilder','renderCardRemix','saveCard','saveCardDraft','cardProfile','syncCardPreview','activateDrafts'].map(name=>{
+const functions=['restorePreviousDraft','editProfile','renderBuilder','renderCardRemix','markCardSaved','saveCard','saveCardDraft','cardProfile','syncCardPreview','activateDrafts'].map(name=>{
   const node=source.statements.find(item=>ts.isFunctionDeclaration(item)&&item.name?.text===name);assert(node,name);return node.getText(source);
 }).join('\n');
 const plain=value=>JSON.parse(JSON.stringify(value));
