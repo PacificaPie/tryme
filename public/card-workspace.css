@@ -62,3 +62,21 @@
 .draft-entry .draft-option{position:absolute;right:0;bottom:-10px;min-height:44px;min-width:40px;align-content:center;color:var(--text-secondary);font-size:13px}
 .draft-entry .draft-option:is(:hover,:focus-visible){color:var(--text)}
 .draft-entry .draft-option:has(svg):is(:hover,:focus-visible){color:var(--danger)}
+
+.card-archives{display:flex;align-items:center;gap:clamp(12px,3vw,24px);flex-wrap:wrap}
+.history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(295px,100%),1fr));gap:24px;padding-bottom:32px}
+.history-entry{min-width:0}
+.history-face{display:block;border-radius:12px;text-decoration:none;color:inherit}
+.history-face .creator-card-face{max-width:none}
+.history-caption{display:flex;align-items:center;justify-content:space-between;color:var(--text-secondary);font-size:13px;margin-top:5px}
+.history-caption details{position:relative}
+.history-caption summary{display:grid;place-items:center;list-style:none;cursor:pointer;width:44px;height:44px;border-radius:50%;letter-spacing:2px}
+.history-caption summary::-webkit-details-marker{display:none}
+.history-caption summary:hover,.history-caption details[open] summary,.history-options button:hover{background:var(--soft);color:var(--text)}
+.history-options{position:absolute;right:0;bottom:100%;z-index:5;display:grid;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #0003;padding:5px;width:max-content;min-width:172px}
+.history-options button{background:none;border:none;text-align:left;font:inherit;font-size:14px;color:inherit;min-height:44px;border-radius:9px;padding:0 14px;cursor:pointer}
+.history-entry :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.history-caption .draft-art{flex-shrink:0}
+.history-caption .draft-art img{width:30px;height:22px;margin-left:-10px}
+.history-caption .draft-art img:first-child{margin-left:-6px}
+.history-caption>span:nth-child(2){flex:1;margin-left:9px;line-height:1.5}

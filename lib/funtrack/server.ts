@@ -1,3 +1,4 @@
+import {handleCardHistory,headSQL,historyToken} from './card-history.mjs';
 import {draftRef,handleCardDrafts} from './card-drafts.mjs';
 import {createHomepageService,selectShelf} from './homepage-service.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
@@ -535,9 +536,12 @@ async function createCard(request:Request,user:User) {
   const workRefs=cardWorkRefs(input.workIds,input.workRefs);
   const sourceDraft=Object.hasOwn(input,'sourceDraft')?draftRef(input.sourceDraft):null;
   const expectedCardId=Object.hasOwn(input,'expectedCardId')?eventId(input.expectedCardId):null;
+  const historyHead=Object.hasOwn(input,'historyHead')?historyToken(input.historyHead):null;
+  if(historyHead&&!expectedCardId)fail(422,'INVALID_HISTORY','缺少历史名片');
+  const guard=historyHead||expectedCardId;
   if(expectedCardId&&!workRefs)fail(422,'INVALID_WORK_SELECTION','请提供名片预览中的作品版本。');
   const keyHeader=request.headers.get('idempotency-key'),key=keyHeader?eventId(keyHeader):null;
-  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...(expectedCardId?{expectedCardId}:{}),...(sourceDraft?{sourceDraft}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
+  const requestHash=await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds,...(workRefs?{workRefs}:{}),...(expectedCardId?{expectedCardId}:{}),...(historyHead?{historyHead}:{}),...(sourceDraft?{sourceDraft}:{}),...details,...pinnedAvatar?{avatarUrl}:{}}));
   // A pre-upgrade request without the new details can still replay its original
   // immutable snapshot. New detail values must never reuse that old request key.
   const legacyHash=!sourceDraft&&!pinnedAvatar&&!workRefs&&!details.signature&&!details.headline&&!details.website&&details.backStyle==='ink'?await hash(JSON.stringify({name,bio,template:input.template,workIds:input.workIds})):null;
@@ -573,10 +577,10 @@ async function createCard(request:Request,user:User) {
       const insert=sql(`INSERT INTO ft_cards(id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
         SELECT ?,?,?,?,?,? FROM ft_card_drafts
         WHERE owner_id=? AND id=? AND revision=? AND content_json IS NOT NULL
-        AND (? IS NULL OR ?=(SELECT id FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1)
+        AND (? IS NULL OR ?=(${headSQL})
           AND EXISTS(SELECT 1 FROM ft_cards WHERE author_id=? AND id=? AND deleted_at IS NULL))`,
         card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,user.id,id,revision,
-        expectedCardId,expectedCardId,user.id,user.id,expectedCardId);
+        guard,guard,user.id,user.id,expectedCardId);
       const consume=sql(`UPDATE ft_card_drafts SET content_json=NULL,revision=revision+1,updated_at=?
         WHERE owner_id=? AND id=? AND revision=? AND EXISTS(SELECT 1 FROM ft_cards WHERE id=? AND author_id=?)`,
         iso(),user.id,id,revision,card.id,user.id);
@@ -587,8 +591,8 @@ async function createCard(request:Request,user:User) {
       // preview. Test the live head and insert atomically, as for card covers.
       const result=await sql(`INSERT INTO ft_cards(id,author_id,snapshot_json,created_at,idempotency_key,request_hash)
         SELECT ?,?,?,?,?,? FROM ft_cards WHERE id=? AND author_id=? AND deleted_at IS NULL
-        AND id=(SELECT id FROM ft_cards WHERE author_id=? ORDER BY rowid DESC LIMIT 1)`,
-        card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,expectedCardId,user.id,user.id).run();
+        AND ?=(${headSQL})`,
+        card.id,user.id,JSON.stringify(card),card.createdAt,key,requestHash,expectedCardId,user.id,guard,user.id).run();
       if(!result.meta?.changes){
         const duplicate=await replay();if(duplicate)return duplicate;
         fail(409,'CARD_CHANGED','当前名片已变化，未保存此次更新。请检查最新名片后重新选择。');
@@ -619,6 +623,7 @@ export async function handleAPI(request:Request) {
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
+    if(url.pathname==='/api/card-history')return await handleCardHistory(request,user,{first,rows,sql,bodyJSON,json,iso,uuid,identities:(page:Row[])=>cardRowIdentities(db(),page)});
     if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso});
     const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){
