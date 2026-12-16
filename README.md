@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-16 | 访客首页展示六件真实作品，改进分享复制反馈和英文作品展示 | [#160](https://github.com/PacificaPie/tryme/pull/160) |
 | 2026-12-15 | Allow owners to permanently delete archived works after an impact check | [#158](https://github.com/PacificaPie/tryme/pull/158) |
 | 2026-12-15 | Add account work drafts and a single confirmed delete flow | [#156](https://github.com/PacificaPie/tryme/pull/156) |
 | 2026-12-15 | Add a discoverable all-games link at the end of the home shelf | [#159](https://github.com/PacificaPie/tryme/pull/159) |
 | 2026-12-15 | Unify card draft deletion and remove saved card snapshots | [#157](https://github.com/PacificaPie/tryme/pull/157) |
 | 2026-12-15 | 发布结果页恢复名片选择和保存前预览 | [#155](https://github.com/PacificaPie/tryme/pull/155) |
 | 2026-12-15 | 修复上传中断后无法从顶部返回「选择作品」的问题 | [#154](https://github.com/PacificaPie/tryme/pull/154) |
-| 2026-12-15 | &#91;7/7&#93; 支持查看、编辑和恢复名片历史版本 | [#150](https://github.com/PacificaPie/tryme/pull/150) |
 
 ## 仓库配置
 
