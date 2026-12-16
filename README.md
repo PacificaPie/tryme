@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-15 | Allow owners to permanently delete archived works after an impact check | [#158](https://github.com/PacificaPie/tryme/pull/158) |
 | 2026-12-15 | Add account work drafts and a single confirmed delete flow | [#156](https://github.com/PacificaPie/tryme/pull/156) |
 | 2026-12-15 | Add a discoverable all-games link at the end of the home shelf | [#159](https://github.com/PacificaPie/tryme/pull/159) |
 | 2026-12-15 | Unify card draft deletion and remove saved card snapshots | [#157](https://github.com/PacificaPie/tryme/pull/157) |
 | 2026-12-15 | 发布结果页恢复名片选择和保存前预览 | [#155](https://github.com/PacificaPie/tryme/pull/155) |
 | 2026-12-15 | 修复上传中断后无法从顶部返回「选择作品」的问题 | [#154](https://github.com/PacificaPie/tryme/pull/154) |
 | 2026-12-15 | &#91;7/7&#93; 支持查看、编辑和恢复名片历史版本 | [#150](https://github.com/PacificaPie/tryme/pull/150) |
-| 2026-12-15 | &#91;6/7&#93; 按账号保存多份私有名片草稿 | [#149](https://github.com/PacificaPie/tryme/pull/149) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0038_work_inbox.sql](drizzle/0038_work_inbox.sql) |
+| 最新 D1 迁移文件 | [0039_archive_purge.sql](drizzle/0039_archive_purge.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
