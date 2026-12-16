@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-15 | &#91;4/7&#93; 按游戏玩法或文字重构横版封面 | [#144](https://github.com/PacificaPie/tryme/pull/144) |
 | 2026-12-15 | 发布后可一键加入名片，并将工作台入口改为「前往个人主页」 | [#152](https://github.com/PacificaPie/tryme/pull/152) |
 | 2026-12-15 | Fix oversized author avatars in the recommendation preview | [#151](https://github.com/PacificaPie/tryme/pull/151) |
 | 2026-12-15 | Fix drag and arrow reordering when recommendation slots share a ranking rule | [#143](https://github.com/PacificaPie/tryme/pull/143) |
 | 2026-12-15 | Add homepage recommendation management, scheduled picks and bilingual preview | [#142](https://github.com/PacificaPie/tryme/pull/142) |
 | 2026-12-15 | Keep the creator card face level and sync lighting across previews | [#141](https://github.com/PacificaPie/tryme/pull/141) |
 | 2026-12-15 | Give creator cards the landing page’s tilt, soft shadow and satin highlights | [#140](https://github.com/PacificaPie/tryme/pull/140) |
-| 2026-12-15 | Agent uploads take the publish page's limit | [14f9424](https://github.com/PacificaPie/tryme/commit/14f94240f51af32d0de7f62b1b82f22a5579dce9) |
 
 ## 仓库配置
 
