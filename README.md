@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-15 | &#91;7/7&#93; 支持查看、编辑和恢复名片历史版本 | [#150](https://github.com/PacificaPie/tryme/pull/150) |
+| 2026-12-15 | &#91;6/7&#93; 按账号保存多份私有名片草稿 | [#149](https://github.com/PacificaPie/tryme/pull/149) |
+| 2026-12-15 | &#91;5/7&#93; 统一名片管理操作和草稿箱预览 | [#148](https://github.com/PacificaPie/tryme/pull/148) |
+| 2026-12-15 | &#91;3/7&#93; 加入名片后直接预览并同步 3D 定位 | [#147](https://github.com/PacificaPie/tryme/pull/147) |
+| 2026-12-15 | &#91;2/7&#93; 分离加入现有名片、新建名片与草稿保存 | [#146](https://github.com/PacificaPie/tryme/pull/146) |
+| 2026-12-15 | &#91;1/7&#93; 发布结果页聚焦作品并支持稍后加入名片 | [#145](https://github.com/PacificaPie/tryme/pull/145) |
 | 2026-12-15 | &#91;4/7&#93; 按游戏玩法或文字重构横版封面 | [#144](https://github.com/PacificaPie/tryme/pull/144) |
-| 2026-12-15 | 发布后可一键加入名片，并将工作台入口改为「前往个人主页」 | [#152](https://github.com/PacificaPie/tryme/pull/152) |
-| 2026-12-15 | Fix oversized author avatars in the recommendation preview | [#151](https://github.com/PacificaPie/tryme/pull/151) |
-| 2026-12-15 | Fix drag and arrow reordering when recommendation slots share a ranking rule | [#143](https://github.com/PacificaPie/tryme/pull/143) |
-| 2026-12-15 | Add homepage recommendation management, scheduled picks and bilingual preview | [#142](https://github.com/PacificaPie/tryme/pull/142) |
-| 2026-12-15 | Keep the creator card face level and sync lighting across previews | [#141](https://github.com/PacificaPie/tryme/pull/141) |
-| 2026-12-15 | Give creator cards the landing page’s tilt, soft shadow and satin highlights | [#140](https://github.com/PacificaPie/tryme/pull/140) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0036_streamed_storage_writes.sql](drizzle/0036_streamed_storage_writes.sql) |
+| 最新 D1 迁移文件 | [0037_card_drafts.sql](drizzle/0037_card_drafts.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
