@@ -87,3 +87,19 @@ test('publishing an update draft against a changed head is atomic and keeps the 
   assert.equal(f.count('ft_cards'),2);
   assert.equal((await list())[0].revision,1);
 });
+
+test('added works keep the selected version and metadata across a later upload and draft sync',async t=>{
+  const {f,publish,list}=setup(t),base=(await publish()).card;
+  const added=(await f.publish({name:'Original',cover:true})).work;
+  const {saveAccountDraft}=await import('../public/account-drafts.js');
+  const api=(path,options)=>f.api(path,options);
+  const draft={ids:[...base.workIds,added.id],update:{baseId:base.id,works:[...base.works,added]}};
+  await f.version(added.id);
+  const result=await saveAccountDraft(api,{id:randomUUID(),revision:0},draft);
+  assert.equal(result.revision,1);
+  const pin=(await list())[0].draft.update.works.at(-1);
+  for(const key of ['id','name','versionId','metadataId','coverUrl'])assert.equal(pin[key],added[key],key);
+  added.versionId=base.works[0].versionId;
+  assert.equal((await saveAccountDraft(api,{id:randomUUID(),revision:0},draft)).status,409);
+  assert.equal((await list()).length,1);
+});

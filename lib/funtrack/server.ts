@@ -619,7 +619,7 @@ export async function handleAPI(request:Request) {
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
     verifyExpectedUser(request.headers,user);
-    if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso});
+    if(url.pathname==='/api/card-drafts')return await handleCardDrafts(request,user,{sql,rows,first,bodyJSON,json,iso,workJSON});
     const agentHandoffResponse=await agentHandoffs.handle(request,user);if(agentHandoffResponse)return agentHandoffResponse;
     if(url.pathname==='/api/game-runtime/capabilities'&&request.method==='GET'){
       const c=connectedConfig(),enabled=Boolean(c&&typeof runtimeEnv().FUNTRACK_GAME_RUNTIME?.launch==='function');
