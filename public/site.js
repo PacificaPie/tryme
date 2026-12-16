@@ -1,3 +1,4 @@
+import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
 import {saveAccountDraft,readAccountDrafts,removeAccountDraft,confirmDraftDelete} from './account-drafts.js';
 import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,mountDraftFaces,askToLeave} from './card-inbox.js';
 import {normalizeSave} from './game-save-rules.js';
@@ -648,9 +649,25 @@ async function renderWork(r,number,countView=true,autoPlay=true){
 }
 
 function publicationHelpers(number){return {api,esc,owner:me.id,notify,isCurrent:()=>number===routeNumber,render:html=>applyHTML(html,number),onChanged:()=>clearDiscovery(),reload:()=>renderRoute()};}
+async function replaceUpload(next,game=null,cover=null){
+  const old=publishDraft;
+  stopBuildPolling();githubJob++;
+  publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...next});
+  publishFile=game;coverFile=cover;publishError='';publishFailure=null;
+  refreshCoverPreview();savePublish();
+  await Promise.all([fileStore(game?'put':'delete','game',game),fileStore(cover?'put':'delete','cover',cover),
+    ...Object.keys(old.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);
+}
 async function renderMyWorks(r,number){
+  if(r.params.get('inbox')==='1'){
+    const owner=draftOwner;
+    return showWorkInbox({api,download:agentDownload,esc,go,notify,date,replace:replaceUpload,
+      current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner&&!publishPending,
+      local:hasUpload(publishDraft,publishFile)||coverFile?publishDraft:null,
+      render:html=>applyHTML(studio(html,'works'),number)});
+  }
   const archived=r.params.get('state')==='archived',works=await readMine(archived?'archived':'active');
-  const actions=archived?'':`<div class="works-page-actions">${works.length?`<a class="button primary" href="#/publish">${t("＋ 发布作品")}</a>`:''}<a class="button quiet" href="#${archivedWorksPath}">${t('查看归档作品')}</a></div>`;
+  const actions=archived?'':`<div class="works-page-actions"><a class="button quiet" href="#/studio/works?inbox=1">${t("作品草稿箱")}</a>${works.length?`<a class="button primary" href="#/publish">${t("＋ 发布作品")}</a>`:''}<a class="button quiet" href="#${archivedWorksPath}">${t('查看归档作品')}</a></div>`;
   const rows=works.map(w=>{
     const d=discoveryState(w),id=encodeURIComponent(w.id),archivedWork=isArchived(w);
     const management=archivedWork
@@ -765,10 +782,26 @@ function renderPublish(number,r){
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
       <div id="publish-cover-extras"><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><small id="cover-upload-hint" class="cover-upload-hint">${t(COVER_UPLOAD_HINT)}</small>${publishAiCoverMarkup()}</div>
-      <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><a class="button quiet" href="#/studio/works">${t("保存草稿并返回")}</a></div>
+      <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><button type="button" style="margin-left:auto" class="button quiet" data-save-upload>${t("存为草稿")}</button></div>
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
+  const saveButton=form.querySelector('[data-save-upload]');
+  saveButton.onclick=async()=>{
+    if(publishPending||githubPending||d!==publishDraft||number!==routeNumber)return;
+    const owner=draftOwner;
+    publishPending=true;saveButton.disabled=true;refreshPublishState();
+    try{
+      const saved=await saveUpload(api,d,publishSource().file,coverFile);
+      if(owner!==draftOwner||d!==publishDraft)return;
+      d.inbox={id:saved.id,revision:saved.revision};
+      if(number!==routeNumber){savePublish();if(route().path==='/studio/works')renderRoute();return;}
+      publishUploadDraft?.dispose();publishUploadDraft=null;
+      await replaceUpload(null);
+      if(number===routeNumber&&owner===draftOwner)go('/studio/works?inbox=1');
+    }catch(error){if(number===routeNumber)notify(error.message);}
+    finally{publishPending=false;saveButton.disabled=false;if(number===routeNumber&&d===publishDraft)refreshPublishState();}
+  };
   // 交给 Agent appears once the server says it is on. Until then, and whenever it is off, the page is the form it always was.
   publishDraft.via=draftVia(publishDraft);
   let agentEnabled=false,agentPanel=null,agentPending=null,agentLoading=false,agentNotice=false,pendingShown='';
@@ -986,6 +1019,7 @@ async function submitPublish(form){
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
   const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
+  if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   if(coverFile){const error=coverFileError(coverFile);if(error){publishError=error;refreshPublishState();return;}body.set('cover',coverFile);}
   for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);
   publishPending=true;refreshPublishState();
