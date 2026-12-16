@@ -57,11 +57,7 @@
 }
 .draft-entry{position:relative;min-width:0}
 .draft-entry [data-open-edit]{width:100%}
-.draft-entry .draft-info{padding-right:44px}
-.draft-entry:has(.draft-option:not(:has(svg))) .draft-info{padding-right:96px}
-.draft-entry .draft-option{position:absolute;right:0;bottom:-10px;min-height:44px;min-width:40px;align-content:center;color:var(--text-secondary);font-size:13px}
-.draft-entry .draft-option:is(:hover,:focus-visible){color:var(--text)}
-.draft-entry .draft-option:has(svg):is(:hover,:focus-visible){color:var(--danger)}
+.draft-entry .draft-info{padding-right:56px}
 
 .card-archives{display:flex;align-items:center;gap:clamp(12px,3vw,24px);flex-wrap:wrap}
 .history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(295px,100%),1fr));gap:24px;padding-bottom:32px}
@@ -80,3 +76,18 @@
 .history-caption .draft-art img{width:30px;height:22px;margin-left:-10px}
 .history-caption .draft-art img:first-child{margin-left:-6px}
 .history-caption>span:nth-child(2){flex:1;margin-left:9px;line-height:1.5}
+
+.draft-entry .draft-more{position:absolute;right:0;bottom:-10px}
+.draft-more summary{display:grid;place-items:center;cursor:pointer;width:44px;height:44px;border-radius:10px;list-style:none;color:var(--text-secondary)}
+.draft-more summary::-webkit-details-marker{display:none}
+.draft-more summary:hover,.draft-more[open] summary,.draft-options button:hover{background:var(--soft)}
+.draft-more summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.draft-options{position:absolute;top:calc(100% + 4px);right:0;z-index:5;border:1px solid var(--border);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-popover)}
+.draft-options button{width:100%;white-space:nowrap;font-size:14px;min-height:44px;align-content:center;padding:10px 20px;border-radius:9px}
+.draft-options .draft-remove{color:var(--danger)}
+.draft-options .draft-remove:is(:hover,:focus-visible){background:var(--danger-bg)}
+.card-draft-delete form{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin:0;padding:0}
+.card-draft-delete form h2,.card-draft-delete form p{margin:0;line-height:1.55}
+.card-draft-delete form h2{font-size:18px}
+.card-draft-delete form p{font-size:14px;color:var(--text-secondary)}
+.card-draft-delete form .share-dialog-actions{display:flex;justify-content:flex-end;gap:14px;flex-wrap:wrap;margin-top:14px}

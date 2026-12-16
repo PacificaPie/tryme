@@ -3,6 +3,7 @@ import {mountCardFacePreview} from './card-face-preview.js';
 import {registerMessages,t} from './i18n.js';
 
 registerMessages({
+  '更多操作':'More actions',
   '无法读取草稿箱。':'Cannot open drafts.',
   '返回名片':'Back to cards','暂无草稿':'No drafts yet','草稿箱':'Drafts','继续编辑':'Keep editing',
   '离开名片编辑？':'Leave the card editor?',
@@ -99,8 +100,36 @@ function draftFace({draft,preview},account,works){
     signature:draft.signature||'',works};
 }
 
+function bindDraftMenus(shelf){
+  if(!shelf)return;
+  const controller=new AbortController();
+  const dismiss=event=>{
+    const menu=shelf.querySelector('.draft-more[open]');
+    if(!menu)return;
+    if(!menu.contains(event.target)){
+      menu.open=false;
+    }else if(event.type==='click'&&event.target.closest('button')){
+      menu.open=false;
+      menu.querySelector('summary').focus();
+    }
+  };
+  for(const type of ['click','focusin']){
+    document.addEventListener(type,dismiss,{capture:true,signal:controller.signal});
+  }
+  shelf.addEventListener('keydown',event=>{
+    const menu=event.target.closest('.draft-more[open]');
+    if(menu&&event.key==='Escape'){
+      event.preventDefault();
+      menu.open=false;
+      menu.querySelector('summary').focus();
+    }
+  },{signal:controller.signal});
+  return controller;
+}
+
 // A single observer keeps off-screen drafts from allocating full-size canvases.
 export function mountDraftFaces(buttons,items,account){
+  const menus=bindDraftMenus(buttons[0]?.closest(".draft-shelf"));
   const mounted=new Map();
   const paint=button=>{
     if(mounted.has(button))return;
@@ -111,7 +140,7 @@ export function mountDraftFaces(buttons,items,account){
     for(const entry of entries)if(entry.isIntersecting){paint(entry.target);observer.unobserve(entry.target);}
   }):null;
   buttons.forEach((button,index)=>index<4||!observer?paint(button):observer.observe(button));
-  return {dispose(){observer?.disconnect();mounted.forEach(face=>face.dispose());mounted.clear();}};
+  return {dispose(){menus?.abort();observer?.disconnect();mounted.forEach(face=>face.dispose());mounted.clear();}};
 }
 
 export function inboxMarkup(items,works,esc,account={},unavailable=false){
@@ -144,9 +173,15 @@ export function inboxMarkup(items,works,esc,account={},unavailable=false){
           <span class="draft-art">${group.slice(0,3).map(thumb).join('')}</span>
         <span class="draft-badge" aria-hidden="true">${layers}${count}</span></span>
       </button>
-      <button class="draft-option" type="button" data-draft-action="${index}" aria-label="${items[index].revision?t('删除草稿'):t('同步到账号')}">
-        ${items[index].revision?icon('M4 6h16M9 6V3h6v3M6 9l1 12h10l1-12M10 10v7m4-7v7'):t('同步到账号')}
-      </button></div>`;
+      <details class="draft-more" name="card-draft-actions">
+        <summary aria-label="${esc(t('更多操作')+' '+(index+1))}">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg>
+        </summary>
+        <div class="draft-options">
+          ${items[index].revision?'':`<button type="button" data-draft-action="${index}">${t('同步到账号')}</button>`}
+          <button type="button" class="draft-remove" ${items[index].revision?'data-draft-action':'data-local-remove'}="${index}">${t('删除草稿')}</button>
+        </div>
+      </details></div>`;
     }).join('')}</div>
   </section>`;
 }
