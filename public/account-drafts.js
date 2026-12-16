@@ -17,7 +17,7 @@ const send=(api,body)=>api(path,{method:'POST',body,timeoutMs:12000});
 export const removeAccountDraft=(api,{id,revision})=>send(api,{action:'delete',id,revision});
 
 export async function saveAccountDraft(api,ref,draft){
-  const content={ids:[...draft.ids],signature:draft.signature||'',baseId:draft.update?.baseId};
+  const content={ids:[...draft.ids],signature:draft.signature||'',baseId:draft.update?.baseId,...(draft.fromHistory?{fromHistory:true}:{})};
   if(draft.update?.works){
     content.pins=draft.update.works.filter(w=>draft.ids.includes(w.id)).map(w=>({
       id:w.id,versionId:w.versionId,metadataId:w.metadataId||null,revision:w.revision

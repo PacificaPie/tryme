@@ -42,6 +42,7 @@ import { openProfileEditor } from './profile-editor.js';
 import { mountCreatorHome } from './creator-home.js';
 import { mountCreatorDirectory } from './creator-directory.js';
 import { mountLiveCardFace } from './card-face-preview.js';
+import {readHistory,mountHistory} from './card-history.js';
 import { renderCardWorkspace } from './card-workspace.js';
 import { hasCardDraft } from './card-addition.js';
 import { creatorWorkspace, publishResumeMarkup } from './creator-workspace.js';
@@ -477,6 +478,16 @@ async function renderCards(number){
   const owner=me.id;let card=null;
   try{card=(await api('/api/cards/me')).card;}catch(error){if(error.status!==404)throw error;}
   if(number!==routeNumber||me?.id!==owner)return;
+  if(route().params?.get('history')==='1'){
+    const before=route().params.get('before');
+    const page=await readHistory(api,before);
+    const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
+    if(!current())return;
+    cardFacePreview=mountHistory({page,before,owner,stats:card?.stats,apply:html=>applyHTML(html,number),
+      esc,safeCover,link:value=>location.origin+publicCardPath(value.id),shareText:value=>cardShareText(value,true),
+      api,current,edit:draft=>{if(openEditor(draft))go('/cards/me');},go,notify});
+    return;
+  }
   let items=[];
   try{items=inbox(localStorage,owner).list();}catch{notify(t('无法读取草稿箱。'));}
   const storedIds=new Set(items.map(item=>item.id));
@@ -498,12 +509,20 @@ async function renderCards(number){
     shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''
   });
   applyHTML(`<div class="page card-workspace-page">${content}</div>`,number);
-  $$('[data-open-edit]').forEach(button=>button.onclick=()=>{
+  $$('[data-open-edit]').forEach(button=>button.onclick=async()=>{
     if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
     const item=items[Number(button.dataset.openEdit)];
     if(!item)return;
+    let draft=item.draft;
+    if(draft.fromHistory){
+      try{
+        const {head}=await readHistory(api);
+        if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
+        draft={...draft,historyHead:head};
+      }catch{if(number===routeNumber)notify(t('无法打开历史版本，请刷新重试。'));return;}
+    }
     const source=item.revision?{id:item.id,revision:item.revision}:null;
-    if(openEditor(item.draft,item.preview,source?null:item.id,!source&&storedIds.has(item.id)?JSON.stringify(item):undefined,source))go('/cards/me');
+    if(openEditor(draft,item.preview,source?null:item.id,!source&&storedIds.has(item.id)?JSON.stringify(item):undefined,source))go('/cards/me');
   });
   if(showingInbox){
     const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
@@ -1149,7 +1168,7 @@ async function saveCard(){
   const current=()=>draftOwner===owner&&me?.id===owner&&preview===saving&&preview.saveKey===saveKey;
   cardPending=operation;cardError='';const button=$('#save-card');button.disabled=true;button.textContent=t("正在保存…");
   try{
-    const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{...(typeof editing!=='undefined'&&editing?.sourceDraft?{sourceDraft:editing.sourceDraft}:{}),...(saving.expectedCardId?{expectedCardId:saving.expectedCardId}:{}),workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
+    const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{...(typeof editing!=='undefined'&&editing?.sourceDraft?{sourceDraft:editing.sourceDraft}:{}),...(saving.expectedCardId?{expectedCardId:saving.expectedCardId}:{}),...(typeof cardDraft!=='undefined'&&cardDraft?.fromHistory?{historyHead:cardDraft.historyHead}:{}),workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
     if(!current())return;
     if(typeof editing!=='undefined'&&editing){await finishEditor();if(!current())return;}
     markCardSaved();
@@ -1168,8 +1187,10 @@ async function saveCard(){
 }
 async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="#/cards">← ${t(own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
-  if(own&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
+  const historyView=own&&r.params.get('history')==='1';
+  const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${historyView?historyBack:'#/cards'}">← ${t(historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own&&!historyView?`<button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');
   const selected = focus && card.works.find(work=>work.id===focus);
