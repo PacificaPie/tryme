@@ -59,5 +59,12 @@ test('only viewer fields opt into translation and every source remains escaped a
     assert.doesNotMatch(html,/tryme-work-text[^>]*>作者|猫<img>/);
   }
   assert.match(originalWorkMarkup(work,esc),/猫&lt;img>/);
-  assert.doesNotMatch(workTile(work,{publishedActions:'done'}),/tryme-work-text/);
+  // The publication receipt stays in the author's language, with or without a card prompt.
+  for(const publishedActions of ['', '<button>Add to card</button>']){
+    const receipt=workTile(work,{published:true,publishedActions});
+    assert.match(receipt,/class="result-open"/);
+    assert.match(receipt,/猫&lt;img&gt;/);
+    assert.match(receipt,/class="tile-desc">新游戏<\/p>/);
+    assert.doesNotMatch(receipt,/tryme-work-text/);
+  }
 });
