@@ -4,7 +4,7 @@
 // (The description is filled from the work itself by publish-desc.js; the old "polish this" button is gone.)
 import { t, registerMessages } from './i18n.js';
 import { createCoverSuggestionController } from './publish-cover-ai.js';
-import { composeCover } from './cover-title.js';
+import { composeCover, GAME_TITLE_LAYOUT } from './cover-title.js';
 import { workMaterial, materialIsEmpty } from './work-material.js';
 import {COVER_MAX_BYTES} from './cover-rules.js';
 export {COVER_MAX_BYTES};
@@ -66,25 +66,31 @@ export const nextCoverMode=previousBasis=>previousBasis==='description'?'screens
 // getLink: the work's address when it is a link, read by the server for a text-only draw. applyCover: takes the accepted File.
 // onCover: when given, the page shows the cover suggestion itself (the publish page's cover slot);
 // the helper block stays hidden and every change is reported as {offer,canDraw,busy,interactive,file,basis,status}.
-export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose=composeCover,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null,onCover=null}){
+export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?.value||'',getFile=()=>null,getLink=()=>'',compose=composeCover,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null,onCover=null}){
   const coverRoot=form.querySelector('#publish-ai-cover');
   if(!coverRoot)return {refresh(){},dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
   const q=selector=>coverRoot.querySelector(selector),result=q('.publish-ai-result'),status=q('.publish-ai-status');
   const manualKey=crypto.randomUUID();
-  const context=()=>getCoverContext?.()||{key:manualKey,draftId:manualKey,active:true,choice:'manual'};
+  // A website mockup cannot become game artwork by changing its title.
+  // Separate cached candidates and invalidate in-flight results on a category switch.
+  const context=()=>{
+    const source=getCoverContext?.()||{key:manualKey,draftId:manualKey,active:true,choice:'manual'};
+    return source.key?{...source,key:JSON.stringify([source.key,getCategory()])}:source;
+  };
   const currentName=()=>form.elements.name.value.trim().slice(0,80);
-  let last=null,background=null,backgroundName=null,titled=null,titledFor=null,titledURL='',composing=0,nameTimer=null;
+  let last=null,background=null,backgroundName=null,backgroundCategory=null,titled=null,titledFor=null,titledURL='',composing=0,nameTimer=null;
   const cover=createCoverSuggestionController({
     getContext:context,saved:savedCovers,persist:persistCovers,restore:restoreCover,
     async generate(snapshot){
-      const signal=AbortSignal.timeout(150000),name=currentName(),desc=form.elements.desc.value.trim().slice(0,500);
+      const signal=AbortSignal.timeout(150000),category=getCategory(),name=currentName(),desc=form.elements.desc.value.trim().slice(0,500);
       const stale=()=>{if(!alive()||!snapshot.isCurrent())throw Error('STALE');};
       let source=null,shotTried=false;
       const takeShot=async()=>{shotTried=true;try{source=await getCoverSource(signal)||null;}catch{source=null;}stale();return source;};
       // The work's text: its address for a link (the server reads it), else what the file says. Null when there is not enough.
       const readText=async()=>{
         if(!name)return null;
+        if(category==='game'&&desc)return {};
         const link=getLink()||'';if(link)return {url:link};
         const input=getFile();let material=null;
         if(input?.slice)try{material=workMaterial(await input.slice(0,MATERIAL_READ_BYTES).text());}catch{material=null;}
@@ -100,10 +106,10 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
         if(!text){if(!shotTried&&await takeShot())mode='screenshot';else throw Object.assign(Error('AI_CONTEXT_REQUIRED'),{code:'AI_CONTEXT_REQUIRED'});}
       }
       const body=new FormData();
-      body.set('name',name);body.set('desc',desc);
+      body.set('name',name);body.set('desc',desc);body.set('category',category);
       if(mode==='screenshot')body.set('image',new File([source],'source',{type:source.type||'image/png'}));
       else{
-        body.set('mode','text');body.set('category',form.elements.category?.value||'');
+        body.set('mode','text');
         if(text.url)body.set('url',text.url);else if(text.material)body.set('material',JSON.stringify(text.material));
       }
       stale();
@@ -118,19 +124,19 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
     onChange(state){last=state;retitle();render();},
   });
   // The picture shown is the background with the current name on it. A failed composition shows the background as it is.
-  const titleOf=(file,name)=>Promise.resolve().then(()=>compose(file,name,{fit:fitCover})).catch(()=>fitCover(file));
-  // titledFor: the background and name the shown picture was made from (a newer one may still be on its way).
+  const titleOf=(file,name,category)=>Promise.resolve().then(()=>compose(file,name,{fit:fitCover,layout:category==='game'?GAME_TITLE_LAYOUT:undefined})).catch(()=>fitCover(file));
+  // titledFor: the background, category and name the shown picture was made from (a newer one may still be on its way).
   function show(file,made=null){
     if(titledURL){URL.revokeObjectURL(titledURL);urls.delete(titledURL);}
     titled=file;titledFor=made;titledURL=file?URL.createObjectURL(file):'';
     if(titledURL){urls.add(titledURL);q('[data-ai-image]').src=titledURL;}
   }
   function retitle(){
-    const file=last?.file||null,name=currentName();
-    if(file===background&&name===backgroundName)return;
-    background=file;backgroundName=name;const token=++composing;
+    const file=last?.file||null,name=currentName(),category=getCategory();
+    if(file===background&&name===backgroundName&&category===backgroundCategory)return;
+    background=file;backgroundName=name;backgroundCategory=category;const token=++composing;
     if(!file){show(null);return;}
-    titleOf(file,name).then(made=>{if(token!==composing||!alive())return;show(made,{file,name});render();},()=>{if(token!==composing||!alive())return;show(null);render();});
+    titleOf(file,name,category).then(made=>{if(token!==composing||!alive())return;show(made,{file,name,category});render();},()=>{if(token!==composing||!alive())return;show(null);render();});
   }
   function render(){
     if(!alive()||!last)return;
@@ -148,16 +154,17 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
     const offer=Boolean(available?.enabled);
     onCover?.({offer,canDraw:Boolean(!busy&&interactive&&canDraw),busy:Boolean(busy),interactive,file:picture||null,basis:picture?record?.basis||'':'',status:offer?status.textContent:''});
   }
-  const nameField=form.elements.name;
+  const nameField=form.elements.name,categoryField=form.elements.category;
+  categoryField?.addEventListener?.('change',cover.sync);
   const onName=()=>{clearTimeout(nameTimer);nameTimer=setTimeout(()=>{nameTimer=null;if(alive())retitle();},200);};
   nameField?.addEventListener?.('input',onName);
   q('[data-ai-run]').addEventListener('click',()=>cover.retry());q('[data-ai-again]').addEventListener('click',()=>cover.retry());
   // The accepted cover carries the name as it is now; the one already shown is reused when it is current.
   const useSuggestion=async()=>{
     if(context().pending)return;
-    const name=currentName(),ready=titled&&titledFor?.file===cover.state.file&&titledFor.name===name?titled:null;
+    const name=currentName(),category=getCategory(),ready=titled&&titledFor?.file===cover.state.file&&titledFor.name===name&&titledFor.category===category?titled:null;
     const file=cover.accept();if(!file)return;
-    let made;try{made=ready||await titleOf(file,name);}catch{return;}
+    let made;try{made=ready||await titleOf(file,name,category);}catch{return;}
     if(alive())applyCover(made);
   };
   q('[data-ai-use]').addEventListener('click',useSuggestion);
@@ -166,5 +173,5 @@ export function mountPublishAi(form,{api,getFile=()=>null,getLink=()=>'',compose
   Promise.resolve().then(()=>api('/api/ai/capabilities')).then(result=>{
     if(!alive())return;cover.setAvailability(result?.capabilities?.cover||{enabled:false,remaining:0});
   }).catch(()=>{if(alive())cover.setAvailability({enabled:false,remaining:0});});
-  return {refresh:()=>cover.sync(),cover:{draw:()=>cover.retry(),use:useSuggestion,discard:()=>cover.discard()},dispose(){disposed=true;clearTimeout(nameTimer);nameField?.removeEventListener?.('input',onName);cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
+  return {refresh:()=>cover.sync(),cover:{draw:()=>cover.retry(),use:useSuggestion,discard:()=>cover.discard()},dispose(){disposed=true;clearTimeout(nameTimer);nameField?.removeEventListener?.('input',onName);categoryField?.removeEventListener?.('change',cover.sync);cover.dispose();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();}};
 }

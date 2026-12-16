@@ -28,7 +28,8 @@ export async function startOperationsPreview(port=8907){
     if(i===4)await f.api('/api/works/'+w.id+'/archive',{method:'POST',owner:OWNER,body:{action:'archive',expectedRevision:1}});
     if(i===3)await f.api('/api/works/'+w.id+'/discovery',{method:'PATCH',owner:OTHER,body:{action:'hide',expectedRevision:1}});
   }
-  f.database.prepare('INSERT INTO ft_profiles(id,name) VALUES(?,?),(?,?)').run(OWNER,'林一 / Lin Yi',OTHER,'陈星 · Chen Xing');
+  f.database.prepare('INSERT INTO ft_profiles(id,name,avatar_url) VALUES(?,?,?),(?,?,?)')
+    .run(OWNER,'林一 / Lin Yi','/avatars/sun.svg',OTHER,'陈星 · Chen Xing','');
   const root=fileURLToPath(new URL('../../public/',import.meta.url)),origin='http://127.0.0.1:'+port;
   const server=createServer(async(req,res)=>{
     try{

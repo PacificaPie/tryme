@@ -2,7 +2,7 @@ import {t, registerMessages} from './i18n.js';
 
 registerMessages({
   '创作工作台':'Creator workspace', '工作台导航':'Workspace navigation',
-  '浏览 Feed':'Browse Feed', '公开个人主页':'Public profile',
+  '浏览 Feed':'Browse Feed', '前往个人主页':'Go to profile',
   '访客看到的个人资料与公开作品':'Your profile and public works, as visitors see them',
   '管理作品':'Manage works', '发布、编辑与版本管理':'Publish, edit and manage versions',
   '管理名片':'Manage cards', '制作、更新与分享':'Create, update and share',
@@ -31,7 +31,7 @@ const sections = [
 export function creatorWorkspace(content, {route, user} = {}) {
   const active = workspaceSection(route);
   if (!active || !user?.id) return content;
-  return `<div class="page creator-workspace"><header class="creator-workspace-header"><p class="creator-workspace-title">${t('创作工作台')}</p><div class="creator-workspace-links"><a href="#/feed">← ${t('浏览 Feed')}</a><a href="#/author/${encodeURIComponent(user.id)}" title="${t('访客看到的个人资料与公开作品')}">${t('公开个人主页')} ↗</a><button type="button" data-edit-profile>${t('编辑个人资料')}</button></div></header><nav class="creator-workspace-nav" aria-label="${t('工作台导航')}">${sections.map(([id,href,label])=>`<a href="#${href}"${active===id?' class="active" aria-current="page"':''}><span>${t(label)}</span></a>`).join('')}</nav><div class="creator-workspace-body">${content}</div></div>`;
+  return `<div class="page creator-workspace"><header class="creator-workspace-header"><p class="creator-workspace-title">${t('创作工作台')}</p><div class="creator-workspace-links"><a href="#/feed">← ${t('浏览 Feed')}</a><a href="#/author/${encodeURIComponent(user.id)}" title="${t('访客看到的个人资料与公开作品')}">${t('前往个人主页')} ↗</a><button type="button" data-edit-profile>${t('编辑个人资料')}</button></div></header><nav class="creator-workspace-nav" aria-label="${t('工作台导航')}">${sections.map(([id,href,label])=>`<a href="#${href}"${active===id?' class="active" aria-current="page"':''}><span>${t(label)}</span></a>`).join('')}</nav><div class="creator-workspace-body">${content}</div></div>`;
 }
 
 export function publishResumeMarkup(draft = {}, file = null) {
