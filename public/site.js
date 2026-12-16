@@ -1,3 +1,4 @@
+import {saveAccountDraft,readAccountDrafts,removeAccountDraft,confirmDraftDelete} from './account-drafts.js';
 import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,mountDraftFaces,askToLeave} from './card-inbox.js';
 import {normalizeSave} from './game-save-rules.js';
 import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
@@ -287,10 +288,12 @@ function applyHTML(html,number){if(number!==routeNumber)return false;finishRoute
 let editing=null,asking=false;
 const editorPage=r=>['/cards/me','/cards/me/template','/cards/me/preview'].includes(r.path)
   && !['addWork','editCard','append','templateFrom','restoreDraft'].some(key=>r.params.has(key));
-function openEditor(draft,view=null,id=null,expected){
+function openEditor(draft,view=null,id=null,expected,sourceDraft=null){
   if(cardPending||!draftOwner||me?.id!==draftOwner)return false;
   editing=beginEdit(draftOwner,{...draft,...NEW_CARD_STYLE},view,id);
   editing.expected=expected;
+  editing.sourceDraft=sourceDraft;
+  editing.newId=uid();
   cardDraft=editing.draft;preview=editing.preview;cardError='';cardKey=uid();
   return true;
 }
@@ -319,15 +322,24 @@ function guardEditor(next){
   askToLeave(async action=>{
     if(active===editing&&me?.id===active.owner&&draftOwner===active.owner&&action!=='stay'){
       if(action==='save'){
-        let copy;
+        const current=()=>active===editing&&me?.id===active.owner&&draftOwner===active.owner;
+        let message;
         try{
-          copy=await withInbox(active.owner,box=>{
-            if(active!==editing||me?.id!==active.owner||draftOwner!==active.owner)return;
-            return box.save(active.id||uid(),cardDraft,preview,active.expected);
-          });
-        }catch{return false;}
-        if(active!==editing||me?.id!==active.owner||draftOwner!==active.owner){asking=false;return true;}
-        notify(t(copy?'其他页面已修改这份草稿，已另存一份。':'已保存到草稿箱'));
+          const saved=await saveAccountDraft(api,active.sourceDraft||{id:active.newId,revision:0},cardDraft);
+          message=saved.copy?'已另存一份，其他设备的修改已保留。':'已保存到草稿箱';
+          if(current()&&active.id)await finishEditor();
+        }catch(error){
+          if(!current()){asking=false;return true;}
+          if(error.status&&error.status<500&&error.status!==408)return false;
+          try{
+            await withInbox(active.owner,box=>{
+              if(current())box.save(active.newId,cardDraft,preview);
+            });
+          }catch{return false;}
+          message='仅保存在本机，请联网后在草稿箱同步。';
+        }
+        if(!current()){asking=false;return true;}
+        notify(t(message));
       }
       closeEditor();go(next.raw);
     }
@@ -473,9 +485,15 @@ async function renderCards(number){
     items.push({id:'legacy',draft:cardDraft,preview});
   }
   const showingInbox=route().params?.get('inbox')==='1';
+  let unavailable=false;
+  if(showingInbox){
+    try{items=[...await readAccountDrafts(api),...items];}
+    catch{unavailable=true;}
+    if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
+  }
   const works=showingInbox&&items.length?await readMine().catch(()=>[]):[];
   if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
-  const content=showingInbox?inboxMarkup(items,works,esc,{...card,...me}):renderCardWorkspace({
+  const content=showingInbox?inboxMarkup(items,works,esc,{...card,...me},unavailable):renderCardWorkspace({
     card,user:me,esc,safeCover,inboxLink:true,
     shareURL:card?location.origin+publicCardPath(card.id):'',shareText:card?cardShareText(card,true):''
   });
@@ -483,9 +501,37 @@ async function renderCards(number){
   $$('[data-open-edit]').forEach(button=>button.onclick=()=>{
     if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
     const item=items[Number(button.dataset.openEdit)];
-    if(item&&openEditor(item.draft,item.preview,item.id,storedIds.has(item.id)?JSON.stringify(item):undefined))go('/cards/me');
+    if(!item)return;
+    const source=item.revision?{id:item.id,revision:item.revision}:null;
+    if(openEditor(item.draft,item.preview,source?null:item.id,!source&&storedIds.has(item.id)?JSON.stringify(item):undefined,source))go('/cards/me');
   });
   if(showingInbox){
+    const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
+    $$('[data-draft-action]').forEach(button=>button.onclick=async()=>{
+      const item=items[Number(button.dataset.draftAction)];
+      if(!current()||!item||button.disabled)return;
+      button.disabled=true;
+      try{
+        if(item.revision){
+          if(!await confirmDraftDelete()||!current())return;
+          await removeAccountDraft(api,item);
+        }else{
+          const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(item)));
+          if(!current())return;
+          const id=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+          await saveAccountDraft(api,{id,revision:0},item.draft);
+          if(!current())return;
+          if(storedIds.has(item.id))await withInbox(owner,box=>box.finish(item.id,item.draft.previousDraft,JSON.stringify(item)));
+          if(current()&&item.id==='legacy'){
+            sessionStorage.removeItem(storage.preview);sessionStorage.removeItem(storage.card);
+            closeEditor();
+          }
+          if(current())notify(t('已同步到账号'));
+        }
+        if(current())go('/cards?inbox=1');
+      }catch{if(current())notify(t('未能完成操作，请刷新草稿箱重试。'));}
+      finally{button.disabled=false;}
+    });
     cardFacePreview=mountDraftFaces($$('[data-open-edit]'),items,{...card,...me});
     return;
   }
@@ -976,7 +1022,7 @@ async function renderBuilder(r,number){
   const owner=draftOwner,current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
   const activeWorks=await readMine();if(!current())return;
   const works=cardDraft.update?editorWorks(cardDraft,activeWorks,owner):activeWorks;
-  if(!works){
+  if(!works||(typeof editing!=='undefined'&&editing?.sourceDraft&&cardDraft.ids.some(id=>!works.some(w=>w.id===id)))){
     applyHTML(cardsPage(cardBuilderTop()+head(t('有作品不可用或版本信息不完整。请先检查当前名片，原内容已保留。'))),number);return;
   }
   // New cards have one layout and one back; a draft kept from before is moved to them here.
@@ -1103,7 +1149,7 @@ async function saveCard(){
   const current=()=>draftOwner===owner&&me?.id===owner&&preview===saving&&preview.saveKey===saveKey;
   cardPending=operation;cardError='';const button=$('#save-card');button.disabled=true;button.textContent=t("正在保存…");
   try{
-    const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{...(saving.expectedCardId?{expectedCardId:saving.expectedCardId}:{}),workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
+    const {card}=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':saveKey},body:{...(typeof editing!=='undefined'&&editing?.sourceDraft?{sourceDraft:editing.sourceDraft}:{}),...(saving.expectedCardId?{expectedCardId:saving.expectedCardId}:{}),workIds:saving.workIds,workRefs:previewReferences(saving),template:saving.template,name:saving.name,bio:saving.bio,...cardProfile(saving),avatarUrl:saving.avatarUrl||''}});
     if(!current())return;
     if(typeof editing!=='undefined'&&editing){await finishEditor();if(!current())return;}
     markCardSaved();

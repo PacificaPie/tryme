@@ -2,10 +2,10 @@ import {t,registerMessages,localeNumber} from './i18n.js';
 import {creatorCardPreview} from './creator-home.js';
 
 registerMessages({
-  '名片':'Cards', '更新名片':'Update card',
+  '名片':'Cards', '编辑名片':'Edit card',
   '用自己的作品，做一张有你风格的名片。':'Make a card that feels like you, with your own works.',
   '当前名片':'Current card',
-  '查看':'View','分享':'Share','更新':'Update','删除':'Delete',
+  '查看':'View','分享':'Share','编辑':'Edit','删除':'Delete',
   '查看名片':'View card','分享名片':'Share card','重新制作':'Make a new card','删除名片':'Delete card',
   '名片操作':'Card actions',
   '制作你的第一张名片':'Make your first card',
@@ -41,7 +41,7 @@ export function renderCardWorkspace({card,user,esc=escape,safeCover,shareURL='',
     current=`<section class="card-workspace-current" aria-labelledby="card-workspace-current-title"><a class="card-workspace-stage" href="${esc(href)}" aria-label="${esc(t('查看名片'))}">${creatorCardPreview(ownCard,{esc,safeCover})}</a><div class="card-workspace-current-copy"><p class="card-workspace-eyebrow">${t('当前名片')}</p><h2 id="card-workspace-current-title">${esc(ownCard.name)}</h2>${ownCard.headline||ownCard.bio?`<p class="card-workspace-card-intro">${esc(ownCard.headline||ownCard.bio)}</p>`:''}<p class="card-workspace-card-meta">${esc(t('名片中有 {count} 件作品',{count:localeNumber(count)}))}</p><div class="card-workspace-actions card-tools" role="group" aria-label="${esc(t('名片操作'))}">
       <a class="tool-item" aria-label="${esc(t('查看名片'))}" href="${esc(href)}">${tool('view','查看')}</a>
       ${share}
-      <a class="tool-item" aria-label="${esc(t('更新名片'))}" href="#/cards/me?editCard=${encodeURIComponent(ownCard.id)}">${tool('edit','更新')}</a>
+      <a class="tool-item" aria-label="${esc(t('编辑名片'))}" href="#/cards/me?editCard=${encodeURIComponent(ownCard.id)}">${tool('edit','编辑')}</a>
       <button type="button" class="tool-item" aria-label="${esc(t('删除名片'))}" data-delete-card="${esc(ownCard.id)}" data-card-name="${esc(ownCard.name)}">${tool('remove','删除')}</button>
       </div>${hasDraft?`<aside class="card-workspace-draft"><div><strong>${t('继续你的草稿')}</strong><p>${t('制作中的草稿不会改变这张已保存的名片。')}</p></div><a class="text-link" href="#/cards/me">${t('继续草稿')}</a></aside>`:''}</div></section>`;
   }else{
