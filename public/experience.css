@@ -120,7 +120,17 @@ button,.button,[data-action-menu]>summary{transition:background var(--motion-fas
 .share-dialog{width:min(460px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .share-message{width:100%;resize:none;min-height:128px;line-height:1.8;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--soft);font:inherit;font-size:14px;overflow-wrap:anywhere}
 .share-dialog-actions{flex-wrap:wrap;gap:8px}
-.share-dialog .share-status{min-height:24px;margin:14px 0 0}
+.share-dialog-actions [aria-disabled="true"]{cursor:progress;opacity:.65}
+.share-dialog .share-status{min-height:30px;margin:8px 0 0;padding:5px 10px;border-radius:8px;font-size:13px;line-height:20px;scroll-margin-block:8px}
+.share-dialog .share-status.success{background:var(--success-bg);font-weight:600}
+.share-status.success::before{content:"";display:inline-block;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 10px 0 3px}
+@media(prefers-reduced-motion:no-preference){
+  .share-status.success::before{animation:share-check 180ms ease-out}
+  @keyframes share-check{from{opacity:0;transform:rotate(45deg) scale(.5)}}
+}
+.share-dialog .share-status.error{background:var(--danger-bg);color:var(--danger)}
+.share-dialog .share-image-status{margin:12px 0 0;color:var(--danger)}
+.share-image-status:empty{margin:0}
 .card-delete-dialog>p{line-height:1.8;font-size:13px}
 .card-delete-dialog .delete-card-name{font-weight:600;color:var(--text)}
 .card-delete-dialog .form-footer{justify-content:flex-end}
@@ -167,7 +177,7 @@ button,.button,[data-action-menu]>summary{transition:background var(--motion-fas
 /* Saved-card sharing is common to the workspace and public card page. */
 .share-dialog{max-height:90dvh;overflow:auto}
 .share-dialog .share-item-title{overflow-wrap:anywhere}
-.share-card-tools{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+.share-card-tools{border-top:1px solid var(--line);margin-top:8px;padding-top:18px}
 .share-qr-row{display:flex;gap:18px;align-items:center}
 .share-qr-row canvas{width:130px;height:130px;flex-shrink:0;background:#fff}
 .share-qr-row strong{font-size:16px}

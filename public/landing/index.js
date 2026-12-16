@@ -2,6 +2,7 @@ import {getLocale, setLocale} from '../i18n.js';
 import {createOpening} from '../opening.js';
 import {mountCard} from './stage.js';
 import {mountGallery,revealFromCover} from './gallery.js';
+import {mountDiscover} from './discover.js';
 import {mountField} from './field.js';
 import {mountFeedCity} from '../feed-dots.js';
 import '../opening/card/config.js';
@@ -32,6 +33,7 @@ export function loadLandingStyles() {
 export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
+  const gallery=new Map(works.map(work=>[work.id,work]));
   const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
   const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
   const searchLabel=say('搜索作品或创作者','Search works or creators');
@@ -50,7 +52,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   const nav=[['studio',say('AI 发布助手','AI tools')],['gallery',say('作品展廊','Gallery')],['share',say('作品名片','Creator card')],['insights',say('数据洞察','Insights')]];
   const workButton=(w,i)=>`<button class="lp-work" type="button" data-work="${w.id}" style="--delay:${Math.min(i,3)*80}ms">
     <span class="lp-frame"><img loading="lazy" src="${image(w.id)}" alt=""></span>
-    <span class="lp-caption">${title(w)}${icon('launch')}</span>
+    <span class="lp-caption"><span>${title(w)}</span>${icon('launch')}</span>
   </button>`;
   render(`<div class="lp" lang="${en?'en':'zh-CN'}">
     <header class="lp-bar"><div class="lp-width">
@@ -108,7 +110,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       <a class="lp-more" href="${link('/cards/me')}">${say('制作我的名片','Make my card')}${icon('launch')}</a></div>
       <div class="lp-picker"><div class="lp-sample"><small>TRYME &nbsp; / &nbsp; CREATOR CARD</small><div></div><strong>阿成 <small>A CHENG</small></strong><span aria-live="polite"></span></div>
         <p>${say('点封面，换作品','Choose covers for the sample card')}</p>
-        <div class="lp-shelf">${works.map((w,i)=>`<button data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
+        <div class="lp-shelf">${works.map((w,i)=>`<button data-slot="${w.id}" data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
       </div>
     </section>
     <section class="lp-chapter lp-width lp-insights" data-part="insights">
@@ -122,7 +124,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     <section class="lp-end"><h2>${say('把你的作品分享出去。','Share what you built.')}</h2>${calls}
       <div class="feed-city" aria-hidden="true"><canvas></canvas></div>
     </section>
-    <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片作品预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
+    <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片作品预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><a class="lp-use" data-open-work hidden>${say('查看作品','View work')}${icon('launch')}</a><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
   </div>`);
   const el=root.querySelector('.lp'), find=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -131,9 +133,16 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   let previewWork, manualStep=false,stepTimer;
   function preview(w,cover) {
     previewWork=w;
-    find('dialog img').src=image(w.id);
+    const openWork=find('[data-open-work]');
+    openWork.hidden=!w.cover;
+    if(w.cover)openWork.href=link('/work/'+w.id+'?from=%2Fintro');
+    else openWork.removeAttribute('href');
+    find('dialog small').textContent=w.cover
+      ?[say('精选作品','FEATURED WORK'),w.author].filter(Boolean).join(' · ')
+      :say('名片作品预览','CARD PREVIEW');
+    find('dialog img').src=w.cover||image(w.id);
     find('dialog h3').textContent=title(w);
-    find('dialog p').textContent=en?summaries[works.indexOf(w)]:w.note;
+    find('dialog p').textContent=en?(w.summary||summaries[works.indexOf(w)]):w.note;
     dialog.classList.toggle('lp-from-cover',!!cover);
     dialog.showModal();
     if(cover&&!motion.matches)revealFromCover(dialog,cover);
@@ -143,6 +152,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     search(event.currentTarget.elements.q.value);
   },{signal});
   mountGallery(el,{signal,motion});
+  mountDiscover(find('.lp-rail'),{signal,title,register:w=>gallery.set(w.id,w)});
   const field=mountField(find('.lp-field'),motion,signal);
   const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
   function filmVisibility(){find('[data-film]').hidden=motion.matches;}
@@ -173,7 +183,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     const old=new Map([...tray.children].map(img=>[img.dataset.id,{x:img.offsetLeft,y:img.offsetTop,width:img.offsetWidth}]));
     tray.replaceChildren(...slots.map(button=>{
       const img=new Image();
-      img.alt='';img.dataset.id=button.dataset.pick;img.src=image(img.dataset.id);
+      img.alt='';img.dataset.id=button.dataset.pick;img.src=button.querySelector('img').src;
       return img;
     }));
     find('.lp-sample span').textContent=slots.length+say(' 件作品',slots.length===1?' WORK':' WORKS');
@@ -228,13 +238,18 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     if(d.step){manualStep=true;stopDemo();step(+d.step);}
     if('use' in d){
       dialog.close();
-      const choice=find('[data-pick="'+previewWork.id+'"]');
+      // A real work only replaces its demo slot when explicitly picked. The
+      // original city window can put its own artwork back in the same slot.
+      const choice=find('[data-slot="'+(previewWork.slot||previewWork.id)+'"]');
+      choice.dataset.pick=previewWork.id;
+      choice.setAttribute('aria-label',title(previewWork));
+      choice.querySelector('img').src=previewWork.cover||image(previewWork.id);
       choice.setAttribute('aria-pressed','true');pick();
       choice.focus({preventScroll:true});
       find('.lp-picker').scrollIntoView({block:'center',behavior:motion.matches?'instant':'smooth'});
     }
     if(d.metric)chart(+d.metric);
-    if(d.work)preview(works.find(w=>w.id===d.work),b.querySelector('img'));
+    if(gallery.has(d.work))preview(gallery.get(d.work),b.querySelector('img'));
     if(d.pick){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');pick();}
   },{signal});
   const chapters=all('.lp-chapter');

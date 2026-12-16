@@ -78,6 +78,10 @@ h2{font-size:18px;letter-spacing:-.3px}
 .detail-author{display:flex;align-items:center;gap:9px;color:var(--text-secondary);font-size:12px;margin-bottom:24px}
 .detail-author:hover{color:#242930}
 .detail-author .avatar{height:26px;width:26px;font-size:11px}
+.work-original{grid-column:1/-1;font-size:13px;line-height:1.6;color:var(--text-secondary);margin:0 0 18px;overflow-wrap:anywhere}
+.work-original summary,.work-original button{cursor:pointer;min-height:36px}
+.work-original button{font:inherit;text-align:left;background:none;padding:0;border:none}
+.work-original p{white-space:pre-wrap;margin:4px 0}
 .work-description{font-size:13px;line-height:1.9;color:var(--text-secondary);white-space:pre-wrap;margin:0 0 24px}
 .work-facts{font-size:13px;display:flex;flex-direction:column;gap:9px;margin:0 0 28px}
 .work-facts>div{display:flex;gap:25px}

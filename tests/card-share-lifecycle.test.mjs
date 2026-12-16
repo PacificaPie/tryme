@@ -11,7 +11,8 @@ class Element {
   hidden = false; isConnected = true; children = new Map(); events = new Map();
   querySelector(key) { if (!this.children.has(key)) this.children.set(key, new Element()); return this.children.get(key); }
   addEventListener(type, callback) { this.events.set(type, callback); }
-  before() {} setAttribute() {} focus() {} getContext() { return {}; }
+  appendChild() {}
+  setAttribute() {} focus() {} getContext() { return {}; }
 }
 async function fixture(url = origin + '/c/' + id) {
   const dialog = new Element(), section = new Element(), requests = [], revoked = [], rendered = [], created = [];
@@ -28,7 +29,7 @@ async function fixture(url = origin + '/c/' + id) {
   vm.runInContext(node.getText(source).replace("await import('./card-export.js')", 'exportTools'), context);
   await context.mountCardExport(dialog, url);
   return { dialog, section, requests, revoked, rendered, created,
-    button: section.querySelector('.share-qr-row button'), preview: section.querySelector('.share-poster-preview'), status: dialog.querySelector('.share-status'),
+    button: section.querySelector('.share-qr-row button'), preview: section.querySelector('.share-poster-preview'), status: section.querySelector('.share-image-status'),
     respond: value => { respond = value; }, render: value => { render = value; },
   };
 }

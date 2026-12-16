@@ -14,6 +14,16 @@ const publicURL=base+'/c/'+state.cards[0].id,results=[];
 const dimensions=el=>({client:el.clientWidth,scroll:el.scrollWidth});
 const fits=async locator=>{const size=await locator.evaluate(dimensions);assert(size.scroll<=size.client+1,JSON.stringify(size));return size;};
 const decode=buffer=>{const png=PNG.sync.read(buffer);return {width:png.width,height:png.height,url:jsQR(new Uint8ClampedArray(png.data),png.width,png.height)?.data};};
+async function checkCopy(page,button,label,expected,engineName){
+  await page.locator(button).click();
+  await page.waitForFunction(text=>document.querySelector('.share-status.success')?.textContent===text,label);
+  // Visibility in the DOM alone misses feedback clipped below the poster.
+  assert(await page.locator('.share-status').evaluate(el=>{
+    const status=el.getBoundingClientRect(),dialog=el.closest('dialog').getBoundingClientRect();
+    return status.height>0 && status.top>=dialog.top && status.bottom<=dialog.bottom;
+  }),'Copy feedback must be visible without scrolling');
+  if(engineName==='chrome')assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
+}
 
 for(const [engineName,engine] of [['chrome',chromium],['webkit',webkit]]){
   const browser=await engine.launch(engineName==='chrome'?{channel:'chrome',headless:true}:{headless:true});
@@ -45,14 +55,17 @@ for(const [engineName,engine] of [['chrome',chromium],['webkit',webkit]]){
       // Actual browser clipboard write. Chrome also grants read permission so the
       // result can be independently read back; WebKit uses its real write API.
       if(engineName==='chrome')await context.grantPermissions(['clipboard-read','clipboard-write']);
-      await page.locator('.share-link-only').click();
-      await page.waitForFunction(()=>document.querySelector('.share-status').textContent.includes('链接已复制'));
-      if(engineName==='chrome')assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),publicURL);
+      const message=await page.locator('.share-message').inputValue();
+      assert(message.endsWith('\n'+publicURL));
+      await checkCopy(page,'.share-copy','文案和链接已复制。',message,engineName);
+      await checkCopy(page,'.share-link-only','链接已复制。',publicURL,engineName);
       record.clipboard='native write passed';
       if(width===390&&theme==='dark'){
         await page.screenshot({path:out+'/'+engineName+'-after-dialog.png'});
         await page.locator('.share-qr-row button').click();await page.locator('.share-poster-preview').waitFor({state:'visible'});
         await page.waitForFunction(()=>document.querySelector('.share-poster-preview img').naturalWidth===1200);
+        await checkCopy(page,'.share-copy','文案和链接已复制。',message,engineName);
+        await checkCopy(page,'.share-link-only','链接已复制。',publicURL,engineName);
         const downloadEvent=page.waitForEvent('download');await page.locator('[data-download]').click();
         const download=await downloadEvent;assert.equal(download.suggestedFilename(),'TryMe-card.png');
         const posterPath=out+'/'+engineName+'-poster.png';await download.saveAs(posterPath);
@@ -88,24 +101,52 @@ for(const [engineName,engine] of [['chrome',chromium],['webkit',webkit]]){
     await page.evaluate(()=>window.shareMode='NotAllowedError');await page.locator('.share-native').click();
     assert.match(await page.locator('.share-status').textContent(),/未能打开系统分享/);
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new DOMException('Denied','NotAllowedError');}}}));
-    await page.locator('.share-link-only').click();
-    assert.match(await page.locator('.share-status').textContent(),/手动复制/);
-    assert.deepEqual(await page.locator('textarea').evaluate(el=>({value:el.value,start:el.selectionStart,end:el.selectionEnd})),{value:publicURL,start:0,end:publicURL.length});
+    const message=await page.locator('.share-message').inputValue();
+    for(const [button,expected] of [['.share-link-only',publicURL],['.share-copy',message]]){
+      await page.locator(button).click();
+      assert.match(await page.locator('.share-status.error').textContent(),/手动复制/);
+      assert.deepEqual(await page.locator('.share-message').evaluate(el=>({
+        value:el.value,selected:el.value.slice(el.selectionStart,el.selectionEnd),focused:el===document.activeElement
+      })),{value:message,selected:expected,focused:true});
+    }
     // Exercise the explicit older-Safari Image decoder path as well.
     await page.evaluate(()=>window.createImageBitmap=undefined);
     await page.locator('.share-qr-row button').click();await page.locator('.share-poster-preview').waitFor({state:'visible'});
     await page.evaluate(()=>window.shareMode='ok');await page.locator('[data-share-image]').click();
     const fileCall=await page.evaluate(()=>shareCalls.at(-1));assert.equal(fileCall.files[0].type,'image/png');assert(fileCall.files[0].size>10000);assert(fileCall.active);
     await page.evaluate(()=>window.shareMode='AbortError');await page.locator('[data-share-image]').click();
-    assert.equal(await page.locator('.share-status').textContent(),'');
+    assert.equal(await page.locator('.share-image-status').textContent(),'');
     await page.evaluate(()=>window.shareMode='NotAllowedError');await page.locator('[data-share-image]').click();
-    assert.match(await page.locator('.share-status').textContent(),/未能分享图片/);
+    assert.match(await page.locator('.share-image-status').textContent(),/未能分享图片/);
     await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
     await page.locator('.share-qr-row button').click();await page.locator('.share-poster-preview').waitFor({state:'visible'});
     assert.equal(await page.locator('[data-share-image]').isVisible(),false);
     await page.keyboard.press('Escape');await page.locator('#share-link-dialog').waitFor({state:'detached'});
     await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}));
     await page.locator('[data-public-card-share]').click();assert.equal(await page.locator('.share-native').isVisible(),false);
+    assert.equal(await page.locator('.share-status').textContent(),'');
+    // Hold the clipboard promise across repeated keys and a close/reopen.
+    await page.evaluate(()=>{
+      window.writes=[];
+      navigator.clipboard.writeText=value=>new Promise(resolve=>window.writes.push({value,resolve}));
+    });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+    await page.keyboard.press(engineName==='webkit' && process.platform==='darwin'?'Alt+Tab':'Tab');
+    assert(await page.locator('.share-link-only').evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Space');
+    assert.deepEqual(await page.evaluate(()=>writes.map(w=>w.value)),[message]);
+    assert.equal(await page.locator('.share-status').textContent(),'正在复制…');
+    await page.evaluate(()=>writes[0].resolve());
+    assert.equal(await page.locator('.share-status').textContent(),'文案和链接已复制。');
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(()=>writes[1].value),publicURL);
+    await page.keyboard.press('Escape');await page.locator('#share-link-dialog').waitFor({state:'detached'});
+    await page.locator('[data-public-card-share]').click();
+    await page.evaluate(()=>writes[1].resolve());
+    assert.equal(await page.locator('.share-status').textContent(),'');
+    assert(await page.locator('.share-copy').evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Escape');await page.locator('#share-link-dialog').waitFor({state:'detached'});
     // Navigation goes through the real auth page; only identity establishment is
     // a synthetic Sites-provider redirect, followed by real pinned-router reads.
@@ -113,7 +154,7 @@ for(const [engineName,engine] of [['chrome',chromium],['webkit',webkit]]){
     await page.locator('a[href^="/signin-with-chatgpt?"]').waitFor();
     assert.equal(await page.locator('.auth-actions a').last().getAttribute('href'),'/c/'+state.cards[0].id);
     await page.locator('a[href^="/signin-with-chatgpt?"]').click();
-    await page.locator('.work-pinned').waitFor();assert.match(await page.locator('.work-pinned').textContent(),/v1/);
+    await page.locator('.work-pinned').waitFor();assert.match(await page.locator('.work-facts').textContent(),/v1/);
     await page.frameLocator('.game-frame').locator('button').waitFor();
     assert.equal(await page.frameLocator('.game-frame').locator('button').textContent(),'Saved v1 0');
     assert((await page.locator('.game-frame').getAttribute('src')).includes(state.works[0].versionId));

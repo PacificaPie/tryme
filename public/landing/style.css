@@ -128,7 +128,7 @@
 .lp-frame{display:block;position:relative;overflow:hidden;border-radius:14px;background:#1b1a19;transform:perspective(1100px) rotateY(var(--turn,0deg)) scale(var(--scale,1))}
 .lp-frame::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff1c;pointer-events:none}
 .lp-work img{display:block;width:100%;aspect-ratio:1.6;object-fit:cover;transition:filter .4s,transform .75s var(--ease)}
-.lp-caption{display:flex;align-items:center;justify-content:space-between;padding:15px 0;font-size:17px}
+.lp-caption{display:flex;align-items:center;justify-content:space-between;padding:15px 0;font-size:17px;gap:8px;overflow-wrap:anywhere}
 .lp-caption svg{transition:transform .45s var(--ease);color:var(--text-secondary)}
 .lp-work:is(:hover,:focus-visible) img{transform:scale(1.065);filter:brightness(1.18)}
 .lp-work:is(:hover,:focus-visible) svg{transform:translate(2px,-2px);color:var(--text)}
@@ -178,7 +178,10 @@
 .lp-preview [data-close]{position:absolute;top:16px;right:16px;background:#111b}
 .lp-preview img{display:block;width:100%;aspect-ratio:1.6;object-fit:cover}
 .lp-preview .lp-use{display:inline-flex;align-items:center;gap:14px;padding:12px 16px;background:var(--text);color:var(--bg);font-weight:600;font-size:14px;border-radius:8px}
-.lp-preview div{padding:24px 30px 32px}
+.lp-preview div{padding:24px 30px 32px;display:flex;flex-wrap:wrap;gap:8px}
+.lp-preview :is(small,h3,p){width:100%;overflow-wrap:anywhere}
+.lp-preview [data-open-work]:not([hidden])+[data-use]{color:var(--text);background:var(--soft)}
+.lp-preview .lp-use{min-height:44px;text-decoration:none}
 .lp-preview h3{font-size:29px;margin:6px 0}
 .lp-preview p{color:var(--text-secondary);margin-bottom:15px}
 html:has(.lp-preview[open]){overflow:hidden}
@@ -232,6 +235,7 @@ html:has(.lp-preview[open]){overflow:hidden}
  .lp-window-top{min-height:52px;font-size:14px}
  .lp-agent{font-size:12px;gap:3px}
  .lp-paging{display:none}
+ .lp-preview .lp-use{width:100%;justify-content:center}
  .lp-rail{margin:-8px 0 -24px;gap:12px}
  .lp .lp-work{flex-basis:78vw}
  .lp-chart{padding-inline:16px}
