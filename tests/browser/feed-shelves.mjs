@@ -60,7 +60,7 @@ try{
     }
     // The front page has no category tabs: 看全部 opens them, and ← 发现 comes back.
     assert.equal(await page.locator('[data-filter]:visible').count(),0);
-    await page.locator('[data-shelf-category=game]').click();
+    await page.locator('.feed-shelf-title[data-shelf-category=game]').click();
     await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===true&&location.hash.includes('view=all'));
     await page.locator('[data-feed-home]').click();
     await page.waitForFunction(()=>document.querySelector('.feed-shelves')?.hidden===false);

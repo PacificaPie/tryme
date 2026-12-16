@@ -137,7 +137,9 @@ test('the banner names itself, tells each slide its place, and a row\'s title (w
   assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
   for(const id of ['game','website']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
-    assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="看全部[^"]+"><span id="shelf-${id}">[^<]+</span><svg[^>]*><path d="[^"]+"/></svg></button></h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button></div></div><div class="feed-grid feed-shelf-row is-start"`),id);
+    const action=id==='game'?'查看全部游戏':'看全部网站灵感';
+    const hint=id==='game'?'<span class="feed-shelf-hint" aria-hidden="true">查看全部游戏</span>':'';
+    assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${action}"><span id="shelf-${id}">[^<]+</span><svg[^>]*><path d="[^"]+"/></svg>${hint}</button></h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button></div></div><div class="feed-grid feed-shelf-row is-start"`),id);
   }
   // An arrow moves its own row by a little less than a screenful (the faded edges stay in view), in its own
   // direction; the title still opens the category.
@@ -247,4 +249,33 @@ test('the banner\'s dots are laid on once the page is in place, taken off before
   // By default it is feed-dots.js, which does nothing where there is no document (as here).
   const plain=mount({featured:works('hot',5),website:works('web',3)});
   plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[false,true]);plain.panel.dispose();
+});
+
+test('game shelf navigation follows the final work, shares the title action and leaves website rows alone',async()=>{
+  const {setLocale}=await import('../public/i18n.js');
+  try{
+    for(const [locale,count,action] of [['zh-CN',8,'查看全部游戏'],['en',3,'See all games']]){
+      setLocale(locale);
+      const f=mount({game:works('game',count),website:works('web',4)});
+      f.panel.update(base);await settle();
+      const [games,sites]=f.target.innerHTML.split('<section class="feed-shelf feed-shelf--website"');
+      assert.doesNotMatch(sites,/feed-shelf-hint|feed-shelf-more|--game-count/);
+      assert(games.includes('--game-count:'+count+'"'));
+      assert(games.includes('class="feed-shelf-hint" aria-hidden="true">'+action+'</span>'));
+      assert.equal((games.match(/<article /g)||[]).length,count);
+      const tail=games.split('</article>').at(-1);
+      assert.match(tail,/^<div class="feed-shelf-more" role="listitem"><button type="button"/);
+      assert.match(tail,/<span class="feed-more-stack" aria-hidden="true">\s*<svg /);
+      assert(tail.includes('<span class="tile-title">'+action+'</span><span class="feed-more-arrow" aria-hidden="true">→</span>'));
+      assert.doesNotMatch(tail,/data-work-id|work-tile|<img/);
+      const entries=[...games.matchAll(/<button [^>]*data-shelf-category="([^"]+)" aria-label="([^"]+)"/g)];
+      assert.equal(entries.length,2);
+      for(const [,shelfCategory,text] of entries){
+        assert.equal(text,action);
+        f.target.listeners[0]({target:{closest:s=>s==='[data-shelf-category]'?{dataset:{shelfCategory}}:null}});
+      }
+      assert.deepEqual(f.picked,['game','game']);
+      f.panel.dispose();
+    }
+  }finally{setLocale('zh-CN');}
 });
