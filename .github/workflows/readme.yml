@@ -1,0 +1,61 @@
+name: Sync README
+
+on:
+  workflow_run:
+    workflows: [Check and build]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  sync:
+    # workflow_run also fires for skipped releases and PR checks. Only use the
+    # successful main revision if it is still the default branch tip.
+    if: >-
+      github.repository == 'PacificaPie/tryme' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Generate README from the checked revision
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run readme:update
+          npm run readme:check
+          git diff --check -- README.md
+      - name: Commit only README if main has not moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- README.md; then
+            echo 'README is already current.'
+            exit 0
+          fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+          test -n "$latest"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo 'A newer main revision will supply its own README.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --only -m 'docs: sync README from main' -- README.md
+          # Normal fast-forward push. GITHUB_TOKEN prevents a recursive deployment.
+          git -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/main
