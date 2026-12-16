@@ -513,15 +513,16 @@ async function renderCards(number){
     if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
     const item=items[Number(button.dataset.openEdit)];
     if(!item)return;
-    if(item.draft.fromHistory){
+    let draft=item.draft;
+    if(draft.fromHistory){
       try{
         const {head}=await readHistory(api);
         if(number!==routeNumber||me?.id!==owner||draftOwner!==owner)return;
-        item.draft.historyHead=head;
+        draft={...draft,historyHead:head};
       }catch{if(number===routeNumber)notify(t('无法打开历史版本，请刷新重试。'));return;}
     }
     const source=item.revision?{id:item.id,revision:item.revision}:null;
-    if(openEditor(item.draft,item.preview,source?null:item.id,!source&&storedIds.has(item.id)?JSON.stringify(item):undefined,source))go('/cards/me');
+    if(openEditor(draft,item.preview,source?null:item.id,!source&&storedIds.has(item.id)?JSON.stringify(item):undefined,source))go('/cards/me');
   });
   if(showingInbox){
     const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
