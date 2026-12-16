@@ -147,3 +147,18 @@ test('source choices explain the result, distinguish duplicate and full cards an
     assert.doesNotMatch(markup,/external.invalid|replace-draft|data-add-source="draft"|31 件/);
   }
 });
+
+test('unavailable saved works offer archive recovery instead of dropping pinned selections',async()=>{
+  const active={id:'active-work',authorId:OWNER,name:'New'};
+  const card={id:randomUUID(),authorId:OWNER,template:'city',works:[{id:'archived-work',authorId:OWNER}]};
+  let html;
+  await renderCardDraftStart({params:new URLSearchParams({addWork:active.id})},{
+    api:async()=>({card}),readMine:async()=>[active],owner:OWNER,current:()=>true,esc:String,
+    render:value=>{html=value;return false;},commit:()=>assert.fail('must not overwrite the selection')
+  });
+  assert.match(html,/原名片有 1 件作品不可用/);
+  assert.match(html,/#\/studio\/works\?state=archived/);
+  assert.match(html,/查看当前名片/);
+  assert.doesNotMatch(html,/data-add-source="card"/);
+  assert.match(html,/data-add-source="new"/);
+});
