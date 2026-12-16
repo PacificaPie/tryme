@@ -8,12 +8,13 @@ import {createRemixDraft,remixStyle} from '../public/card-remix.js';
 import {isPinnedPreview,previewReferences} from '../public/versioning-state.js';
 import {withCardIdentity,cardPreviewFingerprint} from '../public/card-identity.js';
 import {t} from '../public/i18n.js';
+import {switchDraft,changedSinceAppend} from '../public/card-update-preview.js';
 import '../public/creator-social.messages.js';
 
 // Run production functions with deferred requests. Only browser chrome and
 // network transport are fixtures; the draft transitions and guards are real.
 const source=ts.createSourceFile('site.js',readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
-const functions=['editProfile','renderBuilder','renderCardRemix','saveCard','saveCardDraft','cardProfile','syncCardPreview','activateDrafts'].map(name=>{
+const functions=['restorePreviousDraft','editProfile','renderBuilder','renderCardRemix','saveCard','saveCardDraft','cardProfile','syncCardPreview','activateDrafts'].map(name=>{
   const node=source.statements.find(item=>ts.isFunctionDeclaration(item)&&item.name?.text===name);assert(node,name);return node.getText(source);
 }).join('\n');
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -26,7 +27,7 @@ class Button {disabled=false;textContent='';listeners=new Map();addEventListener
 function fixture(path='/cards/me/preview'){
   const calls=[],mine=[],writes=[],navigations=[],notices=[],renders=[],html=[],buttons=new Map(['#save-card','#card-error','#apply-card-remix'].map(key=>[key,new Button()]));let editor,uid=0;
   let activeRoute={path,raw:path,params:new URLSearchParams()};
-  const context=vm.createContext({t,CARD_TEMPLATES,NEW_CARD_STYLE,earlierTemplateNotice,createRemixDraft,remixStyle,isPinnedPreview,previewReferences,withCardIdentity,cardPreviewFingerprint,URLSearchParams,JSON,structuredClone,
+  const context=vm.createContext({changedSinceAppend,cardFaceStep:null,switchDraft,sessionStorage:{getItem:()=>null,setItem:(key,value)=>writes.push({key,value:JSON.parse(value)})},t,CARD_TEMPLATES,NEW_CARD_STYLE,earlierTemplateNotice,createRemixDraft,remixStyle,isPinnedPreview,previewReferences,withCardIdentity,cardPreviewFingerprint,URLSearchParams,JSON,structuredClone,
     me:{id:'mine',name:'My profile',bio:'Profile bio',headline:'Profile role',website:'https://profile.example/',avatarUrl:'/avatars/sun.svg'},draftOwner:'mine',routeNumber:1,
     cardDraft:{ids:['my-work-one'],template:'wall',name:'Draft name',bio:'Draft bio',headline:'Draft role',signature:'Draft signature',backStyle:'ivory'},preview:structuredClone(originalPreview),cardPending:false,cardError:'',onboardingState:{intent:'create',hasCard:false},
     storage:{card:'card:mine',preview:'preview:mine'},write:(key,value)=>writes.push({key,value:structuredClone(value)}),uid:()=>`new-key-${++uid}`,
@@ -61,16 +62,44 @@ test('retired same-template links reach the workspace without loading a foreign 
   await f.context.renderCardRemix(f.remixRoute(),1);assert.deepEqual(f.navigations,[]);
 });
 
-test('restoring the prior draft recovers its preview and is ignored on a stale route',async()=>{
-  for(const stale of [false,true]){
-    const f=fixture(),previous={draft:{ids:['older-work'],signature:'Earlier idea',template:'city',backStyle:'ink'},preview:{saveKey:'earlier-preview'}};
-    f.context.cardDraft.previousDraft=structuredClone(previous);const before=plain(f.context.cardDraft);
-    if(stale)f.context.routeNumber=2;
-    await f.context.renderBuilder({path:'/cards/me',params:new URLSearchParams({restoreDraft:'1'})},1);
-    assert.deepEqual(plain(f.context.cardDraft),stale?before:previous.draft);
-    if(!stale){assert.deepEqual(plain(f.context.preview),previous.preview);assert.deepEqual(f.navigations,['#/cards/me']);}
-    else {assert.deepEqual(f.navigations,[]);assert.deepEqual(f.writes,[]);}
+test('restore only on explicit confirmation, never on stale routes, account switches or pending saves',()=>{
+  for(const mode of ['accept','route','account','saving','portrait','cancel','unchanged','storage']){
+    const f=fixture(),c=f.context,trigger={isConnected:true};
+    const old={draft:{ids:['older-work'],signature:'Earlier idea',template:'city',backStyle:'ink'},preview:{saveKey:'earlier-preview'}};
+    c.cardDraft.previousDraft=structuredClone(old);
+    c.cardDraft.update={works:[{id:'my-work-one'}],initialSignature:'Draft signature'};
+    if(mode==='unchanged')c.preview=null;
+    let accept;
+    c.confirmRestore=(_,action)=>{accept=action;};
+    if(mode==='portrait')c.cardFaceStep={canSubmit:()=>false};
+    const before=plain(c.cardDraft),view=plain(c.preview);
+    c.restorePreviousDraft(trigger);
+    if(mode==='portrait'||mode==='unchanged')assert.equal(accept,undefined);
+    else{
+      assert.equal(typeof accept,'function');assert.deepEqual(f.writes,[]);
+      if(mode==='route')c.routeNumber++;
+      if(mode==='account')c.draftOwner='other';
+      if(mode==='saving')c.cardPending=true;
+      if(mode==='storage')c.sessionStorage.setItem=()=>{throw Error('quota');};
+      if(mode!=='cancel'){accept();accept();}
+    }
+    if(['accept','unchanged'].includes(mode)){
+      assert.deepEqual(plain(c.cardDraft),old.draft);assert.deepEqual(plain(c.preview),old.preview);
+      assert.deepEqual(f.navigations,['/cards/me']);assert.equal(f.writes.length,2);
+    }else{
+      assert.deepEqual(plain(c.cardDraft),before);assert.deepEqual(plain(c.preview),view);
+      assert.deepEqual(f.navigations,[]);assert.deepEqual(f.writes,[]);
+    }
   }
+});
+
+test('restoring detects changes to selection, order, signature, generated preview and older drafts',()=>{
+  const draft={ids:['a','b'],signature:'Hi',update:{initialSignature:'Hi',works:[{id:'a'},{id:'b'}]}};
+  assert.equal(changedSinceAppend(draft,null),false);
+  for(const edit of [{ids:['b']},{ids:['b','a']},{ids:['a','c']},{signature:''},{update:null}]){
+    assert.equal(changedSinceAppend({...draft,...edit},null),true);
+  }
+  assert.equal(changedSinceAppend(draft,{saveKey:'pending'}),true);
 });
 
 test('every live profile field refreshes preview identity without changing selected work versions or card-specific choices',()=>{
@@ -153,4 +182,17 @@ test('live numbers refresh an unchanged preview in place without replacing its p
   assert.deepEqual(plain(preview.stats),{works:2,viewers:1,plays:3});assert.equal(f.writes.length,1);
   f.context.syncCardPreview({...f.context.me,stats:{works:2,viewers:1,plays:3}});assert.equal(f.writes.length,1);
   f.context.syncCardPreview({...f.context.me,stats:null});assert.equal(preview.stats,null);assert.equal(preview.saveKey,key);
+});
+
+test('a guarded editor save sends the base ID and a 409 preserves the preview and recovery draft',async()=>{
+  const f=fixture();
+  f.context.preview.expectedCardId=cardId;
+  f.context.cardDraft.previousDraft={draft:{signature:'Keep',ids:['old']},preview:{saveKey:'previous'}};
+  const before=plain(f.context.cardDraft),pending=f.context.saveCard();
+  assert.equal(f.calls[0].options.body.expectedCardId,cardId);
+  f.calls[0].reject(Object.assign(Error('Changed'),{code:'CARD_CHANGED',status:409}));
+  await pending;
+  assert.deepEqual(plain(f.context.cardDraft),before);
+  assert.equal(f.context.preview.expectedCardId,cardId);
+  assert.equal(f.context.cardError,'Changed');assert.deepEqual(f.navigations,[]);
 });

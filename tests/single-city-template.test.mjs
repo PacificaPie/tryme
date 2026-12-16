@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {editorWorks,sharedIdentityGate} from '../public/card-update-preview.js';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {CARD_TEMPLATES,NEW_CARD_TEMPLATE,NEW_CARD_STYLE,earlierTemplateNotice,renderPortfolioCard} from '../public/card-templates.js';
@@ -82,7 +83,7 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
   const html=[],navigations=[],writes=[],mounts=[],element=()=>({disabled:false,textContent:'',innerHTML:'',listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},querySelector:()=>null});
   const form=Object.assign(element(),{elements:{signature:{value:draft.signature||''}}}),nodes=new Map([['#card-profile',form]]);
   const me={id:'mine',name:'My profile',bio:'Profile bio',headline:'Profile role',website:'',avatarUrl:'/avatars/sun.svg'};let uid=0;
-  const context=vm.createContext({t,NEW_CARD_STYLE,CARD_TEMPLATES,avatarMarkup,esc,withCardIdentity,cardPreviewFingerprint,prepareCardPreview,isPinnedPreview,structuredClone,URLSearchParams,
+  const context=vm.createContext({editorWorks,sharedIdentityGate,t,NEW_CARD_STYLE,CARD_TEMPLATES,avatarMarkup,esc,withCardIdentity,cardPreviewFingerprint,prepareCardPreview,isPinnedPreview,structuredClone,URLSearchParams,
     me,draftOwner:'mine',routeNumber:1,cardDraft:draft,preview,cardPending:false,cardError:'',cardKey:'old-key',storage:{card:'card:mine',preview:'preview:mine'},
     write:(key,value)=>writes.push({key,value:plain(value)}),uid:()=>`key-${++uid}`,go:value=>navigations.push(value),
     readMine:async()=>works.map(id=>({id,name:'Work '+id,version:'v1',versionId:'version-'+id,metadataId:'metadata-'+id,revision:1,coverUrl:'',authorId:'mine'})),
@@ -315,4 +316,19 @@ test('every new visible string has an English entry',()=>{
     assert.match(t(remixActionLabel({template:'fold'})),/^(?:Create|Make) my card$/);assert.match(t(remixActionLabel({template:'city'})),/^(?:Create|Make) my card$/);
     assert.doesNotMatch(renderCardWorkspace({user:{id:'author'}}),/[\u3400-\u9fff]/);
   }finally{setLocale(previous);}
+});
+
+test('submitting the actual profile step retains the base, pinned works and metadata instead of active versions',async()=>{
+  const baseId=randomUUID();
+  const pinned=['work-a','work-b'].map(id=>({id,name:'Old '+id,authorId:'mine',versionId:'saved-'+id,metadataId:'snapshot-'+id,coverUrl:'/media/old'}));
+  const draft={ids:['work-b','work-a'],editingCardId:baseId,signature:'Before',update:{baseId,works:pinned}};
+  const f=builderFixture({path:'/cards/me/template',draft});
+  await f.render();
+  assert.match(f.html[0],/data-share-changes/);
+  f.form.elements.signature.value='Edited';f.form.listeners.submit({preventDefault(){}});
+  const view=f.context.preview;
+  assert.equal(view.expectedCardId,baseId);
+  assert.deepEqual(plain(view.works.map(w=>w.versionId)),['saved-work-b','saved-work-a']);
+  assert.deepEqual(plain(view.works.map(w=>w.metadataId)),['snapshot-work-b','snapshot-work-a']);
+  assert.equal(view.signature,'Edited');
 });
