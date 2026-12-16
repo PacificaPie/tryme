@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-15 | 修复上传中断后无法从顶部返回「选择作品」的问题 | [#154](https://github.com/PacificaPie/tryme/pull/154) |
 | 2026-12-15 | &#91;7/7&#93; 支持查看、编辑和恢复名片历史版本 | [#150](https://github.com/PacificaPie/tryme/pull/150) |
 | 2026-12-15 | &#91;6/7&#93; 按账号保存多份私有名片草稿 | [#149](https://github.com/PacificaPie/tryme/pull/149) |
 | 2026-12-15 | &#91;5/7&#93; 统一名片管理操作和草稿箱预览 | [#148](https://github.com/PacificaPie/tryme/pull/148) |
 | 2026-12-15 | &#91;3/7&#93; 加入名片后直接预览并同步 3D 定位 | [#147](https://github.com/PacificaPie/tryme/pull/147) |
 | 2026-12-15 | &#91;2/7&#93; 分离加入现有名片、新建名片与草稿保存 | [#146](https://github.com/PacificaPie/tryme/pull/146) |
 | 2026-12-15 | &#91;1/7&#93; 发布结果页聚焦作品并支持稍后加入名片 | [#145](https://github.com/PacificaPie/tryme/pull/145) |
-| 2026-12-15 | &#91;4/7&#93; 按游戏玩法或文字重构横版封面 | [#144](https://github.com/PacificaPie/tryme/pull/144) |
 
 ## 仓库配置
 
