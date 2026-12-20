@@ -2,7 +2,7 @@ import {t,registerMessages,localeNumber} from './i18n.js';
 import {creatorCardPreview} from './creator-home.js';
 
 registerMessages({
-  '名片':'Cards', '编辑名片':'Edit card',
+  '名片':'Cards', '我的名片':'My card', '编辑名片':'Edit card',
   '用自己的作品，做一张有你风格的名片。':'Make a card that feels like you, with your own works.',
   '当前名片':'Current card','历史版本':'Version history',
   '查看':'View','分享':'Share','编辑':'Edit','删除':'Delete',
@@ -47,7 +47,7 @@ export function renderCardWorkspace({card,user,esc=escape,safeCover,shareURL='',
   }else{
     current=`<section class="card-workspace-current card-workspace-empty" aria-labelledby="card-workspace-current-title"><div class="card-workspace-stage" aria-hidden="true"><span class="card-workspace-blank-card"><span>TRYME</span><i></i><i></i><b>＋</b></span></div><div class="card-workspace-current-copy"><h2 id="card-workspace-current-title">${t('制作你的第一张名片')}</h2><p class="card-workspace-empty-description">${t('选几件自己的作品，制作一张名片。保存后，你的名片就会出现在这里。')}</p>${hasDraft?`<p class="card-workspace-draft-note">${t('你有一份未完成的名片草稿。')}</p>`:''}<div class="card-workspace-actions"><a class="button primary" href="#/cards/me">${t(hasDraft?'继续草稿':'制作名片')}</a><a class="button quiet" href="#/publish">${t('发布作品')}</a></div></div></section>`;
   }
-  return `<header class="card-workspace-heading"><h1>${t('名片')}</h1>
+  return `<header class="card-workspace-heading"><h1>${t('我的名片')}</h1>
     ${inboxLink?`<div class="card-archives"><a class="draft-nav" href="#/cards?history=1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v5h5M3.3 10A9 9 0 1 1 4 16M12 7v5l3 2"/></svg>${t('历史版本')}</a><a class="draft-nav" href="#/cards?inbox=1"><svg class="draft-tray" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><rect x="5" y="3" width="14" height="11" rx="2"/><path d="M8 7h5M8 10h8"/></g><path fill="var(--surface)" d="M3 12h5l2 3h4l2-3h5v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>${t('草稿箱')}</a></div>`:''}
   </header>${current}`;
 }

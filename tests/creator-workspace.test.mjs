@@ -9,7 +9,8 @@ test('workspace contains management subroutes, preserves work context and exclud
     assert.equal(workspaceSection(route),section);
     const html=creatorWorkspace('<h1>Current content</h1>',{route,user:{id:'owner/with?chars'}});
     assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
-    assert.match(html,/#\/author\/owner%2Fwith%3Fchars"[^>]*>前往个人主页 ↗<\/a>/);
+    if (['/studio','/studio/works','/cards','/studio/data'].includes(path)) assert.match(html,/#\/author\/owner%2Fwith%3Fchars"[^>]*>前往个人主页 ↗<\/a>/);
+    else assert.doesNotMatch(html,/creator-workspace-links/);
     // Three sections: works, cards, data. The 互动反馈 section is gone; interactions live behind the bell.
     const nav=/<nav class="creator-workspace-nav"[^>]*>(.*?)<\/nav>/.exec(html)[1];
     assert.deepEqual([...nav.matchAll(/<a href="#([^"]+)"/g)].map(match=>match[1]),['/studio/works','/cards','/studio/data']);
@@ -22,6 +23,15 @@ test('workspace contains management subroutes, preserves work context and exclud
     assert.equal(creatorWorkspace('content',{route:{path},user:{id:'me'}}),'content');
   }
   assert.equal(workspaceSection({path:'/cards',params:new URLSearchParams('following=1')}),null);
+});
+
+test('draft, archive and history subpages only keep the local return and section navigation',()=>{
+  for(const [path,query] of [['/studio/works','inbox=1'],['/studio/works','state=archived'],['/cards','history=1&before=1'],['/cards','inbox=1']]){
+    const html=creatorWorkspace('<a class="back">Back</a>',{route:{path,params:new URLSearchParams(query)},user:{id:'me'}});
+    assert.doesNotMatch(html,/creator-workspace-links|data-edit-profile/);
+    assert.match(html,/class="back"/);
+    assert.match(html,/aria-current="page"/);
+  }
 });
 
 test('resuming publishing ignores default metadata and does not expose or modify draft content',()=>{

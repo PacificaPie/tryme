@@ -159,9 +159,8 @@ export function inboxMarkup(items,works,esc,account={},unavailable=false){
       :`<span class="draft-placeholder">${layers}</span>`;
   };
   return `<section class="card-inbox">
-    <header class="card-workspace-heading"><h1>${t('草稿箱')}</h1>
-      <a class="draft-nav" href="#/cards">${icon('M20 12H4m7-7-7 7 7 7')}${t('返回名片')}</a>
-    </header>
+    <a class="back" href="#/cards">← ${t('返回名片')}</a>
+    <header class="card-workspace-heading"><h1>${t('草稿箱')}</h1></header>
     ${unavailable?`<p role="alert">${t('暂时无法读取账号草稿，请刷新重试。')}</p>`:items.length?'':`<p>${t('暂无草稿')}</p>`}
     <div class="draft-shelf">${items.map(({draft},index)=>{
       const group=covers[index],label=group.map(w=>w.name).join(' · ')||draft.signature||t('未命名名片');
