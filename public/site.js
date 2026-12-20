@@ -48,7 +48,7 @@ import { mountLiveCardFace } from './card-face-preview.js';
 import {readHistory,mountHistory} from './card-history.js';
 import { renderCardWorkspace } from './card-workspace.js';
 import { hasCardDraft } from './card-addition.js';
-import { creatorWorkspace, publishResumeMarkup } from './creator-workspace.js';
+import { creatorWorkspace } from './creator-workspace.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
@@ -693,7 +693,7 @@ async function renderMyWorks(r,number){
     return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   }).join('');
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
-  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${!archived?publishResumeMarkup(publishDraft,publishFile):''}${rows||none}`,'works'),number))return;
+  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
   $$('[data-work-archive]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeArchive(work,button.dataset.workArchive,publicationHelpers(number));});
   $$('[data-purge-work]').forEach(button=>button.onclick=()=>confirmPurge(works.find(w=>w.id===button.dataset.purgeWork),publicationHelpers(number)));
   const focusId=r.params.get('work'),focused=focusId&&$('[data-work-row-id="'+CSS.escape(focusId)+'"]');
@@ -777,10 +777,11 @@ async function cancelGithubBuild(){
 }
 function renderPublish(number,r){
   const d=publishDraft;
+  const fromInbox=r?.params.get('from')==='inbox';
   if(d.media&&!d.upload)d.key=uid(); // Media choices changed; keep the upload ID, renew the publication request.
   // Retire source-bound automatic cover files from old drafts; keep manually chosen files.
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
-  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works">${t("← 我的作品")}</a>${head(t("发布作品"))}
+  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works${fromInbox?'?inbox=1':''}">← ${t(fromInbox?'作品草稿箱':'我的作品')}</a>${head(t("发布作品"))}
     <form id="publish-form" class="form">
       <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>

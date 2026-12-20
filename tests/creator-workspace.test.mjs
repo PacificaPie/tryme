@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {creatorWorkspace, workspaceSection, publishResumeMarkup} from '../public/creator-workspace.js';
+import {creatorWorkspace, workspaceSection} from '../public/creator-workspace.js';
+import {hasUpload,inboxRows} from '../public/work-inbox.js';
 import {setLocale} from '../public/i18n.js';
 
 test('workspace contains management subroutes, preserves work context and excludes public/guest views',()=>{
@@ -34,22 +35,22 @@ test('draft, archive and history subpages only keep the local return and section
   }
 });
 
-test('resuming publishing ignores default metadata and does not expose or modify draft content',()=>{
+test('the work inbox detects resumable upload progress without modifying it',()=>{
   const defaults={key:'key',source:'html',step:0,name:' ',desc:'',url:''};
-  assert.equal(publishResumeMarkup(defaults),'');
-  for(const draft of [{...defaults,name:'<script>private draft</script>'},{...defaults,githubURL:'https://github.com/owner/repo'},{...defaults,source:'folder',desc:'packed folder'},{...defaults,source:'url',url:'https://example.com'}]){
-    const before=structuredClone(draft),html=publishResumeMarkup(draft);
-    assert.match(html,/href="#\/publish"/);assert.doesNotMatch(html,/script|private draft|github.com|example.com|packed folder/);
+  assert.equal(hasUpload(defaults,null),false);
+  for(const draft of [{...defaults,html:'<html></html>'},{...defaults,inbox:{id:'draft',revision:2}},{...defaults,name:'<script>private draft</script>'},{...defaults,githubURL:'https://github.com/owner/repo'},{...defaults,source:'folder',desc:'packed folder'},{...defaults,source:'url',url:'https://example.com'}]){
+    const before=structuredClone(draft);
+    assert.ok(hasUpload(draft,null));assert.equal(inboxRows(draft,[])[0].draft,draft);
     assert.deepEqual(draft,before);
   }
-  assert.match(publishResumeMarkup(defaults,{name:'selected.html'}),/href="#\/publish"/);
+  assert.ok(hasUpload(defaults,{name:'selected.html'}));
 });
 
-test('workspace navigation and draft continuation localize together',()=>{
+test('workspace navigation localizes without a second draft banner',()=>{
   setLocale('en');
   try{
-    const html=creatorWorkspace(publishResumeMarkup({name:'Draft'}),{route:{path:'/studio/works'},user:{id:'me'}});
-    assert.match(html,/Go to profile ↗/);assert.match(html,/Browse Feed/);assert.match(html,/Continue draft/);
+    const html=creatorWorkspace('',{route:{path:'/studio/works'},user:{id:'me'}});
+    assert.match(html,/Go to profile ↗/);assert.match(html,/Browse Feed/);assert.doesNotMatch(html,/workspace-resume/);
     assert.doesNotMatch(html,/[\u3400-\u9fff]/);
   }finally{setLocale('zh-CN');}
 });
