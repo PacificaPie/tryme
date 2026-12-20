@@ -2,11 +2,11 @@ import { registerMessages } from './i18n.js';
 
 registerMessages({
   '归档作品': 'Archive work', '恢复作品': 'Restore work', '已归档': 'Archived',
-  '已归档作品': 'Archived works', '查看归档作品': 'View archived works',
+  '已归档作品': 'Archived works', '件已归档作品': 'archived works', '查看归档作品': 'View archived works',
   '归档': 'Archive', '归档中…': 'Archiving…', '恢复中…': 'Restoring…',
   '已移至归档': 'Moved to archive', '已恢复作品，仍从 Feed 隐藏': 'Work restored. It remains hidden from Feed.',
   '作品将移出“我的作品”和 Feed。原链接、版本、名片与历史数据保留，之后可在归档中恢复。': 'This work will move out of My works and Feed. Existing links, versions, cards and historical data stay available. You can restore it from the archive.',
-  '作品将回到“我的作品”，仍从 Feed 隐藏。需要公开时，可再选择“恢复到 Feed”。': 'This work will return to My works and remain hidden from Feed. You can choose Restore to Feed when you want to make it discoverable again.',
+  '恢复后，作品会回到“我的作品”。如需重新展示，请在“编辑作品信息”中开启“公开展示”。': 'The work will return to My works. To show it in the Feed again, turn on “Public listing” in “Edit work details”.',
   '归档后仍可查看历史和数据；编辑或更新前请先恢复。': 'History and analytics remain available. Restore the work before editing or updating it.',
   '这件作品已归档，请先恢复再继续。': 'This work is archived. Restore it to continue.',
   '这份内容已在归档作品中。请恢复已有作品，无需重复上传。': 'This content already exists in your archive. Restore the existing work instead of uploading it again.',

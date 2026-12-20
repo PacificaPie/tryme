@@ -18,6 +18,15 @@ export function notificationKindTabs(state,{disabled=false}={}){
     return `<button type="button" data-notification-filter="${key}" data-focus-key="filter-${key}" aria-pressed="${state.filter===key}"${on?` class="is-lit" aria-label="${t('{kind}，有新消息',{kind:label})}"`:''}${disabled?' disabled':''}><span class="notification-tab-name">${label}${on?dot:''}</span></button>`;
   }).join('');
 }
+export function notificationReturnPath(state,from='/notifications'){
+  if(!state)return from;
+  const params=new URLSearchParams();
+  if(state.filter!=='all')params.set('filter',state.filter);
+  if(state.work)params.set('work',state.work);
+  const origin=new URLSearchParams(from.split('?')[1]).get('from');
+  if(origin==='works'||origin==='archive')params.set('from',origin);
+  return '/notifications'+(params.size?'?'+params:'');
+}
 export function notificationHref(item,from='/notifications'){
   if(!item.available)return '';
   if(item.kind==='follow')return item.actor.available?'#/author/'+encodeURIComponent(item.actor.id):'';
@@ -50,7 +59,7 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
   let model=null,owner=null,opened=false,page=null,from='/notifications',expanded=new Set();
   const date=value=>new Intl.DateTimeFormat(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
   const profileLink=(actor,content,className='')=>actor.available?`<a class="${className}" href="#/author/${encodeURIComponent(actor.id)}" aria-label="${esc(actor.name||t('一位用户'))}">${content}</a>`:`<span class="${className}">${content}</span>`;
-  function returnPath(){const state=model?.state;if(!state)return from;const params=new URLSearchParams();if(state.filter!=='all')params.set('filter',state.filter);if(state.work)params.set('work',state.work);return '/notifications'+(params.size?'?'+params:'');}
+  const returnPath=()=>notificationReturnPath(model?.state,from);
   function rows(state){return state.items.map(item=>{
     const href=notificationHref(item,returnPath()),isLike=['work_like','comment_like'].includes(item.kind),members=state.members.get(item.id),showMembers=expanded.has(item.id);
     const content=`<span class="notification-title">${esc(notificationTitle(item))}</span>${item.unread?`<span class="notification-unread" aria-label="${t('未读')}"></span>`:''}${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}<span class="notification-context">${esc(item.workName||'')}${item.archived?' · '+t('已归档'):''}${item.commentId?' · '+esc(item.version||t('版本未知')):''}</span>`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}<time datetime="${esc(item.createdAt)}">${esc(date(item.createdAt))}</time>`;

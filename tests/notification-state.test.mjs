@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createNotificationState} from '../public/notification-state.js';
 import {readFileSync} from 'node:fs';
-import {notificationHref,notificationTitle,notificationKindTabs,notificationAgo} from '../public/notifications.js';
+import {notificationReturnPath,notificationHref,notificationTitle,notificationKindTabs,notificationAgo} from '../public/notifications.js';
 import {setLocale} from '../public/i18n.js';
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const row=(id=1)=>({id,kind:'work_like',actor:{id:'reader',name:'林夏',available:true},actorCount:3,unread:true,available:true,workId:'work-1'});
@@ -249,4 +249,15 @@ test('a row in the window is compact: title and time on one line, no unread dot,
   assert.match(styles,/\.notification-tabs\{position:sticky;top:0;z-index:1;/);assert.match(styles,/\.notification-popover \.notification-footer\{position:sticky;bottom:0;/);
   assert.match(styles,/\.notification-popover \.notification-row\{grid-template-columns:32px minmax\(0,1fr\);gap:11px;padding:10px;border:0;border-radius:11px/);
   assert.match(styles,/\.notification-popover \.notification-title\{[^}]*font-size:13\.5px/);assert.match(styles,/\.notification-popover \.notification-body\{[^}]*font-size:13px[^}]*-webkit-line-clamp:2/);
+});
+
+test('notifications retain the work list origin across filters and detail links only for known origins',()=>{
+  const state={filter:'comment',work:'work-1'};
+  for(const origin of ['works','archive']){
+    const back=notificationReturnPath(state,'/notifications?work=work-1&from='+origin);
+    const href=notificationHref(row(),back);
+    assert.equal(new URLSearchParams(href.split('?')[1]).get('from'),'/notifications?filter=comment&work=work-1&from='+origin);
+  }
+  assert.equal(notificationReturnPath(state,'/notifications?from=other'),'/notifications?filter=comment&work=work-1');
+  assert.equal(notificationReturnPath({filter:'all',work:''}),'/notifications');
 });

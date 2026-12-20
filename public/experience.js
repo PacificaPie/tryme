@@ -49,6 +49,16 @@ export function mountMenus(doc = document) {
     const view = doc.defaultView, gap = 8, edge = 12;
     const below = view.innerHeight - trigger.bottom - gap - edge, above = trigger.top - gap - edge;
     panel.style.maxHeight = Math.max(80, Math.max(below, above)) + 'px';
+    // A long work menu can use the space beside the trigger instead of cutting off commands.
+    if (menu.matches('.work-row-more') && panel.scrollHeight > panel.clientHeight
+        && trigger.left - gap - panel.offsetWidth >= edge) {
+      const top = Math.max(edge, (doc.querySelector('.site-header')?.getBoundingClientRect().bottom || 0) + gap);
+      panel.style.maxHeight = Math.max(80, view.innerHeight - top - edge) + 'px';
+      panel.style.left = trigger.left - gap - panel.offsetWidth + 'px';
+      panel.style.top = Math.max(top, Math.min(trigger.top, view.innerHeight - edge - panel.offsetHeight)) + 'px';
+      panel.style.transformOrigin = 'center right';
+      return;
+    }
     const b = { width: panel.offsetWidth, height: panel.offsetHeight };
     const up = b.height > below && above > below;
     panel.style.left = Math.max(edge, Math.min(trigger.right - b.width, view.innerWidth - b.width - edge)) + 'px';
@@ -66,6 +76,14 @@ export function mountMenus(doc = document) {
   });
   doc.addEventListener('focusin', event => {
     opened().forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
+    // Keep the focus ring in view without moving the document (which closes the menu).
+    const panel = event.target.closest?.('.work-row-more > .action-menu-panel');
+    if (panel && panel.scrollHeight > panel.clientHeight) {
+      const item = event.target;
+      const top = item.offsetTop - 6, bottom = item.offsetTop + item.offsetHeight + 6;
+      if (top < panel.scrollTop) panel.scrollTop = top;
+      else if (bottom > panel.scrollTop + panel.clientHeight) panel.scrollTop = bottom - panel.clientHeight;
+    }
   });
   // Close before action handlers create a modal, so it can return focus to the
   // visible trigger rather than a now-hidden command.

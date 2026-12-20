@@ -76,7 +76,7 @@ try{
       await page.locator('#publish-category').selectOption('website');
       assert.deepEqual(await page.locator('#publish-category option').evaluateAll(els=>els.map(el=>el.value)),['','website','game']);
       assert.equal(await page.locator('#publish-category-hint').count(),0);
-      assert((await page.locator('#publish-category').locator('..').innerText()).includes('按作品内容选择，与上传方式无关。之后可在展示设置中修改。'));
+      assert((await page.locator('#publish-category').locator('..').innerText()).includes('按作品内容选择，与上传方式无关。之后可在“编辑作品信息”中修改。'));
       if(scenario==='html'){
         await page.screenshot({path:out+'/html-description.png',fullPage:true});await page.reload();
         await page.locator('#publish-desc').waitFor();assert.equal(await page.locator('#publish-desc').inputValue(),sentence);assert.equal(calls.length,1,'A reload restores the sentence without another call');

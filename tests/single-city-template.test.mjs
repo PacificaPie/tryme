@@ -9,7 +9,7 @@ import {CARD_TEMPLATES,NEW_CARD_TEMPLATE,NEW_CARD_STYLE,earlierTemplateNotice,re
 import {createRemixDraft,remixStyle,remixActionLabel} from '../public/card-remix.js';
 import {planCardAddition,hasCardDraft} from '../public/card-addition.js';
 import {normalizePublishDraft} from '../public/publish-wizard.js';
-import {renderCardDraftStart} from '../public/card-draft-flow.js';
+import {profileBack,renderCardDraftStart} from '../public/card-draft-flow.js';
 import {renderCardWorkspace} from '../public/card-workspace.js';
 import {createTemplateSample,renderTemplateSample} from '../public/card-template-experience.js';
 import {creatorHomeMarkup} from '../public/creator-home.js';
@@ -83,7 +83,7 @@ function builderFixture({path,draft,preview=null,works=['work-a','work-b']}){
   const html=[],navigations=[],writes=[],mounts=[],element=()=>({disabled:false,textContent:'',innerHTML:'',listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},querySelector:()=>null});
   const form=Object.assign(element(),{elements:{signature:{value:draft.signature||''}}}),nodes=new Map([['#card-profile',form]]);
   const me={id:'mine',name:'My profile',bio:'Profile bio',headline:'Profile role',website:'',avatarUrl:'/avatars/sun.svg'};let uid=0;
-  const context=vm.createContext({editorWorks,sharedIdentityGate,t,NEW_CARD_STYLE,CARD_TEMPLATES,avatarMarkup,esc,withCardIdentity,cardPreviewFingerprint,prepareCardPreview,isPinnedPreview,structuredClone,URLSearchParams,
+  const context=vm.createContext({profileBack,editing:{},editorWorks,sharedIdentityGate,t,NEW_CARD_STYLE,CARD_TEMPLATES,avatarMarkup,esc,withCardIdentity,cardPreviewFingerprint,prepareCardPreview,isPinnedPreview,structuredClone,URLSearchParams,
     me,draftOwner:'mine',routeNumber:1,cardDraft:draft,preview,cardPending:false,cardError:'',cardKey:'old-key',storage:{card:'card:mine',preview:'preview:mine'},
     write:(key,value)=>writes.push({key,value:plain(value)}),uid:()=>`key-${++uid}`,go:value=>navigations.push(value),
     readMine:async()=>works.map(id=>({id,name:'Work '+id,version:'v1',versionId:'version-'+id,metadataId:'metadata-'+id,revision:1,coverUrl:'',authorId:'mine'})),
