@@ -1,3 +1,4 @@
+import {categoryField} from '../public/publication-controls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -22,10 +23,13 @@ test('a saved draft with the retired category asks for a new choice, and step tw
 });
 
 test('the publish form and the edit page list only the two categories',()=>{
-  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8'),controls=readFileSync(new URL('../public/publication-controls.js',import.meta.url),'utf8');
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/<select id="publish-category" name="category" required>.*\$\{PICKABLE_CATEGORIES\.map\(/);
-  assert.match(controls,/<select id="work-category" required>\$\{isPickableCategory\(work\.category\)\?'':`<option value="" disabled selected>\$\{t\('选择作品类型'\)\}<\/option>`\}\$\{PICKABLE_CATEGORIES\.map\(/,'A retired category shows as "choose", not as a wrong choice');
-  assert.match(controls,/if\(button\.disabled\|\|!select\.value\)return;/,'Nothing is saved until one is chosen');
+  const legacy=categoryField({category:'other'},'other');
+  assert.match(legacy,/<option value="" disabled selected>/);
+  assert.doesNotMatch(legacy,/value="other"/);
+  assert.match(categoryField({category:'game'},'website'),/<option value="website" selected>/);
+  assert.match(categoryField({category:'game'},'game'),/<option value="game" selected>/);
 });
 
 test('the server still accepts the retired category, so older works and clients keep working',async t=>{
@@ -38,5 +42,5 @@ test('the server still accepts the retired category, so older works and clients 
 test('the publish page no longer guesses the category from the file',()=>{
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.doesNotMatch(site,/category-hint|mountCategoryHint|categoryKept/,'No hint under the category field, and nothing new kept with the draft');
-  assert.match(site,/<small>\$\{t\('按作品内容选择，与上传方式无关。之后可在展示设置中修改。'\)\}<\/small><\/div>/,'The short guidance under the field stays');
+  assert.match(site,/<small>\$\{t\('按作品内容选择，与上传方式无关。之后可在“编辑作品信息”中修改。'\)\}<\/small><\/div>/,'The short guidance under the field stays');
 });

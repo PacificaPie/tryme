@@ -43,7 +43,7 @@ test('confirmation navigates once; not-now returns to the published work; stale 
     const root = { querySelectorAll: () => [{ dataset: { publishedCard: choice }, addEventListener: (_, fn) => { handler = fn; } }], querySelector: selector => selector === '.published-card-prompt' ? panel : later };
     mountPublishedCardChoice(root, { prompt, owner, work, current: () => !stale, go: path => navigation.push(path) });
     handler(); handler();
-    assert.deepEqual(navigation, stale ? [] : [(choice === 'add' ? '/cards/me?addWork=' : '/studio/works?work=') + work.id]);
+    assert.deepEqual(navigation, stale ? [] : [choice === 'add' ? '/cards/me?addWork='+work.id+'&from=published' : '/studio/works?work='+work.id]);
     assert.equal(panel.hidden, !stale); assert.equal(later.hidden, stale);
     assert.equal(focused,0);
     assert.equal(prompt.shouldOffer(owner, work), stale);

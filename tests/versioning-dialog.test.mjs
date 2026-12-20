@@ -14,7 +14,7 @@ test('a successful activation from a disposed route does not close a newer confi
   };
   globalThis.document = { querySelector: select, body: { appendChild(item) { item.isConnected = true; } }, createElement() {
     const listeners = new Map();
-    dialog = { isConnected: false, innerHTML: '', nodes: new Map(['#activate-confirm', '#activate-back', '#activate-error'].map(key => [key, node()])), addEventListener(name, handler) { listeners.set(name, handler); }, showModal() {}, remove() { this.isConnected = false; }, close() { listeners.get('close')?.(); } }; return dialog;
+    dialog = { setAttribute(key,value){this[key]=value;}, isConnected: false, innerHTML: '', nodes: new Map(['#activate-confirm', '#activate-back', '#activate-error'].map(key => [key, node()])), addEventListener(name, handler) { listeners.set(name, handler); }, showModal() {}, remove() { this.isConnected = false; }, close() { listeners.get('close')?.(); } }; return dialog;
   } };
   globalThis.sessionStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
   const work = { id: 'work', authorId: 'owner', name: 'game', version: 'v1', versionId: 'v1', revision: 1 };
@@ -25,7 +25,15 @@ test('a successful activation from a disposed route does not close a newer confi
   const route = { path: '/studio/works/work/versions' };
   try {
     await renderVersioning(route, h(1));
+    const list = select('#version-list').innerHTML;
+    assert.doesNotMatch(list, /data-activate="v1"|<details/);
+    assert.match(list, /data-activate="v2"/);
+    assert.match(list, /data-activate="v3"/);
     select('#version-list').listeners.get('click')({ target: { closest: () => ({ dataset: { activate: 'v2' } }) } });
+    assert.equal(dialog['aria-labelledby'],'activate-title');
+    assert.equal(dialog['aria-describedby'],'activate-description');
+    assert.match(dialog.innerHTML, /<strong>v1<\/strong>/);
+    assert.match(dialog.innerHTML, /<strong>v2<\/strong>/);
     const first = select('#activate-confirm').onclick(); assert.equal(requests.length, 1);
     current = 2; disposeVersioning(); await renderVersioning(route, h(2));
     select('#version-list').listeners.get('click')({ target: { closest: () => ({ dataset: { activate: 'v3' } }) } });

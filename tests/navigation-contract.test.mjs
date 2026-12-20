@@ -59,7 +59,8 @@ test('the notification entry comes after the account control, last in the header
 test('the creation menu leads to the publish flow and to the card workspace, not into the middle of the card builder',async()=>{
   const {creationMenuMarkup}=await import('../public/creation-menu.js');
   const markup=creationMenuMarkup();
-  assert.match(markup,/<a href="#\/publish">/);assert.match(markup,/<a href="#\/cards">/);
+  assert.deepEqual([...markup.matchAll(/<a href="([^"]+)"/g)].map(match=>match[1]),['#/publish','#/cards']);
+  assert.doesNotMatch(markup,/<a [^>]*\bhidden\b/);
   assert.doesNotMatch(markup,/#\/cards\/me/);
 });
 

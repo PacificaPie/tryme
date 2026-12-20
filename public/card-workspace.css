@@ -46,20 +46,37 @@
 .draft-art{display:flex;padding-left:6px}
 .draft-art>*{object-fit:cover;width:34px;height:23px;border-radius:5px;border:1px solid var(--surface);margin-left:-6px;background:var(--soft)}
 .draft-placeholder,.draft-badge{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;color:var(--text-secondary)}
-.draft-tray{color:var(--text)}
+/* The tray drawing spans y=3..20 in a 24-unit viewBox. Center its ink, not just its box. */
+.draft-tray{transform:translateY(calc(50% / 24))}
 @media(max-width:600px){.card-workspace-actions.card-tools{max-width:none}}
 @media(prefers-reduced-motion:no-preference){
-  .card-tools .tool-item,.card-tools svg,.draft-tray g,.draft-shelf .creator-card-face{transition:transform .22s ease,background-color .18s ease}
+  .card-tools .tool-item,.card-tools svg,.draft-shelf .creator-card-face{transition:transform .22s ease,background-color .18s ease}
   .card-tools .tool-item:is(:hover,:focus-visible) svg{transform:translateY(-2px)}
   .card-inbox .draft-shelf{animation:open-drafts .24s ease-out}
-  .draft-nav:is(:hover,:focus-visible) .draft-tray g,.draft-shelf button:is(:hover,:focus-visible) .creator-card-face{transform:translateY(-3px)}
+  .draft-shelf button:is(:hover,:focus-visible) .creator-card-face{transform:translateY(-3px)}
   @keyframes open-drafts{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
 }
 .draft-entry{position:relative;min-width:0}
 .draft-entry [data-open-edit]{width:100%}
 .draft-entry .draft-info{padding-right:56px}
 
-.card-archives{display:flex;align-items:center;gap:clamp(12px,3vw,24px);flex-wrap:wrap}
+/* Secondary actions in the Works and Cards headers share a single treatment. */
+.card-workspace-heading:has(>.card-archives){flex-wrap:wrap}
+.card-workspace-heading:has(>.card-archives) h1{display:flex;align-items:center;min-height:44px}
+.card-archives,.works-collections{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%}
+:is(.card-archives,.works-collections)>a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 10px;border-radius:8px;font-size:14px;font-weight:400;line-height:1.4;color:var(--text-secondary);text-decoration:none}
+:is(.card-archives,.works-collections)>a svg{flex:none;width:20px;height:20px;color:inherit;stroke-width:1.7}
+:is(.card-archives,.works-collections)>a:is(:hover,:focus-visible){color:var(--text);background:transparent}
+.creator-workspace :is(.works-page-actions,.card-archives) a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media(max-width:640px){
+  .card-archives{gap:10px;align-items:stretch}
+  :is(.card-archives,.works-collections)>a{padding-inline:6px;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+  .card-workspace-heading:has(>.card-archives){display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+  .card-archives{flex-wrap:nowrap;justify-content:flex-end;gap:8px}
+  .card-archives>a{padding:2px;overflow-wrap:normal}
+}
 .history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(295px,100%),1fr));gap:24px;padding-bottom:32px}
 .history-entry{min-width:0}
 .history-face{display:block;border-radius:12px;text-decoration:none;color:inherit}

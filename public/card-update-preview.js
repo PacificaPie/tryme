@@ -1,5 +1,6 @@
 import { registerMessages, t } from './i18n.js';
 import { isCardId, isPublicWorkId } from './public-card-links.js';
+import { additionBack } from './card-draft-flow.js';
 import { planCardAddition } from './card-addition.js';
 import { previewReferences } from './versioning-state.js';
 import { earlierTemplateNotice } from './card-templates.js';
@@ -14,7 +15,6 @@ registerMessages({
   '保存更新':'Save update',
   '调整作品':'Adjust works',
   '调整资料与形象':'Edit profile and portrait',
-  '返回选择':'Back to options',
   '当前名片已变化，请返回重新选择。':'Your current card has changed. Go back and choose again.',
   '这件作品已在名片中，无需重复加入。':'This work is already on your card.',
   '当前名片已有 30 件作品，请先调整作品。':'Your current card has 30 works. Edit the selection first.',
@@ -146,7 +146,8 @@ export async function renderCardUpdate(r,{api,readMine,owner,current,render,esc,
   const [{card},works]=await Promise.all([readCurrent(),readMine()]);
   if(!current())return;
   const plan=planCardUpdate({card,baseId,workId,works,owner});
-  const back=`<a class="back" href="#/cards/me?addWork=${encodeURIComponent(workId)}">← ${t('返回选择')}</a>`;
+  const choice=additionBack(workId,r.params,true);
+  const back=`<a class="back" href="${esc(choice.href)}">← ${t(choice.label)}</a>`;
   if(plan.error){
     render(`${back}<p class="card-save-note" role="alert">${esc(t(plan.error))}</p><a class="text-link" href="#/cards">${t('返回名片管理')}</a>`);
     return;
