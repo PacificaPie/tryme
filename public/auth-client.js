@@ -141,18 +141,26 @@ export function createAuthClient({
       throw authError('AUTH_SESSION_CHANGED', ACCOUNT_CHANGED, 409);
     }
   }
-  async function authHeaders(expectedUserId) {
+  // Bind a refresh to the session that issued these exact headers, even if
+  // the same user signed out and back in while the upload was in flight.
+  const issuingSessions = new WeakMap();
+  async function authHeaders(expectedUserId, rejectedHeaders) {
     await ensureAuth();
     assertAuthAccount(expectedUserId);
+    if (rejectedHeaders && (!clerk?.session || issuingSessions.get(rejectedHeaders) !== (clerk.session.id || clerk.session))) {
+      throw authError('AUTH_SESSION_CHANGED', ACCOUNT_CHANGED, 409);
+    }
     if (config.provider === 'sites' || !clerk.session) return {};
     const session = clerk.session;
     let token;
-    try { token = await session.getToken(); }
+    try { token = rejectedHeaders ? await session.getToken({ skipCache: true }) : await session.getToken(); }
     catch { throw authError('AUTH_TOKEN_UNAVAILABLE', '无法连接登录服务，请检查网络后重试。'); }
     if (!clerk.session || (session.id ? clerk.session.id !== session.id : clerk.session !== session)) throw authError('AUTH_SESSION_CHANGED', SESSION_CHANGED, 401);
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw authError('AUTH_REQUIRED', SESSION_CHANGED, 401);
     assertAuthAccount(expectedUserId);
-    return { Authorization: `Bearer ${token}` };
+    const headers = { Authorization: `Bearer ${token}` };
+    issuingSessions.set(headers, session.id || session);
+    return headers;
   }
   function authURL(action, returnTo) {
     if (!['sign-in', 'sign-out'].includes(action)) throw new TypeError('Unknown authentication action.');

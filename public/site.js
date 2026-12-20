@@ -125,15 +125,39 @@ async function api(path, options={}) {
     if(expectedUserId&&draftOwner!==expectedUserId)throw new ApiError('登录账号已变化，请刷新页面后重试。',409,'AUTH_SESSION_CHANGED');
     if(!publicRead)assertAuthAccount(expectedUserId);
   };
-  const headers={...publicRead?{}:await authHeaders(expectedUserId),...(options.headers||{})};
+  const auth=publicRead?{}:await authHeaders(expectedUserId);
+  const headers={...auth,...(options.headers||{})};
   assertCurrent();
   if(expectedUserId)headers['X-Funtrack-Expected-User']=expectedUserId;
   if(options.method&&options.method!=='GET')headers['X-Funtrack-CSRF']='1';
   if(options.body && !(options.body instanceof FormData) && !(typeof Blob!=='undefined'&&options.body instanceof Blob)) {headers['Content-Type']='application/json';options={...options,body:JSON.stringify(options.body)};}
-  let response;
-  try {response=await fetch(path,{...options,credentials:publicRead?'omit':'same-origin',headers});} catch(error) {throw transportError(error,options.signal);}
-  let data;try{data=await response.json();}catch(error){if(options.signal?.aborted||error instanceof TypeError)throw transportError(error,options.signal);throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
-  assertCurrent();
+  // Only explicit pre-dispatch auth refusals can be retried. A transport
+  // failure or an unrelated 401 may already have reached the publisher.
+  const {download,...request}=options;
+  request.headers=headers;
+  let response,data;
+  for(let attempt=0;attempt<2;attempt++){
+    try {response=await fetch(path,{...request,credentials:publicRead?'omit':'same-origin'});} catch(error) {throw transportError(error,options.signal);}
+    if(download&&response.ok){
+      let file;
+      try {file=await response.blob();} catch(error) {throw transportError(error,options.signal);}
+      assertCurrent();
+      return file;
+    }
+    try{data=await response.json();}catch(error){if(options.signal?.aborted||error instanceof TypeError)throw transportError(error,options.signal);throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
+    assertCurrent();
+    if(attempt || response.status!==401 || !auth.Authorization || headers.Authorization!==auth.Authorization ||
+       !['AUTH_SESSION_REFRESH_REQUIRED','AUTH_REQUIRED'].includes(data?.error?.code))break;
+    const upload=/^\/api\/(?:publish-drafts|uploads|builds|imports|ai|agent\/handoffs)(?:[/?]|$)/.test(path)
+      || (path==='/api/work-inbox' && request.body instanceof FormData)
+      || (request.method==='POST' && /^\/api\/works(?:\/[^/]+\/versions)?$/.test(path));
+    if(!upload && (options.method||'GET')!=='GET')break;
+    options.signal?.throwIfAborted();
+    const fresh=await authHeaders(expectedUserId,auth);
+    assertCurrent();
+    options.signal?.throwIfAborted();
+    request.headers={...headers,Authorization:fresh.Authorization};
+  }
   if(path==='/api/me'&&response.ok){assertAuthAccount(data.user?.id);if(data.user)data.user.canOperate=Boolean(data.canOperate);}
   if(!response.ok){const error=new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);for(const field of ['current','existingWork','existingVersion'])if(data.error?.[field])error[field]=data.error[field];throw error;}
   return data;
@@ -141,11 +165,7 @@ async function api(path, options={}) {
 // 交给 Agent: the work and its cover come back as files, asked for as this account like every other request.
 // A refusal is JSON, as from api().
 async function agentDownload(path){
-  const owner=draftOwner,headers={...await authHeaders(owner)};if(owner)headers['X-Funtrack-Expected-User']=owner;
-  let response;try{response=await fetch(path,{headers,credentials:'same-origin',cache:'no-store'});}catch(error){throw transportError(error);}
-  if(response.ok){try{return await response.blob();}catch(error){throw transportError(error);}}
-  let data;try{data=await response.json();}catch{throw new ApiError("服务暂时不可用，请稍后重试。",response.status,'BAD_RESPONSE');}
-  throw new ApiError(data.error?.message||"暂时无法完成，请重试。",response.status,data.error?.code);
+  return api(path,{download:true,cache:'no-store'});
 }
 const notificationCenter=createNotificationCenter({header:$('#notification-entry'),api,esc,notify,onSessionChanged:()=>{me=null;authChecked=false;identity();}});
 const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner});
