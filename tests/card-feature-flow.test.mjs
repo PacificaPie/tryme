@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fixture, OWNER, OTHER, handleAPI } from './helpers/router-fixture.mjs';
 import { CARD_TEMPLATES } from '../public/card-templates.js';
 import { planCardAddition, hasCardDraft } from '../public/card-addition.js';
-import { renderCardDraftStart } from '../public/card-draft-flow.js';
+import { additionBack, renderCardDraftStart } from '../public/card-draft-flow.js';
 import { withCardIdentity, cardPreviewFingerprint } from '../public/card-identity.js';
 import { prepareCardPreview, previewReferences } from '../public/versioning-state.js';
 
@@ -127,7 +127,7 @@ test('source choices explain the result, distinguish duplicate and full cards an
   const works = Array.from({length:31}, (_,i) => ({
     id:'work-demo-'+i, authorId:OWNER, name:'Demo '+i, coverUrl:i===1?'https://external.invalid/private':'/media/cover-'+i
   }));
-  for (const [n,index,expected] of [[17,17,'把这件作品加入原来的名片'],[17,2,'已在名片中'],[30,30,'已满 30 件'],[30,29,'已在名片中']]) {
+  for (const [n,index,expected] of [[17,17,'保留原有作品，再加上这一件'],[17,2,'已在名片中'],[30,30,'名片已满（30 件）'],[30,29,'已在名片中']]) {
     const card={id:randomUUID(),authorId:OWNER,template:'city',works:works.slice(0,n)};
     let markup;
     await renderCardDraftStart({params:new URLSearchParams({addWork:works[index].id})}, {
@@ -141,7 +141,7 @@ test('source choices explain the result, distinguish duplicate and full cards an
     if(index<n || n===30){
       assert.doesNotMatch(markup,/data-add-source="card"/);
       assert.match(markup,/查看当前名片/);
-      assert(markup.includes('#/cards/'+card.id+(index<n?'?focusWork='+works[index].id:'' )+'"'));
+      assert(markup.includes('#/cards/'+card.id+(index<n?'?focusWork='+works[index].id+'&':'?')+'sourceWork='+works[index].id+'&from=works"'));
     }else assert.match(markup,/data-add-source="card"/);
     assert.match(markup,/src="\/media\/cover-0"/);
     assert.doesNotMatch(markup,/external.invalid|replace-draft|data-add-source="draft"|31 件/);
@@ -156,9 +156,22 @@ test('unavailable saved works offer archive recovery instead of dropping pinned 
     api:async()=>({card}),readMine:async()=>[active],owner:OWNER,current:()=>true,esc:String,
     render:value=>{html=value;return false;},commit:()=>assert.fail('must not overwrite the selection')
   });
-  assert.match(html,/原名片有 1 件作品不可用/);
+  assert.match(html,/当前名片有 1 件作品不可用/);
   assert.match(html,/#\/studio\/works\?state=archived/);
   assert.match(html,/查看当前名片/);
   assert.doesNotMatch(html,/data-add-source="card"/);
   assert.match(html,/data-add-source="new"/);
+});
+
+test('card choice only returns to a named origin and keeps it on the preview round trip',()=>{
+  const work='work-12345678';
+  for(const query of ['', 'from=works','from=https://example.org','from=published&from=works']){
+    assert.deepEqual(additionBack(work,new URLSearchParams(query)),{href:'#/studio/works',label:'返回我的作品'});
+  }
+  const origin=new URLSearchParams('from=published');
+  assert.equal(additionBack('../bad',origin).href,'#/studio/works');
+  const choice=additionBack(work,origin,true);
+  assert.equal(choice.label,'返回名片选择');
+  const params=new URLSearchParams(choice.href.split('?')[1]);
+  assert.deepEqual(additionBack(params.get('addWork'),params),{href:'#/published/'+work,label:'返回发布完成页'});
 });
