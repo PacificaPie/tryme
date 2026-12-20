@@ -2,7 +2,7 @@ import { registerMessages } from './i18n.js';
 
 registerMessages({
   '归档作品': 'Archive work', '恢复作品': 'Restore work', '已归档': 'Archived',
-  '已归档作品': 'Archived works', '查看归档作品': 'View archived works',
+  '已归档作品': 'Archived works', '件已归档作品': 'archived works', '查看归档作品': 'View archived works',
   '归档': 'Archive', '归档中…': 'Archiving…', '恢复中…': 'Restoring…',
   '已移至归档': 'Moved to archive', '已恢复作品，仍从 Feed 隐藏': 'Work restored. It remains hidden from Feed.',
   '作品将移出“我的作品”和 Feed。原链接、版本、名片与历史数据保留，之后可在归档中恢复。': 'This work will move out of My works and Feed. Existing links, versions, cards and historical data stay available. You can restore it from the archive.',

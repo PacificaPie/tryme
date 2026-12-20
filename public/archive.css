@@ -20,7 +20,8 @@
 .work-row-more button:hover{background:var(--surface-hover);color:var(--text)}
 .archive-note{font-size:12px;line-height:1.75;color:var(--text-secondary);margin:0 0 22px}
 .work-archived{color:var(--text-secondary);font-size:11px;white-space:nowrap}
-.work-row[data-archived=true] .cover{opacity:.85}
+.work-row[data-archived=true] .cover{opacity:.85;scroll-margin-top:88px}
+.work-row[data-archived=true] .cover:focus-visible{opacity:1;outline:3px solid var(--focus);outline-offset:3px}
 .work-row.archive-highlight{border-radius:10px;outline:2px solid var(--focus);outline-offset:5px}
 .work-row-more .archive-menu-separator{display:block;height:1px;background:var(--line);margin:5px 0}
 .archive-dialog .error:empty{display:none}
@@ -28,4 +29,14 @@
 .archive-dialog>p:not(.error){line-height:1.8}
 .archive-guard{padding:26px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .archive-guard p{color:var(--text-secondary);font-size:13px;line-height:1.8;margin:12px 0 22px}
-@media(max-width:600px){.works-page-actions{gap:4px}.works-page-actions .button{font-size:12px}.work-row[data-archived=true] .row-actions{flex-wrap:wrap;gap:8px}.archive-note{font-size:11px}.archive-dialog .form-footer{flex-wrap:wrap}.archive-guard{padding:20px}}
+@media(max-width:600px){.work-row[data-archived=true] .row-actions{flex-wrap:wrap;gap:8px}.archive-note{font-size:11px}.archive-dialog .form-footer{flex-wrap:wrap}.archive-guard{padding:20px}}
+
+/* The local layers cover the edge shadows once the first/last action is in view. */
+.work-row-more>.action-menu-panel{
+  background:
+    linear-gradient(var(--surface-raised),var(--surface-raised)) top/100% 14px no-repeat local,
+    linear-gradient(var(--surface-raised),var(--surface-raised)) bottom/100% 14px no-repeat local,
+    linear-gradient(to bottom,rgba(0,0,0,.34),transparent) top/100% 12px no-repeat scroll,
+    linear-gradient(to top,rgba(0,0,0,.34),transparent) bottom/100% 12px no-repeat scroll var(--surface-raised);
+}
+.work-row-more>.action-menu-panel>:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
