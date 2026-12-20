@@ -32,7 +32,7 @@ import { t, getLocale, setLocale, registerMessages } from './i18n.js';
 import { createGalleryBridge } from './gallery/embed.js';
 import { createSaveSync } from './game-saves.js';
 import { publicCardPath, legacyPublicCardPath } from './public-card-links.js';
-import {discoveryPath,discoveryState,changeVisibility,renderDiscoverySettings,disposePublicationControls,hasPendingPublicationControl,publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
+import {discoveryState,disposePublicationControls,hasPendingPublicationControl,publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
 import './site.messages.js';
 import { changeArchive, isArchived, archivedWorksPath } from './archive-controls.js';
 import { emptyState, pageSkeleton, loadingMark } from './empty-state.js';
@@ -78,7 +78,7 @@ async function loadRouteTools(path){
       [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
     }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
     else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
-    else if(/^\/studio\/works\/[^/]+\/edit$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
+    else if(/^\/studio\/works\/[^/]+\/(edit|discovery)$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
     else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(path))({renderVersioning,disposeVersioning,hasPendingVersionMutation}=await import('./versioning.js'));
   }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
 }
@@ -433,8 +433,7 @@ async function renderRoute(options={}){
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
     else if(r.path==='/publish')renderPublish(number,r);
     else if(r.path.startsWith('/published/'))await renderPublished(r,number);
-    else if(/^\/studio\/works\/[^/]+\/discovery$/.test(r.path))await renderDiscoverySettings(r,publicationHelpers(number));
-    else if(/^\/studio\/works\/[^/]+\/edit$/.test(r.path))await renderWorkEdit(r,{api,esc,owner:me.id,fileStore,signinURL,notify,go,isCurrent:()=>number===routeNumber,render:html=>applyHTML(html,number),onChanged:()=>clearDiscovery()});
+    else if(/^\/studio\/works\/[^/]+\/(edit|discovery)$/.test(r.path))await renderWorkEdit(r,{...publicationHelpers(number),fileStore,signinURL,go});
     else if(/^\/studio\/works\/[^/]+\/(update|versions)(\/[^/]+)?$/.test(r.path))await renderVersioning(r,{api,esc,owner:me.id,fileStore,signinURL,notify,go,workImage,startGame,isPlaying:()=>Boolean(activeSession),isCurrent:()=>number===routeNumber,render:html=>applyHTML(html,number),onChanged:()=>clearDiscovery()});
     else if(r.path==='/studio'||r.path==='/studio/works')await renderMyWorks(r,number);
     else if(r.path==='/studio/data')await renderData(r,number);
@@ -690,12 +689,11 @@ async function renderMyWorks(r,number){
     const d=discoveryState(w),id=encodeURIComponent(w.id),archivedWork=isArchived(w);
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
-      : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}<a href="#${discoveryPath(w.id)}">${t('展示设置')}</a>${d.canHide?`<button type="button" data-discovery-visibility="hide" data-work-id="${esc(w.id)}">${t('从 Feed 隐藏')}</button>`:d.canRestore?`<button type="button" data-discovery-visibility="restore" data-work-id="${esc(w.id)}">${t('恢复到 Feed')}</button>`:''}`;
+      : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
     return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   }).join('');
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
   if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${!archived?publishResumeMarkup(publishDraft,publishFile):''}${rows||none}`,'works'),number))return;
-  $$('[data-discovery-visibility]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeVisibility(work,button.dataset.discoveryVisibility,publicationHelpers(number));});
   $$('[data-work-archive]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeArchive(work,button.dataset.workArchive,publicationHelpers(number));});
   $$('[data-purge-work]').forEach(button=>button.onclick=()=>confirmPurge(works.find(w=>w.id===button.dataset.purgeWork),publicationHelpers(number)));
   const focusId=r.params.get('work'),focused=focusId&&$('[data-work-row-id="'+CSS.escape(focusId)+'"]');
@@ -787,7 +785,7 @@ function renderPublish(number,r){
       <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required${d.autoDesc&&d.desc===d.autoDesc?` class="${SUGGESTED_CLASS}"`:''}>${esc(d.desc)}</textarea><p id="publish-desc-status" class="publish-desc-status" role="status" aria-live="polite"></p></div>
-      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在展示设置中修改。')}</small></div>
+      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在“编辑作品信息”中修改。')}</small></div>
       <div id="agent-pending" hidden></div>
       <fieldset id="publish-via" class="field publish-via" hidden><legend>${t('上传方式')}</legend><div class="segmented">${[['self',t('自己上传')],['agent',t('交给 Agent')]].map(([value,label])=>`<label><input type="radio" name="via" value="${value}">${label}</label>`).join('')}</div></fieldset>
       <section id="agent-panel" tabindex="-1" hidden></section>

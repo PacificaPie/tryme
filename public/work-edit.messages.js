@@ -1,6 +1,8 @@
 import { registerMessages } from './i18n.js';
 registerMessages({
   '编辑作品信息': 'Edit work details',
+  '作品类型已保存，其他修改尚未确认。':'Work type saved. Other changes are not yet confirmed.',
+  '公开展示中':'Publicly listed','已隐藏，仍可通过链接访问':'Hidden from listings. Direct links still work.',
   '保存修改': 'Save changes',
   '正在保存…': 'Saving…',
   '重试保存': 'Retry save',
@@ -9,7 +11,7 @@ registerMessages({
   '未保存': 'Unsaved changes',
   '作品信息已保存': 'Work details saved',
   '作品信息已保存；线上后来又有更新': 'Work details saved; the live work has since changed',
-  '保留草稿并返回': 'Keep draft and return',
+  '返回': 'Back', '保留修改并返回': 'Keep changes and go back',
   '← 返回作品': '← Back to work',
   '封面预览': 'Cover preview',
   '暂无封面': 'No cover',

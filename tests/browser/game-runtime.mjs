@@ -77,7 +77,7 @@ try{
  await writeFile(folder+'/version.txt','v2');await page.locator('[data-runtime-folder]').setInputFiles(folder);
  for(const box of await page.locator('input[data-kind=connect],input[data-kind=script]').all())await box.check();
  await page.locator('[data-runtime-pack]').click();await page.waitForFunction(()=>document.querySelector('[data-runtime-status]').textContent.includes('Files are ready'));
- await page.locator('.version-secondary summary').click();await page.locator('#version-preview').click();await game();await page.locator('dialog button').click();
+ await page.locator('#version-preview').click();await game();await page.locator('dialog button').click();
  await page.locator('#version-notes').fill('Connected version 2');blockVersion=new Promise(resolve=>releaseVersion=resolve);await page.locator('#version-submit').click();assert(await page.locator('[data-runtime-folder]').isDisabled());assert(await page.locator('[data-runtime-pack]').isDisabled());assert(await page.locator('[data-runtime-preview]').isDisabled());releaseVersion();await page.waitForURL(/\/versions$/);
  assert.equal((await f.get(work.id)).work.revision,2);await page.goto(env.APP_ORIGIN+'/site.html#/work/'+work.id);await page.locator('[data-action=start-game]').first().click();playing=await game();assert.equal(await playing.evaluate(()=>results.initial),'level-7');
  // Native host-only cookies cannot survive an account switch into the new origin.

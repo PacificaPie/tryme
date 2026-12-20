@@ -61,13 +61,13 @@ export function changeArchive(work, action, h) {
   const label = action === 'archive' ? '归档作品' : '恢复作品';
   dialog.innerHTML = `<h2>${t(label)}</h2><p class="share-item-title">${h.esc(work.name)}</p><p>${t(action === 'archive'
     ? '作品将移出“我的作品”和 Feed。原链接、版本、名片与历史数据保留，之后可在归档中恢复。'
-    : '作品将回到“我的作品”，仍从 Feed 隐藏。需要公开时，可再选择“恢复到 Feed”。')}</p><p class="archive-request-status" role="status" hidden></p><p class="error" role="alert"></p><div class="form-footer"><button type="button" class="button primary" data-archive-confirm>${t(label)}</button><button type="button" class="button quiet" data-archive-refresh hidden>${t('刷新状态')}</button><button type="button" class="button quiet" data-archive-back>${t('返回')}</button></div>`;
+    : '恢复后，作品会回到“我的作品”。如需重新展示，请在“编辑作品信息”中开启“公开展示”。')}</p><p class="archive-request-status" role="status" hidden></p><p class="error" role="alert"></p><div class="form-footer"><button type="button" class="button primary" data-archive-confirm>${t(label)}</button><button type="button" class="button quiet" data-archive-refresh hidden>${t('刷新状态')}</button><button type="button" class="button quiet" data-archive-back>${t('取消')}</button></div>`;
   const button = dialog.querySelector('[data-archive-confirm]'), back = dialog.querySelector('[data-archive-back]'), refresh = dialog.querySelector('[data-archive-refresh]'), error = dialog.querySelector('.error'), status = dialog.querySelector('.archive-request-status');
   const request = createArchiveRequest(work, action, h.api, state => {
     if (!dialog.isConnected) return;
     button.disabled = state.pending;
     button.textContent = t(state.pending ? action === 'archive' ? '归档中…' : '恢复中…' : state.needsRefresh ? '刷新状态' : state.uncertain ? '重试确认' : label);
-    back.textContent = t(state.pending ? '关闭窗口' : '返回');
+    back.textContent = t(state.pending ? '关闭窗口' : '取消');
     status.hidden = !state.pending; status.textContent = state.pending ? t('已提交；关闭窗口不会撤回操作。') : '';
     refresh.hidden = !state.error || state.needsRefresh;
     error.textContent = state.error ? t(state.needsRefresh ? '作品状态已变化，请刷新后再操作。' : state.uncertain ? '操作结果尚未确认，请刷新状态或重试。' : state.error.message) : '';

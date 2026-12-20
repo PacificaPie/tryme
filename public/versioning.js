@@ -1,7 +1,8 @@
+import {safeCover} from './work-tiles.js';
 import {isRuntimeFile,previewRuntime,runtimeUploadMarkup,mountRuntimeUpload} from './runtime-upload.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import {t,getLocale} from './i18n.js';
-import {publicationFailureMessage,publicationFailureActions,discoveryState,discoveryPath} from './publication-controls.js';
+import {publicationFailureMessage,publicationFailureActions} from './publication-controls.js';
 import './creator-module.messages.js';
 import { isArchived, archiveGuardMarkup, archivedWorkPath } from './archive-controls.js';
 import {newVersionDraft,editVersionDraft,rebaseVersionDraft,versionWork,localPreviewHTML} from './versioning-state.js';
@@ -41,12 +42,19 @@ function drawError(view,message){if(visible(view)){const el=q('#version-error');
 function successMessage(result){const later=result.current.versionId!==result.operation.toVersionId;if(result.operation.changed===false)return later?t('本次操作未切换版本；线上后来已有变化'):t('{version} 已是当前版本',{version:result.version.version});const message=t(result.operation.action==='publish'?'已发布 {version}':'已切换到 {version}',{version:result.version.version});return message+(later?t('；线上版本后来已有变化'):'');}
 function complete(view,result){const message=successMessage(result);flashes.set(view.ctx.storage,message);view.h.onChanged();if(!view.h.isPlaying?.()&&(visible(view)||active?.ctx===view.ctx&&visible(active)))view.h.go(historyPath(view.ctx.id));else view.h.notify(message);}
 
+function hasVersionInput(ctx){
+  const d=ctx.draft;
+  return Boolean(ctx.file||ctx.cover||ctx.importPending||d.releaseNotes||d.githubURL||d.build||d.githubImport||d.githubRequest||d.source!=='html'||d.attempted);
+}
 async function context(h,id,work){
   const storage=storeKey(h.owner,id);let ctx=contexts.get(storage);
   if(!ctx){ctx={id,owner:h.owner,storage,h,work,draft:read(storage)||newVersionDraft(work,uuid()),file:null,cover:null,pending:false,importPending:false,importRevision:0,error:'',conflict:null};contexts.set(storage,ctx);ctx.loading=Promise.all([fileOp(ctx,'get','game'),fileOp(ctx,'get','cover')]).then(([file,cover])=>{ctx.file=file;ctx.cover=cover;});}
   await ctx.loading;
   ctx.h=h;ctx.work=work;ctx.archived=isArchived(work);
-  if(ctx.draft.expectedRevision!==work.revision&&!ctx.draft.attempted)ctx.conflict={versionId:work.versionId,revision:work.revision};
+  if(ctx.draft.expectedRevision!==work.revision&&!ctx.draft.attempted){
+    if(hasVersionInput(ctx))ctx.conflict={versionId:work.versionId,revision:work.revision};
+    else {ctx.draft=newVersionDraft(work,uuid());ctx.conflict=null;}
+  }
   save(ctx);return ctx;
 }
 function updateState(view){
@@ -70,7 +78,7 @@ function updateState(view){
   const conflict=ctx.conflict||(!d.attempted&&d.expectedRevision!==ctx.work.revision?{revision:ctx.work.revision}:null);
   q('#version-conflict').hidden=!conflict;q('#version-rebase').disabled=busy;
   q('#version-baseline').textContent=t('基于 {version}',{version:d.baseVersion});
-  const submit=q('#version-submit');submit.disabled=busy||ctx.archived||ctx.importPending||!ready(ctx)||Boolean(conflict);submit.textContent=t(busy?'正在发布…':d.attempted?'确认上次发布结果':'发布新版本');submit.classList.toggle('primary',d.source!=='github'||ready(ctx));
+  const submit=q('#version-submit');submit.disabled=busy||ctx.archived||ctx.importPending||!ready(ctx)||Boolean(conflict);submit.textContent=t(busy?'正在发布…':d.attempted?'确认上次发布结果':'发布更新');submit.classList.toggle('primary',d.source!=='github'||ready(ctx));
   q('#version-error').textContent=t(ctx.error||(d.source==='github'&&build?.status==='failed'?importErrorText(build):''));
   const recovery=q('#version-recovery');if(recovery){recovery.innerHTML=ctx.publicationFailure&&ctx.error===publicationFailureMessage(ctx.publicationFailure)?publicationFailureActions(ctx.publicationFailure,{esc:view.h.esc,workId:ctx.id}):'';recovery.hidden=!recovery.innerHTML;}
 }
@@ -123,7 +131,25 @@ async function rebase(view){
 }
 async function mountUpdate(view,work){
   const {h}=view,ctx=view.ctx=await context(h,work.id,work);if(!visible(view))return;const d=ctx.draft,e=h.esc;
-  h.render(`<div class="page narrow version-page"><a class="back" href="#${historyPath(work.id)}">← ${t('版本历史')}</a><div class="page-head"><div><h1>${e(t('更新 {name}',{name:work.name}))}</h1><p id="version-baseline"></p></div></div><form id="version-update-form" class="form"><fieldset class="field source-picker"><legend>${t('新版本文件')}</legend><div class="segmented">${[['html','本地 HTML'],['github','GitHub']].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${t(label)}</label>`).join('')}</div></fieldset><div id="version-import-availability" class="import-availability" aria-live="polite"></div><div class="field" id="version-html-field"><input id="version-file" aria-label="${t('新版本 HTML 文件')}" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><p id="version-file-name" class="file-selected"></p></div><div class="field" id="version-github-field"><div class="github-input"><input id="version-github-url" name="githubURL" type="url" aria-label="${t('GitHub 链接')}" placeholder="https://github.com/owner/repository" value="${e(d.githubURL)}"><button class="button" id="version-import" type="button">${t('导入并构建')}</button></div><p id="version-source-status" role="status"></p><section id="version-build-panel" class="build-panel" hidden><progress id="version-build-progress" max="5" aria-label="${t('构建进度')}"></progress><button id="version-build-cancel" type="button" class="button quiet small">${t('取消构建')}</button><details class="build-details"><summary>${t('构建记录')}</summary><p id="version-build-source"></p><pre id="version-build-logs"></pre></details></section></div><details id="version-runtime-tools" hidden><summary>${t('联网作品')}</summary>${runtimeUploadMarkup()}</details><p id="version-size-notice" class="tiny muted" role="status" hidden></p><div class="field"><label for="version-notes">${t('更新说明')}</label><textarea id="version-notes" name="releaseNotes" maxlength="1000" required>${e(d.releaseNotes)}</textarea></div><details class="version-options"><summary>${t('封面')}</summary><div class="cover-picker"><input id="version-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('替换封面')}"><small>${t(COVER_UPLOAD_HINT)}</small><span id="version-cover-name"></span><button type="button" class="button quiet small" id="version-cover-reset">${t('沿用当前封面')}</button></div></details><section class="version-conflict" id="version-conflict" hidden><p>${t('线上版本已变化，你选择的文件和说明已保留。')}</p><button type="button" class="button small" id="version-rebase">${t('按当前版本继续')}</button></section><p id="version-error" class="error" role="alert"></p><div id="version-recovery" class="publication-recovery" hidden></div><div class="form-footer"><button id="version-submit" class="button primary" type="submit">${t('发布新版本')}</button><details class="version-secondary"><summary>${t('更多')}</summary><button id="version-preview" class="button quiet" type="button">${t('预览试玩')}</button><a class="button quiet" href="#${historyPath(work.id)}">${t('保存草稿并返回')}</a></details></div></form></div>`);
+  const back=view.fromHistory?historyPath(work.id):'/studio/works';
+  h.render(`<div class="page narrow version-page version-editor">
+    <a class="back" href="#${back}">← ${t(view.fromHistory?'版本历史':'我的作品')}</a>
+    <div class="page-head"><div><h1>${t('更新版本')}</h1><p>${e(work.name)} · <span id="version-baseline"></span></p></div></div>
+    <form id="version-update-form" class="form">
+      <fieldset class="field source-picker"><legend>${t('新版本文件')}</legend><div class="segmented">${[['html','本地 HTML'],['github','GitHub']].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${releaseIcon(value)}${t(label)}</label>`).join('')}</div></fieldset>
+      <div id="version-import-availability" class="import-availability" aria-live="polite"></div>
+      <div class="field" id="version-html-field"><label class="studio-file version-picker"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span class="file-prompt">${t('选择 HTML 文件')}</span>
+      <span id="version-file-name" aria-live="polite"></span>
+      <small data-upload-size-hint>${uploadSizeHint()}</small>
+      <input id="version-file" aria-label="${t('新版本 HTML 文件')}" type="file" accept=".html,.htm,text/html"></label></div>
+      <div class="field" id="version-github-field"><div class="github-input"><input id="version-github-url" name="githubURL" type="url" aria-label="${t('GitHub 链接')}" placeholder="https://github.com/owner/repository" value="${e(d.githubURL)}"><button class="button" id="version-import" type="button">${t('导入并构建')}</button></div><p id="version-source-status" role="status"></p><section id="version-build-panel" class="build-panel" hidden><progress id="version-build-progress" max="5" aria-label="${t('构建进度')}"></progress><button id="version-build-cancel" type="button" class="button quiet small">${t('取消构建')}</button><details class="build-details"><summary>${t('构建记录')}</summary><p id="version-build-source"></p><pre id="version-build-logs"></pre></details></section></div>
+      <details id="version-runtime-tools" hidden><summary>${t('联网作品')}</summary>${runtimeUploadMarkup()}</details>
+      <p id="version-size-notice" class="tiny muted" role="status" hidden></p>
+      <div class="field"><label for="version-notes">${t('更新说明')}</label><textarea id="version-notes" name="releaseNotes" maxlength="1000" required>${e(d.releaseNotes)}</textarea></div>
+      <details class="version-options"><summary>${releaseIcon('image')}${t('封面')}<span id="version-cover-name"></span>${releaseIcon('down')}</summary><div class="cover-picker"><label class="studio-file"><span>${t('替换封面')}</span><input id="version-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('替换封面')}"></label><small>${t(COVER_UPLOAD_HINT)}</small><button type="button" class="button quiet small" id="version-cover-reset">${t('沿用当前封面')}</button></div></details>
+      <section class="version-conflict" id="version-conflict" hidden><p>${t('线上版本已变化，你选择的文件和说明已保留。')}</p><button type="button" class="button small" id="version-rebase">${t('按当前版本继续')}</button></section>
+      <p id="version-error" class="error" role="alert"></p><div id="version-recovery" class="publication-recovery" hidden></div>
+      <div class="form-footer"><button id="version-submit" class="button primary" type="submit">${t('发布更新')}</button><button id="version-preview" class="button" type="button">${releaseIcon('play')}${t('预览试玩')}</button></div></form></div>`);
   view.runtimeUpload=mountRuntimeUpload(q('#runtime-field'),{api:view.h.api,getFile:()=>ctx.file,isBusy:()=>ctx.pending||ctx.importPending,onAvailable:enabled=>{if(visible(view))q('#version-runtime-tools').hidden=!enabled;},onPrepared:async file=>{ctx.file=file;ctx.draft.source='html';ctx.draft.githubImport=null;invalidate(ctx);q('input[name=source][value=html]').checked=true;updateState(view);await fileOp(ctx,'put','game',file);},onInvalidate:()=>{ctx.file=null;invalidate(ctx);updateState(view);void fileOp(ctx,'delete','game');}});
   const form=q('#version-update-form');view.h.api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);if(visible(view)){const hint=q('[data-upload-size-hint]',form);if(hint)hint.textContent=uploadSizeHint();updateState(view);}}).catch(()=>{});form.addEventListener('input',event=>{const field=event.target.name;if(!['source','githubURL','releaseNotes'].includes(field)||ctx.pending)return;if(field!=='releaseNotes'){view.runtimeUpload?.invalidatePending();ctx.importRevision++;ctx.importPending=false;view.pollRevision++;clearTimeout(view.timer);}ctx.draft=editVersionDraft(ctx.draft,{[field]:event.target.value},uuid());ctx.error='';save(ctx);updateState(view);if(field==='source'){pollBuild(view);if(event.target.value==='github')view.availability?.refresh();}});
   q('#version-file').addEventListener('change',async event=>{const file=event.target.files[0];if(!file||ctx.pending)return;view.runtimeUpload?.invalidatePending();const error=htmlFileError(file);if(error){ctx.error=error;event.target.value='';updateState(view);return;}ctx.file=file;ctx.draft.githubImport=null;invalidate(ctx);updateState(view);await fileOp(ctx,'put','game',file);});
@@ -137,36 +163,95 @@ async function mountUpdate(view,work){
 }
 
 async function activateVersion(view,attempt){
-  if(view.activating)return;view.activating=true;write(view.ctx.storage+':activate',attempt);const dialog=q('#version-activate-dialog'),button=q('#activate-confirm');if(button){button.disabled=true;button.textContent=t('正在切换…');}
+  if(view.activating)return;view.activating=true;q('#activate-back').disabled=true;write(view.ctx.storage+':activate',attempt);const dialog=q('#version-activate-dialog'),button=q('#activate-confirm');if(button){button.disabled=true;button.textContent=t('正在切换…');}
   try{const result=await view.h.api('/api/works/'+encodeURIComponent(view.ctx.id)+'/activate',{method:'POST',headers:{'Idempotency-Key':attempt.key},body:{versionId:attempt.versionId,expectedRevision:attempt.expectedRevision}});remove(view.ctx.storage+':activate');if(dialog?.isConnected)dialog.close();complete(view,result);}
   catch(error){if(!visible(view))return;const message=q('#activate-error')||q('#version-error');if(message){message.textContent=t(error.message);if(error.status===401)message.innerHTML=view.h.esc(t(error.message))+' <a href="'+view.h.esc(view.h.signinURL())+'" target="_top">'+t('重新登录')+'</a>';}
     if(error.code==='WORK_ARCHIVED'){remove(view.ctx.storage+':activate');if(message)message.textContent=t('这件作品已归档，请先恢复再继续。');if(button){button.textContent=t('前往归档恢复');button.disabled=false;button.onclick=()=>{q('#version-activate-dialog')?.close();view.h.go(archivedWorkPath(view.ctx.id));};}}
     else if(error.code==='VERSION_CONFLICT'){remove(view.ctx.storage+':activate');if(button){button.textContent=t('查看当前版本');button.disabled=false;button.onclick=()=>{q('#version-activate-dialog')?.close();view.h.go(historyPath(view.ctx.id));};}}
     else if(button){button.disabled=false;button.textContent=t('重试切换');}
-  }finally{view.activating=false;}
+  }finally{view.activating=false;if(dialog?.isConnected)q('#activate-back').disabled=false;}
 }
 function confirmActivate(view,version){
   if(view.activating)return;
   if(isArchived(view.data?.work)){view.h.notify(t('这件作品已归档，请先恢复再继续。'));return;}
   const {h,ctx}=view,old=q('#version-activate-dialog');if(old)old.remove();const previous=read(ctx.storage+':activate'),attempt=previous?.versionId===version.id?previous:{key:uuid(),versionId:version.id,expectedRevision:view.data.revision,fromLabel:view.data.work.version,toLabel:version.version};
-  const dialog=document.createElement('dialog');dialog.id='version-activate-dialog';dialog.className='share-dialog';dialog.innerHTML=`<h2>${h.esc(attempt.fromLabel)} → ${h.esc(attempt.toLabel)}</h2><p>${h.esc(t('将普通作品链接切换到 {version}。',{version:attempt.toLabel}))}</p><p id="activate-error" class="error" role="alert"></p><div class="form-footer"><button id="activate-confirm" class="button primary" type="button">${h.esc(t('切换到 {version}',{version:attempt.toLabel}))}</button><button id="activate-back" class="button quiet" type="button">${t('返回')}</button></div>`;document.body.appendChild(dialog);q('#activate-confirm').onclick=()=>activateVersion(view,attempt);q('#activate-back').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();q('#activate-back').focus();
+  const dialog=document.createElement('dialog');dialog.id='version-activate-dialog';dialog.className='studio-confirm';
+  dialog.innerHTML=`<div class="confirm-copy">
+    <h2 id="activate-title">${h.esc(t('启用 {version}？',{version:attempt.toLabel}))}</h2>
+    <div class="version-transition">
+      <span>${t('当前版本')}<strong>${h.esc(attempt.fromLabel)}</strong></span>
+      ${releaseIcon('arrow')}
+      <span>${t('将启用')}<strong>${h.esc(attempt.toLabel)}</strong></span>
+    </div>
+    <div id="activate-description"><p>${h.esc(t('切换后，访客打开作品链接时会看到 {version}。',{version:attempt.toLabel}))}</p><p>${t('原版本会保留，之后可以切换回来。')}</p></div>
+    <p id="activate-error" class="error" role="alert"></p></div>
+    <div class="confirm-actions"><button id="activate-back" class="button" type="button" autofocus>${t('取消')}</button>
+    <button id="activate-confirm" class="button primary" type="button">${h.esc(t('启用 {version}',{version:attempt.toLabel}))}</button></div>`;
+  dialog.setAttribute('aria-labelledby','activate-title');
+  dialog.setAttribute('aria-describedby','activate-description');
+  dialog.addEventListener('cancel',event=>{if(view.activating)event.preventDefault();});
+  document.body.appendChild(dialog);q('#activate-confirm').onclick=()=>activateVersion(view,attempt);q('#activate-back').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();q('#activate-back').focus();
 }
+function releaseIcon(name){
+  const shapes={
+    html:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    github:'<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8m12-7q0 5-6 5t-6 3"/>',
+    image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m3 18 5-5 4 4 4-6 5 6"/>',
+    down:'<path d="m6 9 6 6 6-6"/>',
+    add:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
+    arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+    done:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    play:'<path d="M7 4.8 19 12 7 19.2Z" fill="currentColor"/>',
+    activate:'<path d="M4 7h16l-4-4m4 14H4l4 4"/>',
+  };
+  return `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${shapes[name]}</svg>`;
+}
+
 async function mountHistory(view,data){
   const {h}=view,e=h.esc;view.data=data;view.ctx={id:data.work.id,owner:h.owner,storage:storeKey(h.owner,data.work.id)};let versions=data.versions,cursor=data.nextCursor,loading=false;const flash=flashes.get(view.ctx.storage);flashes.delete(view.ctx.storage);
-  h.render(`<div class="page narrow version-page"><a class="back" href="#/studio/works">← ${t('我的作品')}</a><div class="page-head"><div><h1>${e(data.work.name)}</h1><p>${t('版本历史')}</p></div>${isArchived(data.work)?`<a class="button" href="#${archivedWorkPath(data.work.id)}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#${updatePath(data.work.id)}">${t('更新版本')}</a>`}</div>${flash?`<p class="version-notice" role="status">${e(flash)}</p>`:''}<p class="version-current">${t('当前线上')} <strong>${e(data.work.version)}</strong></p>${data.work.discovery?`<p class="version-feed-status"><a class="text-link" href="#${discoveryPath(data.work.id)}">${e(t(discoveryState(data.work).label))} · ${t('展示设置')}</a></p>`:''}<div id="version-list"></div><p id="version-error" class="error" role="alert"></p><button id="versions-more" class="comments-more" ${cursor?'':'hidden'}>${t('查看更多')}</button></div>`);
-  const draw=()=>{if(!visible(view))return;q('#version-list').innerHTML=versions.map(v=>`<article class="version-row"><div class="version-row-main"><div class="version-row-heading"><a href="#${historyPath(data.work.id)}/${encodeURIComponent(v.id)}">${e(v.version)}</a>${v.id===data.currentVersionId?`<span class="version-current-label">${t('当前')}</span>`:''}<time>${e(new Date(v.createdAt).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</time></div><p>${e(v.releaseNotes||t('首次发布'))}</p><span class="tiny muted">${v.build?'GitHub · '+e(v.build.commitSha?.slice(0,7)||''):'HTML'}</span></div><details class="version-row-more" data-action-menu><summary aria-label="${e(t('管理 {name}',{name:v.version}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><a href="#${historyPath(data.work.id)}/${encodeURIComponent(v.id)}">${e(t('试玩 {version}',{version:v.version}))}</a>${v.id!==data.currentVersionId&&!isArchived(data.work)?`<button type="button" data-activate="${e(v.id)}">${t('切换到此版本')}</button>`:''}</div></details></article>`).join('');q('#versions-more').hidden=!cursor;};draw();
+  const archived=isArchived(data.work);
+  h.render(`<div class="page narrow version-page version-history">
+    <a class="back" href="#${archived?'/studio/works?state=archived':'/studio/works'}">← ${t(archived?'已归档作品':'我的作品')}</a>
+    <div class="page-head"><div><h1>${t('版本历史')}</h1><div class="history-subhead"><span>${e(data.work.name)}</span>${flash?`<span class="release-feedback" role="status">${releaseIcon('done')}${e(flash)}</span>`:''}</div></div>
+      ${archived?`<a class="button" href="#${archivedWorkPath(data.work.id)}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#${updatePath(data.work.id)}?from=versions">${releaseIcon('add')}${t('更新版本')}</a>`}</div>
+    <div id="version-list"></div><p id="version-error" class="error" role="alert"></p>
+    <button id="versions-more" class="comments-more" ${cursor?'':'hidden'}>${t('查看更多')}</button></div>`);
+  const draw=()=>{
+    if(!visible(view))return;
+    q('#version-list').innerHTML=versions.map(v=>{
+      const current=v.id===data.currentVersionId;
+      const path=historyPath(data.work.id)+'/'+encodeURIComponent(v.id);
+      const cover=safeCover(v.coverUrl);
+      return `<article class="version-row" ${current?'aria-current="true"':''}>
+        <a class="release-thumb" href="#${path}" aria-label="${e(t('试玩 {version}',{version:v.version}))}">
+          ${cover?`<img src="${e(cover)}" loading="lazy" alt="">`:''}
+          <span>${releaseIcon('play')}${t('试玩')}</span>
+        </a>
+        <div class="version-row-main">
+          <a class="version-row-heading" href="#${path}">${e(v.version)}</a>
+          <p>${e(v.releaseNotes||t('首次发布'))}</p>
+          <span class="tiny muted"><time>${e(new Date(v.createdAt).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</time> · ${v.build?'GitHub · '+e(v.build.commitSha?.slice(0,7)||''):'HTML'}</span>
+        </div>
+        ${current?`<span class="version-current-label">${releaseIcon('done')}${t(getLocale().startsWith('en')?'当前':'当前版本')}</span>`
+          :archived?'':`<button type="button" class="button release-enable" data-activate="${e(v.id)}" aria-label="${e(t('启用 {version}',{version:v.version}))}">${releaseIcon('activate')}${t('启用')}</button>`}
+      </article>`;
+    }).join('')+(!archived&&versions.length===1&&!cursor?`<p class="muted tiny">${t('发布新版本后，可以在这里切换回旧版本。')}</p>`:'');
+    q('#versions-more').hidden=!cursor;
+  };
+  draw();
+  if(flash)q('.version-row[aria-current] .release-thumb')?.focus({preventScroll:true});
   q('#version-list').addEventListener('click',event=>{const button=event.target.closest('[data-activate]');if(button){const version=versions.find(v=>v.id===button.dataset.activate);if(version)confirmActivate(view,version);}});
   q('#versions-more').addEventListener('click',async()=>{if(loading||!cursor)return;loading=true;q('#versions-more').disabled=true;try{const result=await h.api('/api/works/'+encodeURIComponent(data.work.id)+'/versions?cursor='+encodeURIComponent(cursor));if(!visible(view))return;const ids=new Set(versions.map(v=>v.id));versions.push(...result.versions.filter(v=>!ids.has(v.id)));cursor=result.nextCursor;draw();}catch(error){drawError(view,error.message);}finally{loading=false;if(visible(view))q('#versions-more').disabled=false;}});
   const uncertain=read(view.ctx.storage+':activate');if(uncertain&&!isArchived(data.work)){const error=q('#version-error');error.textContent=t('上次切换的结果尚未确认。');const button=document.createElement('button');button.className='button small';button.textContent=t('确认切换结果');button.onclick=()=>confirmActivate(view,{id:uncertain.versionId,version:uncertain.toLabel});error.after(button);}
 }
 async function mountHistorical(view,data){
   const {h}=view,work=versionWork(data.work,data.version),e=h.esc,path=historyPath(work.id);view.ctx={id:work.id,owner:h.owner,storage:storeKey(h.owner,work.id)};view.data={...data,revision:data.current.revision,work:data.work};
-  h.render(`<div class="page narrow version-page"><a class="back" href="#${path}">← ${t('版本历史')}</a><div class="page-head"><div><h1>${e(work.name)} · ${e(work.version)}</h1><p>${t(work.versionId===data.current.versionId?'当前线上版本':'历史版本')}</p></div></div><div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${h.workImage(work)}</div></div><p class="version-release-notes">${e(data.version.releaseNotes||t('首次发布'))}</p><div class="form-footer"><button class="button primary" data-action="start-game">${e(t('试玩 {version}',{version:work.version}))}</button>${work.versionId!==data.current.versionId&&!isArchived(data.work)?`<details class="version-secondary"><summary>${t('更多')}</summary><button class="button quiet" id="historical-activate">${t('切换到此版本')}</button></details>`:''}</div><p id="version-error" class="error" role="alert"></p></div>`);
+  h.render(`<div class="page narrow version-page"><a class="back" href="#${path}">← ${t('版本历史')}</a><div class="page-head"><div><h1>${e(work.name)} · ${e(work.version)}</h1><p>${t(work.versionId===data.current.versionId?'当前线上版本':'历史版本')}</p></div></div><div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${h.workImage(work)}</div></div><p class="version-release-notes">${e(data.version.releaseNotes||t('首次发布'))}</p><div class="form-footer release-actions"><button data-action="start-game">${releaseIcon('play')}${e(t('试玩 {version}',{version:work.version}))}</button>${work.versionId!==data.current.versionId&&!isArchived(data.work)?`<button id="historical-activate">${releaseIcon('activate')}${t('启用 {version}',{version:work.version})}</button>`:''}</div><p id="version-error" class="error" role="alert"></p></div>`);
   q('[data-action="start-game"]').addEventListener('click',()=>h.startGame(work));q('#historical-activate')?.addEventListener('click',()=>confirmActivate(view,data.version));
 }
 export async function renderVersioning(route,h){
   const match=/^\/studio\/works\/([^/]+)\/(update|versions)(?:\/([^/]+))?$/.exec(route.path);if(!match)return false;
-  const view={h,disposed:false,timer:null,pollRevision:0};active=view;const id=decodeURIComponent(match[1]);
+  const view={h,fromHistory:route.params?.get('from')==='versions',disposed:false,timer:null,pollRevision:0};active=view;const id=decodeURIComponent(match[1]);
   if(match[2]==='update'){view.availability=createBuildAvailability(h.api,()=>{if(view.ctx)updateState(view);});view.availability.refresh();const {work}=await h.api('/api/works/'+encodeURIComponent(id));if(!visible(view))return true;if(work.authorId!==h.owner)throw new Error(t('只能更新自己的作品。'));if(isArchived(work)){view.availability?.dispose();h.render(archiveGuardMarkup(work,h));return true;}if(work.source!=='html')throw new Error(t('外链作品暂不支持版本更新。'));await mountUpdate(view,work);}
   else{const data=await h.api('/api/works/'+encodeURIComponent(id)+'/versions'+(match[3]?'/'+encodeURIComponent(decodeURIComponent(match[3])):''));if(!visible(view))return true;if(match[3])await mountHistorical(view,data);else await mountHistory(view,data);}
   return true;
