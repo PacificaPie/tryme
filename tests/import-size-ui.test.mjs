@@ -13,7 +13,7 @@ function productionFunction(file,name){
   assert(node);return node.getText(source);
 }
 const publishState=productionFunction('site.js','refreshPublishState');
-const versionState=productionFunction('versioning.js','updateState');
+const versionState=productionFunction('versioning.js','hasVersionInput')+productionFunction('versioning.js','updateState');
 function nodes(){
   const all=new Map();
   const get=id=>{
