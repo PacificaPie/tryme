@@ -129,7 +129,7 @@ test('first card carries the published real work into city; no snapshot or compe
   const work={id:'work-12345678',authorId:OWNER,name:'A real work'}, r={params:new URLSearchParams({addWork:work.id})};
   let draft,route,rendered=false;
   const base={api:async()=>({card:null}),readMine:async()=>[work],owner:OWNER,current:()=>true,getDraft:()=>({ids:[],template:'wall'}),getPreview:()=>null,commit:value=>draft=value,render:()=>{rendered=true;return false;},esc:x=>x,notify:()=>{},go:value=>route=value};
-  await renderCardDraftStart(r,base);assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.template,'city');assert.equal(route,'/cards/me/template');assert.equal(rendered,false);
+  await renderCardDraftStart(r,base);assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.template,'city');assert.equal(route,'/cards/me/template?sourceWork='+work.id+'&from=works');assert.equal(rendered,false);
   draft=route=null;
-  await renderCardDraftStart(r,{...base,getDraft:()=>({ids:[work.id],template:'fold'})});assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.signature,'');assert.equal(route,'/cards/me/template');assert.equal(rendered,false);
+  await renderCardDraftStart(r,{...base,getDraft:()=>({ids:[work.id],template:'fold'})});assert.deepEqual(draft.ids,[work.id]);assert.equal(draft.signature,'');assert.equal(route,'/cards/me/template?sourceWork='+work.id+'&from=works');assert.equal(rendered,false);
 });
