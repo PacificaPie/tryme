@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fixture, OWNER, OTHER, handleAPI } from './helpers/router-fixture.mjs';
 import { CARD_TEMPLATES } from '../public/card-templates.js';
 import { planCardAddition, hasCardDraft } from '../public/card-addition.js';
-import { additionBack, renderCardDraftStart } from '../public/card-draft-flow.js';
+import { additionBack, profileBack, renderCardDraftStart } from '../public/card-draft-flow.js';
 import { withCardIdentity, cardPreviewFingerprint } from '../public/card-identity.js';
 import { prepareCardPreview, previewReferences } from '../public/versioning-state.js';
 
@@ -174,4 +174,17 @@ test('card choice only returns to a named origin and keeps it on the preview rou
   assert.equal(choice.label,'返回名片选择');
   const params=new URLSearchParams(choice.href.split('?')[1]);
   assert.deepEqual(additionBack(params.get('addWork'),params),{href:'#/published/'+work,label:'返回发布完成页'});
+});
+
+test('profile keeps the new-card origin after preview only for the same editor and selected work',()=>{
+  const id='work-12345678',empty=new URLSearchParams();
+  for(const from of ['published','works'])for(const choice of ['0','1']){
+    const editor={draft:{ids:[id]}},entry=new URLSearchParams({sourceWork:id,from,choice});
+    const expected=additionBack(id,entry,choice==='1');
+    assert.deepEqual(profileBack(editor,[id],entry),expected);
+    assert.deepEqual(profileBack(editor,[id],empty),expected);
+    assert.equal(profileBack(editor,['other'],empty),null);
+    assert.equal(profileBack({},[id],empty),null);
+    assert.deepEqual(editor.draft,{ids:[id]});
+  }
 });

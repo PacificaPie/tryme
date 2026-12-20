@@ -36,6 +36,17 @@ export function additionBack(workId,params,chooser=false){
   return {href:'#/studio/works',label:'返回我的作品'};
 }
 
+// Step links omit the entry query. Keep the validated return target on this
+// editor only, outside the draft and the published card.
+export function profileBack(editor, ids, params){
+  const workId=params.get('sourceWork');
+  if(isPublicWorkId(workId) && ids.includes(workId)){
+    editor.addition={workId,back:additionBack(workId,params,params.get('choice')==='1')};
+  }
+  const entry=editor.addition;
+  return entry && ids.includes(entry.workId) ? entry.back : null;
+}
+
 export async function renderCardDraftStart(r, { api, readMine, owner, current, getDraft, getPreview, commit, render, esc, notify, go, previewCurrent, replace = go }) {
   const workId = r.params.get('addWork'), cardId = r.params.get('editCard');
   if (r.params.has('addWork') && (!isPublicWorkId(workId) || r.params.has('editCard'))) throw Object.assign(Error(t('无法加入这件作品，请检查作品是否已归档或删除。')), { status: 404 });
