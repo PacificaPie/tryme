@@ -44,7 +44,7 @@ export function publishedCardChoiceMarkup(owner, work, offered) {
         <button type="button" class="card-cta" data-published-card="add">${action}</button>
       </div>
     </section>
-    <p class="published-card-later published-card-actions" ${offered ? 'hidden' : ''}><button type="button" class="text-link" data-skip-first hidden>${t('暂不制作')}</button><a class="card-cta" href="#/cards/me?addWork=${encodeURIComponent(work.id)}">${action}</a></p>
+    <p class="published-card-later published-card-actions" ${offered ? 'hidden' : ''}><button type="button" class="text-link" data-skip-first hidden>${t('暂不制作')}</button><a class="card-cta" href="#/cards/me?addWork=${encodeURIComponent(work.id)}&amp;from=published">${action}</a></p>
   </div>`;
 }
 
@@ -59,7 +59,7 @@ export function mountPublishedCardChoice(root, { prompt, owner, work, current, g
     root.querySelector('.published-card-prompt').hidden = true;
     const later = root.querySelector('.published-card-later');
     later.hidden = false;
-    if (button.dataset.publishedCard === 'add') go('/cards/me?addWork=' + encodeURIComponent(work.id));
+    if (button.dataset.publishedCard === 'add') go('/cards/me?addWork=' + encodeURIComponent(work.id) + '&from=published');
     else go(publishedWorkPath(work));
   }));
 }

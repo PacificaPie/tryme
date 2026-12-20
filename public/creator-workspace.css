@@ -129,10 +129,17 @@
 .studio-confirm .button{min-height:40px;font-size:14px;padding-inline:16px;border-radius:9px}
 .studio-confirm .button:not(.primary){background:transparent}
 .studio-confirm .button:not(.primary):hover{background:var(--surface-hover)}
+.draft-empty{display:flex;align-items:center;flex-direction:column;text-align:center;padding:clamp(36px,10vh,96px) 0}
+.draft-empty>svg{overflow:visible}
+.draft-empty h2{font-size:18px;font-weight:550;margin:18px 0 22px}
+.draft-empty a.button{display:inline-flex;align-items:center;gap:7px;min-height:42px;border-radius:22px;padding:0 18px;color:var(--text);background:var(--soft);border-color:transparent;font-size:14px}
+.draft-empty a.button:hover{background:var(--text);color:var(--bg)}
 @media(prefers-reduced-motion:no-preference){
   .studio-confirm[open]{animation:studio-confirm-in .16s ease-out}
   @keyframes studio-confirm-in{from{opacity:0;transform:translateY(5px)}}
   #listing-toggle span,#listing-toggle span:before,.release-actions :is(a,button),.draft-empty a.button{transition:transform .18s ease,background-color .18s ease,color .18s ease}
+  .draft-sheets{transition:transform .2s ease-out}
+  .draft-empty:is(:has(a:hover),:focus-within) .draft-sheets{transform:translateY(-5px)}
 }
 @media(max-width:650px){
  .work-edit-pair,.work-edit-page .work-edit-cover{grid-template-columns:minmax(0,1fr)}
@@ -203,7 +210,3 @@
  .version-editor .version-picker:hover svg{transform:translateY(-2px)}
  .version-editor .version-options[open] .cover-picker{animation:studio-confirm-in var(--motion-fast) var(--ease-out)}
 }
-.workspace-resume{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 22px;margin:0 0 28px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
-.workspace-resume strong{font-size:var(--type-body);font-weight:var(--weight-title)}
-.workspace-resume p{margin:6px 0 0;font-size:var(--type-secondary);color:var(--text-secondary);line-height:1.6}
-.workspace-resume .button{flex:none}

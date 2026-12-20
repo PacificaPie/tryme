@@ -1,25 +1,26 @@
 import {t,registerMessages} from './i18n.js';
 registerMessages({
  '作品草稿箱':'Work drafts','存为草稿':'Save draft','未命名作品':'Untitled work',
- '暂无作品草稿':'No work drafts yet','更多操作':'More actions',
- '永久删除':'Delete permanently','删除草稿':'Delete draft','删除《{name}》？':'Delete “{name}”?',
+ '还没有草稿':'No drafts yet',
+ '暂时无法加载账号草稿，请刷新重试。':'Couldn’t load your saved drafts. Refresh to try again.','更多操作':'More actions',
+ '永久删除':'Delete permanently','删除草稿':'Delete draft','永久删除草稿《{name}》？':'Permanently delete the draft “{name}”?',
  '这份草稿将从账号中永久删除，无法恢复。已发布的作品不受影响。':'This draft will be permanently deleted from your account. Published works are unaffected.',
  '账号中的草稿会永久删除，这台设备上未保存的修改也会一并清除。':'This permanently deletes the account draft and any unsaved edits on this device.',
  '仅删除这台设备上的草稿，账号里的新版会保留。':'Only this device’s copy will be removed. The newer account version will remain.',
  '只删除这台设备上的草稿，无法恢复。':'Only the draft on this device will be deleted. This cannot be undone.',
- '仅此设备':'On this device only','账号草稿':'Saved draft',
+ '仅保存在本机':'On this device only','账号草稿':'Saved draft',
  '暂时无法核对账号草稿，请刷新后重试。':'Cannot verify the account draft. Refresh and try again.',
- '账号有新版':'Newer version available','打开账号新版':'Open newer version',
+ '账号中有更新的草稿':'Newer version available','打开最新草稿':'Open latest draft',
  '打开《{name}》？':'Open “{name}”?',
  '《{name}》在本机未保存的修改将丢失。':'Unsaved edits to “{name}” on this device will be lost.',
- '继续编辑':'Continue editing','打开草稿':'Open draft','请先选择作品或填写内容。':'Choose a work or enter details first.',
+ '继续编辑':'Continue editing','放弃修改并打开':'Discard changes and open','请先选择作品或填写内容。':'Choose a work or enter details first.',
  '保存草稿并返回':'Save draft and return',
 });
 const path='/api/work-inbox';
 const fields=['source','name','desc','url','githubURL','category','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
 const pick=draft=>Object.fromEntries(fields.filter(k=>draft[k]!=null).map(k=>[k,draft[k]]));
 export function hasUpload(d,file){
-  return Boolean(file||d.name?.trim()||d.desc?.trim()||d.githubURL?.trim()||d.url?.trim()||d.inbox);
+  return Boolean(file||d.name?.trim()||d.desc?.trim()||d.githubURL?.trim()||d.url?.trim()||(typeof d.html==='string'&&d.html.trim())||d.inbox);
 }
 export async function saveUpload(api,d,file,cover){
   if(!hasUpload(d,file)&&!cover)throw Error(t('请先选择作品或填写内容。'));
@@ -71,16 +72,33 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
   const title=d=>d.name||d.url||d.githubURL||t('未命名作品');
   render(`<a class="back" href="#/studio/works">← ${t('我的作品')}</a>
     <div class="page-head"><h1>${t('作品草稿箱')}</h1></div>
-    ${cloud?'':`<p role="alert">${t('无法读取草稿箱。')}</p>`}
-    ${!items.length&&cloud?`<p>${t('暂无作品草稿')}</p>`:''}
+    ${cloud?'':`<p role="alert">${t('暂时无法加载账号草稿，请刷新重试。')}</p>`}
+    ${!items.length&&cloud?`<div class="draft-empty">
+      <svg aria-hidden="true" width="136" height="108" viewBox="0 0 136 108" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <defs>
+          <linearGradient id="tray-face" x2="0" y2="1"><stop stop-color="#55534e"/><stop offset="1" stop-color="#2a2927"/></linearGradient>
+          <linearGradient id="tray-paper" x2="0" y2="1"><stop stop-color="#f2eee4"/><stop offset="1" stop-color="#9e9b93"/></linearGradient>
+        </defs>
+        <ellipse cx="68" cy="94" rx="46" ry="5" fill="#000" opacity=".18"/>
+        <path d="M20 79V33q0-6 6-6h23l9 8h51q7 0 7 7v37Z" fill="#363530" stroke="#716e66"/>
+        <g class="draft-sheets">
+          <rect x="37" y="16" width="54" height="64" rx="5" transform="rotate(-12 64 48)" fill="#88857e" stroke="#b3afa4"/>
+          <g transform="rotate(8 74 48)"><rect x="47" y="18" width="54" height="64" rx="5" fill="url(#tray-paper)" stroke="#fff" stroke-opacity=".5"/>
+          <path d="M57 30h15m-15 7h32m-32 7h23" stroke="#77746e" stroke-width="2.6"/></g>
+        </g>
+        <path d="M15 53q0-4 4-4h30l9 9h20l9-9h30q4 0 4 4l-6 32q-1 6-8 6H29q-7 0-8-6Z" fill="url(#tray-face)" stroke="#86827b"/>
+        <path d="M60 70h16" stroke="#1d1c1b" stroke-width="4"/>
+      </svg><h2>${t('还没有草稿')}</h2>
+      <a class="button small" href="#/publish?from=inbox"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>${t('发布作品')}</a>
+    </div>`:''}
     <div class="work-inbox">${items.map(({draft,id,updatedAt,saved,paired},i)=>{
       const newer=id && id===local?.inbox?.id;
-      const meta=!cloud&&draft.inbox?[]:id||paired?[t('账号草稿'),date(id?updatedAt:saved.updatedAt)]:[t('仅此设备'),saved?t('账号有新版'):null];
+      const meta=!cloud&&draft.inbox?[]:id||paired?[t('账号草稿'),date(id?updatedAt:saved.updatedAt)]:[t('仅保存在本机'),saved?t('账号中有更新的草稿'):null];
       return `<article data-inbox-row="${i}">
         <button type="button" data-open>
           <span class="draft-kind">${esc(draft.source?.toUpperCase()||'—')}</span>
           <span class="draft-name"><strong>${esc(title(draft))}</strong><small>${esc(meta.filter(Boolean).join(' · '))}</small></span>
-          <span class="draft-edit">${t(newer?'打开账号新版':'继续编辑')}</span>
+          <span class="draft-edit">${t(newer?'打开最新草稿':'继续编辑')}</span>
         </button>
         ${newer?'':`<details><summary aria-label="${esc(t('更多操作')+' '+title(draft))}">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg>
@@ -118,7 +136,7 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
           menu.open=false;menu.querySelector('summary').focus();
           if(id&&local?.inbox?.id===id)return;
           if(!cloud&&draft.inbox)return notify(t('暂时无法核对账号草稿，请刷新后重试。'));
-          const question=t('删除《{name}》？',{name:title(draft)});
+          const question=t('永久删除草稿《{name}》？',{name:title(draft)});
           const detail=paired?t('账号中的草稿会永久删除，这台设备上未保存的修改也会一并清除。'):
             id?t('这份草稿将从账号中永久删除，无法恢复。已发布的作品不受影响。'):
             t(saved?'仅删除这台设备上的草稿，账号里的新版会保留。':'只删除这台设备上的草稿，无法恢复。');
@@ -127,7 +145,7 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
           if(current())go('/studio/works?inbox=1');
         }else{
           if(id){
-            if(local&&(!await ask(t('打开《{name}》？',{name:title(draft)}),t('《{name}》在本机未保存的修改将丢失。',{name:title(local)}),t('打开草稿'),esc)||!current()))return;
+            if(local&&(!await ask(t('打开《{name}》？',{name:title(draft)}),t('《{name}》在本机未保存的修改将丢失。',{name:title(local)}),t('放弃修改并打开'),esc)||!current()))return;
             const read=async part=>{
               const info=files[part];if(!info)return null;
               const blob=await download(path+'?'+new URLSearchParams({part,id,revision}));
@@ -136,7 +154,7 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
             const [game,cover]=await Promise.all([read('game'),read('cover')]);
             if(current())await replace({...pick(draft),inbox:{id,revision}},game,cover);
           }
-          if(current())go('/publish');
+          if(current())go('/publish?from=inbox');
         }
       }catch(e){if(current())notify(e.message);}
       finally{pending=false;button.disabled=false;}

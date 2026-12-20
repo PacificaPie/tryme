@@ -14,12 +14,11 @@ import {folderFieldMarkup,folderSummary} from '../public/folder-upload.js';
 import {publishPromptsMarkup,publishPrompt} from '../public/publish-prompts.js';
 import {publishAiCoverMarkup} from '../public/publish-ai.js';
 import {SUGGESTED_CLASS} from '../public/publish-desc.js';
-import {publishResumeMarkup} from '../public/creator-workspace.js';
 import {PICKABLE_CATEGORIES} from '../public/work-categories.js';
 import {HTML_UPLOAD_HINT,htmlFileError,uploadSizeHint} from '../public/import-status.js';
 // The page registers these while loading its other modules.
 import '../public/site.messages.js';
-import '../public/work-inbox.js';
+import {hasUpload} from '../public/work-inbox.js';
 import '../public/creator-module.messages.js';
 import '../public/discovery-messages.js';
 import '../public/work-edit.messages.js';
@@ -152,12 +151,12 @@ test('a stored link draft comes back as it was when the account loads',async()=>
   const f=activation({'funtrack.real.publish:owner-1':link});
   await f.context.activateDrafts({id:'owner-1'});
   assert.deepEqual({...f.context.publishDraft},link);
-  assert.match(publishResumeMarkup(f.context.publishDraft,null),/href="#\/publish"/);
+  assert.ok(hasUpload(f.context.publishDraft,null));
   // A draft that holds only an address is progress that can be resumed too.
   const only=activation({'funtrack.real.publish:owner-2':{source:'url',url:'https://only-link.example/',key:'k'}});
   await only.context.activateDrafts({id:'owner-2'});
   assert.deepEqual({...only.context.publishDraft},{name:'',desc:'',source:'url',url:'https://only-link.example/',key:'k'});
-  assert.match(publishResumeMarkup(only.context.publishDraft,null),/href="#\/publish"/);
+  assert.ok(hasUpload(only.context.publishDraft,null));
   // A source this page does not know starts again as a file upload, with its text kept.
   const unknown=activation({'funtrack.real.publish:owner-3':{name:'旧草稿',source:'zip',step:2,media:{key:'zip:1'}}});
   await unknown.context.activateDrafts({id:'owner-3'});
@@ -174,7 +173,7 @@ test('a packed folder comes back after a reload as the same file with its saved 
   await f.context.activateDrafts({id:'owner-1'});
   assert.equal(f.context.publishDraft.source,'folder');assert.equal(f.context.publishFile,packed);
   assert.deepEqual(folderSummary(f.context.publishFile,f.context.publishDraft.folderPack),pack);
-  assert.match(publishResumeMarkup(f.context.publishDraft,f.context.publishFile),/href="#\/publish"/);
+  assert.ok(hasUpload(f.context.publishDraft,f.context.publishFile));
   // In a new tab only the stored file exists: it is a plain local HTML file, as it truly is.
   const tab=activation({},packed);await tab.context.activateDrafts({id:'owner-1'});
   assert.equal(tab.context.publishDraft.source,'html');assert.equal(tab.context.publishFile,packed);assert.equal(folderSummary(tab.context.publishFile,tab.context.publishDraft.folderPack),null);
