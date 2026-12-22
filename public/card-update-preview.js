@@ -3,6 +3,7 @@ import { isCardId, isPublicWorkId } from './public-card-links.js';
 import { additionBack } from './card-draft-flow.js';
 import { planCardAddition } from './card-addition.js';
 import { previewReferences } from './versioning-state.js';
+import { adjustCardWorks, confirmCardUpdate } from './card-adjustment.js';
 import { earlierTemplateNotice } from './card-templates.js';
 
 registerMessages({
@@ -10,17 +11,16 @@ registerMessages({
   '本次作品选择、顺序、签名和预览将丢失。已保存的名片、账号资料和形象不变。':'This discards the current selection, order, signature and preview. Saved cards, profile and portrait stay unchanged.',
   '继续编辑':'Keep editing', '确认恢复':'Restore draft',
   '请先保存或取消形象调整，处理完成后再恢复草稿。':'Finish or cancel portrait adjustments before restoring the draft.',
-  '账号作品总览':'All works on this account',
   '更新当前名片':'Update current card',
   '保存更新':'Save update',
+  '未能应用调整，请返回名片选择后重试。':'Could not apply changes. Go back to card options and try again.',
+  '作品与原名片相同':'Same works as the current card',
   '调整作品':'Adjust works',
-  '调整资料与形象':'Edit profile and portrait',
   '当前名片已变化，请返回重新选择。':'Your current card has changed. Go back and choose again.',
   '这件作品已在名片中，无需重复加入。':'This work is already on your card.',
   '当前名片已有 30 件作品，请先调整作品。':'Your current card has 30 works. Edit the selection first.',
   '有作品不可用或版本信息不完整。请先检查当前名片，原内容已保留。':'A work is unavailable or its version is missing. Check your current card. Nothing has been removed.',
   '名片预览':'Card preview',
-  '保存后生成新链接，旧链接仍展示原作品。':'Saving creates a new link. Old links keep their original works.',
   '资料与形象':'Profile & portrait',
   '原名片作品保留原版本。移除后重新选中也不会升级。':'Original works keep their saved versions, even if removed and reselected.',
   '允许编辑共享资料和形象。保存资料、保存或移除形象会立即影响所有名片，退出本次编辑也不会撤销。':'Enable shared profile and portrait editing. Saving or removing them affects all cards immediately, even if you leave this editor.',
@@ -135,8 +135,23 @@ export async function updatePreviewWork(from,id,{snapshot,owner,api,readMine}){
   return planCardUpdate({card,baseId,workId,works,owner}).preview?.works.find(w=>w.id===id);
 }
 
-// This route never uses the builder's draft or preview as its working copy.
-export async function renderCardUpdate(r,{api,readMine,owner,current,render,esc,markup,mount,edit,saved,key,profile}){
+function positionFor(view,id,added=false){
+  const index=view.workIds.indexOf(id);
+  const focusWorkId=index<0?view.workIds.at(-1):id;
+  return {v:2,face:'front',open:true,focusWorkId,pageSize:9,
+    page:Math.floor(view.workIds.indexOf(focusWorkId)/9),addedWorkId:added&&index>=0?id:null};
+}
+
+// The same pinned pool is used for reordering and for removing/re-adding a work.
+function selectionFrom(pool,ids){
+  if(!ids.length||ids.length>30||new Set(ids).size!==ids.length)return null;
+  const works=ids.map(id=>pool.get(id));
+  if(works.some(w=>!w?.versionId||(!w.metadataId&&!(Number.isInteger(w.revision)&&w.revision>0))))return null;
+  return {workIds:[...ids],works};
+}
+
+export async function renderCardUpdate(r,{api,readMine,owner,current,render,esc,markup,mount,saved,profile,
+  resume,applySelection,refresh,pending=()=>{},adjust=adjustCardWorks,confirm=confirmCardUpdate}){
   const baseId=r.params.get('baseCard'),workId=r.params.get('append');
   if(!isCardId(baseId)||!isPublicWorkId(workId))throw Object.assign(Error(t(changed)),{status:404});
   const readCurrent=()=>api('/api/cards/me',{cache:'no-store'}).catch(error=>{
@@ -148,62 +163,92 @@ export async function renderCardUpdate(r,{api,readMine,owner,current,render,esc,
   const plan=planCardUpdate({card,baseId,workId,works,owner});
   const choice=additionBack(workId,r.params,true);
   const back=`<a class="back" href="${esc(choice.href)}">← ${t(choice.label)}</a>`;
-  if(plan.error){
-    render(`${back}<p class="card-save-note" role="alert">${esc(t(plan.error))}</p><a class="text-link" href="#/cards">${t('返回名片管理')}</a>`);
+  const draft=resume||plan.draft;
+  const available=!plan.error&&draft.update?.baseId===baseId&&editorWorks(draft,works,owner);
+  const pool=new Map((available||[]).filter(w=>w.authorId===owner&&!w.archivedAt).map(w=>[w.id,w]));
+  const selection=available&&selectionFrom(pool,draft.ids);
+  if(!selection){
+    render(`${back}<p class="card-save-note" role="alert">${esc(t(plan.error||unavailable))}</p><a class="text-link" href="#/cards">${t('返回名片管理')}</a>`);
     return;
   }
-  const view=plan.preview,notice=earlierTemplateNotice(card);
+  const view={...plan.preview,...selection},notice=earlierTemplateNotice(card);
 
   const icon=path=>`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   if(!render(`<div class="card-update-review update-panel">
     ${back}
     <div class="update-tools">
       <h1>${t('名片预览')}</h1>
-      <button type="button" data-adjust="works">${icon('M3 5h8m4 0h6M3 12h3m4 0h11M3 19h11m4 0h3M11 3v4M6 10v4M14 17v4')}${t('调整作品')}</button>
-      <button type="button" data-adjust="profile">${icon('M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0')}${t('资料与形象')}</button>
-      <button type="button" id="confirm-update" class="button primary" aria-describedby="update-link-note">${t('保存更新')}</button>
+      <button type="button" data-adjust="works" aria-haspopup="dialog">${icon('M3 5h8m4 0h6M3 12h3m4 0h11M3 19h11m4 0h3M11 3v4M6 10v4M14 17v4')}${t('调整作品')}</button>
+      <button type="button" id="confirm-update" class="button primary" aria-haspopup="dialog">${t('保存更新')}</button>
     </div>
-    <div class="update-context">
-      <span id="update-link-note">${t('保存后生成新链接，旧链接仍展示原作品。')}</span>
-    </div>
+    <p id="update-state" role="status" hidden>${t('作品与原名片相同')}</p>
     ${notice?`<p>${esc(notice)}</p>`:''}
     <p id="update-error" role="alert" class="error"></p></div>${markup(view)}`))return;
-  mount(view,{v:2,face:'front',open:true,addedWorkId:workId,focusWorkId:workId,pageSize:9,page:Math.floor((view.works.length-1)/9)});
+  mount(view,positionFor(view,workId,!resume));
   const save=document.querySelector('#confirm-update'),error=document.querySelector('#update-error');
-  const adjust=[...document.querySelectorAll('[data-adjust]')];
-  let busy=false,done=false,attempted=false;
-  const body={expectedCardId:baseId,workIds:view.workIds,workRefs:previewReferences(view),template:view.template,name:view.name,bio:view.bio,...profile(view),avatarUrl:view.avatarUrl||''};
-  async function perform(target){
+  const adjustButton=document.querySelector('[data-adjust="works"]'),state=document.querySelector('#update-state');
+  let busy=false,done=false,request=null;
+  function syncSave(){
+    const same=card.works.length===view.works.length&&card.works.every((w,i)=>w.id===view.workIds[i]);
+    save.disabled=same;
+    state.hidden=!same;
+    save.textContent=t(request?'重试保存':'保存更新');
+  }
+  syncSave();
+  adjustButton.addEventListener('click',()=>{
     if(!current()||busy||done)return;
+    adjust(adjustButton,{works:[...pool.values()],selected:[...view.workIds],workId,esc,apply(ids,focusId){
+      if(!current()||busy||done)return;
+      const next=selectionFrom(pool,ids);
+      if(!next){error.textContent=t(unavailable);return;}
+      // Keep original pins even for deselected works. On a return trip from
+      // work details the active version of the appended work may have changed.
+      const original=plan.draft.ids;
+      const pins=[...original.map(id=>pool.get(id)),...next.works.filter(w=>!original.includes(w.id))];
+      if(!applySelection(plan.draft,next.workIds,pins)){
+        error.textContent=t('未能应用调整，请返回名片选择后重试。');
+        return;
+      }
+      Object.assign(view,next);
+      request=null;
+      error.textContent='';
+      syncSave();
+      refresh(view,positionFor(view,focusId));
+    }});
+  });
+  async function perform(){
+    if(!current()||save.disabled||busy||done)return;
     busy=true;error.textContent='';
-    for(const button of [save,...adjust])button.disabled=true;
-    if(!target)save.textContent=t('正在保存…');
+    save.disabled=adjustButton.disabled=true;
+    save.textContent=t('正在保存…');
+    pending(true);
     try{
-      // A lost reply may already have advanced the head. Let the server replay
-      // our exact request key before checking the head on a retry.
-      if(target||!attempted){
+      // A lost reply may already have advanced the head. Only retry the
+      // exact payload with its original key. New selections start over.
+      if(!request){
         const {card:latest}=await readCurrent();
         if(!current())return;
         if(latest?.id!==baseId||latest.authorId!==owner)throw Error(t(changed));
+        request={method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:{
+          expectedCardId:baseId,workIds:view.workIds,workRefs:previewReferences(view),
+          template:view.template,name:view.name,bio:view.bio,...profile(view),avatarUrl:view.avatarUrl||''}};
       }
-      if(target){
-        if(!edit(plan.draft,target))throw Error(t('草稿未能安全保存，未切换编辑内容。'));
-      }else{
-        attempted=true;
-        const response=await api('/api/cards',{method:'POST',headers:{'Idempotency-Key':key},body});
-        if(current())saved(response.card);
-      }
+      const response=await api('/api/cards',request);
       done=true;
+      if(current())saved(response.card);
     }catch(e){
       if(current())error.textContent=t(e.message);
     }finally{
+      pending(false);
       busy=false;
       if(!done&&current()){
-        for(const button of [save,...adjust])button.disabled=false;
-        if(!target)save.textContent=t('重试保存');
+        adjustButton.disabled=false;
+        syncSave();
+        save.focus();
       }
     }
   }
-  save.addEventListener('click',()=>perform(null));
-  for(const button of adjust)button.addEventListener('click',()=>perform(button.dataset.adjust));
+  save.addEventListener('click',()=>{
+    if(current()&&!busy&&!done&&!save.disabled)return confirm(save,perform);
+  });
 }

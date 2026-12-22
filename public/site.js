@@ -347,9 +347,18 @@ window.addEventListener('beforeunload',event=>{
   if(dirtyEditor()){event.preventDefault();event.returnValue=true;}
 });
 function guardEditor(next){
+  if(cardPending?.appendRoute===currentRoute){
+    history.replaceState(null,'','#'+currentRoute);
+    notify(t('请等待名片保存完成。'));
+    return true;
+  }
   if(!editing)return false;
   if(editing.owner!==draftOwner||draftOwner!==me?.id){closeEditor();return false;}
-  if(editorPage(next))return false;
+  if(editing.appendRoute){
+    // Opening a work from the preview's index is part of the same edit.
+    if(next.raw===editing.appendRoute||
+       (next.path.startsWith('/work/')&&next.params.get('from')===editing.appendRoute))return false;
+  }else if(editorPage(next))return false;
   if(!cardPending&&!dirtyEditor()){closeEditor();return false;}
   // Preserve the actual form, focus and 3D view while the decision is pending.
   history.replaceState(null,'','#'+currentRoute);
@@ -1137,15 +1146,45 @@ async function renderBuilder(r,number){
   if(r.path==='/cards/me/preview'&&r.params.has('append')){
     const owner=draftOwner;
     const current=()=>number===routeNumber&&draftOwner===owner&&me?.id===owner;
-    return renderCardUpdate(r,{api,readMine,owner,current,esc,key:uid(),profile:cardProfile,
+    const operation={appendRoute:r.raw};
+    return renderCardUpdate(r,{api,readMine,owner,current,esc,profile:cardProfile,
+      resume:editing?.appendRoute===r.raw?cardDraft:null,
       render:html=>applyHTML(cardsPage(html,'mine'),number),
-      markup:card=>cardMarkup(card,r.raw)+'<h2 class="card-update-review">'+t('账号作品总览')+'</h2>'+cardStatsMarkup(),
-      mount:(card,view)=>{updateSnapshot={from:r.raw,card};mountCard(card,r.raw,view);mountLiveCardStats(card,number);},
-      saved:card=>go('/card/'+encodeURIComponent(card.id)+'?saved=1'),
-      edit:(draft,target)=>{
+      markup:card=>cardMarkup(card,r.raw)+`<details class="update-stats">
+        <summary><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19v-6m7 6V4m7 15V9"/></svg>
+        ${t('账号统计')}</summary>${cardStatsMarkup()}</details>`,
+      mount:(card,view)=>{
+        const previous=editing?.appendRoute===r.raw?galleryViews.get(r.raw):null;
+        updateSnapshot={from:r.raw,card};
+        mountCard(card,r.raw,previous||view);
+        mountLiveCardStats(card,number);
+      },
+      applySelection:(initial,ids,pins)=>{
         if(!current()||cardPending)return false;
-        if(!openEditor(draft))return false;
-        go(target==='works'?'/cards/me':'/cards/me/template');return true;
+        // Only an applied change starts an edit. Keep the original tab draft
+        // intact and reuse the leave/save-draft guard for this route.
+        if(!editing){
+          if(!openEditor(initial))return false;
+          editing.appendRoute=r.raw;
+        }
+        if(editing.appendRoute!==r.raw)return false;
+        cardDraft.ids=[...ids];
+        cardDraft.update.works=pins;
+        return true;
+      },
+      refresh:(card,view)=>{
+        if(currentGallery?.card!==card)return;
+        currentGallery.view=normalizeGalleryView(card,view);
+        currentGallery.addedWorkId=null;
+        currentGallery.refresh();
+      },
+      pending:value=>{
+        if(value)cardPending=operation;
+        else if(cardPending===operation)cardPending=false;
+      },
+      saved:card=>{
+        if(editing?.appendRoute===r.raw)closeEditor();
+        go('/card/'+encodeURIComponent(card.id)+'?saved=1');
       }});
   }
   if(r.params.has('addWork')||r.params.has('editCard')){
