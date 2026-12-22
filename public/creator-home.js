@@ -1,3 +1,5 @@
+import { publicCardPath } from './public-card-links.js';
+import { cardShareText } from './sharing.js';
 import { t, registerMessages, localeNumber } from './i18n.js';
 import { avatarMarkup } from './avatars.js';
 import { hasPortraitFace, mountLiveCardFace } from './card-face-preview.js';
@@ -13,10 +15,10 @@ registerMessages({
   '关注者': 'Followers', '正在关注': 'Following', '公开作品': 'Public works',
   '分享主页': 'Share profile',
   '来看看 {name} 在 TryMe 的作品和名片吧！': 'Explore {name}’s works and creator card on TryMe!',
-  '看看名片': 'View card', '名片陈列': 'Creator card', '名片封面': 'Card cover',
+  '查看名片': 'View card', '分享名片': 'Share card', '管理名片': 'Manage card', '名片陈列': 'Creator card', '名片封面': 'Card cover',
   '{name} 的名片': '{name}’s card', '名片中有 {count} 件作品': '{count} works in this card',
   '制作我的名片': 'Create my card', '选几件作品，制作一张属于你的名片。': 'Choose a few works and make a card of your own.',
-  '还没有公开名片': 'No public card yet', '更新名片': 'Update card', '删除名片': 'Delete card',
+  '还没有公开名片': 'No public card yet',
   '个人网址': 'Website', '墨黑': 'Ink', '象牙白': 'Ivory', '钴蓝': 'Cobalt',
   '全部作品': 'All works', '返回': 'Back',
   '发布后的作品会出现在这里。': 'Works you publish will appear here.', '发布作品': 'Publish work',
@@ -72,10 +74,19 @@ export function creatorHomeMarkup({ creator, card, me, esc = escape, safeCover, 
   if (card) {
     const href = '#/card/' + encodeURIComponent(card.id);
     const label = t('{name} 的名片', { name: card.name });
-    const cardActions = own
-      ? `<div class="creator-home-card-actions creator-card-owner-actions"><a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t('更新名片')}</a><button type="button" class="button quiet small danger-text" data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button></div>`
-      : `<div class="creator-home-card-actions creator-card-visitor-actions"><a class="text-link" href="#${esc(cardRemixPath(card.id))}">${t(remixActionLabel(card))}</a></div>`;
-    exhibit = `<section class="creator-home-card" aria-label="${esc(t('名片陈列'))}"><a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(label)}">${creatorCardPreview(card, { esc, safeCover })}</a><div class="creator-card-caption"><div><h2>${esc(label)}</h2><p>${esc(t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) }))}</p></div><a class="text-link" href="${esc(href)}">${t('看看名片')} <span aria-hidden="true">↗</span></a></div>${cardActions}</section>`;
+    const contents = t('名片中有 {count} 件作品', { count: localeNumber(Array.isArray(card.works) ? card.works.length : 0) });
+    const path = publicCardPath(card.id);
+    const shareCard = path ? `<button type="button" data-share-url="${esc((globalThis.location?.origin || '') + path)}" data-share-title="${esc(label)}" data-share-text="${esc(cardShareText(card, own))}">${share}${t('分享名片')}</button>` : '';
+    const action = own
+      ? `<a href="#/cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>${t('管理名片')}</a>`
+      : `<a href="#${esc(cardRemixPath(card.id))}">${t(remixActionLabel(card))}</a>`;
+    exhibit = `<section class="creator-home-card creator-card-exhibit" aria-label="${esc(t('名片陈列'))}">
+      <a class="creator-card-stage" href="${esc(href)}" aria-label="${esc(t('查看名片') + ' · ' + label + ' · ' + contents)}">
+        ${creatorCardPreview(card, { esc, safeCover })}
+        <span class="creator-card-arrow" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"/></svg></span>
+      </a>
+      <div class="creator-home-card-actions">${shareCard}${action}</div>
+    </section>`;
   } else if (own) exhibit = `<section class="creator-home-card creator-home-card-empty" aria-label="${esc(t('名片陈列'))}"><span class="creator-card-empty-paper" aria-hidden="true"><span>TRYME</span><b>＋</b></span><div class="creator-card-empty-copy"><h2>${t('制作我的名片')}</h2><p>${t('选几件作品，制作一张属于你的名片。')}</p><a class="button" href="#/cards/me">${t('制作名片')}</a></div></section>`;
   return `<a class="back" href="${esc(back)}">← ${t('返回')}</a><div class="creator-home-hero ${exhibit ? '' : 'without-card'}">${identity}${exhibit}</div><section class="creator-home-works discovery-page" aria-label="${esc(t('全部作品'))}" data-creator-works></section>${own ? `<div class="creator-home-publish"><p>${t('发布后的作品会出现在这里。')}</p><a class="button primary" href="#/publish">${t('发布作品')}</a></div>` : ''}`;
 }

@@ -41,15 +41,6 @@
 .creator-card-object-name{min-width:0;font-family:Georgia,'Songti SC',serif;font-size:18px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .creator-card-object-headline{font-size:7px;line-height:1.5;color:var(--paper-muted);margin-top:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .creator-card-object-bottom{display:flex;justify-content:space-between;gap:12px;border-top:1px solid color-mix(in srgb,var(--paper-text) 23%,transparent);padding-top:8px;margin-top:auto;font-size:7px;line-height:1.5;color:var(--paper-muted)}
-.creator-card-caption{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:15px}
-.creator-card-caption>div{min-width:0}
-.creator-card-caption h2{font-size:14px;font-weight:550;line-height:1.5;margin:0;overflow-wrap:anywhere}
-.creator-card-caption p{font-size:12px;line-height:1.6;color:var(--text-secondary);margin:4px 0 0}
-.creator-card-caption>.text-link{white-space:nowrap;font-size:12px;flex-shrink:0}
-.creator-home-card-actions{display:flex;justify-content:flex-end;align-items:center;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12px}
-.creator-home-card-actions .button{font-size:12px;min-height:32px;padding:5px 8px}
-.creator-card-visitor-actions>.text-link{color:var(--text-secondary)}
-.creator-card-visitor-actions>.text-link:hover{color:var(--text)}
 /* No card yet (shown to the owner only): a short prompt, not a slab the size of a card. */
 .creator-home-card-empty{display:flex;align-items:center;gap:20px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:20px 22px;text-align:left}
 .creator-card-empty-paper{width:58px;height:82px;flex-shrink:0;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text-tertiary);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 6px;transform:rotate(-6deg);box-shadow:0 6px 14px #17202b10}
@@ -71,7 +62,7 @@
 .creator-home-publish .button{min-width:116px;min-height:40px}
 .creator-home-works:has(.illustrated-empty)+.creator-home-publish{display:flex}
 /* Tablets and narrow windows: the card column narrows before the page gives up two columns. */
-@media(max-width:1000px){.creator-home-hero{gap:36px;grid-template-columns:minmax(0,1fr) minmax(270px,330px)}.creator-home-identity{gap:20px}.creator-home-avatar.profile-avatar{width:76px;height:76px;font-size:28px}.creator-home-copy h1{font-size:26px;margin-top:4px}.creator-card-caption{align-items:flex-start;flex-direction:column;gap:7px}.creator-home-card-actions{justify-content:flex-start}}
+@media(max-width:1000px){.creator-home-hero{gap:36px;grid-template-columns:minmax(0,1fr) minmax(270px,330px)}.creator-home-identity{gap:20px}.creator-home-avatar.profile-avatar{width:76px;height:76px;font-size:28px}.creator-home-copy h1{font-size:26px;margin-top:4px}}
 /* Phones: one column. The avatar sits beside name, headline and counts; bio and buttons use the full width. */
 @media(max-width:700px){
   .creator-home-hero{display:block;margin-bottom:28px}
@@ -90,14 +81,32 @@
   .creator-home-actions .button{flex:1 1 0;min-width:0;min-height:44px;padding:9px 12px;font-size:13px}
   .creator-home-copy>.creator-follow-status{grid-column:1/-1;order:5;max-width:none}
   .creator-card-stage{min-height:285px;padding:22px}.creator-card-object{width:160px;height:242px;padding:11px}.creator-card-object-art{grid-template-rows:63px 37px;height:105px;gap:5px}.creator-card-object-art[data-count="1"]{grid-template-rows:105px}.creator-card-object-name{font-size:16px}.creator-card-object-person{margin-top:11px;max-height:39px;gap:7px}.creator-card-object-avatar.profile-avatar{width:24px;height:24px;font-size:10px}.creator-card-object-headline{font-size:6px;margin-top:4px}.creator-card-object-top,.creator-card-object-bottom{font-size:6px}
-  .creator-card-caption{flex-direction:row;align-items:center;gap:13px;margin-top:13px}.creator-card-caption h2{font-size:13px}.creator-card-caption p{font-size:11px}.creator-card-caption>.text-link{min-height:44px;display:flex;align-items:center;gap:5px}
-  .creator-home-card-actions{justify-content:flex-start;margin-top:2px;gap:4px 18px}.creator-home-card-actions .button,.creator-home-card-actions>.text-link{min-height:44px;display:flex;align-items:center}
   .creator-home-card-empty{padding:16px 18px;gap:16px}.creator-home-card-empty .button{min-height:44px}
   .creator-home-works{padding-top:23px}.creator-home-works .store-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.creator-home-works .catalog-heading h2{font-size:17px}.creator-home-page>.back{margin-bottom:20px}
   .creator-home-works .illustrated-empty{padding:26px 16px 26px}.creator-home-publish{margin-top:-18px;padding-bottom:28px}.creator-home-publish .button{min-height:44px}
 }
 /* Small phones (320–370 wide): tighter gaps, nothing is dropped. */
-@media(max-width:370px){.creator-home-identity{gap:0 12px}.creator-home-avatar.profile-avatar{width:60px;height:60px;font-size:22px}.creator-home-copy>h1{font-size:21px}.creator-home-copy>.creator-home-counts{font-size:11px;gap:5px 11px}.creator-home-actions .button{padding:9px 8px}.creator-card-caption{align-items:flex-start}.creator-card-object{transform:rotate(-4deg)}.creator-home-card-empty{gap:13px;padding:14px}}
+@media(max-width:370px){.creator-home-identity{gap:0 12px}.creator-home-avatar.profile-avatar{width:60px;height:60px;font-size:22px}.creator-home-copy>h1{font-size:21px}.creator-home-copy>.creator-home-counts{font-size:11px;gap:5px 11px}.creator-home-actions .button{padding:9px 8px}.creator-card-object{transform:rotate(-4deg)}.creator-home-card-empty{gap:13px;padding:14px}}
 /* Any touch screen, whatever its width (tablets included): controls are at least 44px tall. */
-@media(pointer:coarse){.creator-home-actions .button,.creator-home-card-empty .button,.creator-home-publish .button{min-height:44px}.creator-card-caption>.text-link,.creator-home-card-actions .button,.creator-home-card-actions>.text-link,.creator-home-following,.creator-home-page>.back{min-height:44px;display:inline-flex;align-items:center}.creator-home-following{margin-block:-12px;gap:.3em}.creator-home-page>.back{margin-bottom:8px}}
+@media(pointer:coarse){.creator-home-actions .button,.creator-home-card-empty .button,.creator-home-publish .button{min-height:44px}.creator-home-following,.creator-home-page>.back{min-height:44px;display:inline-flex;align-items:center}.creator-home-following{margin-block:-12px;gap:.3em}.creator-home-page>.back{margin-bottom:8px}}
 @media(prefers-reduced-motion:reduce){.creator-card-object{transition:none}}
+
+.creator-home-hero:has(.creator-card-exhibit){margin-bottom:26px}
+.creator-card-exhibit{width:100%;max-width:356px;justify-self:end}
+.creator-card-exhibit .creator-card-stage:has(.creator-card-face){padding:0;border:none;background:none}
+.creator-card-exhibit .creator-card-stage:after{display:none}
+.creator-card-exhibit .creator-card-face{box-shadow:0 6px 20px #0003}
+.creator-home-card-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;flex-wrap:wrap;color:var(--text-secondary)}
+.creator-home-card-actions :is(button,a){display:inline-flex;align-items:center;gap:7px;min-height:44px;font:inherit;font-size:13px;font-weight:500;line-height:20px;color:inherit;text-decoration:none;border:0;padding:0;background:none;cursor:pointer}
+.creator-home-card-actions :is(button,a):hover{color:var(--text)}
+.creator-card-exhibit :is(button,a):focus-visible{outline:2px solid #95bed1;outline-offset:3px}
+.creator-card-exhibit svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.creator-card-arrow{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#161614dc;color:#fff;opacity:0;pointer-events:none}
+.creator-card-stage:is(:hover,:focus-visible) .creator-card-arrow{opacity:1}
+@media(hover:none){.creator-card-arrow{opacity:1}}
+@media(max-width:650px){.creator-card-exhibit{margin-inline:auto}}
+@media(prefers-reduced-motion:no-preference){
+  .creator-card-exhibit .creator-card-stage{transition:transform .19s ease}
+  .creator-card-exhibit .creator-card-stage:is(:hover,:focus-visible){transform:translateY(-3px)}
+  .creator-card-arrow{transition:opacity .18s}
+}
