@@ -135,6 +135,8 @@ test('source choices explain the result, distinguish duplicate and full cards an
       getDraft:()=>({ids:[]}),getPreview:()=>null,esc:String,render:html=>{markup=html;return false;}
     });
     assert(markup.includes(expected));
+    assert.equal(markup.includes('保留原来 17 件'),n===17&&index===17);
+    assert.match(markup,/只放这件作品/);
     assert.doesNotMatch(markup,/17 → 18|暂不加入/);
     assert.match(markup,/新建名片/);
     assert.match(markup,/data-add-source="new"/);

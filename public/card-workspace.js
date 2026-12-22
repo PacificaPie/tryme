@@ -7,7 +7,7 @@ registerMessages({
   '当前名片':'Current card','历史版本':'Version history',
   '查看':'View','分享':'Share','编辑':'Edit','删除':'Delete',
   '查看名片':'View card','分享名片':'Share card','重新制作':'Make a new card','删除名片':'Delete card',
-  '名片操作':'Card actions',
+  '更多操作':'More actions', '名片操作':'Card actions',
   '制作你的第一张名片':'Make your first card',
   '选几件自己的作品，制作一张名片。保存后，你的名片就会出现在这里。':'Choose some of your own works to make a card. Your card will appear here once saved.',
   '制作名片':'Create a card','继续草稿':'Continue draft','发布作品':'Publish work',
@@ -26,7 +26,6 @@ const icons={
   view:'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   share:'M12 15V3m-4 4 4-4 4 4M5 11H3v10h18V11h-2',
   edit:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
-  remove:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
 };
 function tool(key,label){
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>${t(label)}`;
@@ -42,7 +41,10 @@ export function renderCardWorkspace({card,user,esc=escape,safeCover,shareURL='',
       <a class="tool-item" aria-label="${esc(t('查看名片'))}" href="${esc(href)}">${tool('view','查看')}</a>
       ${share}
       <a class="tool-item" aria-label="${esc(t('编辑名片'))}" href="#/cards/me?editCard=${encodeURIComponent(ownCard.id)}">${tool('edit','编辑')}</a>
-      <button type="button" class="tool-item" aria-label="${esc(t('删除名片'))}" data-delete-card="${esc(ownCard.id)}" data-card-name="${esc(ownCard.name)}">${tool('remove','删除')}</button>
+      <details class="draft-more current-card-more">
+        <summary class="tool-item" aria-label="${esc(t('更多操作'))}"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg></summary>
+        <div class="draft-options"><button type="button" class="draft-remove" data-delete-card="${esc(ownCard.id)}" data-card-name="${esc(ownCard.name)}">${t('删除名片')}</button></div>
+      </details>
       </div>${hasDraft?`<aside class="card-workspace-draft"><div><strong>${t('继续你的草稿')}</strong><p>${t('制作中的草稿不会改变这张已保存的名片。')}</p></div><a class="text-link" href="#/cards/me">${t('继续草稿')}</a></aside>`:''}</div></section>`;
   }else{
     current=`<section class="card-workspace-current card-workspace-empty" aria-labelledby="card-workspace-current-title"><div class="card-workspace-stage" aria-hidden="true"><span class="card-workspace-blank-card"><span>TRYME</span><i></i><i></i><b>＋</b></span></div><div class="card-workspace-current-copy"><h2 id="card-workspace-current-title">${t('制作你的第一张名片')}</h2><p class="card-workspace-empty-description">${t('选几件自己的作品，制作一张名片。保存后，你的名片就会出现在这里。')}</p>${hasDraft?`<p class="card-workspace-draft-note">${t('你有一份未完成的名片草稿。')}</p>`:''}<div class="card-workspace-actions"><a class="button primary" href="#/cards/me">${t(hasDraft?'继续草稿':'制作名片')}</a><a class="button quiet" href="#/publish">${t('发布作品')}</a></div></div></section>`;

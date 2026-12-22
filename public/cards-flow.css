@@ -283,3 +283,11 @@ dialog.update-confirm{width:min(400px,calc(100% - 32px));padding:24px}
 .inbox-leave .share-dialog-actions{display:flex;gap:10px;flex-wrap:wrap}
 .inbox-leave button{min-height:44px}
 .inbox-leave .error:empty{display:none}
+
+.card-start-page .source-brief{display:none}
+@media(max-width:540px),(hover:none),(pointer:coarse){
+  .card-start-page .source-hint{display:none}
+  .card-start-page .source-brief{display:block;margin:0;font-size:12px}
+  .source-art:has(>:nth-child(2))>*{width:59%}
+  .source-art:has(>:nth-child(2))>*+*{margin-left:-40%}
+}
