@@ -1,3 +1,4 @@
+import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
 import {workText,originalWorkMarkup} from './work-localization.js';
 import {saveAccountDraft,readAccountDrafts,removeAccountDraft,confirmDraftDelete} from './account-drafts.js';
@@ -25,7 +26,7 @@ import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
 import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
-import { createWorkTiles, safeCover, playIcon, heartIcon, viewCount } from './work-tiles.js';
+import { createWorkTiles, authorHref, safeCover, playIcon, heartIcon, viewCount } from './work-tiles.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
 import { t, getLocale, setLocale, registerMessages } from './i18n.js';
@@ -90,6 +91,7 @@ const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
 const workspaceNavigation = createWorkspaceNavigation();
+const returns = createReturnNavigation();
 const updateStudioSearch = mountStudioSearch($('.site-header'));
 let intro = null;
 let onboardingState=null, onboardingPanel=null;
@@ -317,6 +319,7 @@ function applyHTML(html,number){
   updateStudioSearch(inside);
   const origin=inside ? workspaceNavigation.origin(me.id,history) : undefined;
   main.innerHTML=creatorWorkspace(html,{route:current,user:me,origin});
+  returns.decorate(main,current,me);
   syncNavigation();
   requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(current.raw)||0);});
   return true;
@@ -424,6 +427,7 @@ async function renderRoute(options={}){
   cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
   cardFacePreview?.dispose();cardFacePreview=null;
+  const previousRoute=currentRoute;
   const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;
   if(me?.id)workspaceNavigation.beforeRoute(currentRoute,r,me.id,main);
   discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
@@ -436,6 +440,7 @@ async function renderRoute(options={}){
   try{
     if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro')||r.params.get('following')==='1')throw error;me=null;}}
     if(number!==routeNumber)return;
+    if(me?.id)returns.beforeRoute(previousRoute,r,me.id,main,history);
     identity();
     if(isIntroRoute(r.raw, Boolean(me))){
       let tour;
@@ -472,8 +477,11 @@ async function renderRoute(options={}){
     else if(r.path==='/feed')await renderDiscover(r,number);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
     else if(r.path==='/cards'&&r.params.get('following')==='1')location.replace('#/following');
-    else if(r.path==='/following')await renderFollowing(r,number);
-    else if(r.path==='/favorites')renderFavorites(number);
+    else if(r.path==='/following'||r.path==='/favorites'){
+      if(r.path==='/following')await renderFollowing(r,number);
+      else renderFavorites(number);
+      if(number===routeNumber)returns.decorate(main,r,me);
+    }
     else if(r.path==='/cards')await renderCards(number);
     else if(r.path.startsWith('/work/'))await renderWork(r,number,!visitRecorded,options.localeOnly!==true);
     else if(r.path==='/publish')renderPublish(number,r);
@@ -523,6 +531,7 @@ async function renderDiscover(r,number){
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number!==routeNumber){panel?.dispose();return;}
   discoveryPanel=panel;
+  returns.decorate(main,r,me);
   requestAnimationFrame(()=>{
     if(number===routeNumber)workspaceNavigation.restoreShelves(main,r.raw,me?.id);
   });
@@ -644,6 +653,7 @@ async function renderCreator(r,number){
   if(!applyHTML('<div class="page creator-home-page"></div>',number))return;
   const home=mountCreatorHome($('.creator-home-page'),{creator,card,me,api,esc,notify,backHref:r.params.get('from')==='/following'?'#/following':'#/feed',onEditProfile:editProfile,onFollowChange:()=>clearDiscovery()});
   creatorPanel=home;
+  returns.decorate(main,r,me);
   const panel=await mountDiscovery(home.worksRoot,{api,esc,workTile:(work,options)=>workTile(work,{...options,creator:false,from:r.raw}),syncSocial,userId:me.id,authorId:id,authorCard:card,worksOnly:true,initial:{sort:'newest'},onQuery(){},restoreScroll:()=>window.scrollTo(0,scrolls.get(r.raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else {panel.dispose();home.dispose();}
 }
@@ -665,7 +675,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
   const inline=opensInline(work);
   const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
-  const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}">${t("数据")}</a></div>`:'';
+  const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}&amp;via=detail">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
@@ -673,7 +683,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
       <aside class="work-summary">
         ${pinned?`<p class="work-pinned">${esc(pinned)}</p>`:''}
         <h1>${workText('name',work.name,esc)}</h1>
-        <a class="detail-author" href="#/author/${encodeURIComponent(work.authorId)}">${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}</a>
+        <a class="detail-author" href="${authorHref(work.authorId,r.raw)}">${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}</a>
         <div class="work-launch"${inline?' hidden':''}>${action}</div>
         ${work.desc?`<p class="work-description">${workText('desc',work.desc,esc)}</p>`:''}
         ${originalWorkMarkup(work,esc)}
@@ -739,7 +749,7 @@ async function renderMyWorks(r,number){
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
       : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
-    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
+    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   };
   const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
@@ -764,13 +774,16 @@ async function renderMyWorks(r,number){
   $$('[data-purge-work]').forEach(button=>button.onclick=()=>confirmPurge(works.find(w=>w.id===button.dataset.purgeWork),publicationHelpers(number)));
   const focusId=r.params.get('work'),focused=focusId&&$('[data-work-row-id="'+CSS.escape(focusId)+'"]');
   if(focused){focused.classList.add('archive-highlight');requestAnimationFrame(()=>{if(number===routeNumber)focused.scrollIntoView({block:'center'});});}
+  else returns.restoreRow(main);
 }
 async function renderData(r,number){
   const works=await readMine('all');
   if(!applyHTML(studio('<div id="analytics-panel"></div>','data'),number))return;
-  const panel=await mountAnalytics($('#analytics-panel'),{api,esc,works,initial:Object.fromEntries(r.params),onQuery:query=>{
+  const back=returns.analytics(works,go,history);
+  const panel=await mountAnalytics($('#analytics-panel'),{api,esc,works,back,initial:Object.fromEntries(r.params),onQuery:query=>{
     if(number!==routeNumber)return;
     const params=new URLSearchParams();for(const [key,value] of Object.entries(query))if(value!==undefined&&value!==null&&value!=='')params.set(key,String(value));
+    back.sync(params);
     const next='/studio/data'+(params.size?'?'+params:'');history.replaceState(history.state,'','#'+next);currentRoute=next;
   }});
   if(number===routeNumber)analyticsPanel=panel;else panel?.dispose();
@@ -1058,6 +1071,7 @@ function renderPublish(number,r){
   $('#agent-ready',form).addEventListener('click',event=>{if(!event.target.closest('[data-agent-play]')||!publishFile||publishPending||githubPending)return;openCapture({mode:'frame',file:publishFile,title:'先玩一下'});});
   // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
+  returns.decorate(form,r,me);
   publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
@@ -1115,7 +1129,7 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(number!==routeNumber||owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result">${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{published:true,publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result"><a class="back" href="#/studio/works?work=${encodeURIComponent(work.id)}">← ${t("我的作品")}</a>${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{published:true,publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
   const root=$('#published-card-choice'),current=()=>number===routeNumber&&owner===draftOwner&&me?.id===owner;
   mountPublishedCardChoice(root,{prompt:publishedCardPrompt,owner,work,current,go});
   void explainFirstCard(root,{api,current,work,go});
@@ -1228,7 +1242,7 @@ async function renderBuilder(r,number){
   }
   if(step===1){
     const back=profileBack(editing,cardDraft.ids,r.params);
-    if(!applyHTML(cardsPage(`${cardBuilderTop(null,back)}${steps(1)}${head(t("资料与形象"))}<form id="card-profile">${cardDraft.update?`<label class="card-face-consent shared-identity"><input type="checkbox" autocomplete="off" data-share-changes><span>${t('允许编辑共享资料和形象。保存资料、保存或移除形象会立即影响所有名片，退出本次编辑也不会撤销。')}</span></label>`:''}${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}</div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("预览名片 →")}</button></div></form>${cardStatsMarkup()}`,'mine'),number))return;
+    if(!applyHTML(cardsPage(`${cardBuilderTop(null,back)}${steps(1)}${head(t("资料与形象"))}<form id="card-profile">${cardDraft.update?`<label class="card-face-consent shared-identity"><input type="checkbox" autocomplete="off" data-share-changes><span>${t('允许编辑共享资料和形象。保存资料、保存或移除形象会立即影响所有名片，退出本次编辑也不会撤销。')}</span></label>`:''}${cardFaceStepMarkup({signature:cardDraft.signature||'',person:`<section class="card-profile-source"><div class="card-profile-person">${avatarMarkup(me,{className:'card-profile-avatar'})}<div><strong>${esc(me.name)}</strong>${me.headline?`<p>${esc(me.headline)}</p>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}</div></div><button class="button small quiet" type="button" data-edit-profile>${t('编辑个人资料')}</button></section>`})}<div class="card-builder-footer"><a class="button quiet" href="#/cards/me" data-return-step="works">${t("← 返回选作品")}</a><button class="button primary" type="submit">${t("预览名片 →")}</button></div></form>${cardStatsMarkup()}`,'mine'),number))return;
     const form=$('#card-profile'),owner=me.id;
     if(cardDraft.update)sharedIdentityGate(form);
     const faceStep=cardFaceStep=mountCardFaceStep({root:form,user:me,english:getLocale()==='en',isCurrent:current,notify,
@@ -1244,7 +1258,7 @@ async function renderBuilder(r,number){
       preview=prepareCardPreview(preview?.expectedCardId===next.expectedCardId?preview:null,{...next,fingerprint:cardPreviewFingerprint(next)},uid());write(storage.preview,preview);go('/cards/me/preview');
     });return;
   }
-  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存后生成新链接，旧链接仍可访问。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("请重新预览后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
+  if(!applyHTML(cardsPage(`${cardBuilderTop()}${steps(2)}<h1 class="card-preview-title">${t("名片预览")}</h1><p class="card-save-note">${t("保存后生成新链接，旧链接仍可访问。")}</p><div class="card-actions"><a class="button quiet" href="#/cards/me/template" data-return-step="user">${t("← 返回资料与形象")}</a><button class="button primary" id="save-card" ${cardPending?'disabled':''}>${cardPending?t("正在保存…"):!isPinnedPreview(preview)?t("重新生成预览"):cardError?t("重试保存"):t("保存名片")}</button></div><p id="card-error" class="error" role="alert">${esc(t(cardError)||(!isPinnedPreview(preview)?t("请重新预览后保存。"):''))}</p>${cardMarkup(preview,'/cards/me/preview')}${cardStatsMarkup()}`,'mine'),number))return;
   mountCard(preview,'/cards/me/preview');mountLiveCardStats(preview,number);$('#save-card').addEventListener('click',saveCard);
 }
 async function renderCardRemix(r,number){
@@ -1352,7 +1366,7 @@ async function renderCard(r,number,countView=true){
   const historyView=own&&r.params.get('history')==='1';
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
   const choice=own&&!historyView&&r.params.has('sourceWork')?additionBack(r.params.get('sourceWork'),r.params,true):null;
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works" href="#/studio/works">${t("返回作品管理")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');

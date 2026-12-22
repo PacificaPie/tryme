@@ -168,7 +168,7 @@ export function analyticsCardTotals(card) {
 }
 
 /** Mount in a studio container. onQuery updates the URL only; dispose on route exit. */
-export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = () => {}, works = null, timers = globalThis, signinURL = () => '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash) } = {}) {
+export async function mountAnalytics(root, { api, esc, back, initial = {}, onQuery = () => {}, works = null, timers = globalThis, signinURL = () => '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash) } = {}) {
   const id = `analytics-${++instanceId}`, state = normalizeAnalyticsQuery(initial), owned = new Map();
   for (const work of works || []) owned.set(work.id || work.workId, { id: work.id || work.workId, name: work.name, source: work.source, archivedAt: work.archivedAt });
   let data = null, loading = false, revision = 0, controller = null, disposed = false, resizeObserver = null, geometry = null, focusIndex = null, pendingFocus = null, slowTimer = null;
@@ -183,6 +183,7 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
   root.classList.add('analytics');
   root.innerHTML = `<header class="an-header"><div class="an-heading"><button type="button" class="an-back" data-an-back hidden>${t('← 全部作品')}</button><h1>${t('数据概览')}</h1><p class="an-intro">${t('查看作品的访问、试玩和互动表现。')}</p><p class="an-range" data-an-range></p></div><div class="an-period" aria-label="${t('统计期间')}">${[7, 30, 90].map(days => `<button type="button" data-an-days="${days}">${t('{days} 天', { days: localeNumber(days) })}</button>`).join('')}<details class="an-calendar"><summary>${t('自定义')}</summary><form class="an-date-form"><label>${t('开始日期')}<input type="date" name="from" required min="1970-01-01" max="${todayUTC()}"></label><span aria-hidden="true">—</span><label>${t('结束日期')}<input type="date" name="to" required min="1970-01-01" max="${todayUTC()}"></label><p class="an-date-error" role="alert"></p><button class="an-apply" type="submit">${t('应用日期')}</button></form></details></div></header><div class="an-filters"><label class="an-select"><span class="an-sr-only">${t('作品')}</span><select data-an-work><option value="">${t('全部作品')}</option></select></label><details class="an-advanced"><summary>${t('筛选')}<span data-an-filter-count></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="an-advanced-panel"><label class="an-select an-version-select" hidden><span>${t('版本')}</span><select data-an-version><option value="">${t('所有版本')}</option></select></label><label class="an-self"><input type="checkbox" data-an-self><span>${t('不计入我的活动')}</span></label><p>${t('查看其他人的访问、试玩和互动。')}</p></div></details><button type="button" class="an-refresh" data-an-refresh aria-label="${t('刷新数据')}" title="${t('刷新数据')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8A8 8 0 1 0 20 14M19 3v5h-5"/></svg></button></div><div class="an-request-status" role="status" aria-live="polite"></div><div class="an-content" aria-busy="true"></div>`;
 
+  let showingWork = false;
   function drawControls() {
     root.querySelectorAll('[data-an-days]').forEach(button => { const selected = Number(button.dataset.anDays) === state.days; button.classList.toggle('is-active', selected); button.setAttribute('aria-pressed', String(selected)); });
     $('.an-calendar').classList.toggle('is-active', state.days === 'custom');
@@ -196,7 +197,10 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
     $('[data-an-version]').innerHTML = `<option value="">${t('所有版本')}</option>` + versions.map(version => `<option value="${esc(version.id)}" ${state.version === version.id ? 'selected' : ''}>${esc(version.label)}${version.isCurrent ? ' · ' + t('当前') : ''}</option>`).join('');
     if (state.version && !versions.some(version => version.id === state.version)) { const option = document.createElement('option'); option.value = state.version; option.textContent = t('所选版本'); option.selected = true; $('[data-an-version]').append(option); }
     $('.an-version-select').hidden = !state.work || selectedExternal();
-    $('[data-an-back]').hidden = !state.work;
+    const exit = $('[data-an-back]');
+    if (state.work && !showingWork) back?.render(exit);
+    showingWork = Boolean(state.work);
+    exit.hidden = !showingWork;
     $('h1').textContent = state.work ? (owned.get(state.work)?.name || t('作品数据')) + (isArchived(owned.get(state.work))?' · '+t('已归档'):'') : t('数据概览');
     const meta = data?.meta;
     $('[data-an-range]').textContent = meta ? `${dateRange(meta.from, meta.to)} · UTC${meta.partialToday ? ' · ' + t('今日持续更新') : ''}` : state.days === 'custom' ? `${dateRange(state.from, state.to)} · UTC` : `${state.days === 1 ? t('最近 1 天') : t('最近 {days} 天', { days: localeNumber(state.days) })} · UTC`;
@@ -379,7 +383,9 @@ export async function mountAnalytics(root, { api, esc, initial = {}, onQuery = (
   function handleClick(event) {
     const button = event.target.closest('button'); if (!button || !root.contains(button)) return;
     if (button.hasAttribute('data-an-days')) { $('.an-calendar').open = false; $('.an-date-error').textContent = ''; changed({ days: Number(button.dataset.anDays), from: '', to: '' }); }
-    else if (button.hasAttribute('data-an-back')) changed({ work: '', version: '' });
+    else if (button.hasAttribute('data-an-back')) {
+      if (!back?.exit()) changed({ work: '', version: '' }, '[data-an-work]');
+    }
     else if (button.hasAttribute('data-an-refresh') || button.hasAttribute('data-an-retry')) load();
     else if (button.hasAttribute('data-an-drill')) changed({ work: button.dataset.anDrill, version: '' }, '[data-an-back]');
     else if (button.hasAttribute('data-an-metric') && data) { state.metric = button.dataset.anMetric; pendingFocus = `[data-an-metric="${state.metric}"]`; emit(); drawData(); }
