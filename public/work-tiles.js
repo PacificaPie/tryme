@@ -13,13 +13,25 @@ function eyeIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="
 export function viewCount(work){const label=esc(t('浏览 {count} 次',{count:n(work.viewsCount||0)}));return `<span class="work-view-count" title="${label}" aria-label="${label}">${eyeIcon()}<span aria-hidden="true">${n(work.viewsCount||0)}</span></span>`;}
 function feedStats(work){const label=esc(t('{count} 个赞',{count:n(work.likesCount||0)}));return `<div class="work-actions"><span class="work-like-count" title="${label}" aria-label="${label}">${heartIcon()}<span aria-hidden="true">${n(work.likesCount||0)}</span></span>${viewCount(work)}</div>`;}
 
+// Keep the browsing context when opening a creator in another tab. Do not
+// propagate private editor URLs or build nested author / work return cycles.
+export function authorHref(id, from='') {
+  const path='/author/'+encodeURIComponent(id);
+  if(typeof from!=='string'||from.length>=1600||from.includes('#'))return '#'+path;
+  const [parent, query]=from.split('?');
+  const origin=new URLSearchParams(query).get('from') || '';
+  const valid=/^\/(?:feed|favorites|following|notifications|work\/[\w-]+)$/.test(parent);
+  const remember=valid && origin.split('?')[0]!==path && !origin.startsWith('/cards/me');
+  return '#'+path+(remember?'?from='+encodeURIComponent(from):'');
+}
+
 // The operations preview renders the same guest tiles, without mounting the site or recording impressions.
 export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,socialControls}={}) {
   function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
   function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false,publishedActions=''}={}){
     const href=workHref(work,from,cardId),src=safeCover(work.coverUrl);
     const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;
-    const creatorMarkup=work.authorId?`<a class="creator-link" href="#/author/${encodeURIComponent(work.authorId)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
+    const creatorMarkup=work.authorId?`<a class="creator-link" href="${authorHref(work.authorId,from)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
     if(published){
       const game=work.category==='game';
       const action=t(game?'试玩':work.category==='website'?'浏览网站':'查看作品');
@@ -36,7 +48,7 @@ export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,so
       </article>`;
     }
     // Feed meta: avatar across two lines; the title with ♡ and views on the first, the author under it.
-    const authorLink=(cls,inner,extra='')=>work.authorId?`<a class="${cls}" href="#/author/${encodeURIComponent(work.authorId)}"${extra}>${inner}</a>`:`<span class="${cls}">${inner}</span>`;
+    const authorLink=(cls,inner,extra='')=>work.authorId?`<a class="${cls}" href="${authorHref(work.authorId,from)}"${extra}>${inner}</a>`:`<span class="${cls}">${inner}</span>`;
     const feedMeta=feed?`<div class="tile-info tile-meta">${creator?authorLink('tile-avatar',avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'}),' tabindex="-1" aria-hidden="true"'):''}<div class="tile-copy"><div class="tile-head"><h3 class="tile-title"><a href="${esc(href)}">${workText('name',work.name,esc)}</a></h3>${social?socialControls(work,{share:false,views:true}):feedStats(work)}</div>${creator?authorLink('creator-link',`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`):''}</div></div>`:'';
     return `<article class="work-tile" data-work-id="${esc(work.id)}"><div class="work-tile-media"><a class="work-entry" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}"><div class="cover${src?'':' empty-cover'}">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:`<span>${workText('name',work.name,esc)}</span>`}<span class="cover-action" aria-hidden="true">${feed&&signedIn()?`${playIcon()}${t(work.category==='website'?"浏览网站":work.category==='game'?"试玩":"开始体验")}`:`${t(signedIn()?"查看作品":"登录后试玩")} ↗`}</span></div></a></div>${feed?feedMeta:`<div class="tile-info"><div class="tile-copy"><h3 class="tile-title"><a href="${esc(href)}">${workText('name',work.name,esc)}</a></h3><p class="tile-desc">${workText('desc',work.desc,esc)}</p></div></div><div class="tile-bottom">${creator?creatorMarkup:''}${social?socialControls(work,{share:false,comments:true}):''}</div>`}</article>`;
   }
@@ -49,7 +61,7 @@ export function createWorkTiles({route=()=>({raw:'/feed'}),signedIn=()=>false,so
     // The cover is shown whole (feed-hero-cover); feed-dots.js fills the rest of the banner with dots made from it.
     // The first slide is what the page opens on, so its cover is not left to lazy loading.
     const art=`<a class="feed-hero-art" href="${esc(href)}" tabindex="-1" aria-hidden="true">${src?`<img class="feed-hero-cover" src="${esc(src)}" alt="" ${index?'loading="lazy"':'fetchpriority="high"'}>`:''}${video?`<video class="feed-hero-video" data-src="${esc(video)}" muted playsinline preload="none" tabindex="-1"></video>`:''}</a>`;
-    return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="#/author/${encodeURIComponent(work.authorId)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${workText('name',work.name,esc)}</a></h3>${work.desc?`<p class="feed-hero-desc">${workText('desc',work.desc,esc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t(playWording(work.category).start)} <span aria-hidden="true">→</span></a>${feedStats(work)}</div></div></article>`;
+    return `<article class="feed-hero-slide" data-work-id="${esc(work.id)}">${art}<div class="feed-hero-copy">${work.authorId?`<a class="feed-hero-author" href="${authorHref(work.authorId,route().raw)}">${who}</a>`:`<span class="feed-hero-author">${who}</span>`}<h3 class="feed-hero-name"><a href="${esc(href)}">${workText('name',work.name,esc)}</a></h3>${work.desc?`<p class="feed-hero-desc">${workText('desc',work.desc,esc)}</p>`:''}<div class="feed-hero-foot"><a class="feed-hero-play" href="${esc(href)}">${t(playWording(work.category).start)} <span aria-hidden="true">→</span></a>${feedStats(work)}</div></div></article>`;
   }
   return {workTile,workHero,workHref};
 }

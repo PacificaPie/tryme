@@ -160,3 +160,35 @@ test('archiving labels a work without hiding its historical analytics or changin
   assert.doesNotMatch(requested,/state=active|archived=/);
   assert.equal(root.classList.contains('is-empty'),false);panel.dispose();
 });
+
+test('work analytics exits to its caller without reloading the overview or sending origin to the API',async()=>{
+  const {root,node,click}=panelDOM(), paths=[];
+  let exits=0;
+  const panel=await mountAnalytics(root,{works:[work],esc,initial:{work:work.id,via:'works'},
+    back:{render(button){button.textContent='回到我的作品';},exit(){exits++;return true;}},
+    api:async path=>{paths.push(path);return response();}});
+  try{
+    assert.equal(node('[data-an-back]').textContent,'回到我的作品');
+    click({'data-an-back':''});
+    assert.equal(exits,1);
+    assert.equal(paths.length,1);
+    assert.doesNotMatch(paths[0],/via=/);
+  }finally{panel.dispose();}
+});
+
+test('drilling up inside analytics clears work and version, preserving the date range and filters',async t=>{
+  const {root,node,click}=panelDOM(), queries=[];
+  // Before the initial response, the version select uses a pending option.
+  const saved=globalThis.document;
+  globalThis.document={createElement:tag=>({tag})};
+  t.after(()=>{if(saved)globalThis.document=saved;else delete globalThis.document;});
+  node('[data-an-version]').append=option=>assert.equal(option.value,'v1');
+  const panel=await mountAnalytics(root,{works:[work],esc,
+    initial:{days:30,work:work.id,excludeSelf:'1',version:'v1'},
+    back:{render(){},exit:()=>false},onQuery:q=>queries.push(q),api:async()=>response()});
+  try{
+    click({'data-an-back':''});
+    assert.deepEqual(queries.at(-1),{days:'30',excludeSelf:'1'});
+    assert.equal(node('[data-an-back]').hidden,true);
+  }finally{panel.dispose();}
+});

@@ -16,3 +16,13 @@
 .information-page a:focus-visible,.site-information a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 @media(max-width:650px){.information-header{padding-block:20px}.information-main{padding-block:30px 44px}.site-information{width:calc(100% - 32px);padding:14px 0 20px}}
 @media(prefers-color-scheme:dark){.information-page{background:#171915;color:#e5e8df}.information-meta{color:#aeb5a5}.information-header,.information-footer{border-color:#3b4035}}
+
+/* Compact return alongside the other footer links. */
+.information-footer{align-items:center}
+.information-footer a[href="/site.html#/feed"]{display:inline-flex;align-items:center;gap:7px;min-height:44px;text-decoration:none}
+.information-footer a[href="/site.html#/feed"]::before{content:"←";font-size:17px}
+.information-footer a[href="/site.html#/feed"]:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:4px}
+@media(prefers-reduced-motion:no-preference){
+  .information-footer a[href="/site.html#/feed"]::before{transition:transform .18s}
+  .information-footer a[href="/site.html#/feed"]:is(:hover,:focus-visible)::before{transform:translateX(-3px)}
+}

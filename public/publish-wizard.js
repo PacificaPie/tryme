@@ -72,7 +72,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  if(extras){slot.append(...extras.childNodes);extras.remove();}
  move(1,[form.querySelector('#publish-upload-status')]);
  const footer=form.querySelector('.form-footer'),submit=form.querySelector('[type="submit"]');
- const back=document.createElement('button');back.type='button';back.className='button quiet';back.textContent=t('上一步');
+ const back=document.createElement('button');back.type='button';back.className='button quiet';back.textContent=t('上一步');back.dataset.returnStep='unknown';
  const next=document.createElement('button');next.type='button';next.className='button primary';next.textContent=t('下一步');footer.prepend(back);submit.before(next);
  function validate(index){const issue=publishStepIssue(index,getState());if(issue){onError(issue.message);form.querySelector('#'+issue.field)?.focus();return false;}return true;}
  function show(nextStep,focus=true){
