@@ -3,11 +3,12 @@
 export function mountGallery(root,{signal,motion}){
   const rail=root.querySelector('.lp-rail');
   const prev=root.querySelector('[data-prev]'),next=root.querySelector('[data-next]');
-  const cards=[...rail.children];
+  let cards;
   const thumb=root.querySelector('.lp-track i');
   let frame,spacing,start,width,max;
   function position(){
     frame=0;
+    if(!width)return;
     const x=Math.min(max,Math.max(0,rail.scrollLeft));
     prev.disabled=x<2;
     next.disabled=x>=max-2;
@@ -20,9 +21,13 @@ export function mountGallery(root,{signal,motion}){
     }
   }
   function measure(){
+    cards=[...rail.children];
+    rail.hidden=!cards.length;
     width=rail.clientWidth;
+    const scrollable=rail.scrollWidth>width;
+    prev.parentElement.hidden=thumb.parentElement.hidden=!scrollable;
     if(!width)return;
-    spacing=cards[1].offsetLeft-cards[0].offsetLeft;
+    spacing=cards.length>1?cards[1].offsetLeft-cards[0].offsetLeft:cards[0].offsetWidth;
     start=cards[0].offsetLeft+cards[0].offsetWidth/2;
     max=Math.max(0,rail.scrollWidth-width);
     thumb.style.width=(100*width/(max+width))+'%';
@@ -37,9 +42,10 @@ export function mountGallery(root,{signal,motion}){
   rail.addEventListener('scroll',refresh,{passive:true,signal});
   motion.addEventListener('change',refresh,{signal});
   const resize=new ResizeObserver(measure);
-  resize.observe(rail);resize.observe(cards[0]);
+  resize.observe(rail);
   measure();
   signal.addEventListener('abort',()=>{resize.disconnect();cancelAnimationFrame(frame);},{once:true});
+  return measure;
 }
 
 // Zoom from the clicked cover, keeping the image fixed to the dialog's top

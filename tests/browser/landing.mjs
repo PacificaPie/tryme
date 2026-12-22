@@ -117,10 +117,13 @@ try{
       await page.waitForTimeout(1400);
       await shot(page,'mobile-gallery');
     }
-    await page.locator('[data-work=sakura]').click();
+    const last=page.locator('[data-gallery-slot=sakura]');
+    await last.scrollIntoViewIfNeeded();
+    await last.click();
+    const selected=await last.getAttribute('data-work');
     await page.locator('[data-use]').click();
     await page.waitForTimeout(1300);
-    assert.equal(await page.locator('[data-pick=sakura]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-slot=sakura][data-pick="'+selected+'"]').getAttribute('aria-pressed'),'true');
     await shot(page,width+'-selection');
     for(const slot of await page.locator('[data-pick]').all()){
       if(await slot.getAttribute('aria-pressed')==='false')await slot.click();
@@ -151,6 +154,9 @@ try{
     const page=await session(w,w<600?690:768,{reducedMotion:'reduce',webgl:false});
     await page.locator('.lp-flat canvas').waitFor();
     assert.equal(await page.locator('.lp-assist[data-playing]').count(),0);
+    await page.locator('.lp-gallery').scrollIntoViewIfNeeded();
+    await page.locator('.lp-rail [data-work]').first().waitFor();
+    await page.locator('.lp-logo').click();
     assert.equal(await page.locator('.lp-frame').first().evaluate(el=>el.getAnimations().length),0);
     assert.ok(!await page.locator('[data-film]').isVisible());
     await page.locator('.lp-object').click();await page.locator('.lp-flat img').first().waitFor();

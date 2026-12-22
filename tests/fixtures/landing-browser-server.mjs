@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import {landingPicks} from '../../public/landing/selection.js';
 import {fixture,handleAPI,publicCardPageResponse,OWNER} from '../helpers/router-fixture.mjs';
 const root=fileURLToPath(new URL(process.env.LANDING_BUILT==='1'?'../../dist-standalone/client/':'../../public/',import.meta.url));
 const clean=[],workIds=[],db=fixture({after:f=>clean.push(f)});
@@ -15,6 +16,15 @@ for(const [name,id] of [['霓虹广场','neon'],['九号船台','slipway'],['樱
 }
 const sample=await db.api('/api/cards',{method:'POST',body:{name:'Sample Creator',template:'city',workIds}});
 if(sample.status!==201)throw Error(JSON.stringify(sample));
+// Stand-ins in the in-memory database exercise the real public selection
+// and cover routes without contacting production or storing creator files.
+for(const [slot,id,name] of landingPicks){
+  const {versionId}=db.seed({id});
+  db.database.prepare('UPDATE ft_works SET name=? WHERE id=?').run(name,id);
+  const key='sample/'+slot+'.jpg';
+  db.database.prepare('UPDATE ft_work_versions SET cover_key=?,cover_mime=? WHERE id=?').run(key,'image/jpeg',versionId);
+  db.objects.set(key,await readFile(path.join(root,'opening/works/'+slot+'.jpg')));
+}
 const port=Number(process.env.PORT||4947),origin='http://127.0.0.1:'+port;
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png'};
 const server=http.createServer(async(req,res)=>{
