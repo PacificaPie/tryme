@@ -56,7 +56,7 @@ export function notificationAgo(value,now=Date.now()){
 }
 
 export function createNotificationCenter({header,api,esc,notify,onSessionChanged}){
-  let model=null,owner=null,opened=false,page=null,from='/notifications',expanded=new Set();
+  let model=null,owner=null,opened=false,page=null,workName='',from='/notifications',expanded=new Set();
   const date=value=>new Intl.DateTimeFormat(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
   const profileLink=(actor,content,className='')=>actor.available?`<a class="${className}" href="#/author/${encodeURIComponent(actor.id)}" aria-label="${esc(actor.name||t('一位用户'))}">${content}</a>`:`<span class="${className}">${content}</span>`;
   const returnPath=()=>notificationReturnPath(model?.state,from);
@@ -89,8 +89,11 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
   }
   // The full page (查看全部互动): everything, read or not, with 全部 beside the three kinds.
   function pane(target){
-    if(!model||!target)return;const state=model.state,status=state.summaryKnown&&!state.hasUnread?t('没有未读互动'):'';
-    fill(target,`<header class="notification-panel-heading"><h1 tabindex="-1" data-focus-key="heading">${t('互动消息')}</h1><button type="button" class="notification-mark" data-notification-mark data-focus-key="mark" ${!state.loaded||state.pending||!state.hasUnread?'disabled':''}>${t('全部已读')}</button></header><nav class="notification-filters" aria-label="${t('互动类型')}">${Object.keys(filterNames).map(key=>`<button type="button" data-notification-filter="${key}" data-focus-key="filter-${key}" aria-pressed="${state.filter===key}" ${state.pending?'disabled':''}><span class="notification-tab-name">${kindLabel(key)}${lit(state,key)?dot:''}</span></button>`).join('')}<button type="button" class="notification-refresh" data-notification-refresh data-focus-key="refresh" aria-label="${t('刷新互动')}" ${state.loading||state.pending?'disabled':''}>${t('刷新')}</button></nav>${state.work?`<p class="notification-scope">${t('当前显示指定作品的互动')} <a href="#/notifications">${t('查看全部作品的互动')}</a></p>`:''}<div class="notification-records" aria-busy="${state.loading}">${rows(state)}${!state.items.length&&!state.error?state.loading?`<p class="notification-empty" role="status">${t('正在加载…')}</p>`:`<div class="notification-empty">${bell}<h3>${t(state.filter==='all'?'还没有收到互动':'这个分类暂时没有互动')}</h3><p>${t('有人点赞、评论或关注你时，会出现在这里。')}</p></div>`:''}</div>${failure(state)}${further(state)}${status?`<footer class="notification-footer"><span class="notification-status" role="status">${status}</span></footer>`:''}`);
+    if(!model||!target)return;const state=model.state,status=!state.work&&state.summaryKnown&&!state.hasUnread?t('没有未读互动'):'';
+    const allPath=notificationReturnPath({filter:'all',work:''},from);
+    const title=workName||state.items.find(item=>item.workName)?.workName;
+    const scope=state.work?`<div class="notification-scope"><strong>${title?esc(title):t('当前作品')}</strong><a href="#${allPath}">${t('查看全部作品的互动')}</a></div>`:'';
+    fill(target,`<header class="notification-panel-heading"><h1 tabindex="-1" data-focus-key="heading">${t('互动消息')}</h1>${state.work?'':`<button type="button" class="notification-mark" data-notification-mark data-focus-key="mark" ${!state.loaded||state.pending||!state.hasUnread?'disabled':''}>${t('全部已读')}</button>`}</header>${scope}<nav class="notification-filters" aria-label="${t('互动类型')}">${Object.keys(filterNames).map(key=>`<button type="button" data-notification-filter="${key}" data-focus-key="filter-${key}" aria-pressed="${state.filter===key}" ${state.pending?'disabled':''}><span class="notification-tab-name">${kindLabel(key)}${lit(state,key)?dot:''}</span></button>`).join('')}<button type="button" class="notification-refresh" data-notification-refresh data-focus-key="refresh" aria-label="${t('刷新互动')}" ${state.loading||state.pending?'disabled':''}>${t('刷新')}</button></nav><div class="notification-records" aria-busy="${state.loading}">${rows(state)}${!state.items.length&&!state.error?state.loading?`<p class="notification-empty" role="status">${t('正在加载…')}</p>`:`<div class="notification-empty">${bell}<h3>${t(state.filter==='all'?(state.work?'这件作品还没有互动':'还没有收到互动'):'这个分类暂时没有互动')}</h3>${state.work?'':`<p>${t('有人点赞、评论或关注你时，会出现在这里。')}</p>`}</div>`:''}</div>${failure(state)}${further(state)}${status?`<footer class="notification-footer"><span class="notification-status" role="status">${status}</span></footer>`:''}`);
   }
   function draw(){
     if(!model||!owner)return;
@@ -151,9 +154,9 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
       model.refreshSummary(true);
     },
     mountPage(element,{filter='all',work='',returnTo='/notifications'}={}){
-      page=element;from=returnTo;opened=false;expanded.clear();page.addEventListener('click',click);draw();
+      page=element;workName='';from=returnTo;opened=false;expanded.clear();page.addEventListener('click',click);draw();
       model?.load({filter:Object.hasOwn(filterNames,filter)?filter:'all',work,unreadOnly:false,fresh:true});
-      return {dispose(){element.removeEventListener('click',click);if(page===element)page=null;}};
+      return {setWorkName(name){if(page===element&&owner===model?.state.owner&&model?.state.work===work){workName=name;draw();}},dispose(){element.removeEventListener('click',click);if(page===element)page=null;}};
     },
     onRoute(){close();from='/notifications';model?.refreshSummary();},
   };

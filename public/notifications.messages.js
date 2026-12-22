@@ -1,5 +1,6 @@
 import {registerMessages} from './i18n.js';
 registerMessages({
+  '当前作品':'Selected work','这件作品还没有互动':'No activity on this work yet',
   '刷新':'Refresh','互动消息':'Activity','互动消息，有未读':'Activity, unread updates','互动消息，没有未读':'Activity, no unread updates',
   '互动消息，暂时无法检查更新':'Activity, updates temporarily unavailable','全部已读':'Mark all read','刷新互动':'Refresh activity',
   '全部':'All','评论':'Comments','点赞':'Likes','关注':'Follows','未读':'Unread','已读':'Read',
