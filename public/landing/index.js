@@ -3,6 +3,7 @@ import {createOpening} from '../opening.js';
 import {mountCard} from './stage.js';
 import {mountGallery,revealFromCover} from './gallery.js';
 import {mountDiscover} from './discover.js';
+import {landingPicks} from './selection.js';
 import {mountField} from './field.js';
 import {mountFeedCity} from '../feed-dots.js';
 import '../opening/card/config.js';
@@ -33,15 +34,15 @@ export function loadLandingStyles() {
 export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
-  const gallery=new Map(works.map(work=>[work.id,work]));
+  const gallery=new Map();
   const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
   const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
   const searchLabel=say('搜索作品或创作者','Search works or creators');
   const idLink=signedIn?'#/feed':link('/feed');
   const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
   const steps=[
-    [say('交给 Agent','Upload with an agent'),say('把提示词发给编程助手，作品就会传回发布页。','Send the TryMe prompt to your coding agent to upload your project for review.')],
-    [say('AI 写简介','AI description'),say('AI 读完作品，用一句话介绍它。','AI reads your project and writes a one-line description.')],
+    [say('Agent / 手动上传','Agent or manual upload'),say('把提示词发给编程助手，或在发布页自己上传。','Send the prompt to your coding agent or upload the project yourself.')],
+    [say('AI 写介绍','AI description'),say('AI 读完作品，用一句话介绍它。','AI reads your project and writes a one-line description.')],
     [say('AI 画封面','AI cover'),say('用一张截图或一句描述生成封面。','Turn a screenshot or a short description into cover art.')],
   ];
   const metrics=[
@@ -49,10 +50,10 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     [say('试玩人数','Players'),[23,15,31,54,41,60,72]],
     [say('评论','Comments'),[3,6,3,12,5,9,6]]
   ];
-  const nav=[['studio',say('AI 发布助手','AI tools')],['gallery',say('作品展廊','Gallery')],['share',say('作品名片','Creator card')],['insights',say('数据洞察','Insights')]];
-  const workButton=(w,i)=>`<button class="lp-work" type="button" data-work="${w.id}" style="--delay:${Math.min(i,3)*80}ms">
-    <span class="lp-frame"><img loading="lazy" src="${image(w.id)}" alt=""></span>
-    <span class="lp-caption"><span>${title(w)}</span>${icon('launch')}</span>
+  const nav=[['studio',say('上传作品','Upload')],['share',say('创作卡片','Creator card')],['insights',say('作品数据','Insights')],['gallery',say('发现作品','Discover')]];
+  const gallerySlot=([slot],i)=>`<button class="lp-work" type="button" data-gallery-slot="${slot}" disabled style="--delay:${Math.min(i,3)*80}ms">
+    <span class="lp-frame"></span>
+    <span class="lp-caption"><span></span>${icon('launch')}</span>
   </button>`;
   render(`<div class="lp" lang="${en?'en':'zh-CN'}">
     <header class="lp-bar"><div class="lp-width">
@@ -66,7 +67,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
         <div class="lp-copy">
           <button class="lp-film" data-film>${icon('play')}${say('观看开场','Watch intro')}<small>00:24</small></button>
           <h1>${say('作品就是<br>你的名片','Your work.<br>Your card')}<i></i></h1>
-          <p>${say('一个链接，分享你的网站和游戏。','Share your sites and games with one link.')}</p>
+          <p>${say('一张创作卡片，分享你的网站和游戏。','Share your websites and games on one creator card.')}</p>
           ${calls}
         </div>
         <div class="lp-demo">
@@ -84,7 +85,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     </section>
     <section class="lp-chapter lp-width lp-studio" data-part="studio">
       <div class="lp-text"><div class="lp-kicker">01 / PUBLISH</div>
-        <h2>${say('AI 写简介，<br>也帮你做封面。','AI writes the intro<br>and designs the cover.')}</h2>
+        <h2>${say('支持多种上传方式，<br>还可以一键帮你<br>写介绍、做封面。','Upload your way.<br>Get an intro and cover in one click.')}</h2>
         <p>${say('上传 HTML 或文件夹，从 GitHub 导入项目，或粘贴网址。','Upload HTML or a folder, import from GitHub, or paste a live URL.')}</p>
         <div class="lp-steps">${steps.map(([name,desc],i)=>`<button data-step="${i}" aria-expanded="false">${name}<i>${icon('plus')}</i><span>${desc}</span></button>`).join('')}</div>
         <a class="lp-more" href="${link('/publish')}">${publish}${icon('launch')}</a>
@@ -97,29 +98,30 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
         </div>
       </div>
     </section>
-    <section class="lp-chapter lp-gallery" data-part="gallery">
-      <div class="lp-width"><div><div class="lp-kicker">02 / DISCOVER</div><h2>${say('每扇窗里，<span>都有一件作品。</span>','A project in every window.')}</h2>
-      <form class="lp-search" role="search" aria-label="${searchLabel}">${icon('search')}<input type="search" name="q" maxlength="100" placeholder="${searchLabel}" aria-label="${searchLabel}" enterkeyhint="search"><button aria-label="${say('搜索','Search')}">${icon('arrow')}</button></form></div>
-      <div class="lp-paging"><button data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
-      <div class="lp-rail">${works.map(workButton).join('')}</div>
-      <div class="lp-width"><a class="lp-more" href="#/feed">${say('浏览全部作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
-    </section>
     <section class="lp-chapter lp-width lp-share" data-part="share">
-      <div class="lp-text"><div class="lp-kicker">03 / CREATOR CARD</div><h2>${say('正面是你，<br>背面是作品。','You on one side.<br>Your work on the other.')}</h2>
-      <p>${say('用 AI 把照片画成头像，选几件代表作，发出你的名片。','Turn a photo into an AI portrait, pick your best work and share your card.')}</p>
-      <a class="lp-more" href="${link('/cards/me')}">${say('制作我的名片','Make my card')}${icon('launch')}</a></div>
+      <div class="lp-text"><div class="lp-kicker">02 / CREATOR CARD</div><h2>${say('发布作品后，<br>定制你的创作卡片。','Once you publish,<br>make your creator card.')}</h2>
+      <p>${say('正面是你，背面是作品。','You on the front. Your work on the back.')}</p>
+      <a class="lp-more" href="${link('/cards/me')}">${say('制作我的创作卡片','Make my card')}${icon('launch')}</a></div>
       <div class="lp-picker"><div class="lp-sample"><small>TRYME &nbsp; / &nbsp; CREATOR CARD</small><div></div><strong>阿成 <small>A CHENG</small></strong><span aria-live="polite"></span></div>
         <p>${say('点封面，换作品','Choose covers for the sample card')}</p>
         <div class="lp-shelf">${works.map((w,i)=>`<button data-slot="${w.id}" data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
       </div>
     </section>
     <section class="lp-chapter lp-width lp-insights" data-part="insights">
-      <div class="lp-text"><div class="lp-kicker">04 / INSIGHTS</div><h2>${say('多少人看过，<br>多少人玩过？','How many visited?<br>How many played?')}</h2>
-      <p>${say('看试玩时长，读玩家留言，找到下一版的改进方向。','See how long people play and what they say about your work.')}</p>
+      <div class="lp-text"><div class="lp-kicker">03 / INSIGHTS</div><h2>${say('分析你的作品数据，<br>了解玩家的喜好。','See what your players enjoy.')}</h2>
+      <p>${say('看看有多少人来访、试玩了多久，再读读他们的留言。','Track visits and playtime, then read what players have to say.')}</p>
       <a class="lp-more" href="${link('/studio/data')}">${say('查看我的数据','View my analytics')}${icon('launch')}</a></div>
       <div class="lp-chart"><div class="lp-window-top"><b>${say('霓虹广场','Neon Plaza')}</b><small>${say('7 天 · 示例数据','7 DAYS · SAMPLE DATA')}</small></div>
       <div class="lp-metrics">${metrics.map(([name,values],i)=>`<button data-metric="${i}">${name}<strong>${values.reduce((a,b)=>a+b)}</strong></button>`).join('')}</div>
       <div class="lp-plot"></div></div>
+    </section>
+    <section class="lp-chapter lp-gallery" data-part="gallery">
+      <div class="lp-width"><div><div class="lp-kicker">04 / DISCOVER</div><h2>${say('体验有趣的游戏，<span>发现网站灵感。</span>','Play new games. <span>Find web design inspiration.</span>')}</h2>
+      <p>${say('试玩自己的作品，也看看其他创作者的新点子。','Try your own projects and explore what other creators have built.')}</p>
+      <form class="lp-search" role="search" aria-label="${searchLabel}">${icon('search')}<input type="search" name="q" maxlength="100" placeholder="${searchLabel}" aria-label="${searchLabel}" enterkeyhint="search"><button aria-label="${say('搜索','Search')}">${icon('arrow')}</button></form></div>
+      <div class="lp-paging"><button disabled data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button disabled data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
+      <div class="lp-rail" aria-busy="true">${landingPicks.map(gallerySlot).join('')}</div>
+      <div class="lp-width"><a class="lp-more" href="#/feed">${say('浏览全部作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
     </section>
     <section class="lp-end"><h2>${say('把你的作品分享出去。','Share what you built.')}</h2>${calls}
       <div class="feed-city" aria-hidden="true"><canvas></canvas></div>
@@ -142,7 +144,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       :say('名片作品预览','CARD PREVIEW');
     find('dialog img').src=w.cover||image(w.id);
     find('dialog h3').textContent=title(w);
-    find('dialog p').textContent=en?(w.summary||summaries[works.indexOf(w)]):w.note;
+    find('dialog p').textContent=en?(w.cover?w.summary:summaries[works.indexOf(w)]):w.note;
     dialog.classList.toggle('lp-from-cover',!!cover);
     dialog.showModal();
     if(cover&&!motion.matches)revealFromCover(dialog,cover);
@@ -151,8 +153,8 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     event.preventDefault();
     search(event.currentTarget.elements.q.value);
   },{signal});
-  mountGallery(el,{signal,motion});
-  mountDiscover(find('.lp-rail'),{signal,title,register:w=>gallery.set(w.id,w)});
+  const measure=mountGallery(el,{signal,motion});
+  mountDiscover(find('.lp-rail'),{signal,title,register:w=>gallery.set(w.id,w),measure,english:en});
   const field=mountField(find('.lp-field'),motion,signal);
   const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
   function filmVisibility(){find('[data-film]').hidden=motion.matches;}

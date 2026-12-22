@@ -79,6 +79,7 @@
 .lp-kicker{font:13px/1.4 var(--mono);letter-spacing:.11em;color:var(--text-secondary);margin-bottom:22px;display:flex;align-items:center;gap:10px}
 .lp-kicker::before{box-shadow:0 0 0 4px #e23a2e33;content:'';width:7px;height:7px;border-radius:50%;background:var(--red)}
 .lp h2{text-wrap:balance;font-size:clamp(38px,4vw,60px);line-height:1.2;letter-spacing:-.025em;font-weight:var(--weight-title);margin:0 0 22px}
+.lp[lang=zh-CN] .lp-text h2{font-size:calc(var(--wrap) * .046)}
 .lp-steps{margin-top:30px}
 .lp-steps button{display:grid;width:100%;grid-template-columns:1fr 24px;text-align:left;color:var(--text-secondary);font-size:18px;border-top:1px solid var(--border);padding:18px 0}
 .lp-steps button[aria-expanded=true]{color:var(--text)}
@@ -119,6 +120,11 @@
 [data-playing][data-show="1"] .lp-progress::before{animation:lp-describe 3.2s linear both}
 .lp-gallery{display:block}
 .lp-gallery h2 span{display:inline-block}
+.lp-gallery p{margin-bottom:20px}
+.lp-chapter .lp-text p,.lp-gallery p{text-wrap:balance}
+.lp-work:disabled{cursor:default;opacity:1}
+.lp-work:disabled .lp-frame{aspect-ratio:1.6;background:var(--surface)}
+.lp-work:disabled .lp-caption{visibility:hidden}
 .lp-gallery>.lp-width{display:flex;justify-content:space-between;align-items:flex-end;gap:30px}
 .lp-paging{display:flex;gap:10px}
 .lp-paging button,.lp-preview [data-close]{border:1px solid #fff4;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
@@ -181,6 +187,7 @@
 .lp-preview div{padding:24px 30px 32px;display:flex;flex-wrap:wrap;gap:8px}
 .lp-preview :is(small,h3,p){width:100%;overflow-wrap:anywhere}
 .lp-preview [data-open-work]:not([hidden])+[data-use]{color:var(--text);background:var(--soft)}
+.lp-preview.lp-from-cover [data-use] svg{transform:rotate(180deg)}
 .lp-preview .lp-use{min-height:44px;text-decoration:none}
 .lp-preview h3{font-size:29px;margin:6px 0}
 .lp-preview p{color:var(--text-secondary);margin-bottom:15px}
@@ -228,6 +235,8 @@ html:has(.lp-preview[open]){overflow:hidden}
  .lp-share .lp-text{order:0}
  .lp-kicker{font-size:12px;margin-bottom:14px}
  .lp h2{font-size:clamp(32px,8vw,46px);margin-bottom:16px}
+ .lp[lang=zh-CN] .lp-text h2,.lp[lang=zh-CN] .lp-gallery h2{font-size:min(8.6vw,46px)}
+ .lp[lang=zh-CN] .lp-gallery h2 span{display:block}
  .lp-chapter p{font-size:15px}
  .lp-assist,.lp-picker{padding:5% 2%}
  .lp-steps button{font-size:16px;padding-block:14px}
