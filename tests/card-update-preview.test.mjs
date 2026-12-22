@@ -11,16 +11,17 @@ const initial=n=>{
   return {works,owner:OWNER,workId:works[n].id,card,baseId:card.id};
 };
 function controls(t){
-  const node=dataset=>({dataset,addEventListener(type,fn){this[type]=fn;}});
-  const save=node(),error=node(),edit=node({adjust:'works'}),profile=node({adjust:'profile'}),start=node({addSource:'card'});
+  const node=dataset=>({dataset,focus(){},addEventListener(type,fn){this[type]=fn;}});
+  const save=node(),error=node(),edit=node({adjust:'works'}),state=node(),start=node({addSource:'card'});
   const original=globalThis.document;
-  globalThis.document={querySelector:q=>q==='#confirm-update'?save:error,querySelectorAll:q=>q==='[data-add-source]'?[start]:[edit,profile]};
+  globalThis.document={querySelector:q=>({'#confirm-update':save,'#update-state':state,'[data-adjust="works"]':edit,'#update-error':error})[q],
+    querySelectorAll:q=>q==='[data-add-source]'?[start]:[]};
   t.after(()=>{globalThis.document=original;});
-  return {save,error,edit,profile,start};
+  return {save,error,edit,state,start};
 }
 const route=({baseId,workId})=>({params:new URLSearchParams({baseCard:baseId,append:workId})});
-const options=f=>({current:()=>true,owner:OWNER,readMine:async()=>f.works,api:async()=>({card:f.card}),key:randomUUID(),
-  render:()=>true,esc:String,markup:()=>'',mount(){},profile:c=>({signature:c.signature,backStyle:c.backStyle}),saved(){},edit(){return true;}});
+const options=f=>({current:()=>true,owner:OWNER,readMine:async()=>f.works,api:async()=>({card:f.card}),confirm:(_,run)=>run(),
+  render:()=>true,esc:String,markup:()=>'',mount(){},profile:c=>({signature:c.signature,backStyle:c.backStyle}),saved(){},applySelection(){return true;},refresh(){}});
 
 test('17 + 1: current card goes to the second works page without committing or resetting a competing draft',async t=>{
   const f=initial(17),ui=controls(t),opts=options(f),draft={ids:['other-work'],signature:'Unfinished'},before=structuredClone(f);
@@ -28,11 +29,93 @@ test('17 + 1: current card goes to the second works page without committing or r
   await renderCardDraftStart({params:new URLSearchParams({addWork:f.workId})},{...opts,getDraft:()=>draft,getPreview:()=>({saveKey:'old'}),
     commit:()=>assert.fail('Should not write the draft'),go:()=>assert.fail('Should not open the builder'),previewCurrent:(...ids)=>{start=ids;}});
   ui.start.click();assert.deepEqual(start,[f.baseId,f.workId]);
-  await renderCardUpdate(route(f),{...opts,render:value=>{html=value;return true;},mount:(card,v)=>{position=v;assert.equal(card.works.length,18);assert.equal(card.portraitUrl,'/portrait');},edit:(d,target)=>{edit={d,target};return true;}});
-  assert.doesNotMatch(html,/18\/30|＋ /);assert.equal(position.open,true);assert.equal(position.addedWorkId,f.workId);assert.match(html,/旧链接仍展示原作品/);assert.doesNotMatch(html,/制作步骤|已有草稿|尚未保存。保存后/);assert.equal(position.page,1);assert.equal(position.focusWorkId,f.workId);
-  await ui.profile.click();assert.equal(edit.target,'profile');assert.equal(edit.d.editingCardId,f.baseId);assert.equal(edit.d.signature,'My line');
+  await renderCardUpdate(route(f),{...opts,render:value=>{html=value;return true;},mount:(card,v)=>{position=v;assert.equal(card.works.length,18);assert.equal(card.portraitUrl,'/portrait');},adjust:(_,props)=>{edit=props;}});
+  assert.doesNotMatch(html,/18\/30|＋ /);assert.equal(position.open,true);assert.equal(position.addedWorkId,f.workId);assert.doesNotMatch(html,/旧链接|资料与形象|data-adjust="profile"/);assert.match(html,/返回名片选择/);assert.doesNotMatch(html,/制作步骤|已有草稿|尚未保存。保存后/);assert.equal(position.page,1);assert.equal(position.focusWorkId,f.workId);
+  await ui.edit.click();assert.deepEqual(edit.selected,[...f.card.workIds,f.workId]);
   assert.deepEqual(f,before);assert.deepEqual(draft.ids,['other-work']);
 });
+test('local adjustments can be cancelled, then applied in place; only confirmation writes pinned versions in preview order',async t=>{
+  const f=initial(9),ui=controls(t),old=f.works[0],extra={...old,id:'extra-work',versionId:'extra-v'};
+  f.works[0]={...old,versionId:'newer'};
+  f.works.push(extra,{...old,id:'archived-work',archivedAt:'yesterday'},{...old,id:'foreign-work',authorId:OTHER});
+  let dialog,confirm,view,position,post;
+  const r=route(f);r.params.set('from','published');
+  await renderCardUpdate(r,{...options(f),
+    render:html=>{assert.match(html,/from=published/);return true;},
+    adjust:(_,props)=>{dialog=props;},confirm:(_,save)=>{confirm=save;},
+    mount:card=>{view=card;},refresh:(updated,v)=>{assert.equal(updated,view);position=v;},
+    api:async(_,init)=>{if(init.method)post=init;return {card:f.card};}});
+  ui.edit.click();
+  assert.equal(dialog.works.length,11);
+  dialog.selected.pop(); // cancelling a private selection leaves the preview intact
+  assert.equal(view.workIds.length,10);
+  ui.edit.click();
+  assert.equal(dialog.selected.length,10);
+  for(const invalid of [[],[old.id,old.id],['foreign-work'],['archived-work'],['gone']]){
+    dialog.apply(invalid);
+    assert.equal(view.workIds.length,10);
+    assert.ok(ui.error.textContent);
+  }
+  dialog.apply(f.card.workIds,old.id);
+  assert.equal(ui.save.disabled,true);
+  assert.equal(ui.state.hidden,false);
+  ui.edit.click();
+  const ids=[f.workId,...f.card.workIds,extra.id];
+  dialog.apply(ids,extra.id);
+  assert.equal(ui.save.disabled,false);
+  assert.equal(position.page,1);
+  assert.equal(position.focusWorkId,extra.id);
+  assert.deepEqual(view.works.map(w=>w.id),ids);
+  assert.equal(view.works[1].versionId,old.versionId);
+  ui.save.click();assert.equal(post,undefined);
+  await confirm();
+  assert.deepEqual(post.body.workIds,ids);
+  assert.equal(post.body.workRefs[1].metadataId,old.metadataId);
+  assert.equal(post.body.workRefs[1].versionId,old.versionId);
+  assert.equal(post.body.signature,f.card.signature);
+  assert.equal(post.body.expectedCardId,f.baseId);
+});
+
+test('adjusting after an ambiguous save rechecks the head and uses a fresh key, never allowing 31 works',async t=>{
+  const f=initial(29),ui=controls(t),posts=[];
+  f.works.push({...f.works[0],id:'one-too-many'});
+  let reads=0,dialog,view;
+  await renderCardUpdate(route(f),{...options(f),mount:c=>{view=c;},adjust:(_,props)=>{dialog=props;},
+    api:async(_,init)=>{
+      if(!init.method){reads++;return {card:f.card};}
+      posts.push(init);
+      throw Error('offline');
+    }});
+  await ui.save.click();
+  ui.edit.click();
+  dialog.apply(f.works.map(w=>w.id));
+  assert.equal(view.works.length,30);
+  assert.ok(ui.error.textContent);
+  dialog.apply(dialog.selected.reverse(),f.workId);
+  await ui.save.click();
+  assert.equal(reads,3);
+  assert.equal(posts.length,2);
+  assert.notEqual(posts[0].headers['Idempotency-Key'],posts[1].headers['Idempotency-Key']);
+  assert.deepEqual(posts[1].body.workIds,[...posts[0].body.workIds].reverse());
+});
+
+test('returning from a preview work keeps adjusted order, validates ownership and does not silently repin the new work',async t=>{
+  const f=initial(2),ui=controls(t),resume=planCardUpdate(f).draft;
+  resume.ids=[f.workId,f.card.workIds[0]];
+  f.works[2]={...f.works[2],versionId:'later'};
+  let view,dialog,pins;
+  await renderCardUpdate(route(f),{...options(f),resume,mount:c=>{view=c;},adjust:(_,props)=>{dialog=props;},
+    applySelection:(_,ids,selectedPins)=>{pins=selectedPins;return true;}});
+  assert.deepEqual(view.workIds,resume.ids);
+  assert.equal(view.works[0].versionId,'v2');
+  assert.equal(ui.save.disabled,false);
+  ui.edit.click();
+  dialog.apply([...resume.ids].reverse(),f.workId);
+  assert.equal(pins.find(w=>w.id===f.workId).versionId,'v2');
+  f.works[0].authorId=OTHER;
+  await renderCardUpdate(route(f),{...options(f),resume,mount:()=>assert.fail('foreign selection')});
+});
+
 test('blocks duplicate, full, stale, foreign, unavailable and incomplete selections',()=>{
   const f=initial(2);
   for(const data of [initial(30),{...f,workId:f.works[0].id},{...f,baseId:randomUUID()},{...f,owner:OTHER},{...f,works:f.works.slice(1)}])assert(planCardUpdate(data).error);
