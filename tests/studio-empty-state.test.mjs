@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import {creatorWorkspace} from '../public/creator-workspace.js';
+import {creatorWorkspace, workspaceSection, createWorkspaceNavigation} from '../public/creator-workspace.js';
 import {emptyState} from '../public/empty-state.js';
 import {mountAnalytics} from '../public/analytics.js';
 import {CARD_TEMPLATES,NEW_CARD_STYLE} from '../public/card-templates.js';
@@ -79,6 +79,8 @@ function fixture({path='/studio/works',locale='zh-CN',active=[],archived=[],card
     throw new Error('Unexpected API request '+url);
   };
   const context=vm.createContext({t,registerMessages,creatorWorkspace,publishDraft:{},publishFile:null,emptyState,mountAnalytics,CARD_TEMPLATES,NEW_CARD_STYLE,avatarMarkup,archivedWorksPath,isArchived,esc,api,URLSearchParams,structuredClone,
+    workspaceSection,workspaceNavigation:createWorkspaceNavigation(),history:{replaceState(value){this.state=value;}},
+    updateStudioSearch(inside){assert.equal(inside,true);},
     route:()=>route,routeNumber:1,finishRouteLoading:null,main,scrolls:new Map(),syncNavigation(){},requestAnimationFrame:callback=>callback(),window:{scrollTo(){}},
     $:selector=>main.querySelector(selector),$$:selector=>main.querySelectorAll(selector),cardDraft:draft,saveCardDraft(){},go:value=>navigations.push(value),
     me:{id:'empty-user',name:'New creator'},draftOwner:'empty-user',analyticsPanel:null,currentRoute:path,date:value=>String(value),CSS:{escape:value=>value},

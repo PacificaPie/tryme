@@ -48,7 +48,9 @@ import { mountLiveCardFace } from './card-face-preview.js';
 import {readHistory,mountHistory} from './card-history.js';
 import { renderCardWorkspace } from './card-workspace.js';
 import { hasCardDraft } from './card-addition.js';
-import { creatorWorkspace } from './creator-workspace.js';
+import { mountWorkList } from './studio-work-list.js';
+import { creatorWorkspace, createWorkspaceNavigation, workspaceSection } from './creator-workspace.js';
+import { mountStudioSearch } from './studio-search.js';
 import { withCardIdentity, cardPreviewFingerprint } from './card-identity.js';
 import './creator-social.messages.js';
 import { signInState } from './sign-in-state.js';
@@ -87,6 +89,8 @@ registerMessages({'产品介绍':'Product tour','恢复之前的草稿':'Restore
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
+const workspaceNavigation = createWorkspaceNavigation();
+const updateStudioSearch = mountStudioSearch($('.site-header'));
 let intro = null;
 let onboardingState=null, onboardingPanel=null;
 const onboardingInvitation=createOnboardingInvitation();
@@ -306,7 +310,17 @@ async function loadMe(){try{const data=await api('/api/me');me=data.user;onboard
   }
 }
 
-function applyHTML(html,number){if(number!==routeNumber)return false;finishRouteLoading?.();finishRouteLoading=null;main.innerHTML=creatorWorkspace(html,{route:route(),user:me});syncNavigation();const key=route().raw;requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(key)||0);});return true;}
+function applyHTML(html,number){
+  if(number!==routeNumber)return false;
+  finishRouteLoading?.();finishRouteLoading=null;
+  const current=route(),inside=Boolean(me?.id && workspaceSection(current));
+  updateStudioSearch(inside);
+  const origin=inside ? workspaceNavigation.origin(me.id,history) : undefined;
+  main.innerHTML=creatorWorkspace(html,{route:current,user:me,origin});
+  syncNavigation();
+  requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(current.raw)||0);});
+  return true;
+}
 // Publication starts a temporary editor. The previous tab draft stays intact
 // until its owner explicitly opens it from the workspace.
 let editing=null,asking=false;
@@ -401,7 +415,9 @@ async function renderRoute(options={}){
   cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
   cardFacePreview?.dispose();cardFacePreview=null;
-  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
+  const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;
+  if(me?.id)workspaceNavigation.beforeRoute(currentRoute,r,me.id,main);
+  discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
@@ -496,7 +512,11 @@ async function renderDiscover(r,number){
     const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q){params.set('view','all');if(query.page)params.set('page',query.page);}
     const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
-  if(number===routeNumber)discoveryPanel=panel;else panel?.dispose();
+  if(number!==routeNumber){panel?.dispose();return;}
+  discoveryPanel=panel;
+  requestAnimationFrame(()=>{
+    if(number===routeNumber)workspaceNavigation.restoreShelves(main,r.raw,me?.id);
+  });
 }
 
 async function renderCards(number){
@@ -705,16 +725,33 @@ async function renderMyWorks(r,number){
       </a>
     </div>
   </div>`;
-  const rows=works.map(w=>{
+  const renderRow=w=>{
     const d=discoveryState(w),id=encodeURIComponent(w.id),archivedWork=isArchived(w);
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
       : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("更新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
     return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
-  }).join('');
+  };
+  const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
   if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
-  $$('[data-work-archive]').forEach(button=>button.onclick=()=>{const work=works.find(w=>w.id===button.dataset.workId);if(work)changeArchive(work,button.dataset.workArchive,publicationHelpers(number));});
+  const list=$('.works-list');
+  if(list)mountWorkList(list,{
+    owner:me.id,works,focusId:r.params.get('work'),renderRow,
+    releaseTarget(){
+      // A publication target must not override a later search on return.
+      if(number!==routeNumber||!r.params.has('work'))return;
+      r.params.delete('work');
+      currentRoute=r.path+(r.params.size?'?'+r.params:'');
+      history.replaceState(history.state,'','#'+currentRoute);
+    }
+  });
+  if(works.length)$('.studio-main').addEventListener('click',event=>{
+    const button=event.target.closest('[data-work-archive]');
+    if(!button)return;
+    const work=works.find(w=>w.id===button.dataset.workId);
+    if(work)changeArchive(work,button.dataset.workArchive,publicationHelpers(number));
+  });
   $$('[data-purge-work]').forEach(button=>button.onclick=()=>confirmPurge(works.find(w=>w.id===button.dataset.purgeWork),publicationHelpers(number)));
   const focusId=r.params.get('work'),focused=focusId&&$('[data-work-row-id="'+CSS.escape(focusId)+'"]');
   if(focused){focused.classList.add('archive-highlight');requestAnimationFrame(()=>{if(number===routeNumber)focused.scrollIntoView({block:'center'});});}
@@ -725,7 +762,7 @@ async function renderData(r,number){
   const panel=await mountAnalytics($('#analytics-panel'),{api,esc,works,initial:Object.fromEntries(r.params),onQuery:query=>{
     if(number!==routeNumber)return;
     const params=new URLSearchParams();for(const [key,value] of Object.entries(query))if(value!==undefined&&value!==null&&value!=='')params.set(key,String(value));
-    const next='/studio/data'+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;
+    const next='/studio/data'+(params.size?'?'+params:'');history.replaceState(history.state,'','#'+next);currentRoute=next;
   }});
   if(number===routeNumber)analyticsPanel=panel;else panel?.dispose();
 }
@@ -1488,6 +1525,7 @@ function searchFeed(value){
   const q=value.trim();go('/feed'+(q?'?q='+encodeURIComponent(q):''));
 }
 $('.header-search').addEventListener('submit',event=>{
+  if(event.defaultPrevented)return;
   event.preventDefault();
   if(route().path==='/feed')return;
   searchFeed($('#work-search').value);

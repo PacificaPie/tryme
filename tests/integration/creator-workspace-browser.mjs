@@ -29,11 +29,19 @@ try{
   // The workspace has three sections; the 互动反馈 section is gone and its old links land in 互动消息.
   assert.deepEqual(await page.locator('.creator-workspace-nav a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['#/studio/works','#/cards','#/studio/data']);
   checks.push('Works, cards and analytics navigation; three sections');
-  await page.locator('.creator-workspace-links [data-edit-profile]').click();await ready('#profile-editor-dialog');
-  await page.locator('#profile-editor-dialog [data-cancel]').first().click();
-  await page.locator('.creator-workspace-links a[href^="#/author/"]').click();await ready('.creator-home-hero');
+  await page.locator('.account-trigger').click();
+  await page.locator('.account-menu a[href^="#/author/"]').click();await ready('.creator-home-hero');
   assert.equal(await page.locator('.creator-workspace').count(),0);
-  await visit('/studio/works','.work-row');await page.locator('.creator-workspace-links a[href="#/feed"]').click();await ready('.discovery-content');
+  await page.locator('.creator-home-actions [data-edit-profile]').click();await ready('#profile-editor-dialog');
+  await page.locator('#profile-editor-dialog [data-cancel]').first().click();
+  const profile = new URL(page.url()).hash;
+  await visit('/studio/works','.work-row');
+  assert.equal(await page.locator('.studio-return').getAttribute('href'),profile);
+  await page.locator('.studio-find').click();
+  await page.locator('#work-search').press('Escape');
+  assert.equal(await page.locator('.studio-find').getAttribute('aria-expanded'),'false');
+  await page.locator('.studio-return').click();await ready('.creator-home-hero');
+  await page.locator('.site-header .brand').click();await ready('.discovery-content');
   assert.equal(await page.locator('.creator-workspace').count(),0);
   checks.push('Public profile and profile editor are distinct; Feed stays reachable');
 
@@ -78,7 +86,7 @@ try{
   checks.push('Legacy studio/card and studio/review routes still work');
   await page.setViewportSize({width:320,height:740});await noOverflow();
   await page.locator('#locale-toggle').click();await ready('.creator-workspace-nav');assert.match(await nav('/studio/works').innerText(),/Manage works/);await noOverflow();
-  await page.locator('.creator-workspace-links a[href="#/feed"]').focus();await page.keyboard.press('Tab');assert.match(await page.evaluate(()=>document.activeElement.getAttribute('href')),/^#\/author\//);
+  await page.locator('.studio-return').focus();await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('href')),'#/studio/works');
   checks.push('320 px English layout stays within viewport; workspace links support keyboard order');
   await page.locator('#locale-toggle').click();
   await context.request.get(base+'/__workspace?account=empty');await page.reload();await page.setViewportSize({width:390,height:844});
