@@ -94,9 +94,9 @@ try {
     await context.request.get(base + '/__workspace?account=' + (mode === 'first' ? 'empty' : 'existing'));
     const before = await state(context), kind = { first: 'html', saved: 'folder', draft: 'github' }[mode];
     await visit('/studio/works', '.creator-workspace');
-    const profile = page.locator('.creator-workspace-links a[href^="#/author/"]');
-    assert.equal(await profile.innerText(), locale === 'en' ? 'Go to profile ↗' : '前往个人主页 ↗');
-    assert.equal(await profile.getAttribute('href'), '#/author/' + owner);
+    const back = page.locator('.studio-return');
+    assert.equal(await back.innerText(), locale === 'en' ? 'Back to Feed' : '返回 Feed');
+    assert.equal(await back.getAttribute('href'), '#/feed');
     if (locale === 'zh-CN' && mode === 'saved') await page.screenshot({ path: `${out}/${width}-workspace.png` });
     // A draft is always a new card (city, ink back) since 2026-12-02; an earlier layout would be moved to it on load.
     const originalDraft = mode === 'draft' ? { ids: [before.works[2]], template: 'city', signature: 'Keep my draft', backStyle: 'ink' } : await draft(owner);
