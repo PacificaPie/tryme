@@ -56,17 +56,17 @@
 .lp-actions a+a:hover svg,.lp-more:hover svg{transform:translateX(3px)}
 .lp-demo{min-width:0;position:relative;animation:lp-appear 1.2s var(--ease) both}
 .lp-stage{position:relative;width:110%;margin-left:-3%;aspect-ratio:1.38;isolation:isolate}
-.lp-stage::before{content:'';position:absolute;inset:76% 1% 1%;background:radial-gradient(ellipse,#030202ce 12%,transparent 69%);filter:blur(15px);z-index:-1}
+.lp-stage:is(.lp-ready,.lp-fallback)::before{content:'';position:absolute;inset:76% 1% 1%;background:radial-gradient(ellipse,#030202ce 12%,transparent 69%);filter:blur(15px);z-index:-1}
 .lp .lp-object{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;border-radius:14%;perspective:1100px}
 .lp-object img{-webkit-user-drag:none}
-.lp-world{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .36s;transform:rotate(-4deg);transition:opacity .4s,transform 1.2s var(--ease)}
+.lp-world{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transform:rotate(-4deg);transition:opacity .4s,transform 1.2s var(--ease)}
 .lp-ready .lp-world{opacity:1}
 .lp-open .lp-world{transform:none}
-.lp-flat{width:78%;aspect-ratio:12/7.6;position:relative;overflow:hidden;display:flex;align-items:center;gap:10%;background:#0c0d10;transform:rotateZ(-6deg) rotateX(18deg) rotateY(-9deg);box-shadow:0 10px 36px #0007;border-radius:5%/8%;border:1px solid #ddd8;transition:opacity .4s}
+.lp-flat{opacity:0;width:78%;aspect-ratio:12/7.6;position:relative;overflow:hidden;display:flex;align-items:center;gap:10%;background:#0c0d10;transform:rotateZ(-6deg) rotateX(18deg) rotateY(-9deg);box-shadow:0 10px 36px #0007;border-radius:5%/8%;border:1px solid #ddd8;transition:opacity .4s}
 .lp-flat>canvas{width:100%;height:100%}
-.lp-flat>img{width:47%;object-fit:cover}
-.lp-ready .lp-flat{opacity:0}
-.lp-open:not(.lp-ready) .lp-flat{display:grid;padding:6%;gap:4%;grid-template-columns:repeat(3,1fr);align-content:center;transform:none}
+.lp-fallback .lp-flat{opacity:1}
+.lp-fallback .lp-world{visibility:hidden}
+.lp-fallback.lp-open .lp-flat{display:grid;padding:6%;gap:4%;grid-template-columns:repeat(3,1fr);align-content:center;transform:none}
 .lp-open .lp-flat img{width:100%;height:100%;min-height:0;border-radius:4px;aspect-ratio:1.6}
 .lp-label{position:absolute;top:5%;left:50%;transform:translateX(-50%);background:#0c0c0ced;border-radius:6px;border:1px solid #fff2;padding:6px 14px;font-size:14px;pointer-events:none}
 .lp .lp-scroll{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:flex;gap:9px;align-items:center;min-height:36px;color:var(--text-tertiary)}

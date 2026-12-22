@@ -73,7 +73,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
         <div class="lp-demo">
           <div class="lp-stage">
             <button class="lp-object" aria-label="${say('翻开创作者名片','Flip creator card')}">
-              <div class="lp-flat"><img src="/opening/img/portrait.jpg" alt=""><b>阿成</b></div>
+              <div class="lp-flat" aria-hidden="true"></div>
               <canvas class="lp-world"></canvas>
             </button>
             <span class="lp-label"></span>
