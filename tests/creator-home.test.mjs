@@ -39,8 +39,9 @@ test('every saved template selects its own miniature while retaining a single ac
 test('the visitor card caption offers direct template reuse while owner management and empty profiles stay distinct', () => {
   // "Same style" is promised only for the layout new cards use; an earlier layout offers making one's own card.
   const visitor=creatorHomeMarkup({creator,card:{...card,template:'city'},me:{id:'visitor'}});
-  assert(visitor.includes('creator-card-visitor-actions'));assert(visitor.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));
-  assert(visitor.indexOf('creator-card-visitor-actions')>visitor.indexOf('creator-card-caption'));
+  assert(!visitor.includes('管理名片'));assert(visitor.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));
+  assert(visitor.includes('data-share-url="/c/'+card.id+'"'));
+  assert(visitor.includes('来看看 Saved name 在 TryMe 的名片吧！'));
   const earlier=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
   assert(earlier.includes(`href="#${cardRemixPath(card.id)}">制作我的名片</a>`));assert(!earlier.includes('用同款制作'));
   for(const html of [creatorHomeMarkup({creator,card,me:{id:creator.id}}),creatorHomeMarkup({creator,card:null,me:{id:'visitor'}})])assert(!html.includes('templateFrom='));
@@ -48,11 +49,14 @@ test('the visitor card caption offers direct template reuse while owner manageme
   assert(encoded.includes('href="#/cards"'));
 });
 
-test('the owner updates the displayed saved card and its ID is encoded',()=>{
+test('the owner shares the displayed card and manages it in the workspace',()=>{
   const html=creatorHomeMarkup({creator,card,me:{id:creator.id}});
-  assert(html.includes(`href="#/cards/me?editCard=${card.id}">更新名片</a>`));assert(!html.includes('重新制作'));
-  const escaped=creatorHomeMarkup({creator,card:{...card,id:'a/b?c'},me:{id:creator.id}});
-  assert(escaped.includes('href="#/cards/me?editCard=a%2Fb%3Fc"'));
+  assert(html.includes('href="#/cards"'));assert(html.includes('管理名片'));
+  assert(html.includes('data-share-url="/c/'+card.id+'"'));
+  assert(html.includes('看看我在 TryMe 制作的名片吧！'));
+  assert(!html.includes('editCard='));assert(!html.includes('data-delete-card'));
+  const invalid=creatorHomeMarkup({creator,card:{...card,id:'a/b?c'},me:{id:creator.id}});
+  assert(invalid.includes('href="#/card/a%2Fb%3Fc"'));assert(!invalid.includes('data-share-url'));
 });
 
 test('homepage card actions avoid the legacy hover-only card action class', () => {
@@ -88,7 +92,7 @@ test('empty-card ownership changes only card management, never availability of t
   assert(mine.includes('creator-home-card-empty'));assert(mine.includes('制作我的名片'));assert(mine.includes('data-edit-profile'));assert(!mine.includes('data-creator-follow aria-pressed'));
   assert(!visitor.includes('creator-home-card-empty'));assert(visitor.includes('without-card'));assert(visitor.includes('data-creator-follow aria-pressed'));
   for(const html of [mine,visitor])assert(html.includes('data-creator-works'));
-  const saved=creatorHomeMarkup({creator,card,me:{id:creator.id}});assert(saved.includes('data-delete-card="'+card.id+'"'));
+  const saved=creatorHomeMarkup({creator,card,me:{id:creator.id}});assert(saved.includes('管理名片'));
 });
 
 test('profile and card controls translate without translating creator content', () => {
