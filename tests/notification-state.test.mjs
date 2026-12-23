@@ -261,3 +261,26 @@ test('notifications retain the work list origin across filters and detail links 
   assert.equal(notificationReturnPath(state,'/notifications?from=other'),'/notifications?filter=comment&work=work-1');
   assert.equal(notificationReturnPath({filter:'all',work:''}),'/notifications');
 });
+
+test('work activity refuses global reads but permits individual reads and unfiltered mark-all',async()=>{
+  const writes=[];
+  const model=createNotificationState({owner:'owner',api:async(path,options)=>{
+    if(options.method==='POST')writes.push(path);
+    return data();
+  }});
+  await model.load({work:'work-1',filter:'comment'});
+  assert.equal(await model.mark(),false);
+  assert.deepEqual(writes,[]);
+  assert.equal(await model.mark(1),true);
+  await model.load({work:'',filter:'all'});
+  assert.equal(await model.mark(),true);
+  assert.deepEqual(writes,['/api/notifications/1/read','/api/notifications/read-all']);
+  model.dispose();
+});
+
+test('clearing work scope keeps only known studio origins',()=>{
+  for(const origin of ['works','archive','unknown']){
+    const path=notificationReturnPath({filter:'all',work:''},'/notifications?work=one&from='+origin);
+    assert.equal(path,origin==='unknown'?'/notifications':'/notifications?from='+origin);
+  }
+});

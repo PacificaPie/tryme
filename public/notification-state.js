@@ -66,7 +66,7 @@ export function createNotificationState({api,owner,onChange=()=>{},onSessionChan
     finally{if(alive&&token===listToken){state.loading=false;emit();}}
   }
   async function mark(id=null){
-    if(!alive||state.pending||!state.loaded)return false;
+    if(!alive||state.pending||!state.loaded||(id===null&&state.work))return false;
     const through=state.snapshot,order=++summaryOrder;
     state.pending=true;state.error='';revision++;listToken++;summaryToken++;state.loading=false;emit();
     try{

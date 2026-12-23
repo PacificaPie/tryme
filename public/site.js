@@ -495,6 +495,15 @@ async function renderRoute(options={}){
       const back=origin==='archive'?archivedWorksPath:origin==='works'?'/studio/works':'/feed';
       const label=origin==='archive'?'已归档作品':origin==='works'?'我的作品':'返回发现';
       if(applyHTML(`<div class="page notifications-page"><a class="back" href="#${back}">${back==='/feed'?'':'← '}${t(label)}</a><section id="notification-page" aria-label="${t('互动消息')}"></section></div>`,number))notificationPage=notificationCenter.mountPage($('#notification-page'),{filter:r.params.get('filter')||'all',work:r.params.get('work')||'',returnTo:r.raw});
+      const id=r.params.get('work'),view=notificationPage,account=me?.id;
+      if(id&&view&&account){
+        const lookup=origin==='archive'
+          ? readMine('archived').then(works=>works.find(work=>work.id===id))
+          : api('/api/works/'+encodeURIComponent(id)).then(result=>result.work);
+        lookup.then(work=>{
+          if(number===routeNumber&&account===me?.id&&work?.id===id&&work.authorId===account)view.setWorkName(work.name);
+        }).catch(()=>{}); // Keep activity usable if the optional title is unavailable.
+      }
     }
     else if(r.path==='/studio/feedback'){
       // The 互动反馈 section is gone. Its old links, with or without a tab, land on the comments in 互动消息 and keep the work they were about.
