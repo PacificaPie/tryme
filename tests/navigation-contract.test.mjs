@@ -28,7 +28,7 @@ const otherCard={id:'81160f2c-1946-4d96-a85c-bfdaf5940fe8',authorId:'someone-els
 function siteFixture(){
   const requests=[],renders=[],mounts=[],workspaces=[],identity={innerHTML:''},directory={isConnected:true},context=vm.createContext({
     inbox,inboxMarkup,readAccountDrafts:async()=>[],mountDraftFaces(){return {dispose(){}};},draftOwner:'my/id',localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},readMine:async()=>[], $$:()=>[],
-    main:{},cardFacePreview:null,mountLiveCardFace(){return {dispose(){}};},notificationCenter:{setUser(){}},hasCardDraft,cardDraft:{ids:[],template:'wall'},preview:null,t,esc,avatarMarkup,emptyState,cardShareText,publicCardPath,URL,
+    main:{querySelector:()=>null},cardActionMenus:null,bindDraftMenus(){},cardFacePreview:null,mountLiveCardFace(){return {dispose(){}};},notificationCenter:{setUser(){}},hasCardDraft,cardDraft:{ids:[],template:'wall'},preview:null,t,esc,avatarMarkup,emptyState,cardShareText,publicCardPath,URL,
     me:{id:'my/id',name:'Profile <name>',avatarUrl:'/avatars/moon.svg'},onboardingState:null,routeNumber:1,creatorPanel:null,
     route:()=>({path:'/cards'}),location:{origin:'https://funtrack.test'},
     api:url=>{const pending=deferred();requests.push({url,...pending});return pending.promise;},

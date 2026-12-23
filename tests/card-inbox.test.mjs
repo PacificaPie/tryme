@@ -111,3 +111,10 @@ test('card draft deletion is inside collapsed actions for account and legacy ite
   assert.match(menus[1][1],/class="draft-remove" data-local-remove="1"/);
   assert.equal(html.match(/class="draft-remove"/g).length,2);
 });
+
+test('draft metadata distinguishes selection size and only displays a known edit time',()=>{
+  const html=inboxMarkup([{draft,updatedAt:'2026-12-22T11:20:00Z'},{draft}],[],String);
+  assert.match(html,/已选 2 件/);
+  assert.equal(html.match(/class="draft-edited"/g).length,1);
+  assert.doesNotMatch(html,/Invalid Date/);
+});

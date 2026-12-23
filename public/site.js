@@ -2,7 +2,7 @@ import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
 import {workText,originalWorkMarkup} from './work-localization.js';
 import {saveAccountDraft,readAccountDrafts,removeAccountDraft,confirmDraftDelete} from './account-drafts.js';
-import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,mountDraftFaces,askToLeave} from './card-inbox.js';
+import {beginEdit,inbox,withInbox,migrateInbox,inboxMarkup,mountDraftFaces,bindDraftMenus,askToLeave} from './card-inbox.js';
 import {normalizeSave} from './game-save-rules.js';
 import { confirmPurge } from './archive-purge.js';
 import {runtimeUploadMarkup,mountRuntimeUpload,isRuntimeFile} from './runtime-upload.js';
@@ -99,6 +99,7 @@ const onboardingInvitation=createOnboardingInvitation();
 const publishedCardPrompt=createPublishedCardPrompt();
 mountMenus();
 let cardFacePreview = null;
+let cardActionMenus = null;
 let discussionPanel = null, cardFaceStep = null, cardStatsPanel = null;
 let finishRouteLoading = null, publishUploadDraft = null, publishWizard = null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -427,6 +428,7 @@ async function renderRoute(options={}){
   cardStatsPanel?.dispose();cardStatsPanel=null;
   cardFaceStep?.dispose();cardFaceStep=null;
   cardFacePreview?.dispose();cardFacePreview=null;
+  cardActionMenus?.abort();cardActionMenus=null;
   const previousRoute=currentRoute;
   const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;
   if(me?.id)workspaceNavigation.beforeRoute(currentRoute,r,me.id,main);
@@ -639,6 +641,7 @@ async function renderCards(number){
     return;
   }
   // The numbers on the face are live totals: read again when this page comes back into view, and hourly while it stays open.
+  cardActionMenus=bindDraftMenus(main.querySelector('.card-tools'));
   cardFacePreview=mountLiveCardFace(main,card,{read:async()=>number===routeNumber&&me?.id===owner?(await api('/api/cards/me',{cache:'no-store'})).card:null});
 }
 function renderTemplateExperience(r,number){
@@ -1373,9 +1376,12 @@ async function saveCard(){
 async function renderCard(r,number,countView=true){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
   const historyView=own&&r.params.get('history')==='1';
+  const versionLabel=historyView&&date(card.createdAt)
+    ? t('历史版本')+' · '+new Date(card.createdAt).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+    : t('历史版本');
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
   const choice=own&&!historyView&&r.params.has('sourceWork')?additionBack(r.params.get('sourceWork'),r.params,true):null;
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');

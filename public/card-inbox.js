@@ -1,8 +1,9 @@
 import {creatorCardPreview} from './creator-home.js';
 import {mountCardFacePreview} from './card-face-preview.js';
-import {registerMessages,t} from './i18n.js';
+import {registerMessages,t,getLocale} from './i18n.js';
 
 registerMessages({
+  '已选 {count} 件':'{count} selected','编辑于 {time}':'Edited {time}',
   '更多操作':'More actions',
   '无法读取草稿箱。':'Cannot open drafts.',
   '返回名片':'Back to cards','暂无草稿':'No drafts yet','草稿箱':'Drafts','继续编辑':'Keep editing',
@@ -100,7 +101,7 @@ function draftFace({draft,preview},account,works){
     signature:draft.signature||'',works};
 }
 
-function bindDraftMenus(shelf){
+export function bindDraftMenus(shelf){
   if(!shelf)return;
   const controller=new AbortController();
   const dismiss=event=>{
@@ -165,12 +166,17 @@ export function inboxMarkup(items,works,esc,account={},unavailable=false){
     <div class="draft-shelf">${items.map(({draft},index)=>{
       const group=covers[index],label=group.map(w=>w.name).join(' · ')||draft.signature||t('未命名名片');
       const count=draft.ids.length;
-      const accessible=t('继续编辑')+' '+(index+1)+' · '+label+' · '+t('名片中有 {count} 件作品',{count});
+      const updated=items[index].updatedAt;
+      const time=updated&&Number.isFinite(Date.parse(updated))
+        ? t('编辑于 {time}',{time:new Date(updated).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',...(new Date(updated).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})})
+        : '';
+      const accessible=t('继续编辑')+' '+(index+1)+' · '+label+' · '+t('名片中有 {count} 件作品',{count})+(time?' · '+time:'');
       return `<div class="draft-entry"><button type="button" data-open-edit="${index}" aria-label="${esc(accessible)}">
         ${creatorCardPreview(draftFace(items[index],account,group),{esc,safeCover:src=>typeof src==='string'&&/^\/media\/[\w-]+$/.test(src)?src:''})}
         <span class="draft-info" aria-hidden="true">
           <span class="draft-art">${group.slice(0,3).map(thumb).join('')}</span>
-        <span class="draft-badge" aria-hidden="true">${layers}${count}</span></span>
+        <span class="draft-badge" aria-hidden="true">${t('已选 {count} 件',{count})}</span></span>
+        ${time?`<span class="draft-edited" aria-hidden="true">${esc(time)}</span>`:''}
       </button>
       <details class="draft-more" name="card-draft-actions">
         <summary aria-label="${esc(t('更多操作')+' '+(index+1))}">

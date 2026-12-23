@@ -11,6 +11,7 @@ registerMessages({
   '当前名片有 {count} 件作品不可用，请先恢复这些作品。':'Restore the {count} unavailable works on your card before adding this one.',
   '查看归档':'View archive','有作品不可用':'Works unavailable',
   '新建名片':'Create a new card',
+  '保留原来 {count} 件':'Keep all {count} works','只放这件作品':'Only this work',
   '保留原有作品，再加上这一件':'Keep the current works and add this one.',
   '只用这件作品做一张新名片':'Make a new card with just this work.',
   '保存后生成新链接，旧链接仍可访问。':'Saving creates a new link. Old links still work.',
@@ -107,10 +108,11 @@ export async function renderCardDraftStart(r, { api, readMine, owner, current, g
     : [...existing,card?.works?.find(item => item.id === workId) || work];
   const choice = (source, label, detail, samples) => {
     const view = source === 'card' && viewOnly;
+    const brief=source==='card'?t('保留原来 {count} 件',{count}):t('只放这件作品');
     const action = view ? `a href="${esc(viewUrl)}"` : `button type="button" data-add-source="${source}"`;
     return `<${action} class="card-source">
     <span class="source-art" aria-hidden="true">${samples.map(thumbnail).join('')}</span>
-    <span class="source-copy"><strong>${t(label)}</strong><small class="${view ? 'source-status' : 'source-hint'}">${esc(detail)}</small></span><span aria-hidden="true" class="source-arrow">→</span></${view ? 'a' : 'button'}>`;
+    <span class="source-copy"><strong>${t(label)}</strong><small class="${view ? 'source-status' : 'source-hint'}">${esc(detail)}</small>${view?'':`<small class="source-brief">${esc(brief)}</small>`}</span><span aria-hidden="true" class="source-arrow">→</span></${view ? 'a' : 'button'}>`;
   };
   if (!render(`<div class="page narrow card-start-page">
     <a class="back" href="${esc(back.href)}"><span aria-hidden="true">←</span> ${t(back.label)}</a>

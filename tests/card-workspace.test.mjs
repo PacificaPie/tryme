@@ -72,3 +72,14 @@ test('workspace and an earlier saved layout’s name localize while the user’s
     assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/1 works in this card/);
   }finally{setLocale(previous);}
 });
+
+test('delete is inside a closed disclosure, edit stays directly accessible',()=>{
+  const html=renderCardWorkspace({card,user,shareURL});
+  const menu=html.match(/<details class="draft-more current-card-more">([\s\S]*?)<\/details>/);
+  assert.ok(menu);
+  assert.match(menu[1],/aria-label="更多操作"/);
+  assert.match(menu[1],/data-delete-card=/);
+  const outside=html.replace(menu[0],'');
+  assert.doesNotMatch(outside,/data-delete-card=/);
+  assert.match(outside,/editCard=/);
+});
