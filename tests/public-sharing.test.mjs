@@ -66,7 +66,7 @@ test('legacy version covers work, but a card cannot expose a cover belonging to 
 });
 
 test('public sharing opens no games, sessions, events, account data, lists or mutations',async t=>{
-  const f=fixture(t),{work}=await f.publish({cover:true}),{card}=await save(f,work);
+  const f=fixture(t,{bindings:{FUNTRACK_GUEST_PLAY_ENABLED:'1'}}),{work}=await f.publish({cover:true}),{card}=await save(f,work);
   for(const path of ['/api/me','/api/cards','/api/cards/me','/api/works?mine=1','/api/works/'+work.id,'/api/analytics','/api/media/'+work.metadataId,publicPath(card)+'/works/'+work.id+'/game',publicPath(card)+'/sessions',publicPath(card)+'/events']){
     assert.equal((await handleAPI(anonymous(path))).status,401,path);
   }

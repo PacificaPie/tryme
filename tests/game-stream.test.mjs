@@ -36,7 +36,7 @@ test('an R2 read failure rejects the response instead of silently truncating a s
 });
 
 test('the real game route streams R2 while keeping authentication, per-player saves and sandbox headers',async t=>{
-  const f=fixture(t),seed=f.seed(),content='<!doctype html><body>small game 雨</body>',data=new TextEncoder().encode(content);
+  const f=fixture(t,{bindings:{FUNTRACK_GUEST_PLAY_ENABLED:'1'}}),seed=f.seed(),content='<!doctype html><body>small game 雨</body>',data=new TextEncoder().encode(content);
   const kept=await f.api('/api/works/'+seed.id+'/save',{method:'POST',body:{data:{level:'2'}}});assert.equal(kept.status,200);
   // Only the first bytes may be read apart from the stream: that is how a visitor's request tells a connected package from a page.
   f.bucket.get=async(key,options)=>options?.range

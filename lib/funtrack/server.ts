@@ -101,9 +101,9 @@ async function withWorkStats(works:Row[],user:User|null) {
   const batches:Row[][]=[];for(let at=0;at<works.length;at+=80)batches.push(works.slice(at,at+80));
   // favoritedByMe is the viewer's own private bookmark. It is read only for a
   // signed-in viewer, so anonymous DTOs never carry the field at all.
-  // viewsCount counts work_view events (a signed-in visit to the work page) from
-  // anyone but the author (the partial work_view index skips other events). It is a
-  // public aggregate like likes.
+  // viewsCount counts work_view events (a visit to the work page, by an account or
+  // by a signed-out visitor) from anyone but the author (the partial work_view index
+  // skips other events). It is a public aggregate like likes.
   // Preview metadata depends on the selected versions, not on the live counts.
   // Start it alongside those reads to avoid another serial D1 round trip.
   const [counts,commentCounts,viewCounts,profiles,favorited,previewed]=await Promise.all([
@@ -340,8 +340,9 @@ async function publish(request:Request,user:User) {
 // publishing still do. A visitor may open what the Feed shows them, in its current version, and
 // nothing else: an unlisted, hidden or archived work, an older version and an id that is no work all
 // get the one answer that sends them to sign in, where everything is as it was.
-// FUNTRACK_GUEST_PLAY=0 closes all of it again without a release.
-const guestPlayEnabled=()=>(bindings() as Row).FUNTRACK_GUEST_PLAY!=='0';
+// It is on only where a deployment says so: FUNTRACK_GUEST_PLAY_ENABLED=1 in its wrangler config, like the
+// other feature switches. Anything else, or nothing, leaves play behind sign-in.
+const guestPlayEnabled=()=>(bindings() as Row).FUNTRACK_GUEST_PLAY_ENABLED==='1';
 const guestSignIn=():never=>fail(401,'AUTH_REQUIRED','请先登录后继续。');
 async function guestWork(id:unknown):Promise<Row> {
   const w=guestPlayEnabled()&&typeof id==='string'&&id.length<=128?await first(WORK_QUERY+' WHERE w.id=? AND '+DISCOVERY_ELIGIBLE,id):null;
@@ -355,9 +356,10 @@ async function guestVersion(w:Row,version:Row) {
   if(version.id!==w.current_version_id||connected)guestSignIn();
 }
 // Anyone can make up a new guest id, so the limit per actor bounds nothing for guests. All of them
-// together may write this much in one minute (drizzle/0041_guest_play_budget.sql); past it a play
-// still opens and is not recorded. Called last, when the write is otherwise going to happen.
-const GUEST_WRITES_PER_MINUTE=600;
+// together may write this much in one minute (drizzle/0041_guest_play_budget.sql): what one account
+// may post as events, so that everyone without an account cannot write more than one account could.
+// Past it a play still opens and is not recorded. Called last, when the write is otherwise going to happen.
+const GUEST_WRITES_PER_MINUTE=240;
 async function guestSpend() {
   const raw=(bindings() as Row).FUNTRACK_GUEST_WRITES_PER_MINUTE,cap=/^\d{1,6}$/.test(String(raw??''))?Number(raw):GUEST_WRITES_PER_MINUTE;
   const spent=cap>0&&(await sql(`INSERT INTO ft_guest_budget(id,minute,writes) VALUES(1,?,1)

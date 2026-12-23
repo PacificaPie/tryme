@@ -34,9 +34,11 @@ const start=()=>[{id:randomUUID(),type:'play_start',seq:1,elapsedMs:10}];
 const doc=version=>'/game/'+version+'?guest=1';
 const view=work=>({eventId:randomUUID(),type:'work_view',workId:work.id,versionId:work.versionId});
 const stats=f=>({...f.database.prepare('SELECT viewers,opens,own_opens FROM ft_creator_stats WHERE owner_id=?').get(OWNER)});
+// Guest play is a deployment's choice (FUNTRACK_GUEST_PLAY_ENABLED=1 in its wrangler config); these tests make it.
+const open=(t,bindings={})=>fixture(t,{bindings:{FUNTRACK_GUEST_PLAY_ENABLED:'1',...bindings}});
 
 test('a visitor reads one listed work with what its page needs to open it, and nothing else about it',async t=>{
-  const f=fixture(t),v=visitor();
+  const f=open(t),v=visitor();
   const game=(await f.publish({name:'Rain game',cover:true,category:'game'})).work;
   const link=(await f.publish({name:'Garden site',source:'url',url:'https://external.example/garden'})).work;
   const tables=['ft_profiles','ft_events','ft_play_sessions','ft_creator_stats','ft_guest_budget'],before=tables.map(f.count);
@@ -55,7 +57,7 @@ test('a visitor reads one listed work with what its page needs to open it, and n
 });
 
 test('what the Feed does not show stays behind sign-in for a visitor: unlisted, hidden and archived works, and ids that are no work',async t=>{
-  const f=fixture(t),v=visitor(),now=new Date().toISOString();
+  const f=open(t),v=visitor(),now=new Date().toISOString();
   const unlisted=(await f.publish({name:'Unlisted',bytes:html('unlisted')})).work;await f.discovery(unlisted.id,'hide');
   const hidden=(await f.publish({name:'Hidden',bytes:html('hidden')})).work;
   f.database.prepare('INSERT INTO ft_work_operations(work_id,revision,hidden,excluded,boost,updated_at) VALUES(?,1,1,0,0,?)').run(hidden.id,now);
@@ -77,7 +79,7 @@ test('what the Feed does not show stays behind sign-in for a visitor: unlisted, 
 });
 
 test('a visitor plays the current version: its document carries no save, and the play is counted like anyone else\'s',async t=>{
-  const f=fixture(t),v=visitor(),work=(await f.publish({name:'Counted',bytes:html('play me')})).work;
+  const f=open(t),v=visitor(),work=(await f.publish({name:'Counted',bytes:html('play me')})).work;
   // The author has progress of their own; none of it may reach a visitor.
   assert.equal((await f.api('/api/works/'+work.id+'/save',{method:'POST',body:{data:{level:'author-progress-7'}}})).status,200);
   const session=await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId});
@@ -105,7 +107,7 @@ test('a visitor plays the current version: its document carries no save, and the
 });
 
 test('a visitor\'s look at a work and their click out to a linked one are counted; no other event is theirs to send',async t=>{
-  const f=fixture(t),v=visitor(),second=visitor();
+  const f=open(t),v=visitor(),second=visitor();
   const game=(await f.publish({name:'Seen'})).work,link=(await f.publish({name:'Linked',source:'url',url:'https://external.example/x'})).work;
   const seen=view(game),first=await v.post('/api/public/events',seen);
   assert.equal(first.status,200,JSON.stringify(first));assert.equal(first.duplicate,false);assert.equal(first.receipt.clientEventId,seen.eventId);
@@ -113,18 +115,22 @@ test('a visitor\'s look at a work and their click out to a linked one are counte
   assert.equal((await second.post('/api/public/events',view(game))).status,200);
   assert.equal((await v.read('/api/public/works/'+game.id)).work.viewsCount,2);
   assert.equal((await f.api('/api/works/'+game.id,{owner:OTHER})).work.viewsCount,2,'an account sees the same count');
-  assert.deepEqual(stats(f),{viewers:2,opens:0,own_opens:0},'two browsers are two people');
+  // Looks are counted; people are not. Nothing but the browser itself says two guest ids are two people, so a
+  // visitor never becomes one of the "people who looked" on the creator's card. An account still does.
+  assert.equal(f.count('ft_creator_viewers'),0);assert.deepEqual(stats(f),{});
+  assert.equal((await f.api('/api/events',{method:'POST',owner:OTHER,body:view(game)})).status,200);
+  assert.deepEqual(stats(f),{viewers:1,opens:0,own_opens:0});
   assert.equal((await v.post('/api/public/events',{eventId:randomUUID(),type:'outbound_click',workId:link.id})).status,200);
-  assert.deepEqual(stats(f),{viewers:2,opens:1,own_opens:0});
+  assert.deepEqual(stats(f),{viewers:1,opens:1,own_opens:0});
   assert.equal((await v.post('/api/public/events',{eventId:randomUUID(),type:'outbound_click',workId:game.id})).status,422,'a hosted work has no link to click');
   const card=(await f.api('/api/cards',{method:'POST',body:{name:'Test',template:'city',workIds:[game.id]}})).card;
   for(const body of [{type:'card_view',cardId:card.id},{type:'play_start',workId:game.id},{type:'like',workId:game.id},{workId:game.id}])
     assert.equal((await v.post('/api/public/events',{eventId:randomUUID(),...body})).status,422,JSON.stringify(body));
-  assert.equal(f.count('ft_events'),3);
+  assert.equal(f.count('ft_events'),4);
 });
 
 test('a visitor writes only as the guest their browser named, only from this site, and only to their own session',async t=>{
-  const f=fixture(t),v=visitor(),second=visitor(),work=(await f.publish({name:'Guarded'})).work,body={workId:work.id,versionId:work.versionId};
+  const f=open(t),v=visitor(),second=visitor(),work=(await f.publish({name:'Guarded'})).work,body={workId:work.id,versionId:work.versionId};
   for(const headers of [{'X-Funtrack-Guest':null},{'X-Funtrack-Guest':'clerk:user_1'},{'X-Funtrack-Guest':OWNER},{'X-Funtrack-Guest':v.actor}]){
     const answer=await v.post('/api/public/sessions',body,headers);assert.equal(answer.status,422,JSON.stringify(headers));assert.equal(answer.error.code,'INVALID_GUEST');
   }
@@ -145,7 +151,7 @@ test('a visitor writes only as the guest their browser named, only from this sit
 });
 
 test('a visitor gets the version that is current; an older one, or another work\'s, needs an account',async t=>{
-  const f=fixture(t),v=visitor(),work=(await f.publish({name:'Versions',bytes:html('first')})).work;
+  const f=open(t),v=visitor(),work=(await f.publish({name:'Versions',bytes:html('first')})).work;
   assert.equal((await f.version(work.id,{bytes:html('second')})).status,201);
   const current=(await v.read('/api/public/works/'+work.id)).work.versionId;assert.notEqual(current,work.versionId);
   for(const answer of [await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId}),await v.read(doc(work.versionId))]){
@@ -167,7 +173,7 @@ test('a work that connects to the network is not opened for a visitor, and its r
   let launched=0;
   const bindings={APP_ORIGIN:origin,FUNTRACK_GAME_RUNTIME_ENABLED:'1',GAME_CONTENT_DOMAIN:'tryme-content.test',GAME_CONTENT_DOMAIN_APPROVED:'1',GAME_NETWORK_ORIGINS:'{}',GAME_ASSET_RATE_LIMIT:{limit:async()=>({success:true})},GAME_TICKET_SECRET:'synthetic-runtime-key-not-a-platform-secret-12345',
     FUNTRACK_GAME_RUNTIME:{launch:async()=>{launched++;throw Error('no runtime in this test');}}};
-  const f=fixture(t,{bindings}),v=visitor();
+  const f=open(t,bindings),v=visitor();
   const file=await makeRuntimePackage([{path:'index.html',file:new File(['<!doctype html><script src="app.js"></script>'],'index.html')},{path:'app.js',file:new File(['window.loaded=true;'],'app.js')}],{network:{}});
   const published=await f.publish({name:'Connected',bytes:new Uint8Array(await file.arrayBuffer())});assert.equal(published.status,201,JSON.stringify(published));
   const work=published.work;
@@ -179,7 +185,7 @@ test('a work that connects to the network is not opened for a visitor, and its r
 });
 
 test('one guest is held to the pace of one account',async t=>{
-  const f=fixture(t),v=visitor(),work=(await f.publish({name:'Paced'})).work,body={workId:work.id,versionId:work.versionId};
+  const f=open(t),v=visitor(),work=(await f.publish({name:'Paced'})).work,body={workId:work.id,versionId:work.versionId};
   for(let i=0;i<30;i++)assert.equal((await v.post('/api/public/sessions',body)).status,201,'session '+i);
   const refused=await v.post('/api/public/sessions',body);assert.equal(refused.status,429);assert.equal(refused.error.code,'RATE_LIMITED');
   assert.equal((await visitor().post('/api/public/sessions',body)).status,201,'another browser is not held back by this one');
@@ -187,7 +193,7 @@ test('one guest is held to the pace of one account',async t=>{
 });
 
 test('all guests together have a budget of writes per minute; past it nothing is recorded, and the work still opens',async t=>{
-  const f=fixture(t,{bindings:{FUNTRACK_GUEST_WRITES_PER_MINUTE:'4'}}),work=(await f.publish({name:'Budgeted'})).work,body={workId:work.id,versionId:work.versionId};
+  const f=open(t,{FUNTRACK_GUEST_WRITES_PER_MINUTE:'4'}),work=(await f.publish({name:'Budgeted'})).work,body={workId:work.id,versionId:work.versionId};
   // Each of these is a different browser, so no per-guest limit is anywhere near.
   for(let i=0;i<2;i++)assert.equal((await visitor().post('/api/public/sessions',body)).status,201);
   for(let i=0;i<2;i++)assert.equal((await visitor().post('/api/public/events',view(work))).status,200);
@@ -210,15 +216,15 @@ test('all guests together have a budget of writes per minute; past it nothing is
 });
 
 test('a budget of zero records nothing for guests and still lets them play',async t=>{
-  const f=fixture(t,{bindings:{FUNTRACK_GUEST_WRITES_PER_MINUTE:'0'}}),v=visitor(),work=(await f.publish({name:'Unrecorded'})).work;
+  const f=open(t,{FUNTRACK_GUEST_WRITES_PER_MINUTE:'0'}),v=visitor(),work=(await f.publish({name:'Unrecorded'})).work;
   assert.equal((await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId})).error.code,'GUEST_BUSY');
   assert.equal((await v.post('/api/public/events',view(work))).error.code,'GUEST_BUSY');
   assert.equal((await v.send(doc(work.versionId))).status,200);
   assert.equal(f.count('ft_play_sessions'),0);assert.equal(f.count('ft_events'),0);assert.equal(f.count('ft_guest_budget'),0);
 });
 
-test('FUNTRACK_GUEST_PLAY=0 puts play back behind sign-in for visitors and changes nothing for accounts',async t=>{
-  const f=fixture(t,{bindings:{FUNTRACK_GUEST_PLAY:'0'}}),v=visitor(),work=(await f.publish({name:'Closed again',cover:true})).work,body={workId:work.id,versionId:work.versionId};
+for(const [label,bindings] of [['not set',{}],['"0"',{FUNTRACK_GUEST_PLAY_ENABLED:'0'}],['anything but "1"',{FUNTRACK_GUEST_PLAY_ENABLED:'true'}]])test('with FUNTRACK_GUEST_PLAY_ENABLED '+label+', play stays behind sign-in for visitors and nothing changes for accounts',async t=>{
+  const f=fixture(t,{bindings}),v=visitor(),work=(await f.publish({name:'Closed again',cover:true})).work,body={workId:work.id,versionId:work.versionId};
   for(const answer of [await v.read('/api/public/works/'+work.id),await v.read('/api/public/works/'+work.id+'/embed'),await v.read(doc(work.versionId)),await v.post('/api/public/sessions',body),await v.post('/api/public/events',view(work))]){
     assert.equal(answer.status,401);assert.equal(answer.error.code,'AUTH_REQUIRED');
   }
@@ -229,7 +235,66 @@ test('FUNTRACK_GUEST_PLAY=0 puts play back behind sign-in for visitors and chang
 });
 
 test('a visitor learns whether a linked work\'s site may be shown in the page, for listed works only',async t=>{
-  const f=fixture(t),v=visitor(),game=(await f.publish({name:'Hosted'})).work;
+  const f=open(t),v=visitor(),game=(await f.publish({name:'Hosted'})).work;
   const answer=await v.read('/api/public/works/'+game.id+'/embed');
   assert.equal(answer.status,200);assert.deepEqual(answer.embed,{allowed:false},'a hosted work has no outside site');
+});
+
+test('a visitor\'s views do not move the Feed\'s order; an account\'s still do',async t=>{
+  const f=open(t),older=(await f.publish({name:'Older',bytes:html('older')})).work;
+  await new Promise(resolve=>setTimeout(resolve,5));
+  const newer=(await f.publish({name:'Newer',bytes:html('newer')})).work;
+  // The Feed page asks for its default order by name; it is the one that leads with the most viewed.
+  const order=async()=>(await visitor().read('/api/public/discover?sort=recommended')).works.map(work=>work.name);
+  assert.deepEqual(await order(),['Newer','Older']);
+  for(let i=0;i<6;i++)assert.equal((await visitor().post('/api/public/events',view(older))).status,200);
+  // The number on the tile counts every look, so a creator sees their visitors; the order does not follow it,
+  // because anyone can post any number of looks without an account.
+  assert.equal((await visitor().read('/api/public/works/'+older.id)).work.viewsCount,6);
+  assert.deepEqual(await order(),['Newer','Older']);
+  assert.deepEqual((await f.api('/api/discover?sort=recommended',{owner:OTHER})).works.map(work=>work.name),['Newer','Older']);
+  assert.equal((await f.api('/api/events',{method:'POST',owner:OTHER,body:view(older)})).status,200);
+  assert.deepEqual(await order(),['Older','Newer'],'one account\'s look is enough to lead');
+});
+
+test('the budget is spent by every kind of guest write, and its default is one account\'s pace for all guests together',async t=>{
+  const f=open(t,{FUNTRACK_GUEST_WRITES_PER_MINUTE:'2'}),v=visitor(),work=(await f.publish({name:'Events too'})).work;
+  const session=await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId});assert.equal(session.status,201);
+  assert.equal((await v.post('/api/public/events',view(work))).status,200);
+  const refused=await v.post('/api/public/sessions/'+session.id+'/events',{token:session.token,events:start()});
+  assert.equal(refused.status,429);assert.equal(refused.error.code,'GUEST_BUSY');assert.equal(f.count('ft_events'),1,'only the view was recorded');
+  f.database.prepare("UPDATE ft_guest_budget SET minute='2000-01-01T00:00'").run();
+  assert.equal((await v.post('/api/public/sessions/'+session.id+'/events',{token:session.token,events:start()})).status,200);
+  // A repeat of what is already recorded writes nothing and costs nothing.
+  const kept=f.database.prepare('SELECT writes FROM ft_guest_budget').get().writes;
+  assert.equal((await v.post('/api/public/events',{...view(work),eventId:'guest-repeat-1'})).status,200);
+  assert.equal((await v.post('/api/public/events',{...view(work),eventId:'guest-repeat-1'})).duplicate,true);
+  assert.equal(f.database.prepare('SELECT writes FROM ft_guest_budget').get().writes,kept+1);
+});
+
+test('without a setting, all guests together may write 240 times a minute',async t=>{
+  const f=open(t),work=(await f.publish({name:'Default budget'})).work;
+  for(let i=0;i<240;i++){const answer=await visitor().post('/api/public/events',view(work));if(answer.status!==200)assert.fail('write '+i+' answered '+answer.status);}
+  const next=await visitor().post('/api/public/events',view(work));assert.equal(next.status,429);assert.equal(next.error.code,'GUEST_BUSY');
+  assert.equal(f.count('ft_events'),240);
+});
+
+test('a play that began while the work was open may finish after the work leaves the Feed, and no new one begins',async t=>{
+  const f=open(t),v=visitor(),work=(await f.publish({name:'Withdrawn mid-play'})).work;
+  const session=await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId});assert.equal(session.status,201);
+  await f.discovery(work.id,'hide');
+  assert.equal((await v.post('/api/public/sessions/'+session.id+'/events',{token:session.token,events:start()})).status,200);
+  assert.equal((await v.post('/api/public/sessions',{workId:work.id,versionId:work.versionId})).status,401);
+  assert.equal((await v.read(doc(work.versionId))).status,401);assert.equal((await v.post('/api/public/events',view(work))).status,401);
+});
+
+test('every order that counts views counts accounts\' views only',async()=>{
+  // The Feed's default order and the homepage shelves both rank by views. A visitor's look is shown in the
+  // number on a tile, and must never be a ranking signal: it costs nothing to post any number of them.
+  const {readFileSync}=await import('node:fs');
+  for(const file of ['recommendation-service.mjs','homepage-service.mjs']){
+    const source=readFileSync(new URL('../lib/funtrack/'+file,import.meta.url),'utf8');
+    const ranking=source.split('\n').filter(line=>line.includes("e.event_type='work_view'")&&/AS feed_views|DESC,/.test(line));
+    assert.equal(ranking.length,1,file);assert.match(ranking[0],/e\.actor_id<>w\.author_id AND e\.actor_id NOT LIKE 'guest:%'/,file);
+  }
 });

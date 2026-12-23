@@ -11,3 +11,13 @@ CREATE TABLE ft_guest_budget (
   minute text NOT NULL,
   writes integer NOT NULL
 );
+
+-- A visitor's look at a work is a view, not a person. "People who looked" on a creator's card
+-- (drizzle/0035_creator_card_counts.sql) stays a count of accounts: nothing but the browser itself
+-- says that two guest ids are two people, and anyone could add any number of them. The trigger is
+-- the 0035 one with guests left out; the counter it feeds is unchanged.
+DROP TRIGGER ft_note_creator_viewer;
+CREATE TRIGGER ft_note_creator_viewer AFTER INSERT ON ft_events WHEN NEW.event_type='work_view' AND NEW.actor_id NOT LIKE 'guest:%' BEGIN
+  INSERT OR IGNORE INTO ft_creator_viewers (owner_id,actor_id,first_at)
+    SELECT author_id,NEW.actor_id,NEW.received_at FROM ft_works WHERE id=NEW.work_id;
+END;

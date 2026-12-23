@@ -155,6 +155,14 @@ test('交给 Agent is enabled across deployments after real staging acceptance',
   assert.equal(flag('wrangler.standalone.production.jsonc'), '1');
 });
 
+test('playing without an account is a switch each deployment sets itself, so that turning it off survives a release', () => {
+  // A variable changed only in the Cloudflare dashboard is replaced by the next deploy; the file is what lasts.
+  const flag = file => readStandaloneConfig(`${standaloneRoot}/${file}`).vars.FUNTRACK_GUEST_PLAY_ENABLED;
+  assert.equal(flag('wrangler.standalone.jsonc'), '1');
+  assert.equal(flag('wrangler.standalone.staging.jsonc'), '1');
+  assert.equal(flag('wrangler.standalone.production.jsonc'), '1');
+});
+
 test('production rules remain strict and do not accept the staging mode', () => {
   assert.deepEqual(validateStandaloneProduction(production(), liveSecret), []);
   assert.ok(validateStandaloneProduction(staging(), testSecret).length);
