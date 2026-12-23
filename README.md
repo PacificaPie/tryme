@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-23 | 修复首次访客开场偶发跳过和创作卡片重影 | [#171](https://github.com/PacificaPie/tryme/pull/171) |
+| 2026-12-23 | 接入阿里云 +86 短信注册、登录及原账号绑定，保留邮箱登录 | [#176](https://github.com/PacificaPie/tryme/pull/176) |
 | 2026-12-23 | 优化窄屏作品比较、统计范围说明与版本切换入口 | [#175](https://github.com/PacificaPie/tryme/pull/175) |
 | 2026-12-23 | 区分名片草稿和历史版本，优化手机端名片选择并将删除收进更多菜单 | [#174](https://github.com/PacificaPie/tryme/pull/174) |
 | 2026-12-23 | 修复单件作品互动误标全局已读及返回来源丢失，显示作品名 | [#173](https://github.com/PacificaPie/tryme/pull/173) |
 | 2026-12-23 | 修复作品数据返回错页，统一全站返回入口 | [#172](https://github.com/PacificaPie/tryme/pull/172) |
 | 2026-12-23 | 加入现有名片时在预览页调整作品，保留返回路径和作品版本 | [#169](https://github.com/PacificaPie/tryme/pull/169) |
-| 2026-12-23 | 优化创作中心搜索、作品分页和来源返回 | [#168](https://github.com/PacificaPie/tryme/pull/168) |
-| 2026-12-23 | 优化个人主页名片展示与分享、管理入口 | [#167](https://github.com/PacificaPie/tryme/pull/167) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0039_archive_purge.sql](drizzle/0039_archive_purge.sql) |
+| 最新 D1 迁移文件 | [0040_sms_auth.sql](drizzle/0040_sms_auth.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
