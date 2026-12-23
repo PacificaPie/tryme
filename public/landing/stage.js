@@ -22,7 +22,7 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
   const flat=stage.querySelector('.lp-flat'), LC=window.LC, works=LC.CFG.WORKS;
   let world, visible=false, paused=false, raf, previous=0, clock=0;
   let progress=0,target=0, yaw=0, pitch=0, aimX=0, aimY=0, drag, selected=1;
-  let timer, fallback=false,cardFace;
+  let timer, fallback=false,cardFace,faceImage;
   const portrait=loadImage('/opening/img/portrait.jpg').catch(()=>null);
   const images=Promise.all(works.map(async w=>[w.id,await loadImage('/opening/works/'+w.id+'.jpg')]));
   const fonts=Promise.allSettled(['900 30px "Noto Serif SC"','700 48px "Big Shoulders Display"','400 14px "JetBrains Mono"'].map(font=>document.fonts.load(font,LC.backGlyphs()+'0037')));
@@ -151,14 +151,18 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
   },{signal});
   const face=Promise.all([portrait,fonts]).then(([img])=>{
     if(signal.aborted)return;
-    const cv=LC.cardBack(1280,810,img,LC.QR,true);
-    cardFace=cv;
-    if(!fallback||!target)flat.replaceChildren(cv);
+    faceImage=img;
+    cardFace=null;
+    if(fallback&&!target)paintFallback();
     return img;
   });
   function paintFallback(){
     if(target)flat.innerHTML=works.map(w=>`<img src="/opening/works/${w.id}.jpg" alt="${name(w)}">`).join('');
-    else if(cardFace)flat.replaceChildren(cardFace);
+    else if(faceImage!==undefined){
+      cardFace??=LC.cardBack(1280,810,faceImage,LC.QR,button.clientWidth<600);
+      flat.replaceChildren(cardFace);
+    }
+    if(flat.childElementCount)stage.classList.add('lp-fallback');
   }
   function flatMode(){
     if(signal.aborted)return;
@@ -193,7 +197,11 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
     const edge=Math.sin(Math.PI*angle);
     const view={theta:-.105-.145*city+yaw,phi:1.21-.56*city+pitch,
       fill:.832+.042*city-.15*edge,cy:.474+.07*city+.025*edge+(reduce?0:.009*Math.sin(clock*1.26))};
-    world.frame({tc:10.2-4.6*city,dt,clock:reduce?0:clock,inter:progress===1&&!drag,demo:direction*Math.PI*(1-angle),still:0,view});
+    try{
+      world.frame({tc:10.2-4.6*city,dt,clock:reduce?0:clock,inter:progress===1&&!drag,demo:direction*Math.PI*(1-angle),still:0,view});
+    }catch{flatMode();return;}
+    // Reveal a painted frame, never an empty canvas or an interim portrait.
+    if(!stage.classList.contains('lp-ready'))stage.classList.add('lp-ready');
     // Paint a still portrait behind the film on load or resize. Only resume
     // animation and the timed flip once the visitor can see the card.
     if(!paused&&(!reduce||progress!==target))wake();
@@ -205,19 +213,27 @@ export function mountCard(el,{say,preview,motion,signal,onReveal}){
   document.addEventListener('visibilitychange',()=>{previous=0;schedule();wake();},{signal});
   canvas.addEventListener('webglcontextlost',flatMode,{signal});
   syncFace();schedule();label.hidden=true;
+  // Keep a usable card if a script or image stalls. Once the fallback is
+  // visible, late WebGL assets must not replace it with a different pose.
+  const bootTimer=setTimeout(()=>{
+    if(world||signal.aborted||fallback&&faceImage!==undefined)return;
+    faceImage??=null;
+    flatMode();
+  },8000);
   Promise.all([face,images,loadWorld()]).then(([img,entries])=>{
-    if(signal.aborted)return;
+    if(signal.aborted||fallback)return;
+    clearTimeout(bootTimer);
     LC.WORKIMGS=Object.fromEntries(entries);
     LC.CFG.LIGHT.lamp=1.8;
     LC.CFG.LINE.rim=.9;
     world=LC.createWorld(canvas,true);world.setBack(img,LC.QR);
     world.resize();
     observer.observe(stage);
-    stage.classList.add('lp-ready');wake();schedule();
+    wake();schedule();
   }).catch(flatMode);
   return {
     pause(){paused=true;drag=null;progress=0;previous=0;flip(0);},
     resume(){paused=false;previous=0;wake();schedule();},
-    dispose(){cancelAnimationFrame(raf);clearTimeout(timer);visibility.disconnect();observer.disconnect();world?.core.dispose();world=null;}
+    dispose(){cancelAnimationFrame(raf);clearTimeout(timer);clearTimeout(bootTimer);visibility.disconnect();observer.disconnect();world?.core.dispose();world=null;}
   };
 }

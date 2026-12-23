@@ -55,6 +55,22 @@ try{
   assert.equal(await guest.locator('.lp,#site-opening').count(),0);
   console.log('OK public card, legacy card, direct work + snapshot return path');
   assert.equal(await guest.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),null);
+  // Compare actual composited layers during the handoff, not only its final state.
+  await guest.addInitScript(()=>{
+    if(window!==top)return;
+    window.doubleCard=false;
+    function sample(){
+      const overlay=document.querySelector('#site-opening');
+      if(!overlay)return;
+      const opacity=node=>Number(getComputedStyle(node).opacity);
+      const alpha=opacity(overlay);
+      if(alpha<.99 && alpha*opacity(overlay.querySelector('iframe'))>.01)window.doubleCard=true;
+      requestAnimationFrame(sample);
+    }
+    window.addEventListener('message',event=>{
+      if(event.data?.channel==='tryme-opening'&&event.data.type==='complete')sample();
+    });
+  });
   // Enter the homepage in a fresh document, without touching the replay button.
   await guest.goto(origin+'/');
   await guest.locator('.opening-skip').waitFor();
@@ -68,6 +84,7 @@ try{
   await guest.locator('#site-opening').waitFor({state:'detached',timeout:45000});
   assert.equal(await guest.locator('.lp-open').count(),0);
   assert.equal(await guest.locator('#site-shell').evaluate(n=>n.inert),false);
+  assert.equal(await guest.evaluate(()=>window.doubleCard),false,'film and hero must not overlap');
   await shot(guest,'film-return');
   await guest.locator('.lp-open').waitFor();
   await guest.waitForTimeout(2200);

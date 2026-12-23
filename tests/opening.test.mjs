@@ -30,7 +30,7 @@ function harness(t,{reduced=false}={}) {
   const shell=new Element('div');shell.id='site-shell';
   const main=new Element('main');main.id='main';shell.append(main);
   const body=new Element('body');body.append(shell);
-  doc={body,activeElement:null,querySelector:s=>body.querySelector(s),createElement:tag=>new Element(tag)};
+  doc={body,activeElement:null,addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k),querySelector:s=>body.querySelector(s),createElement:tag=>new Element(tag)};
   doc.activeElement=main;
   const media={matches:reduced,addEventListener(k,fn){this.listener=fn;},removeEventListener(){}};
   const win={performance:{now:()=>0},location:{origin:'https://tryme.test'},matchMedia:()=>media,
@@ -69,7 +69,7 @@ test('the film is night-only: no theme files, and its cover, logo and buttons ig
 
 const memoryStore=()=>{
   const values=new Map();
-  return {getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+  return {getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
 };
 const key='tryme.opening.seen.v1';
 test('first visit claims the original marker before loading, skip and replay remain independent',t=>{
@@ -105,6 +105,36 @@ test('reduced motion, existing markers and unavailable storage never force a fil
   h.win.sessionStorage={getItem:()=>null,setItem(){throw Error('read only');}};
   assert.equal(enter(),false);
   assert.equal(h.play(),true);h.opening.cancel();
+});
+
+for(const reason of ['timeout','failed'])test('a '+reason+' permits a new first visit without undoing an earlier replay marker',t=>{
+  const h=harness(t);
+  h.win.localStorage=memoryStore();h.win.sessionStorage=memoryStore();
+  const enter=()=>h.opening.play({automatic:true});
+  assert.equal(enter(),true);
+  if(reason==='failed')h.emit('failed');
+  else t.mock.timers.tick(12000);
+  assert.equal(h.win.localStorage.getItem(key),undefined);
+  assert.equal(h.win.sessionStorage.getItem(key),undefined);
+  assert.equal(enter(),true);
+  h.overlay().click();
+  assert.equal(h.play(),true);
+  h.emit('failed');
+  assert.equal(enter(),false);
+  assert.equal(h.win.localStorage.getItem(key),'1');
+});
+
+test('a hidden tab can wait for a visible animation frame without timing out',t=>{
+  const h=harness(t);
+  h.doc.hidden=true;
+  h.play();
+  t.mock.timers.tick(20000);assert.ok(h.overlay());
+  h.doc.hidden=false;h.listeners.get('visibilitychange')();
+  t.mock.timers.tick(11999);assert.ok(h.overlay());
+  h.emit('ready');t.mock.timers.tick(350);t.mock.timers.tick(320);
+  assert.equal(h.messages[0][0].type,'start');
+  h.opening.cancel();
+  assert.equal(h.listeners.size,0);
 });
 
 test('explicit playback warms up and returns to the interactive card',t=>{

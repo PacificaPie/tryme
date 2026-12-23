@@ -84,13 +84,41 @@ try{
   await standalone.route('**/api/auth/config',route=>route.fulfill({json:{provider:'clerk',configured:false}}));
   await standalone.goto(home);
   await standalone.locator('.lp').waitFor();
-  assert.equal(await standalone.locator('#site-opening').count(),0);
-  assert.equal(await standalone.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),null);
+  await standalone.waitForFunction(()=>document.querySelector('#site-opening iframe')?.contentWindow.OpeningSequence?.elapsed>0);
+  await standalone.locator('.opening-skip').click();
+  assert.equal(await standalone.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),'1');
   await links(standalone,'/auth/sign-in.html');
   await standalone.locator('.lp-copy a[href="#/feed"]').click();
   await standalone.locator('.discovery-page').waitFor();
   await standalone.close();
-  console.log('OK standalone return targets and public browsing during an auth outage');
+  console.log('OK first opening, standalone return targets and public browsing during an auth outage');
+
+  const returning=await session('no-preference');
+  await returning.addInitScript(()=>localStorage.setItem('tryme.opening.seen.v1','1'));
+  let releaseWorld;
+  const pendingWorld=new Promise(resolve=>{releaseWorld=resolve;});
+  await returning.route('**/gallery/vendor/three.min.js',async route=>{await pendingWorld;await route.continue();});
+  await returning.goto(home,{waitUntil:'domcontentloaded'});
+  await returning.locator('.lp-object').waitFor();
+  assert.equal(await returning.locator('.lp-flat').evaluate(el=>getComputedStyle(el).opacity),'0');
+  assert.equal(await returning.locator('.lp-flat img').count(),0);
+  releaseWorld();
+  await returning.locator('.lp-ready').waitFor();
+  assert.equal(await returning.locator('.lp-flat').evaluate(el=>getComputedStyle(el).opacity),'0');
+  await returning.close();
+  console.log('OK returning guest sees no interim card while WebGL loads');
+
+  const retry=await session('no-preference');
+  await retry.route('**/opening/index.html',route=>route.fulfill({contentType:'text/html',
+    body:'<script>parent.postMessage({channel:"tryme-opening",type:"failed"},location.origin)</script>'}),{times:1});
+  await retry.goto(home);
+  await retry.locator('.lp-status:not(:empty)').waitFor();
+  assert.equal(await retry.evaluate(()=>localStorage.getItem('tryme.opening.seen.v1')),null);
+  await retry.reload({waitUntil:'domcontentloaded'});
+  await retry.waitForFunction(()=>document.querySelector('#site-opening iframe')?.contentWindow.OpeningSequence?.elapsed>0);
+  await retry.locator('.opening-skip').click();
+  await retry.close();
+  console.log('OK retry after failed film startup');
 
   const first=await session('no-preference');
   const filmRequests=trackIntro(first);

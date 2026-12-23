@@ -62,7 +62,7 @@ import { createPlayClock } from './play-clock.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress } from './site-frame.js';
-import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
+import { authHeaders, assertAuthAccount, authURL, getAuthConfig, getClerk } from './auth-client.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
@@ -463,10 +463,10 @@ async function renderRoute(options={}){
       const link = path => me?'#'+path:getAuthConfig().provider==='unknown'
         ? '/auth/sign-in.html?return_to='+encodeURIComponent('/site.html#'+path)
         : authURL('sign-in','/site.html#'+path);
-      // Only a confirmed guest entering directly can start the film. Mount it
-      // under the home cover so the interactive card never flashes first.
+      // The public intro can still play if Clerk or /api/me is unavailable.
+      // Keep authChecked unchanged so protected routes must retry authentication.
       intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me),
-        autoPlay:number===1&&authChecked&&!me,search:searchFeed});
+        autoPlay:number===1&&!me&&!getClerk()?.session,search:searchFeed});
       document.documentElement.classList.remove('home-pending');
       return;
     }
