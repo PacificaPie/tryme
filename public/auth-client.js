@@ -124,11 +124,13 @@ export function createAuthClient({
     config = Object.freeze({
       provider: data.provider, configured: data.configured,
       environment: data.environment === 'test' ? 'test' : 'production',
+      ...(data.provider==='clerk' && data.smsEnabled===true ? {smsEnabled:true,smsSubject:data.smsSubject||null}:{}),
       ...(data.provider === 'clerk' ? { publishableKey: data.publishableKey, signInPath: '/auth/sign-in.html', signOutPath: '/auth/sign-out.html' } : {}),
     });
     if (!config.configured) throw authError('AUTH_NOT_CONFIGURED');
     if (config.provider === 'clerk') {
       if (parsePublishableKey(config.publishableKey).environment === 'test' && config.environment !== 'test') throw authError('AUTH_NOT_CONFIGURED');
+      if(config.smsSubject)return config;
       try { clerk = await loadClerk(config); }
       catch { throw authError('AUTH_LOAD_FAILED'); }
       if (!clerk || typeof clerk.signOut !== 'function') throw authError('AUTH_LOAD_FAILED');
@@ -136,6 +138,10 @@ export function createAuthClient({
     return config;
   }
   function assertAuthAccount(expectedUserId) {
+    if(config.smsSubject){
+      if(expectedUserId && expectedUserId!==config.smsSubject)throw authError('AUTH_SESSION_CHANGED', ACCOUNT_CHANGED, 409);
+      return;
+    }
     if (expectedUserId && config.provider === 'clerk' &&
         (!clerk?.session || !clerk.user?.id || `clerk:${clerk.user.id}` !== expectedUserId)) {
       throw authError('AUTH_SESSION_CHANGED', ACCOUNT_CHANGED, 409);
@@ -150,7 +156,7 @@ export function createAuthClient({
     if (rejectedHeaders && (!clerk?.session || issuingSessions.get(rejectedHeaders) !== (clerk.session.id || clerk.session))) {
       throw authError('AUTH_SESSION_CHANGED', ACCOUNT_CHANGED, 409);
     }
-    if (config.provider === 'sites' || !clerk.session) return {};
+    if (config.provider === 'sites' || config.smsSubject || !clerk.session) return {};
     const session = clerk.session;
     let token;
     try { token = rejectedHeaders ? await session.getToken({ skipCache: true }) : await session.getToken(); }
@@ -173,6 +179,13 @@ export function createAuthClient({
     await ensureAuth();
     const target = safeAuthReturnTo(returnTo, location()?.origin);
     if (config.provider === 'sites') { location().assign(authURL('sign-out', target)); return; }
+    if(config.smsSubject){
+      const response=await fetchImpl('/api/auth/sms/logout',{method:'POST',credentials:'same-origin',redirect:'error',
+        headers:{'X-Funtrack-CSRF':'1','X-Funtrack-Expected-User':config.smsSubject}});
+      if(!response.ok)throw authError('AUTH_SIGN_OUT_FAILED', '退出失败，请稍后重试。');
+      location().assign(target);
+      return;
+    }
     try { await clerk.signOut({ redirectUrl: target }); }
     catch { throw authError('AUTH_SIGN_OUT_FAILED', '无法连接登录服务，请检查网络后重试。'); }
   }

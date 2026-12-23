@@ -201,6 +201,7 @@ function identity(){
         ${me.canOperate?'<a href="/operations.html">运营后台</a>':''}
         ${!onboardingState?.creatorReady?`<a href="#/welcome">${t('创作入门')}</a>`:''}
       </div>
+      ${getAuthConfig().smsEnabled&&!getAuthConfig().smsSubject&&!me.canOperate?`<div class="account-session"><a href="/auth/sign-in.html?method=bind&amp;return_to=${encodeURIComponent('/site.html'+location.hash)}" target="_top">${getLocale()==='en'?'Manage phone number':'绑定与管理手机号'}</a></div>`:''}
       <div class="account-session"><a href="${esc(authURL('sign-out','/site.html#/feed'))}" target="_top">${t('退出登录')}</a></div>
     </div>
   </details>`:getAuthConfig().provider==='unknown'?'':`<a class="button quiet" href="${esc(signinURL())}" target="_top">${t('登录')}</a>`;

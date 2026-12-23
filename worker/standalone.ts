@@ -1,3 +1,4 @@
+import { cleanupSms } from '../lib/funtrack/sms-auth.mjs';
 import {createStorageBudget} from '../lib/funtrack/storage-budget.mjs';
 import { createPublishDraftService } from '../lib/funtrack/publish-draft-service.mjs';
 import { createLargeUploadService } from '../lib/funtrack/large-upload-service.mjs';
@@ -19,6 +20,7 @@ import { retainPublishCapture, retainAgentUpload } from '../lib/funtrack/publish
 export default {
   async scheduled(_controller: ScheduledController, env: Cloudflare.Env) {
     const bindings=env as unknown as { DB: D1Database; BUCKET: R2Bucket; BROWSER?: Fetcher; FUNTRACK_AUTO_COVER_ENABLED?: string; FUNTRACK_VIDEO_PREVIEW_ENABLED?: string; FUNTRACK_COVER_REVIEW_ENABLED?: string };
+    if(new Date().getUTCMinutes()===0)try{await cleanupSms(bindings.DB);}catch{console.warn('Expired SMS session cleanup deferred.');}
     const storageBudget=createStorageBudget({db:()=>bindings.DB,bucket:()=>bindings.BUCKET,env:()=>env});
     try { await storageBudget.cleanup(); } catch { console.warn('Storage accounting cleanup deferred.'); }
     if(storageBudget.enabled()&&new Date().getUTCMinutes()%15===0)try{const u=await storageBudget.usage();const ratio=Math.max(u.storage/Math.max(1,u.storageLimit),u.daily/Math.max(1,u.dailyLimit));if(ratio>=0.7)console.warn('Upload capacity threshold',JSON.stringify({...u,threshold:ratio>=1?100:ratio>=0.85?85:70}));}catch{console.warn('Upload capacity read unavailable.');}

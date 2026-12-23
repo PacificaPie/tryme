@@ -116,7 +116,7 @@ test('staging never permits config secrets or a Sites entry/binding', () => {
 });
 
 test('provider API keys are refused as plaintext vars; the AI settings that are not secrets are accepted', () => {
-  for (const name of ['OPENAI_API_KEY', 'ARK_API_KEY', 'DEEPSEEK_API_KEY', 'openai_api_key', 'VENDOR_API_KEY_2']) {
+  for (const name of ['OPENAI_API_KEY', 'ARK_API_KEY', 'DEEPSEEK_API_KEY', 'openai_api_key', 'VENDOR_API_KEY_2', 'TRYME_SMS_KEY_ID', 'TRYME_SMS_KEY_SECRET', 'TRYME_SMS_PEPPER']) {
     const stage = staging(); stage.vars[name] = 'synthetic-plaintext-value';
     const stageErrors = validateStandaloneStaging(stage, testSecret);
     assert.deepEqual(stageErrors, ['Secret material must use encrypted Worker secrets, never config.vars.'], name);

@@ -10,11 +10,13 @@
   <header class="information-header"><a class="information-brand" href="/site.html#/feed"><img class="tryme-brand-mark" src="/assets/tryme-logo.svg" width="29" height="29" alt="" aria-hidden="true">TryMe</a><a href="/about.html">关于我们</a></header>
   <main class="information-main">
     <h1>隐私政策</h1>
-    <p class="information-meta">更新日期：2026 年 11 月 18 日 · 适用于 trymecard.com</p>
+    <p class="information-meta">更新日期 2026 年 12 月 23 日 · 适用于 trymecard.com 和 trymecard.cn</p>
     <p>TryMe（早期名称 Funtrack）由 TryMe 项目团队维护。本政策说明网站处理哪些信息、处理目的、公开范围，以及你可以如何联系我们。</p>
     <h2>1. 登录信息与 Google 数据</h2>
     <p>我们使用 Clerk 提供邮箱验证码、Google 登录和会话管理。邮箱登录会处理邮箱地址、验证状态与账号标识。选择 Google 登录时，Google 会在你授权后向登录服务提供账号标识、姓名、邮箱地址和个人资料照片等基础资料，用于识别账号、验证登录、关联同一邮箱的账号和显示身份。</p>
     <p>Google 登录仅请求 openid、email、profile 基础权限，不请求 Gmail 邮件、通讯录、Google Drive 文件或日历权限。网站不会获得你的 Google 密码。Google 登录数据用于提供和保护本服务，不用于广告定向、出售或训练通用人工智能模型。</p>
+    <p>当你选择内地手机号登录或绑定时，TryMe 将手机号提交给阿里云号码认证服务发送验证码，并将你输入的验证码与手机号提交给阿里云核验。未绑定的手机号首次验证成功后会创建新账号。已有账号请先按原方式登录后绑定，以保留原账号的作品和名片。</p>
+    <p>为识别账号和限制重复发送，TryMe 在业务数据库中保存以密钥处理后的手机号标识，不保存明文手机号或短信验证码。手机号不会显示在公开资料或作品中。发送记录包括处理后的手机号和网络地址标识，保留约一天用于防止滥用。纯手机号会话通过必要的 Cookie 维持，最长七天，可主动退出。原邮箱账号绑定的手机号可在账号菜单中解除绑定。</p>
     <h2>2. 你提交的内容</h2>
     <p>我们保存你主动提供的个人资料（如显示名称、简介、头像、身份介绍、签名和网站链接）、作品文件或链接、仓库地址与构建记录、版本和封面、名片、评论、反馈、点赞与关注关系，以实现展示、分享、版本管理和互动。</p>
     <p>请只上传你有权分享的内容，不要在作品、公开仓库、名片或评论中放入密钥、个人敏感信息或他人的非公开资料。</p>
@@ -26,9 +28,9 @@
     <p>公开 Feed 可展示作品名称、说明、封面、作者显示名称与头像、互动数量。公开名片链接可展示你保存的名片和所选作品信息；名片中的身份资料会随个人资料更新。作品详情、作者页面和讨论可能向其他登录用户显示。不要把显示名称或公开头像当作私密信息。</p>
     <p>邮箱地址不作为公开 Feed 或名片字段。将作品从 Feed 隐藏或归档，不等于删除作品或撤销已有分享链接。删除名片会使其分享入口失效，但后台记录和已被他人保存的副本不一定同时消失。</p>
     <h2>5. 服务提供方与外部内容</h2>
-    <p>Clerk 处理身份验证和会话；Cloudflare 提供网站交付、数据库、对象存储、仓库构建和自动封面截图。使用公开 GitHub 仓库导入时，我们会获取你指定的公开仓库内容。这些服务可能在你所在国家或地区之外处理数据。</p>
+    <p>Clerk 处理邮箱、第三方登录及其会话。阿里云提供手机短信发送和核验。Cloudflare 提供网站交付、数据库、对象存储、仓库构建和自动封面截图。使用公开 GitHub 仓库导入时，我们会获取你指定的公开仓库内容。这些服务可能在你所在国家或地区之外处理数据。</p>
     <p>点击外链或加载创作者作品时，第三方可能按照自己的规则处理信息。请查看相应网站的政策。我们只会为提供服务、履行适用法律义务或处理安全与权利纠纷而向必要的服务方或依法有权的机构提供相关信息。</p>
-    <p>服务方说明：<a href="https://clerk.com/legal/privacy">Clerk 隐私政策</a>、<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare 隐私政策</a>、<a href="https://policies.google.com/privacy">Google 隐私政策</a>。</p>
+    <p>服务方说明见<a href="https://help.aliyun.com/zh/pnvs/product-overview/message-authentication">阿里云短信认证</a>、<a href="https://clerk.com/legal/privacy">Clerk 隐私政策</a>、<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare 隐私政策</a>、<a href="https://policies.google.com/privacy">Google 隐私政策</a>。</p>
     <h2>6. 保存、修改与删除</h2>
     <p>当前版本没有统一的自动到期删除周期。账号、作品版本、名片历史及互动记录会在提供服务所需期间保存；部分备份、安全或争议处理记录可能需要继续保留。试玩会话的访问凭据到期，不等于历史记录已经删除。</p>
     <p>你可以在站内编辑个人资料、管理作品展示和删除名片。如需访问、更正、导出或删除账号及相关数据，请发邮件至 <a href="mailto:zhangruoyang511@gmail.com">zhangruoyang511@gmail.com</a>。我们会核实请求人身份，确认范围，并按适用法律处理和说明无法立即删除的记录。请勿在邮件中发送密码或验证码。</p>
