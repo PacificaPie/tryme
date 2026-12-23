@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatAnalyticsNumber,formatAnalyticsDuration,analyticsChange,validateAnalyticsDates,normalizeAnalyticsQuery,analyticsQuery,sortAnalyticsWorks,analyticsMetricSet,analyticsCardTotals} from '../public/analytics.js';
+import {formatAnalyticsNumber,formatAnalyticsDuration,analyticsChange,validateAnalyticsDates,normalizeAnalyticsQuery,analyticsQuery,sortAnalyticsWorks,analyticsMetricSet,analyticsCardTotals,comparisonCount} from '../public/analytics.js';
 
 test('unknown duration stays unknown and known zero is not replaced by a missing value',()=>{
   assert.equal(formatAnalyticsDuration(null),'—');
@@ -65,11 +65,16 @@ test('the data page shows the card\'s three numbers as the card prints them: sam
   const page=readFileSync(new URL('../public/analytics.js',import.meta.url),'utf8'),messages=readFileSync(new URL('../public/analytics.messages.js',import.meta.url),'utf8');
   // They are the creator's totals, so they are shown with all works and not inside one work; and the page says they are all time.
   assert.match(page,/const items = state\.work \? \[\] : analyticsCardTotals\(data\.card\);/);
-  assert.match(page,/<section class="an-card-totals" [^>]*><h2 [^>]*>\$\{t\('名片上的数字'\)\}<\/h2>/);assert.match(page,/<span class="an-card-totals-scope">\$\{t\('累计 · 含本人'\)\}<\/span>/);
+  assert.match(page,/<section class="an-card-totals" [^>]*><h2 [^>]*>\$\{t\('账号概览'\)\}<\/h2>/);assert.match(page,/<span class="an-card-totals-scope">\$\{t\('累计 · 含本人 · 不受筛选影响'\)\}<\/span>/);
   assert.match(page,/\$\{cardTotals\(\)\}<div class="an-metrics">/,'Above the period\'s own numbers');
   // How they are counted is written where the page explains its numbers, in both languages.
   const method=page.slice(page.indexOf("function methodology()"),page.indexOf("async function load()"));
   for(const words of ['当前公开作品数','登录账号去重','打开试玩','外链点击','包含自己的活动','不受日期和筛选影响'])assert(method.slice(0,900).includes(words),words);
-  for(const key of ['名片上的数字','件作品','人看过','次试玩','累计 · 含本人'])assert(messages.includes(`'${key}': '`),key);
+  for(const key of ['账号概览','件作品','人看过','次试玩','累计 · 含本人 · 不受筛选影响'])assert(messages.includes(`'${key}': '`),key);
   assert(messages.includes("'On your card'")&&messages.includes("'viewers'")&&messages.includes("'All time · includes you'"));
+});
+
+test('work comparison labels use the archives present in the result only',()=>{
+  assert.equal(comparisonCount([{archivedAt:null}]),'1 件');
+  assert.equal(comparisonCount([{archivedAt:'2026-01-01'},{}]),'2 件 · 含 1 件已归档');
 });

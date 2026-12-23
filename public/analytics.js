@@ -161,6 +161,12 @@ function graphGeometry(series, metric, width, height = 254) {
 // The three numbers printed on the creator's card, in the card's order and under the card's words: works,
 // people who have looked at them, times one was opened to play. Empty when the server sent none (an older
 // deployment, or before the counters exist).
+export function comparisonCount(rows) {
+  const total=t(rows.length===1?'1 件':'{count} 件',{count:localeNumber(rows.length)});
+  const archived=rows.filter(isArchived).length;
+  return archived?total+' · '+t('含 {count} 件已归档',{count:localeNumber(archived)}):total;
+}
+
 export function analyticsCardTotals(card) {
   if (!card || typeof card !== 'object') return [];
   const whole = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0;
@@ -227,7 +233,7 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
   function cardTotals() {
     const items = state.work ? [] : analyticsCardTotals(data.card);
     if (!items.length) return '';
-    return `<section class="an-card-totals" aria-labelledby="${id}-card-title"><h2 id="${id}-card-title">${t('名片上的数字')}</h2><dl>${items.map(item => `<div><dd>${formatAnalyticsNumber(item.value)}</dd><dt>${t(item.label)}</dt></div>`).join('')}</dl><span class="an-card-totals-scope">${t('累计 · 含本人')}</span></section>`;
+    return `<section class="an-card-totals" aria-labelledby="${id}-card-title"><h2 id="${id}-card-title">${t('账号概览')}</h2><dl>${items.map(item => `<div><dd>${formatAnalyticsNumber(item.value)}</dd><dt>${t(item.key==='works'?'公开作品':item.label)}</dt></div>`).join('')}</dl><span class="an-card-totals-scope">${t('累计 · 含本人 · 不受筛选影响')}</span></section>`;
   }
   function drawData() {
     if (!alive() || !data) return;
@@ -250,7 +256,7 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
         <div class="an-chart-host"></div>
         <details class="an-series-data"><summary>${t('查看趋势数据')}</summary><div class="an-table-scroll" tabindex="0" aria-label="${t('趋势数据表')}"><table><thead><tr><th scope="col">${t('日期（UTC）')}</th><th scope="col">${t(METRICS[state.metric].label)}</th></tr></thead><tbody>${(data.series || []).map(row => `<tr><th scope="row">${esc(bucketLabel(row.date, data.meta))}</th><td>${valueLabel(state.metric, row[state.metric])}</td></tr>`).join('')}</tbody></table></div></details>
       </section>
-      <section class="an-works-section" aria-labelledby="${id}-works-title"><div class="an-section-head"><h2 id="${id}-works-title">${t(state.work ? '作品汇总' : '作品比较')}</h2><span class="an-work-count">${t((data.byWork || []).length === 1 ? '1 件' : '{count} 件', { count: localeNumber((data.byWork || []).length) })}</span></div><div class="an-work-table"></div></section>
+      <section class="an-works-section" aria-labelledby="${id}-works-title"><div class="an-section-head"><h2 id="${id}-works-title">${t(state.work ? '作品汇总' : '作品比较')}</h2><span class="an-work-count">${comparisonCount(data.byWork || [])}</span></div><div class="an-work-table"></div></section>
       <h2 class="an-behavior-title">${t('参与详情')}</h2>
       ${engagementSummary()}
       ${observations.length ? `<details class="an-insights"><summary>${t('数据观察')}</summary><section class="an-observations" aria-label="${t('数据观察')}">${observations.map(item => `<div><span>${item.title}</span><p>${esc(item.body)}</p></div>`).join('')}</section></details>` : ''}
@@ -318,7 +324,11 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
     const columns = analyticsMetricSet(externalScope(),!state.work&&(data.byWork||[]).some(work=>work.source==='url')).sortable;
     const rows = sortAnalyticsWorks(data.byWork || [], state.sort, state.direction), max = Math.max(0, ...rows.map(work => validNumber(work.uv) ? work.uv : 0));
     if (!rows.length) { $('.an-work-table').innerHTML = `<div class="an-table-empty">${t('还没有作品')}</div>`; return; }
-    $('.an-work-table').innerHTML = `<div class="an-table-scroll" tabindex="0" aria-label="${t('作品比较表')}"><table><thead><tr><th scope="col">${t('作品')}</th>${columns.map(metric => `<th scope="col" aria-sort="${state.sort === metric ? state.direction === 'asc' ? 'ascending' : 'descending' : 'none'}"><button type="button" data-an-sort="${metric}">${t(METRICS[metric].label)}<span aria-hidden="true">${state.sort === metric ? state.direction === 'asc' ? ' ↑' : ' ↓' : ''}</span></button></th>`).join('')}</tr></thead><tbody>${rows.map(work => `<tr><th scope="row"><button type="button" class="an-work-name" data-an-drill="${esc(work.workId)}">${esc(work.name)}</button>${isArchived(work)?`<span class="work-archived"> · ${t('已归档')}</span>`:''}${work.source === 'url' ? `<span class="an-external">${t('外链')}</span>` : ''}</th>${columns.map(metric => `<td>${metric === 'uv' ? `<span class="an-table-number">${valueLabel(metric, work[metric], true)}<i style="--an-bar:${max && validNumber(work.uv) ? work.uv / max * 100 : 0}%" aria-hidden="true"></i></span>` : valueLabel(metric, work[metric], true)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const picker=`<div class="an-compare-controls">
+      <select data-an-compare aria-label="${t('比较指标')}">${columns.map(key=>`<option value="${key}" ${key===state.sort?'selected':''}>${t(METRICS[key].label)}</option>`).join('')}</select>
+      <button type="button" data-an-reverse aria-label="${t(state.direction==='desc'?'按升序排列':'按降序排列')}">${state.direction==='desc'?'↓':'↑'}</button>
+    </div>`;
+    $('.an-work-table').innerHTML = `${picker}<div class="an-table-scroll" tabindex="0" aria-label="${t('作品比较表')}"><table><thead><tr><th scope="col">${t('作品')}</th>${columns.map(metric => `<th scope="col" aria-sort="${state.sort === metric ? state.direction === 'asc' ? 'ascending' : 'descending' : 'none'}"><span class="an-mobile-label">${t(METRICS[metric].label)}</span><button type="button" data-an-sort="${metric}">${t(METRICS[metric].label)}<span aria-hidden="true">${state.sort === metric ? state.direction === 'asc' ? ' ↑' : ' ↓' : ''}</span></button></th>`).join('')}</tr></thead><tbody>${rows.map(work => `<tr><th scope="row"><button type="button" class="an-work-name" data-an-drill="${esc(work.workId)}">${esc(work.name)}</button>${isArchived(work)?`<span class="work-archived"> · ${t('已归档')}</span>`:''}${work.source === 'url' ? `<span class="an-external">${t('外链')}</span>` : ''}</th>${columns.map(metric => `<td ${state.sort===metric?'class="an-selected-value"':''}>${metric === 'uv' ? `<span class="an-table-number">${valueLabel(metric, work[metric], true)}<i style="--an-bar:${max && validNumber(work.uv) ? work.uv / max * 100 : 0}%" aria-hidden="true"></i></span>` : valueLabel(metric, work[metric], true)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   function drawSecondary() {
     $('.an-secondary-content').innerHTML = [
@@ -328,7 +338,7 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
   }
   function methodology() {
     const definitions = [
-      ["名片上的数字", "作品数为当前公开作品数；看过人数按访问作品详情的登录账号去重；试玩次数为「打开试玩」与「外链点击」之和。累计数据包含自己的活动，不受日期和筛选影响。"],
+      ["账号概览", "作品数为当前公开作品数；看过人数按访问作品详情的登录账号去重；试玩次数为「打开试玩」与「外链点击」之和。累计数据包含自己的活动，不受日期和筛选影响。"],
       ["作品曝光", "作品卡片在当前页面至少一半可见、持续 1 秒，记为一次曝光。同一账号对同一作品每天计一次；曝光人数按账号去重。"],
       ["访问", "访问次数是作品详情页被打开的次数；访问人数按登录账号去重，同一账号浏览多件作品也只计一人。"],
       ["试玩", "打开试玩记录每次打开站内作品。首次操作后计入开始试玩；试玩人数按账号去重。再次试玩人数指所选期间内至少在两个不同日期试玩的人数。"],
@@ -390,6 +400,10 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
     else if (button.hasAttribute('data-an-drill')) changed({ work: button.dataset.anDrill, version: '' }, '[data-an-back]');
     else if (button.hasAttribute('data-an-metric') && data) { state.metric = button.dataset.anMetric; pendingFocus = `[data-an-metric="${state.metric}"]`; emit(); drawData(); }
     else if (button.hasAttribute('data-an-granularity')) changed({ granularity: button.dataset.anGranularity }, `[data-an-granularity="${button.dataset.anGranularity}"]`);
+    else if (button.hasAttribute('data-an-reverse') && data) {
+      state.direction=state.direction==='desc'?'asc':'desc';
+      emit(); drawWorks(); $('[data-an-reverse]')?.focus({preventScroll:true});
+    }
     else if (button.hasAttribute('data-an-sort') && data) { state.direction = state.sort === button.dataset.anSort && state.direction === 'desc' ? 'asc' : 'desc'; state.sort = button.dataset.anSort; emit(); drawWorks(); $(`[data-an-sort="${state.sort}"]`)?.focus({ preventScroll: true }); }
   }
   function handleChange(event) {
@@ -397,6 +411,10 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
     if (element.hasAttribute('data-an-work')) changed({ work: element.value, version: '' });
     else if (element.hasAttribute('data-an-version')) changed({ version: element.value });
     else if (element.hasAttribute('data-an-self')) changed({ excludeSelf: element.checked });
+    else if (element.hasAttribute('data-an-compare') && data) {
+      state.sort=element.value; state.direction='desc';
+      emit(); drawWorks(); $('[data-an-compare]')?.focus({preventScroll:true});
+    }
     else if (element.hasAttribute('data-an-metric-select') && data) { state.metric = element.value; pendingFocus = '[data-an-metric-select]'; emit(); drawData(); }
   }
   function handleSubmit(event) {

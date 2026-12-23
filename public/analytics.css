@@ -204,3 +204,23 @@
 .an-insights>summary{cursor:pointer;padding:8px 0;width:fit-content}
 .an-insights .an-observations{padding:12px 0;border:0}
 @media(max-width:540px){.analytics .an-metric{padding:14px;min-height:108px}.an-intro{font-size:12px}}
+
+/* Keep one complete metric alongside the work title when the panel is narrow. */
+.an-work-table{container-type:inline-size}
+.an-compare-controls,.an-mobile-label{display:none}
+.an-works-section .an-section-head{flex-wrap:wrap;gap:6px 12px}
+.an-card-totals .an-card-totals-scope{white-space:normal}
+@container (max-width:660px){
+  .an-compare-controls{display:flex;gap:8px;margin-bottom:8px}
+  .an-compare-controls :is(select,button){min-height:44px;border:1px solid var(--an-line);border-radius:9px;background-color:var(--surface);color:var(--an-ink)}
+  .an-compare-controls select{flex:1;min-width:0;padding-inline:12px 28px}
+  .an-compare-controls button{width:44px;font-size:18px}
+  .an-work-table table{table-layout:fixed}
+  .an-work-table th[aria-sort=none],.an-work-table td:not(.an-selected-value){display:none}
+  .analytics .an-work-table tr>th:first-child{min-width:0;width:55%;white-space:normal;overflow-wrap:anywhere}
+  .analytics .an-work-table :is(th,td){padding:9px 8px;white-space:normal;overflow-wrap:anywhere}
+  .analytics .an-work-table .an-work-name{max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px}
+  .analytics .an-work-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .an-work-table thead button{display:none}
+  .an-work-table .an-mobile-label{display:inline}
+}

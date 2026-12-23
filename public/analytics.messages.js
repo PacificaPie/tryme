@@ -1,6 +1,9 @@
 import { registerMessages } from './i18n.js';
 
 registerMessages({
+  '公开作品': 'public works', '比较指标': 'Comparison metric',
+  '含 {count} 件已归档': '{count} archived', '按升序排列': 'Sort ascending', '按降序排列': 'Sort descending',
+  '账号概览': 'Account overview', '累计 · 含本人 · 不受筛选影响': 'All time · includes you · unfiltered',
   '数据概览': 'Overview', '筛选': 'Filters', '不计入我的活动': 'Exclude my activity',
   '名片上的数字': 'On your card', '件作品': 'works', '人看过': 'viewers', '次试玩': 'plays', '累计 · 含本人': 'All time · includes you',
   "作品数为当前公开作品数；看过人数按访问作品详情的登录账号去重；试玩次数为「打开试玩」与「外链点击」之和。累计数据包含自己的活动，不受日期和筛选影响。": "Works shows your currently public works. Viewers are signed-in visitors to your work pages, each counted once. Plays combines game opens and outbound clicks. These totals include your activity and stay the same when you change filters.",
