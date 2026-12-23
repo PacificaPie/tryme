@@ -23,6 +23,10 @@ export const creatorStats = sqliteTable('ft_creator_stats', {
 export const creatorViewers = sqliteTable('ft_creator_viewers', {
   ownerId: text('owner_id').notNull(), actorId: text('actor_id').notNull(), firstAt: text('first_at').notNull(),
 }, t=>[primaryKey({columns:[t.ownerId,t.actorId]})]);
+// How much all signed-out visitors together have written in the current minute (drizzle/0041_guest_play_budget.sql).
+export const guestBudget = sqliteTable('ft_guest_budget', {
+  id: integer('id').primaryKey(), minute: text('minute').notNull(), writes: integer('writes').notNull(),
+}, t=>[check('ft_guest_budget_singleton',sql`${t.id} = 1`)]);
 export const onboardingRollout = sqliteTable('ft_onboarding_rollout', {
   id: integer('id').primaryKey(), startedAt: integer('started_at').notNull(),
 }, t=>[check('ft_onboarding_rollout_singleton',sql`${t.id} = 1`)]);

@@ -38,9 +38,19 @@ test('an R2 read failure rejects the response instead of silently truncating a s
 test('the real game route streams R2 while keeping authentication, per-player saves and sandbox headers',async t=>{
   const f=fixture(t),seed=f.seed(),content='<!doctype html><body>small game 雨</body>',data=new TextEncoder().encode(content);
   const kept=await f.api('/api/works/'+seed.id+'/save',{method:'POST',body:{data:{level:'2'}}});assert.equal(kept.status,200);
-  f.bucket.get=async()=>({size:data.length,body:new ReadableStream({start(c){c.enqueue(data);c.close();}}),text(){throw Error('must not buffer R2');},arrayBuffer(){throw Error('must not buffer R2');}});
+  // Only the first bytes may be read apart from the stream: that is how a visitor's request tells a connected package from a page.
+  f.bucket.get=async(key,options)=>options?.range
+    ?{size:data.length,arrayBuffer:async()=>data.slice(options.range.offset,options.range.offset+options.range.length).buffer}
+    :{size:data.length,body:new ReadableStream({start(c){c.enqueue(data);c.close();}}),text(){throw Error('must not buffer R2');},arrayBuffer(){throw Error('must not buffer R2');}};
   const request=owner=>new Request('https://site.test/game/'+seed.versionId,{headers:owner?{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@example.test'}:{}});
   assert.equal((await gameResponse(request(null),seed.versionId)).status,401);
+  // Since 2026-12-23 a visitor's page may ask for the same document by name (tests/guest-play.test.mjs). That copy is
+  // streamed the same way and never holds a save, not even the save of an account that asks for it.
+  for(const owner of [null,OWNER]){
+    const open=await gameResponse(new Request('https://site.test/game/'+seed.versionId+'?guest=1',{headers:owner?{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@example.test'}:{}}),seed.versionId);
+    assert.equal(open.status,200);assert.equal(open.headers.get('Content-Security-Policy'),GAME_CSP);assert.equal(open.headers.get('Cache-Control'),'no-store');
+    assert.equal(await open.text(),gameDocument(content,'https://site.test',null));
+  }
   const response=await gameResponse(request(OWNER),seed.versionId);
   assert.equal(response.status,200);assert.equal(response.headers.get('Content-Security-Policy'),GAME_CSP);assert.equal(response.headers.get('Cache-Control'),'no-store');
   assert.equal(await response.text(),gameDocument(content,'https://site.test',{level:'2'}));

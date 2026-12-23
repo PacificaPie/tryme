@@ -283,3 +283,43 @@ test('mixed Feed snapshot covers are anonymous reads, but discovery writes and p
   for(const path of [base+'/game',base+'/html','/api/cards/card-12345/discovery'])assert.equal((await handler(request(path),env)).status,401);
   assert.equal((await handler(request(base+'/cover',{method:'POST'}),env)).status,401);
 });
+
+test('a signed-out visitor reaches the play routes without Clerk, as a guest and never as an account',async()=>{
+  const {handler,calls}=fixture({state:signedOut()}),guest='0f8fad5b-d9cb-469f-a165-70867728950e',forged={'oai-authenticated-user-id':'forged-owner','oai-authenticated-user-email':'secret@example.test','x-clerk-auth-user-id':'user_forged','X-Funtrack-Guest':guest};
+  const open=[['GET','/api/public/works/work-1234'],['HEAD','/api/public/works/work-1234'],['GET','/api/public/works/work-1234/embed'],['POST','/api/public/sessions'],['POST','/api/public/sessions/session-1234/events'],['POST','/api/public/events']];
+  for(const [method,path] of open){
+    // No configuration at all: these routes must not wait for, or depend on, the sign-in service.
+    const response=await handler(request(path,{method,headers:forged,...(method==='POST'?{body:'{}'}:{})}),{});
+    assert.equal(response.status,200,method+' '+path);const passed=calls.app.at(-1).request;
+    assert.equal(passed.headers.get('oai-authenticated-user-id'),null);assert.equal(passed.headers.get('oai-authenticated-user-email'),null);assert.equal(passed.headers.get('x-clerk-auth-user-id'),null);
+    assert.equal(passed.headers.get('x-funtrack-guest'),guest);
+    if(method==='POST')assert.equal(await passed.text(),'{}');
+  }
+  assert.equal(calls.client.length,0);assert.equal(calls.auth.length,0);
+  // Their neighbours keep the login gate: saves, likes, comments, the private twins and every other method.
+  for(const [method,path] of [['GET','/api/public/works/work-1234/save'],['POST','/api/public/works/work-1234/like'],['GET','/api/public/works/work-1234/comments'],['PATCH','/api/public/works/work-1234'],
+    ['GET','/api/public/sessions'],['DELETE','/api/public/events'],['POST','/api/sessions'],['POST','/api/events'],['GET','/api/works/work-1234'],['GET','/api/works/work-1234/save']])
+    await errorCode(await handler(request(path,{method,headers:forged,...(['GET','HEAD'].includes(method)?{}:{body:'{}'})}),env),401,'AUTH_REQUIRED');
+});
+
+test('a visitor\'s game document is asked for by name and skips sign-in; the plain game route is exactly what it was',async()=>{
+  const version='11111111-2222-4333-8444-555555555555',forged={'oai-authenticated-user-id':'forged-owner','oai-authenticated-user-email':'secret@example.test','x-clerk-auth-user-id':'user_forged'};
+  // ?guest=1: no configuration, no sign-in service, no identity, whatever the request claims or carries.
+  for(const headers of [forged,{...forged,Cookie:'__session=session-fixture; __client_uat=1'},{Authorization:'Bearer session-fixture'}]){
+    const {handler,calls}=fixture();
+    const response=await handler(request('/game/'+version+'?guest=1',{headers}),{});
+    assert.equal(response.status,200);assert.equal(await response.text(),'application');
+    assert.equal(calls.client.length,0);assert.equal(calls.auth.length,0);assert.equal(calls.profile.length,0);
+    const passed=calls.app[0].request;assert.equal(new URL(passed.url).search,'?guest=1');
+    for(const name of ['oai-authenticated-user-id','oai-authenticated-user-email','x-clerk-auth-user-id'])assert.equal(passed.headers.get(name),null,name);
+  }
+  // Without the mark nothing changed: signed out is refused before the application, signed in carries the account.
+  const out=fixture({state:signedOut()});
+  for(const [method,path] of [['GET','/game/'+version],['GET','/game/'+version+'?guest=0'],['GET','/game/'+version+'/save?guest=1'],['POST','/game/'+version+'?guest=1'],['HEAD','/game/'+version+'?guest=1'],['GET','/media/'+version+'?guest=1'],['GET','/game/short?guest=1']])
+    await errorCode(await out.handler(request(path,{method,headers:forged}),env),401,'AUTH_REQUIRED');
+  assert.equal(out.calls.app.length,0);
+  const signed=fixture();
+  assert.equal((await signed.handler(request('/game/'+version,{headers:{Cookie:'__session=session-fixture; __client_uat=1'}}),env)).status,200);
+  assert.equal(signed.calls.app[0].request.headers.get('oai-authenticated-user-id'),'clerk:user_one');
+  await errorCode(await out.handler(request('/game/'+version),{}),503,'AUTH_NOT_CONFIGURED');
+});
