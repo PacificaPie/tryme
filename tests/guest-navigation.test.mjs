@@ -29,8 +29,8 @@ test('public Feed fetch is independent of Clerk availability and sends neither s
   assert.equal(calls.length,2);
 });
 
-function routeFixture(path,{authFailure=false}={}){
-  const rendered=[],discovered=[],worked=[],r={path:path.split('?')[0],raw:path,params:new URLSearchParams(path.split('?')[1]||'')};
+function routeFixture(path,{authFailure=false,wasSignedIn=false}={}){
+  const rendered=[],discovered=[],worked=[],closed=[],r={path:path.split('?')[0],raw:path,params:new URLSearchParams(path.split('?')[1]||'')};
   const context=vm.createContext({
     me:null,authChecked:false,routeNumber:0,location:{hash:'#'+path,replace(){throw Error('Unexpected redirect');}},legacyPublicCardPath:()=>null,visitRecorded:false,
     route:()=>r,siteFrame:null,discussionPanel:null,publishUploadDraft:null,publishWizard:null,publishDesc:null,publishedExternalCover:null,publishedAutoCover:null,publishedAutoPreview:null,publishedVideos:null,publishAvailability:null,analyticsPanel:null,discoveryPanel:null,creatorPanel:null,templateExperiencePanel:null,
@@ -42,9 +42,10 @@ function routeFixture(path,{authFailure=false}={}){
     loadMe:async()=>{if(authFailure)throw Object.assign(Error('Auth service unavailable'),{status:503});context.authChecked=true;},
     applyHTML:html=>rendered.push(html),pageError:error=>'error:'+error.status,
     loadRouteTools:async()=>{},renderDiscover:async()=>discovered.push(r),
+    guestVisits:{wasSignedIn:()=>wasSignedIn},closeGuestPrompt:()=>closed.push(1),
     renderWork:async(...args)=>{worked.push(args);},renderPublish:()=>{throw Error('Publishing must stay gated');},renderCards:()=>{throw Error('Card workspace must stay gated');},
   });
-  vm.runInContext(declaration('renderRoute'),context);return {context,rendered,discovered,worked};
+  vm.runInContext(declaration('renderRoute'),context);return {context,rendered,discovered,worked,closed};
 }
 test('signed-out Feed and work pages render while publishing, cards and followed Feed keep their login gate and return context',async()=>{
   const feed=routeFixture('/feed?q=rain&sort=newest');await feed.context.renderRoute();assert.equal(feed.discovered.length,1);assert.deepEqual(feed.rendered,[]);
@@ -61,9 +62,15 @@ test('signed-out Feed and work pages render while publishing, cards and followed
 });
 test('an auth outage does not block public Feed or a visitor\'s work page, and does not open private pages',async()=>{
   const feed=routeFixture('/feed',{authFailure:true});await feed.context.renderRoute();assert.equal(feed.discovered.length,1);
+  const privatePage=routeFixture('/publish',{authFailure:true});await privatePage.context.renderRoute();assert.deepEqual(privatePage.rendered,['error:503']);
   const work=routeFixture('/work/game-1234?from=%2Ffeed',{authFailure:true});await work.context.renderRoute();assert.equal(work.worked.length,1);assert.deepEqual(work.rendered,[]);
   assert.equal(work.context.authChecked,false,'the next page asks the sign-in service again');
-  const privatePage=routeFixture('/publish',{authFailure:true});await privatePage.context.renderRoute();assert.deepEqual(privatePage.rendered,['error:503']);
+  // A browser last seen signed in is not treated as a visitor because the sign-in service could not answer:
+  // its player would start from nothing, and this sitting's progress would go nowhere. It gets the retry it always had.
+  const account=routeFixture('/work/game-1234?from=%2Ffeed',{authFailure:true,wasSignedIn:true});await account.context.renderRoute();
+  assert.deepEqual(account.worked,[]);assert.deepEqual(account.rendered,['error:503']);
+  // Every change of page takes down a sign-in suggestion left open on the one before.
+  assert.deepEqual(feed.closed,[1]);assert.deepEqual(work.closed,[1]);assert.deepEqual(privatePage.closed,[1]);
 });
 
 test('leaving while route resources load prevents the departed page from mounting',async()=>{

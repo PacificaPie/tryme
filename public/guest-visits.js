@@ -19,7 +19,7 @@ registerMessages({
   '登录后才能收藏':'Sign in to favorite',
   '这件作品要登录后才能打开':'Sign in to open this work',
   '登录后，点赞和收藏都会留在你的账号里。':'Your likes and favorites are kept with your account.',
-  '它需要连接网络服务，登录后即可打开。':'It connects to online services, so it opens once you are signed in.',
+  '登录后即可打开，游戏进度也会保存。':'It opens once you are signed in, and your progress is saved too.',
 });
 
 export const GUEST_STORAGE_KEY='tryme.guest';
@@ -43,13 +43,18 @@ export function createGuestVisits({storage=()=>globalThis.localStorage,makeId=ra
     const usable=kept&&typeof kept==='object'&&!Array.isArray(kept)?kept:{};
     return {id:typeof usable.id==='string'&&ID.test(usable.id)?usable.id:'',
       opens:Number.isInteger(usable.opens)?Math.min(GUEST_FIFTH_OPEN,Math.max(0,usable.opens)):0,
-      play:usable.play===true,fifth:usable.fifth===true};
+      play:usable.play===true,fifth:usable.fifth===true,account:usable.account===true};
   }
   function write(state){
     memory=state;
     try{storage().setItem(GUEST_STORAGE_KEY,JSON.stringify(state));memory=null;}catch{/* kept in memory */}
   }
   return {
+    // Whether this browser was last seen signed in. When the sign-in service cannot say who is asking, a page
+    // uses it to tell a visitor from an account it must not treat as one: that player would start from
+    // nothing, and the sitting's progress would go nowhere.
+    signedIn(value){const state=read();if(state.account===Boolean(value))return;state.account=Boolean(value);write(state);},
+    wasSignedIn(){return read().account;},
     // The id this browser's plays and views are counted under. It names no person and no account.
     id(){const state=read();if(!state.id){state.id=makeId();write(state);}return state.id;},
     // A game is about to start: true the one time signing in should be suggested first.
@@ -72,5 +77,5 @@ export function guestPromptCopy(kind,{category='game'}={}){
   if(kind==='fifth')return {title:t('登录 TryMe，把喜欢的留下来'),body:t('登录后可以保存游戏进度，收藏、点赞和评论作品，也能发布自己的作品。不登录也可以继续逛。'),signIn,stay:t('继续逛')};
   const titles={like:'登录后才能点赞',favorite:'登录后才能收藏',open:'这件作品要登录后才能打开'};
   if(!Object.hasOwn(titles,kind))throw new TypeError('Unknown guest prompt.');
-  return {title:t(titles[kind]),body:t(kind==='open'?'它需要连接网络服务，登录后即可打开。':'登录后，点赞和收藏都会留在你的账号里。'),signIn,stay:t('取消')};
+  return {title:t(titles[kind]),body:t(kind==='open'?'登录后即可打开，游戏进度也会保存。':'登录后，点赞和收藏都会留在你的账号里。'),signIn,stay:t('取消')};
 }

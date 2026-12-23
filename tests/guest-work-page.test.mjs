@@ -87,8 +87,8 @@ test('the fifth work a visitor opens suggests signing in before anything opens b
   assert.deepEqual(f.started,[],'the page behind the suggestion stays still');
   assert.equal(f.html.length,1,'the work page itself is already there');
   f.release();await f.settle();assert.deepEqual(f.started,[{id:website.id,auto:true}]);
-  // Going to sign in leaves this page; nothing is started under the way out.
-  const leaving=page(website,{fifth:true,answer:'signin'});await leaving.context.renderWork(leaving.r,1);leaving.release();await leaving.settle();assert.deepEqual(leaving.started,[]);
+  // Going to sign in leaves the page with the suggestion still up: nothing is started under the way out.
+  const leaving=page(website,{fifth:true});await leaving.context.renderWork(leaving.r,1);await leaving.settle();assert.deepEqual(leaving.started,[]);
   // The visitor moved on while it was showing: the old page starts nothing.
   const moved=page(website,{fifth:true});await moved.context.renderWork(moved.r,1);moved.context.routeNumber=2;moved.release();await moved.settle();assert.deepEqual(moved.started,[]);
   // A re-render of the same visit (a language switch) is not another open.
@@ -110,26 +110,116 @@ const body=name=>declaration(name);
 test('starting a game as a visitor: the suggestion first, then a play that needs no account and keeps no save',()=>{
   const start=body('startGame');
   assert.match(start,/if\(startPending\)\{if\(auto\)queuedStart=\{work,route:routeNumber\};return;\}\n\s*\/\/[^\n]*\n\s*if\(!me&&!auto&&work\.source==='html'&&guestVisits\.beforePlay\(\)\)\{/,'asked before anything is started, and never for a page that opens by itself');
-  assert.match(start,/await openGuestPrompt\('play',\{signInHref:signInTo\(withParam\(route\(\)\.raw,'play','1'\)\),category:work\.category\}\)==='signin'/,'signing in comes back to this work and starts it');
+  assert.match(start,/await openGuestPrompt\('play',\{signInHref:signInTo\(withParam\(route\(\)\.raw,'play','1'\)\),category:work\.category\}\);\n\s*if\(asked!==routeNumber\|\|startPending\)return;/,'signing in comes back to this work and starts it; a visitor who moved on meanwhile starts nothing');
   assert.match(start,/const session=me\?await api\('\/api\/sessions',\{method:'POST',body:\{workId:work\.id,versionId:work\.versionId\}\}\):await guestSession\(api,work\),queue=makeQueue\(session,work\.id,ownerId,!me\);/);
-  assert.match(start,/if\(!me&&error\.status===401\)void openGuestPrompt\('open',\{signInHref:signInTo\(withParam\(route\(\)\.raw,'play','1'\)\)\}\);else notify\(error\.message\);/);
+  assert.match(start,/if\(!me&&error\.status===401\)void guestRefused\(work\);else notify\(error\.message\);/);
   const saves=body('mountSaveSync');
   assert.match(saves,/^async function mountSaveSync\(session\)\{\n\s*\/\/[^\n]*\n\s*if\(!me\)return guestSaves\(\$\('\.game-save-state',session\.shell\)\);/,'no save is read or written for a visitor');
 });
 
-test('a visitor\'s events go to the public routes, are not retried once the answer is final, and an uncounted play posts nothing',()=>{
-  assert.match(body('makeQueue'),/function makeQueue\(session,workId,ownerId,guest=false\)\{const queue=\{id:session\.id,token:session\.token,workId,ownerId,guest,/);
-  const flush=body('flushSession');
-  assert.match(flush,/if\(!queue\.id\)\{clearTimeout\(queue\.timer\);queue\.pending=\[\];sessionQueues\.delete\(queue\);return Promise\.resolve\(\);\}/);
-  assert.match(flush,/await api\(sessionEventsPath\(queue\),\{method:'POST',body:\{token:queue\.token,events:batch\},keepalive:true\}\)/);
-  assert.match(flush,/catch\(error\)\{if\(answerIsFinal\(error,queue\.guest,\[410\]\)\)\{queue\.pending=\[\];sessionQueues\.delete\(queue\);\}else queue\.attempts\+\+;\}/);
-  const action=body('flushAction');
-  assert.match(action,/const guest=!me;try\{const result=await api\(guest\?'\/api\/public\/events':'\/api\/events',\{method:'POST',body:item\.body,keepalive:true\}\);/);
-  assert.match(action,/catch\(error\)\{if\(answerIsFinal\(error,guest\)\)\{actionQueue\.delete\(id\);return;\}/);
-  // The parts named above are the tested ones.
-  for(const part of [guestSession,guestSaves,sessionEventsPath,answerIsFinal])assert.equal(typeof part,'function');
+// The queues that carry a play's events and a page's actions, run from the real site.js.
+function queues({me=null,answers=[]}={}){
+  const calls=[],timers=[];let n=0;
+  const refusal=status=>Object.assign(new Error('refused'),{status});
+  const context=vm.createContext({me,sessionQueues:new Set(),actionQueue:new Map(),activeSession:null,performance:{now:()=>0},Date,Promise,Math,
+    uid:()=>'event-'+String(++n).padStart(4,'0'),setTimeout:(callback,delay)=>{timers.push({callback,delay});return timers.length;},clearTimeout(){},
+    api:async(path,options)=>{calls.push({path,body:options.body,keepalive:options.keepalive});const answer=answers.shift();
+      if(typeof answer==='number')throw refusal(answer);
+      return {accepted:(options.body.events||[]).map(event=>({clientEventId:event.id})),duplicates:[],receipt:{clientEventId:options.body.eventId}};},
+    frozenAction:(id,type,fields)=>({eventId:id,type,...fields}),sessionEventsPath,answerIsFinal,endSession(){},
+  });
+  for(const name of ['makeQueue','enqueueSession','flushSession','postAction','flushAction','leavePage'])vm.runInContext(declaration(name),context);
+  const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
+  const session=id=>({id,token:'t'.repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString()});
+  return {context,calls,timers,settle,session};
+}
+const paths=calls=>calls.map(call=>call.path).join(' ');
+
+test('a visitor\'s play posts its events to the public route, an account\'s to its own, and an uncounted play posts nothing',async()=>{
+  const guest=queues(),counted=guest.context.makeQueue(guest.session('s1'),'work-1',null,true);
+  guest.context.enqueueSession(counted,'play_start');await guest.settle();
+  assert.equal(paths(guest.calls),'/api/public/sessions/s1/events');assert.equal(guest.calls[0].body.token,'t'.repeat(64));
+  assert.equal(guest.calls[0].body.events.map(event=>event.type+':'+event.seq).join(),'play_start:1');assert.equal(counted.pending.length,0);
+  const uncounted=guest.context.makeQueue({id:null,token:'',expiresAt:guest.session().expiresAt},'work-1',null,true);
+  guest.context.enqueueSession(uncounted,'play_start');guest.context.enqueueSession(uncounted,'session_end');await guest.settle();
+  assert.equal(guest.calls.length,1,'nothing more was sent');assert.equal(uncounted.pending.length,0);assert.equal(guest.context.sessionQueues.has(uncounted),false);assert.equal(guest.timers.length,0);
+  const account=queues({me:{id:'viewer-1'}}),mine=account.context.makeQueue(account.session('s2'),'work-1','viewer-1');
+  account.context.enqueueSession(mine,'play_start');await account.settle();assert.equal(paths(account.calls),'/api/sessions/s2/events');
+});
+
+test('an answer that will not change is not asked again: "sign in" and "not recorded" for a visitor, never for an account',async()=>{
+  for(const status of [401,429,404,410]){
+    const f=queues({answers:[status]}),queue=f.context.makeQueue(f.session('s1'),'work-1',null,true);
+    f.context.enqueueSession(queue,'play_start');await f.settle();
+    assert.equal(queue.pending.length,0,String(status));assert.equal(f.context.sessionQueues.has(queue),false);assert.equal(f.timers.length,0,'no retry after '+status);
+  }
+  const outage=queues({answers:[503]}),waiting=outage.context.makeQueue(outage.session('s1'),'work-1',null,true);
+  outage.context.enqueueSession(waiting,'play_start');await outage.settle();
+  assert.equal(waiting.pending.length,1);assert.equal(outage.timers.length,1,'a failure that may pass is tried again');
+  // An account's 401 can be a session being refreshed, so its events wait.
+  const account=queues({me:{id:'viewer-1'},answers:[401]}),mine=account.context.makeQueue(account.session('s2'),'work-1','viewer-1');
+  account.context.enqueueSession(mine,'play_start');await account.settle();assert.equal(mine.pending.length,1);assert.equal(account.timers.length,1);
+});
+
+test('a visitor\'s view and outbound click are posted to the public route and dropped when the answer is final',async()=>{
+  const guest=queues();guest.context.postAction('work_view',{workId:'work-1',versionId:'version-1'});await guest.settle();
+  assert.equal(paths(guest.calls),'/api/public/events');assert.deepEqual({...guest.calls[0].body},{eventId:'event-0001',type:'work_view',workId:'work-1',versionId:'version-1'});
+  assert.equal(guest.context.actionQueue.size,0);
+  for(const status of [401,429,422]){
+    const f=queues({answers:[status]});f.context.postAction('outbound_click',{workId:'work-1'});await f.settle();
+    assert.equal(f.context.actionQueue.size,0,String(status));assert.equal(f.timers.length,0,'no retry after '+status);
+  }
+  const account=queues({me:{id:'viewer-1'},answers:[401]});account.context.postAction('work_view',{workId:'work-1'});await account.settle();
+  assert.equal(paths(account.calls),'/api/events');assert.equal(account.context.actionQueue.size,1,'an account\'s is kept and retried');assert.equal(account.timers.length,1);
+});
+
+test('leaving the page posts what is still waiting to the route that matches who was playing',async()=>{
+  const f=queues(),counted=f.context.makeQueue(f.session('s1'),'work-1',null,true),uncounted=f.context.makeQueue({id:null,token:'',expiresAt:f.session().expiresAt},'work-1',null,true),mine=f.context.makeQueue(f.session('s2'),'work-1','viewer-1');
+  // A batch is on its way when the page goes: flushSession will not send again, so the leave-taking does.
+  for(const queue of [counted,uncounted,mine]){queue.pending.push({id:'left-'+queue.id,type:'session_end',seq:2});queue.inFlight=Promise.resolve();}
+  f.context.leavePage();await f.settle();
+  assert.deepEqual(f.calls.map(call=>call.path).sort(),['/api/public/sessions/s1/events','/api/sessions/s2/events']);
+  assert(f.calls.every(call=>call.keepalive===true));assert(!paths(f.calls).includes('null'),'an uncounted play has nowhere to post');
+});
+
+test('"sign in" for a play the page offered: the page is read again when the work changed, and says so when only an account can start it',async()=>{
+  const run=async({fresh,moved=false})=>{
+    const calls=[],rendered=[],prompts=[];
+    const context=vm.createContext({routeNumber:1,encodeURIComponent,route:()=>({raw:'/work/work-game-1?from=%2Ffeed'}),withParam,signInTo:target=>'/sign-in?to='+encodeURIComponent(target),
+      api:async path=>{calls.push(path);if(moved)context.routeNumber=2;if(fresh instanceof Error)throw fresh;return {work:fresh};},
+      renderRoute:options=>{rendered.push(options);},openGuestPrompt:(kind,options)=>{prompts.push({kind,...options});return new Promise(()=>{});}});
+    vm.runInContext(declaration('guestRefused'),context);await context.guestRefused(game);
+    return {calls,rendered,prompts};
+  };
+  // The author published a new version, or the work left the Feed: the page as it is now (a fresh one, or the sign-in page).
+  for(const fresh of [{...game,versionId:'version-newer'},Object.assign(new Error('sign in'),{status:401}),Object.assign(new Error('offline'),{status:0})]){
+    const f=await run({fresh});assert.deepEqual(f.calls,['/api/public/works/'+game.id]);assert.equal(f.rendered.length,1);assert.equal(f.rendered[0].localeOnly,true,'not counted as another open');assert.deepEqual(f.prompts,[]);
+  }
+  // Nothing changed: it is a work only an account can start.
+  const same=await run({fresh:game});assert.deepEqual(same.rendered,[]);assert.equal(same.prompts.length,1);assert.equal(same.prompts[0].kind,'open');
+  assert.equal(same.prompts[0].signInHref,'/sign-in?to='+encodeURIComponent('/work/work-game-1?from=%2Ffeed&play=1'));
+  // The visitor moved on while it was being read: nothing happens on the new page.
+  const gone=await run({fresh:game,moved:true});assert.deepEqual(gone.rendered,[]);assert.deepEqual(gone.prompts,[]);
+});
+
+test('checking who is signed in also records it for the next outage; a failed check records nothing',async()=>{
+  const run=async answer=>{
+    const seen=[],context=vm.createContext({me:'unset',authChecked:false,onboardingState:null,identity(){},guestVisits:{signedIn:value=>seen.push(value)},activateDrafts:async()=>{},migrateInbox:async()=>{},notify(){},t:value=>value,
+      api:async()=>{if(answer instanceof Error)throw answer;return answer;}});
+    vm.runInContext(declaration('loadMe'),context);let thrown=null;try{await context.loadMe();}catch(error){thrown=error;}
+    return {seen,thrown,me:context.me,checked:context.authChecked};
+  };
+  assert.deepEqual((await run({user:{id:'viewer-1'}})).seen,[true]);
+  const out=await run(Object.assign(new Error('sign in'),{status:401}));assert.deepEqual(out.seen,[false]);assert.equal(out.me,null);assert.equal(out.checked,true);
+  const outage=await run(Object.assign(new Error('unavailable'),{status:503}));assert.deepEqual(outage.seen,[],'unknown stays unknown');assert.equal(outage.thrown.status,503);assert.equal(outage.checked,false);
+});
+
+test('the page takes its visitor parts from the tested modules',()=>{
   assert.match(text,/^import \{guestSession,guestSaves,sessionEventsPath,answerIsFinal,guestDiscussionMarkup,withParam\} from '\.\/guest-play\.js';$/m);
-  assert.match(text,/^import \{createGuestVisits\} from '\.\/guest-visits\.js';$/m);assert.match(text,/^import \{openGuestPrompt\} from '\.\/guest-prompt\.js';$/m);
+  assert.match(text,/^import \{createGuestVisits\} from '\.\/guest-visits\.js';$/m);assert.match(text,/^import \{openGuestPrompt,closeGuestPrompt\} from '\.\/guest-prompt\.js';$/m);
+  assert.match(body('makeQueue'),/function makeQueue\(session,workId,ownerId,guest=false\)\{const queue=\{id:session\.id,token:session\.token,workId,ownerId,guest,/);
+  for(const part of [guestSession,guestSaves])assert.equal(typeof part,'function');
+  assert.match(text,/^window\.addEventListener\('pagehide',leavePage\);$/m);
 });
 
 test('liking and favouriting say they need an account instead of failing quietly',()=>{

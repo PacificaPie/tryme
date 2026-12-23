@@ -46,11 +46,22 @@ test('the count carries over visits, and the fifth open speaks for the first pla
   assert.equal(fifth.beforePlay(),false);assert.equal(visits(store).beforePlay(),false);
 });
 
+test('the browser remembers whether it was last seen signed in, so a sign-in outage is not mistaken for a visitor',()=>{
+  const store=memory(),v=visits(store);
+  assert.equal(v.wasSignedIn(),false,'a browser nobody has signed in on');
+  v.signedIn(true);assert.equal(v.wasSignedIn(),true);assert.equal(visits(store).wasSignedIn(),true,'on the next visit too');
+  v.signedIn(true);v.signedIn(false);assert.equal(v.wasSignedIn(),false,'signing out is known as well');assert.equal(visits(store).wasSignedIn(),false);
+  // Remembering it changes nothing else, and asking does not write.
+  const fresh=memory(),quiet=visits(fresh);quiet.wasSignedIn();assert.equal(fresh.data.size,0);
+  quiet.signedIn(false);assert.equal(fresh.data.size,0,'nothing to remember about a browser that was never signed in');
+  quiet.signedIn(true);assert.equal(quiet.beforePlay(),true);assert.equal(quiet.wasSignedIn(),true);
+});
+
 test('what is kept is small and stops growing once both suggestions have been made',()=>{
   const store=memory(),v=visits(store);v.beforePlay();
   for(let i=0;i<50;i++)v.opened();
   const kept=JSON.parse(store.data.get(GUEST_STORAGE_KEY));
-  assert.deepEqual(Object.keys(kept).sort(),['fifth','id','opens','play']);assert.equal(kept.opens,GUEST_FIFTH_OPEN);assert.equal(kept.play,true);assert.equal(kept.fifth,true);
+  assert.deepEqual(Object.keys(kept).sort(),['account','fifth','id','opens','play']);assert.equal(kept.account,false);assert.equal(kept.opens,GUEST_FIFTH_OPEN);assert.equal(kept.play,true);assert.equal(kept.fifth,true);
   assert.equal(store.data.size,1);
 });
 

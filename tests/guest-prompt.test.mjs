@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openGuestPrompt} from '../public/guest-prompt.js';
+import {openGuestPrompt,closeGuestPrompt} from '../public/guest-prompt.js';
 import {guestPromptCopy} from '../public/guest-visits.js';
 
 // A stand-in for the page: one <dialog> at a time, with the handful of nodes the prompt fills in.
@@ -48,10 +48,24 @@ test('Escape and a click outside both mean "not now"; a click inside the box doe
   }
 });
 
-test('going to sign in answers "signin" and leaves the link to navigate',async()=>{
-  const {doc,made}=page(),answer=openGuestPrompt('like',{signInHref:'/auth/sign-in.html',document:doc});
-  let prevented=false;made[0].nodes.get('[data-sign-in]').listeners.get('click')({preventDefault(){prevented=true;}});
-  assert.equal(await answer,'signin');assert.equal(prevented,false);
+test('the sign-in button is a plain link; the suggestion is answered only by being closed',async()=>{
+  // Going to sign in leaves the page, so there is nothing to answer. If the link opened elsewhere, or the visitor
+  // comes back, the suggestion is still there and closing it carries on exactly as "not now" does.
+  const {doc,made}=page(),answer=openGuestPrompt('fifth',{signInHref:'/auth/sign-in.html',document:doc}),link=made[0].nodes.get('[data-sign-in]');
+  assert.equal(link.listeners.has('click'),false,'nothing intercepts the link');assert.equal(link.attributes.target,'_top');
+  assert.equal(await settled(answer),'still open');
+  made[0].nodes.get('[data-stay]').listeners.get('click')({});assert.equal(await answer,'stay');
+});
+
+test('a suggestion left open when the page moves on is taken down, and the next one is its own',async()=>{
+  const {doc,made}=page(),first=openGuestPrompt('play',{signInHref:'/a',document:doc});
+  closeGuestPrompt(doc);
+  assert.equal(await first,'stay');assert.equal(made[0].isConnected,false);assert.equal(made[0].open,false);
+  // Not the old promise handed back: a new dialog, with its own words.
+  const next=openGuestPrompt('fifth',{signInHref:'/b',document:doc});
+  assert.equal(made.length,2);assert.notEqual(next,first);assert.equal(made[1].nodes.get('h2').textContent,guestPromptCopy('fifth').title);
+  closeGuestPrompt(doc);assert.equal(await next,'stay');
+  closeGuestPrompt(doc);closeGuestPrompt(null);closeGuestPrompt({querySelector(){throw Error('no page');}});
 });
 
 test('only one suggestion is ever open, and a page without a document is never held up',async()=>{

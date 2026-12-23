@@ -60,7 +60,7 @@ import { syncNavigation } from './navigation.js';
 import { mountDiscussion } from './discussion.js';
 import { createPlayClock } from './play-clock.js';
 import {createGuestVisits} from './guest-visits.js';
-import {openGuestPrompt} from './guest-prompt.js';
+import {openGuestPrompt,closeGuestPrompt} from './guest-prompt.js';
 import {guestSession,guestSaves,sessionEventsPath,answerIsFinal,guestDiscussionMarkup,withParam} from './guest-play.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
@@ -318,7 +318,7 @@ async function activateDrafts(user){
   if(canMigrate){if(!publishFile){publishFile=await fileStore('get','game',null,true);if(publishFile)await fileStore('put','game',publishFile);}if(!coverFile){coverFile=await fileStore('get','cover',null,true);if(coverFile)await fileStore('put','cover',coverFile);}}
   refreshCoverPreview();savePublish();saveCardDraft();saveFeedback();write(storage.preview,preview);write(storage.views,Object.fromEntries(galleryViews));if(!legacyOwner)write('funtrack.real.owner',user.id);write('funtrack.real.migrated:'+user.id,true);
 }
-async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;}catch(e){if(e.status!==401)throw e;me=null;}finally{identity();}authChecked=true;if(me){
+async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;guestVisits.signedIn(Boolean(me));}catch(e){if(e.status!==401)throw e;me=null;guestVisits.signedIn(false);}finally{identity();}authChecked=true;if(me){
     await activateDrafts(me);
     try{await migrateInbox(me.id);}catch{notify(t('无法读取草稿箱。'));}
   }
@@ -432,6 +432,7 @@ async function renderRoute(options={}){
   const publicPath=(!authChecked||!me)&&legacyPublicCardPath(location.hash);
   if(publicPath){location.replace(publicPath);return;}
   intro?.dispose();intro=null;
+  closeGuestPrompt();
   document.documentElement.classList.remove('intro-route');
   if(!options.localeOnly)visitRecorded=false;
   onboardingPanel?.dispose();onboardingPanel=null;
@@ -451,8 +452,9 @@ async function renderRoute(options={}){
   $$('.site-header nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===activeNav));
   syncNavigation();finishRouteLoading?.();finishRouteLoading=beginRouteLoading(main,{html:pageSkeleton(t("正在加载…"),r.path),slowText:t('还在加载，请稍候或重试。'),retryText:t('重试')});
   try{
-    // The Feed, the intro and a work's page are open to visitors, so they also survive the sign-in service being unreachable.
-    if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro'&&!r.path.startsWith('/work/'))||r.params.get('following')==='1')throw error;me=null;}}
+    // The Feed and the intro only read, so they survive the sign-in service being unreachable for anyone. A work's
+    // page does too, for a browser that was not last seen signed in: an account must not be played as a visitor.
+    if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro'&&!(r.path.startsWith('/work/')&&!guestVisits.wasSignedIn()))||r.params.get('following')==='1')throw error;me=null;}}
     if(number!==routeNumber)return;
     if(me?.id)returns.beforeRoute(previousRoute,r,me.id,main,history);
     identity();
@@ -739,7 +741,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   const open=()=>{if(number!==routeNumber)return;
   if(inline)startGame(work,{auto:true});
   else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);};
-  if(suggestion)suggestion.then(answer=>{if(answer!=='signin')open();});else open();
+  if(suggestion)suggestion.then(open);else open();
   // An external site is shown in place when it allows framing. Until the server answers, and whenever the answer is no, the cover and the outbound link stay.
   const outside=work.source==='url'?frameableAddress(href,location.origin):'';
   if(outside){const owner=me?.id;api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
@@ -1499,6 +1501,16 @@ function gameLoadReady(session){
   const button=$('#expand-game',session.shell);button.hidden=false;
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }
+// A visitor's play was answered "sign in" although the page offered it. Either the work changed after the page was
+// built (a new version, or it left the Feed), and reading it again shows the page as it is now, sign-in page included;
+// or it is a work only an account can start, and the visitor is told so.
+async function guestRefused(work){
+  const asked=routeNumber;let fresh=null;
+  try{fresh=(await api('/api/public/works/'+encodeURIComponent(work.id))).work;}catch{}
+  if(asked!==routeNumber)return;
+  if(!fresh||fresh.versionId!==work.versionId){void renderRoute({localeOnly:true});return;}
+  void openGuestPrompt('open',{signInHref:signInTo(withParam(route().raw,'play','1'))});
+}
 // auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
 // cover, and a failure brings out the start control instead of leaving an empty frame.
 async function startGame(work,{auto=false}={}){
@@ -1508,7 +1520,8 @@ async function startGame(work,{auto=false}={}){
   // A visitor's first game: suggest signing in before it starts, saying there is no save without it. Declining goes straight on.
   if(!me&&!auto&&work.source==='html'&&guestVisits.beforePlay()){
     const asked=routeNumber;
-    if(await openGuestPrompt('play',{signInHref:signInTo(withParam(route().raw,'play','1')),category:work.category})==='signin'||asked!==routeNumber||startPending)return;
+    await openGuestPrompt('play',{signInHref:signInTo(withParam(route().raw,'play','1')),category:work.category});
+    if(asked!==routeNumber||startPending)return;
   }
   queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
@@ -1529,7 +1542,7 @@ async function startGame(work,{auto=false}={}){
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
     if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
     else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);if(!me&&error.status===401)void openGuestPrompt('open',{signInHref:signInTo(withParam(route().raw,'play','1'))});else notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
+  }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);if(!me&&error.status===401)void guestRefused(work);else notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
   finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
 function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
@@ -1593,7 +1606,9 @@ document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisibl
 window.addEventListener('hashchange',()=>{if(guardEditor(route()))return;if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
-window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});
+// Leaving the page: what is still waiting is posted once more, to the route that matches who was playing. A visitor's play that could not be counted has nowhere to post.
+function leavePage(){void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.id&&queue.pending.length)api(sessionEventsPath(queue),{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});}
+window.addEventListener('pagehide',leavePage);
 document.addEventListener('click',async event=>{
   const restore=event.target.closest('[data-restore-draft]');
   if(restore){restorePreviousDraft(restore);return;}
