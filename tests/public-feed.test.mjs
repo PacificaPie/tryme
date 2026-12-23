@@ -52,7 +52,8 @@ test('anonymous Feed cannot become a private query, game, publishing, session or
   const f=fixture(t),g=guest(),work=(await f.publish({cover:true})).work;
   const publicPage=await g.read('/api/public/discover');assert.equal(publicPage.works.length,1);
   for(const query of ['mine=1','state=all','author=publication-owner','following=1'])assert.equal((await g.request('/api/public/discover?'+query)).status,422);
-  for(const path of ['/api/me','/api/discover','/api/works','/api/works/'+work.id,'/game/'+work.versionId,'/media/'+work.versionId,'/api/cards/me','/api/analytics','/api/public/works/'+work.id+'/game','/api/public/discover/extra']){
+  // Since 2026-12-23 a visitor may play a listed work through its own named routes (tests/guest-play.test.mjs); none of these is one of them.
+  for(const path of ['/api/me','/api/discover','/api/works','/api/works/'+work.id,'/api/works/'+work.id+'/save','/game/'+work.versionId,'/game/'+work.versionId+'/save','/media/'+work.versionId,'/api/cards/me','/api/analytics','/api/public/works/'+work.id+'/game','/api/public/works/'+work.id+'/save','/api/public/discover/extra']){
     const response=await g.request(path,{headers:{'oai-authenticated-user-id':'publication-owner','oai-authenticated-user-email':'publication-owner@example.test','x-clerk-auth-user-id':'user_forged'}});
     assert.equal(response.status,401,path);
   }

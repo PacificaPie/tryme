@@ -38,6 +38,7 @@ import { createRecommendationService,hotSelection,RECOMMENDATION_VERSION } from 
 import { metadataId } from './work-metadata.mjs';
 import { createPublicSharingService } from './public-sharing.mjs';
 import { publicFeedReadRoute } from './public-feed-routes.mjs';
+import { guestPlayRoute, guestGameRoute, guestActor } from './guest-play-routes.mjs';
 import { createCreatorService } from './creator-service.mjs';
 import { safeAvatarURL } from './avatar-rules.mjs';
 import { cardIdentity,cardRowIdentities } from './card-identity.mjs';
@@ -50,6 +51,8 @@ import { ApiError, fail, authenticate, verifyWrite, verifyExpectedUser, required
 
 type Row = Record<string, any>;
 type User = { id: string; name: string; email: string | null };
+// Whoever a play or a view is recorded for: an account, or a signed-out visitor (guest-play-routes.mjs).
+type Actor = { id: string; guest?: boolean };
 const iso = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 const bindings = () => env as unknown as { DB?: D1Database; BUCKET?: R2Bucket; BROWSER?: Fetcher; FUNTRACK_AUTO_COVER_ENABLED?: string; FUNTRACK_VIDEO_PREVIEW_ENABLED?: string; FUNTRACK_COVER_REVIEW_ENABLED?: string; FUNTRACK_PREPUBLISH_MEDIA_REQUIRED?: string; FUNTRACK_AGENT_PUBLISH_ENABLED?: string; APP_ORIGIN?: string };
@@ -98,9 +101,9 @@ async function withWorkStats(works:Row[],user:User|null) {
   const batches:Row[][]=[];for(let at=0;at<works.length;at+=80)batches.push(works.slice(at,at+80));
   // favoritedByMe is the viewer's own private bookmark. It is read only for a
   // signed-in viewer, so anonymous DTOs never carry the field at all.
-  // viewsCount counts work_view events (a signed-in visit to the work page) from
-  // anyone but the author (the partial work_view index skips other events). It is a
-  // public aggregate like likes.
+  // viewsCount counts work_view events (a visit to the work page, by an account or
+  // by a signed-out visitor) from anyone but the author (the partial work_view index
+  // skips other events). It is a public aggregate like likes.
   // Preview metadata depends on the selected versions, not on the live counts.
   // Start it alongside those reads to avoid another serial D1 round trip.
   const [counts,commentCounts,viewCounts,profiles,favorited,previewed]=await Promise.all([
@@ -210,7 +213,7 @@ async function workLike(request:Request,user:User,workId:string) {
   const results=await db().batch<Row>([mutation,...liked?[recommendations.creditStatement(user.id,workId,'like')]:[],countQuery]);
   return json(likeJSON(workId,results[results.length-1].results[0]));
 }
-async function rateLimit(user:User,table:'ft_events'|'ft_play_sessions'|'ft_feedback'|'ft_comments',column:'received_at'|'created_at',limit:number) {
+async function rateLimit(user:Actor,table:'ft_events'|'ft_play_sessions'|'ft_feedback'|'ft_comments',column:'received_at'|'created_at',limit:number) {
   const actor=table==='ft_feedback'||table==='ft_comments'?'author_id':'actor_id';const result=await first(`SELECT COUNT(*) AS n FROM ${table} WHERE ${actor}=? AND ${column}>=?`,user.id,new Date(Date.now()-60000).toISOString());
   if(Number(result?.n)>=limit)throw new ApiError(429,'RATE_LIMITED','提交太频繁，请稍后重试');
 }
@@ -332,18 +335,73 @@ async function publish(request:Request,user:User) {
   return initialResponse((await first(initialQuery+' WHERE w.id=?',id))!,201);
 }
 
-async function createSession(request:Request,user:User) {
-  const input=await bodyJSON(request),w=await getWork(input.workId);
-  const version=await first('SELECT * FROM ft_work_versions WHERE id=? AND work_id=?',String(input.versionId||''),w.id);
-  if(!version||!version.game_key||w.source!=='html')throw new ApiError(422,'NOT_HOSTED_GAME','该版本没有平台托管的游戏');
-  await rateLimit(user,'ft_play_sessions','created_at',30);
-  const id=uuid(),token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),createdAt=iso(),expiresAt=new Date(Date.now()+3600000).toISOString();
-  const runtime=await launchConnected(version.game_key,w.id,version.id,new URL(request.url).origin,user.id);
-  await sql('INSERT INTO ft_play_sessions (id,actor_id,work_id,version_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?,?,?)',id,user.id,w.id,version.id,await hash(token),createdAt,expiresAt).run();
-  return json({id,token,gameUrl:runtime?.gameUrl||`/game/${version.id}`,expiresAt,...runtime?{runtime:{mode:runtime.mode,origin:runtime.origin,network:runtime.network}}:{}},201);
+// ---- Signed-out visitors (2026-12-23, at the product owner's request) ----
+// Playing a game and browsing a website no longer need an account; saves, likes, comments and
+// publishing still do. A visitor may open what the Feed shows them, in its current version, and
+// nothing else: an unlisted, hidden or archived work, an older version and an id that is no work all
+// get the one answer that sends them to sign in, where everything is as it was.
+// It is on only where a deployment says so: FUNTRACK_GUEST_PLAY_ENABLED=1 in its wrangler config, like the
+// other feature switches. Anything else, or nothing, leaves play behind sign-in.
+const guestPlayEnabled=()=>(bindings() as Row).FUNTRACK_GUEST_PLAY_ENABLED==='1';
+const guestSignIn=():never=>fail(401,'AUTH_REQUIRED','请先登录后继续。');
+async function guestWork(id:unknown):Promise<Row> {
+  const w=guestPlayEnabled()&&typeof id==='string'&&id.length<=128?await first(WORK_QUERY+' WHERE w.id=? AND '+DISCOVERY_ELIGIBLE,id):null;
+  return w||guestSignIn();
+}
+// A work that connects to the network runs in the runtime, which is started for an account.
+async function guestVersion(w:Row,version:Row) {
+  let connected;
+  try{connected=await runtimeManifest(bucket(),version.game_key);}
+  catch{fail(422,'INVALID_RUNTIME_PACKAGE','作品文件不可读取');}
+  if(version.id!==w.current_version_id||connected)guestSignIn();
+}
+// Anyone can make up a new guest id, so the limit per actor bounds nothing for guests. All of them
+// together may write this much in one minute (drizzle/0041_guest_play_budget.sql): what one account
+// may post as events, so that everyone without an account cannot write more than one account could.
+// Past it a play still opens and is not recorded. Called last, when the write is otherwise going to happen.
+const GUEST_WRITES_PER_MINUTE=240;
+async function guestSpend() {
+  const raw=(bindings() as Row).FUNTRACK_GUEST_WRITES_PER_MINUTE,cap=/^\d{1,6}$/.test(String(raw??''))?Number(raw):GUEST_WRITES_PER_MINUTE;
+  const spent=cap>0&&(await sql(`INSERT INTO ft_guest_budget(id,minute,writes) VALUES(1,?,1)
+    ON CONFLICT(id) DO UPDATE SET writes=CASE WHEN minute=excluded.minute THEN writes+1 ELSE 1 END,minute=excluded.minute
+    WHERE minute<>excluded.minute OR writes<?`,iso().slice(0,16),cap).run()).meta.changes>0;
+  if(!spent)fail(429,'GUEST_BUSY','现在来的人比较多，这次没有记录。');
+}
+async function guestAPI(request:Request) {
+  const route=guestPlayRoute(request);if(!route)return null;
+  if(!guestPlayEnabled())guestSignIn();
+  if(route.kind==='work'||route.kind==='embed'){
+    const w=await guestWork(route.workId);let response;
+    if(route.kind==='embed')response=json({embed:{allowed:w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed}});
+    else{
+      // The Feed's public fields, plus the two things that open this one work: its current version and, for a linked work, its address.
+      const [work]=await withWorkStats([workJSON(w)],null),[shown]=publicWorks([work]);
+      response=json({work:{...shown,versionId:work.versionId,version:work.version,createdAt:work.createdAt,...(work.source==='url'&&work.url?{url:work.url}:{})}});
+    }
+    return request.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response;
+  }
+  verifyWrite(request);
+  const actor=guestActor(request.headers);if(!actor)fail(422,'INVALID_GUEST','访客标识无效，请刷新页面后重试。');
+  if(route.kind==='session')return createSession(request,actor!);
+  if(route.kind==='sessionEvents')return ingestSession(request,actor!,route.sessionId!);
+  return ingestEvent(request,actor!);
 }
 
-async function ingestSession(request:Request,user:User,id:string) {
+async function createSession(request:Request,user:Actor) {
+  const input=await bodyJSON(request),w=user.guest?await guestWork(input.workId):await getWork(input.workId);
+  const version=await first('SELECT * FROM ft_work_versions WHERE id=? AND work_id=?',String(input.versionId||''),w.id);
+  if(!version||!version.game_key||w.source!=='html')throw new ApiError(422,'NOT_HOSTED_GAME','该版本没有平台托管的游戏');
+  if(user.guest)await guestVersion(w,version);
+  await rateLimit(user,'ft_play_sessions','created_at',30);
+  if(user.guest)await guestSpend();
+  const id=uuid(),token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),createdAt=iso(),expiresAt=new Date(Date.now()+3600000).toISOString();
+  const runtime=user.guest?null:await launchConnected(version.game_key,w.id,version.id,new URL(request.url).origin,user.id);
+  await sql('INSERT INTO ft_play_sessions (id,actor_id,work_id,version_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?,?,?)',id,user.id,w.id,version.id,await hash(token),createdAt,expiresAt).run();
+  // A visitor's page asks for the document by name; see guestGameRoute.
+  return json({id,token,gameUrl:runtime?.gameUrl||`/game/${version.id}${user.guest?'?guest=1':''}`,expiresAt,...runtime?{runtime:{mode:runtime.mode,origin:runtime.origin,network:runtime.network}}:{}},201);
+}
+
+async function ingestSession(request:Request,user:Actor,id:string) {
   const input=await bodyJSON(request),session=await first('SELECT * FROM ft_play_sessions WHERE id=? AND actor_id=?',id,user.id);
   if(!session)throw new ApiError(404,'SESSION_NOT_FOUND','会话不存在');
   if(typeof input.token!=='string'||input.token.length!==64||await hash(input.token)!==session.token_hash)throw new ApiError(403,'INVALID_SESSION_TOKEN','会话凭据无效');
@@ -361,6 +419,7 @@ async function ingestSession(request:Request,user:User,id:string) {
   }
   if(pending.length){
     await rateLimit(user,'ft_events','received_at',240);
+    if(user.guest)await guestSpend();
     await db().batch(pending.map(event=>sql(`INSERT OR IGNORE INTO ft_events (id,client_event_id,actor_id,work_id,version_id,session_id,event_type,seq,elapsed_ms,result_json,received_at)
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM ft_play_sessions WHERE id=? AND actor_id=? AND expires_at>?)
       AND NOT EXISTS (SELECT 1 FROM ft_events WHERE session_id=? AND (event_type='session_end' OR seq>=?))
@@ -373,14 +432,14 @@ async function ingestSession(request:Request,user:User,id:string) {
   return json({accepted,duplicates});
 }
 
-async function ingestEvent(request:Request,user:User) {
+async function ingestEvent(request:Request,user:Actor) {
   const input=await bodyJSON(request),clientId=eventId(input.eventId),type=input.type;let workId:null|string=null,cardId:null|string=null,versionId:null|string=null;
   const prior=await first('SELECT * FROM ft_events WHERE actor_id=? AND client_event_id=?',user.id,clientId);
-  if(type==='work_view'||type==='outbound_click'){const w=await getWork(input.workId);if(type==='outbound_click'&&w.source!=='url')throw new ApiError(422,'INVALID_EVENT','该作品没有外链');workId=w.id;versionId=input.versionId===undefined&&prior&&prior.work_id===w.id?prior.version_id:await targetVersion(input.versionId,w);}
-  else if(type==='card_view'){const card=await first('SELECT id FROM ft_cards WHERE id=? AND deleted_at IS NULL',String(input.cardId||''));if(!card)throw new ApiError(404,'CARD_NOT_FOUND','名片不存在');cardId=card.id;}
+  if(type==='work_view'||type==='outbound_click'){const w=user.guest?await guestWork(input.workId):await getWork(input.workId);if(type==='outbound_click'&&w.source!=='url')throw new ApiError(422,'INVALID_EVENT','该作品没有外链');workId=w.id;versionId=input.versionId===undefined&&prior&&prior.work_id===w.id?prior.version_id:await targetVersion(input.versionId,w);}
+  else if(type==='card_view'&&!user.guest){const card=await first('SELECT id FROM ft_cards WHERE id=? AND deleted_at IS NULL',String(input.cardId||''));if(!card)throw new ApiError(404,'CARD_NOT_FOUND','名片不存在');cardId=card.id;}
   else throw new ApiError(422,'INVALID_EVENT','事件类型无效');
   function response(row:Row,duplicate:boolean){if(row.event_type!==type||row.work_id!==workId||row.card_id!==cardId||(input.versionId!==undefined&&row.version_id!==versionId))throw new ApiError(409,'EVENT_CONFLICT','事件标识已用于不同内容');return json({receipt:receipt(row),duplicate});}
-  if(prior)return response(prior,true);await rateLimit(user,'ft_events','received_at',240);
+  if(prior)return response(prior,true);await rateLimit(user,'ft_events','received_at',240);if(user.guest)await guestSpend();
   const id=uuid();await sql('INSERT OR IGNORE INTO ft_events (id,client_event_id,actor_id,work_id,version_id,card_id,event_type,received_at) VALUES (?,?,?,?,?,?,?,?)',id,clientId,user.id,workId,versionId,cardId,type,iso()).run();
   const row=await first('SELECT * FROM ft_events WHERE actor_id=? AND client_event_id=?',user.id,clientId);if(!row)throw new Error('Event insertion failed');return response(row,row.id!==id);
 }
@@ -681,6 +740,7 @@ export async function handleAPI(request:Request) {
     const agentUploadResponse=await agentHandoffs.upload(request);if(agentUploadResponse)return agentUploadResponse;
     const publicResponse=await publicSharing.api(request);if(publicResponse)return publicResponse;
     const feedResponse=await publicFeedAPI(request);if(feedResponse)return feedResponse;
+    const guestResponse=await guestAPI(request);if(guestResponse)return guestResponse;
     const avatarResponse=await creators.publicAvatar(request);if(avatarResponse)return avatarResponse;
     const user=authenticate(request.headers),url=new URL(request.url),parts=url.pathname.replace(/^\/api\/?/,'').split('/').filter(Boolean);
     if(['POST','PATCH'].includes(request.method))verifyWrite(request);
@@ -783,7 +843,13 @@ export async function mediaResponse(request:Request,id:string) {
   try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await bucket().get(v.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }
 export async function gameResponse(request:Request,id:string) {
-  try{const user=authenticate(request.headers);const v=await first('SELECT game_key FROM ft_work_versions WHERE id=?',id);if(!v?.game_key)throw new ApiError(404,'GAME_NOT_FOUND','游戏不存在');const object=await bucket().get(v.game_key);if(!object)throw new ApiError(404,'GAME_NOT_FOUND','游戏文件不存在');
+  try{
+    // A visitor's page asks with ?guest=1 (guest-play-routes.mjs) and gets the current version of a work
+    // the Feed shows, with no save, whoever is asking. Without the mark this is the account's route it always was.
+    const visitor=Boolean(guestGameRoute(request)),user=visitor?null:authenticate(request.headers);
+    const v=await first('SELECT game_key,work_id FROM ft_work_versions WHERE id=?',id);
+    if(visitor){if(!v?.game_key)guestSignIn();await guestVersion(await guestWork(v!.work_id),{id,game_key:v!.game_key});}
+    if(!v?.game_key)throw new ApiError(404,'GAME_NOT_FOUND','游戏不存在');const object=await bucket().get(v.game_key);if(!object)throw new ApiError(404,'GAME_NOT_FOUND','游戏文件不存在');
     // The player's own save for this work travels inside the document, so the game can read it as it starts.
-    return new Response(gameDocumentStream(object.body,new URL(request.url).origin,await saves.forVersion(user.id,id)),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
+    return new Response(gameDocumentStream(object.body,new URL(request.url).origin,user?await saves.forVersion(user.id,id):null),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }

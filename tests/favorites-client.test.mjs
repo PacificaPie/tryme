@@ -342,3 +342,15 @@ test('the favourites route mounts the page for the signed-in account and only fo
   Function('scope',`with(scope){${statement.getText(site)}}`)(scope);
   assert.equal(options.api,api);assert.equal(options.notify,scope.notify);assert.equal(options.owner(),'user-a');scope.draftOwner='user-b';assert.equal(options.owner(),'user-b','The owner is read live, never captured');
 });
+
+test('a signed-out visitor who presses the bookmark is told it needs an account; nothing is sent or changed',async()=>{
+  clearFavorites();
+  const root=new Element(),calls=[],asked=[];
+  const api=(url,options={})=>new Promise(()=>calls.push({url,method:options.method||'GET'}));
+  const controller=createFavoriteControls({api,notify(){},owner:()=>null,root,signedOut:()=>asked.push('favorite')});
+  root.innerHTML=controller.button({id:'w1',name:'W'});const node=root.querySelector('[data-favorite]');
+  root.fire('click',node);root.fire('click',node);
+  assert.deepEqual(asked,['favorite','favorite']);assert.deepEqual(calls,[]);assert.equal(node.getAttribute('aria-pressed'),'false');
+  // Without the callback the button stays silent, as it always was for a page with no account.
+  const quiet=createFavoriteControls({api,notify(){},owner:()=>null,root:new Element()});await quiet.toggle('w1');assert.deepEqual(calls,[]);
+});

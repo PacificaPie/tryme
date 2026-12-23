@@ -33,8 +33,8 @@ try{
     assert.equal(await loc('#lp-name').innerText(),locale==='en'?'Last Train Check':'末班检票');
     if(locale!=='en')assert.equal(await loc('.lp-preview p').innerText(),works[0].desc);
     assert.equal(await loc('.lp-preview p b').count(),0);
-    const link=new URL(await loc('[data-open-work]').getAttribute('href'),origin);
-    assert.equal(link.searchParams.get('return_to'),'/site.html#/work/'+id+'?from=%2Fintro');
+    // A work opens without an account since 2026-12-23, so the intro links straight to it.
+    assert.equal(await loc('[data-open-work]').getAttribute('href'),'#/work/'+id+'?from=%2Fintro');
     assert.equal(await loc('[data-pick=slipway]').count(),1);
     await loc('[data-use]').click();
     assert.equal(await loc('.lp-sample [data-id="'+id+'"]').getAttribute('src'),origin+coverUrl(id));

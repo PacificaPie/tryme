@@ -49,7 +49,10 @@ try{
   }
   const raw='/work/'+sample.work+'?from=%2Fcard%2F'+sample.card+'&card='+sample.card+'&play=1';
   await guest.goto(origin+'/site.html#'+raw);
-  const signIn=guest.locator('#main a[href^="/signin-with-chatgpt"]');
+  // Since 2026-12-23 a visitor opens the work itself (docs/guest-play-2026-12-23.md). The address asks to play,
+  // so the first-play suggestion comes up; signing in from it returns to this same work.
+  await guest.locator('.work-summary h1').waitFor();
+  const signIn=guest.locator('#guest-prompt [data-sign-in]');
   await signIn.waitFor();
   assert.equal(new URL(await signIn.getAttribute('href'),origin).searchParams.get('return_to'),'/site.html#'+raw);
   assert.equal(await guest.locator('.lp,#site-opening').count(),0);

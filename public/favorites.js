@@ -5,8 +5,9 @@ import './discovery-messages.js';
 import './creator-social.messages.js';
 import './favorites.messages.js';
 
-// Favourites are the signed-in viewer's private bookmarks. Nothing here runs
-// for guests, and no count or creator-facing signal is ever displayed.
+// Favourites are the signed-in viewer's private bookmarks. Nothing here is read
+// or written for guests, and no count or creator-facing signal is ever displayed.
+// A guest who presses the button is told it needs an account (signedOut).
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bookmark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5h9A1.5 1.5 0 0 1 18 5v15.5l-6-4.3-6 4.3V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>';
 // The last list visit, so returning from a work keeps the loaded pages and
@@ -18,7 +19,7 @@ export function clearFavorites(){visit=null;}
 
 // One controller per document. owner() is the account this page was loaded
 // for; state from another account is discarded before every read or write.
-export function createFavoriteControls({api,notify,owner,root=globalThis.document}){
+export function createFavoriteControls({api,notify,owner,signedOut,root=globalThis.document}){
   const state=new Map(),pending=new Set();let account=owner();
   const current=()=>{const now=owner();if(now!==account){account=now;state.clear();pending.clear();visit=null;}return now;};
   const label=on=>t(on?'取消收藏':'收藏');
@@ -45,7 +46,8 @@ export function createFavoriteControls({api,notify,owner,root=globalThis.documen
     state.set(id,{favorite:response.favorite,confirmedAt:performance.now()});visit=null;listener?.(id,response.favorite);
   }
   async function toggle(id){
-    const mine=current();if(!mine||!id||pending.has(id))return;
+    const mine=current();if(!mine){if(id)signedOut?.();return;}
+    if(!id||pending.has(id))return;
     const previous=state.get(id),favorite=previous?.favorite!==true,path='/api/works/'+encodeURIComponent(id)+'/favorite';
     // Optimistic: the icon answers the click at once; the request then confirms or reverts it.
     // The cached list is dropped now, so opening 我的收藏 before the reply still reads fresh.

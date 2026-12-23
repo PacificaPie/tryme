@@ -59,6 +59,9 @@ import { CARD_TEMPLATES, NEW_CARD_STYLE, renderPortfolioCard, mountPortfolioCard
 import { syncNavigation } from './navigation.js';
 import { mountDiscussion } from './discussion.js';
 import { createPlayClock } from './play-clock.js';
+import {createGuestVisits} from './guest-visits.js';
+import {openGuestPrompt,closeGuestPrompt} from './guest-prompt.js';
+import {guestSession,guestSaves,sessionEventsPath,answerIsFinal,guestDiscussionMarkup,withParam} from './guest-play.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress } from './site-frame.js';
@@ -86,7 +89,7 @@ async function loadRouteTools(path){
   }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
 }
 let notificationPage=null;
-registerMessages({'产品介绍':'Product tour','恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','登录后试玩':'Sign in to play','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
+registerMessages({'产品介绍':'Product tour','恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
@@ -121,10 +124,14 @@ let cardDraft={ids:[],signature:'',...read(storage.card,{}),...NEW_CARD_STYLE},p
 let sessionQueues=new Set(),actionQueue=new Map();
 const retiringGames=new Set(),saveClosures=new Set();
 const socialState=new Map(),likePending=new Set(),likeRetry=new Map();
+// A signed-out visitor may open and play works (2026-12-23). guestVisits is what their browser keeps for it.
+const guestVisits=createGuestVisits();
 class ApiError extends Error { constructor(message,status,code){super(message);this.status=status;this.code=code;} }
 async function api(path, options={}) {
   if(options.timeoutMs){const {timeoutMs,...rest}=options;return withRequestDeadline(signal=>api(path,{...rest,signal}),{signal:rest.signal,timeoutMs});}
-  const publicRead=path.startsWith('/api/public/')&&(!options.method||options.method==='GET');
+  // Everything under /api/public/ is asked without an account: no session cookie, no token, and no wait for the
+  // sign-in service. A visitor's play and view are posted there, under the id their browser keeps (guest-visits.js).
+  const publicRead=path.startsWith('/api/public/')&&(!options.method||['GET','POST'].includes(options.method));
   // draftOwner pins this document to the account that loaded its drafts.
   // Switching accounts needs a fresh document, never rebinding old callbacks.
   const expectedUserId=publicRead?null:draftOwner;
@@ -137,6 +144,7 @@ async function api(path, options={}) {
   assertCurrent();
   if(expectedUserId)headers['X-Funtrack-Expected-User']=expectedUserId;
   if(options.method&&options.method!=='GET')headers['X-Funtrack-CSRF']='1';
+  if(publicRead&&options.method==='POST')headers['X-Funtrack-Guest']=guestVisits.id();
   if(options.body && !(options.body instanceof FormData) && !(typeof Blob!=='undefined'&&options.body instanceof Blob)) {headers['Content-Type']='application/json';options={...options,body:JSON.stringify(options.body)};}
   // Only explicit pre-dispatch auth refusals can be retried. A transport
   // failure or an unrelated 401 may already have reached the publisher.
@@ -175,8 +183,10 @@ async function agentDownload(path){
   return api(path,{download:true,cache:'no-store'});
 }
 const notificationCenter=createNotificationCenter({header:$('#notification-entry'),api,esc,notify,onSessionChanged:()=>{me=null;authChecked=false;identity();}});
-const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner});
+const favorites=createFavoriteControls({api,notify,owner:()=>draftOwner,signedOut:()=>{void openGuestPrompt('favorite',{signInHref:signInTo(route().raw)});}});
 function signinURL(){return authURL('sign-in','/site.html'+(location.hash||'#/'));}
+// Where a visitor goes to sign in so that they come back to `path`. It works before, and without, the sign-in service's settings.
+function signInTo(path){const back='/site.html#'+path;return getAuthConfig().provider==='unknown'?'/auth/sign-in.html?return_to='+encodeURIComponent(back):authURL('sign-in',back);}
 function signinLink(label=t("登录")){return `<a class="button primary" href="${esc(signinURL())}" target="_top">${esc(label)}</a>`;}
 function identity(){
   notificationCenter.setUser(me);
@@ -235,7 +245,7 @@ function n(value){return typeof value==='number'&&Number.isFinite(value)?value.t
 // The work page's back link says where it goes: the Feed, or the category it was opened from.
 function backLabel(from){const [path,search='']=from.split('?');if(path!=='/feed'&&path!=='/')return t('← 返回');const category=new URLSearchParams(search).get('category'),found=WORK_CATEGORIES.find(item=>item.id===category);return found?t('← 返回{category}',{category:t(found.short)}):t('← 返回发现');}
 function cover(work, href, label=true){const src=safeCover(work.coverUrl);return `<a class="cover${src?'':' empty-cover'}" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}">${src?`<img src="${esc(src)}" alt="${esc(work.name)}" loading="lazy">`:`<span aria-hidden="true">${esc(work.name)}</span>`}${label?`<span class="tag">${t(workCategoryLabel(work.category))}</span>`:''}</a>`;}
-const {workTile,workHero,workHref}=createWorkTiles({route,signedIn:()=>Boolean(me),socialControls});
+const {workTile,workHero,workHref}=createWorkTiles({route,socialControls});
 function workImage(work,className=''){const src=safeCover(work.coverUrl);return src?`<img class="${className}" src="${esc(src)}" alt="${esc(work.name)}">`:`<div class="image-placeholder ${className}">${esc(work.name)}</div>`;}
 function commentIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H4l1.7-4.1A8 8 0 1 1 20 11.5Z"/></svg>';}
 
@@ -308,7 +318,7 @@ async function activateDrafts(user){
   if(canMigrate){if(!publishFile){publishFile=await fileStore('get','game',null,true);if(publishFile)await fileStore('put','game',publishFile);}if(!coverFile){coverFile=await fileStore('get','cover',null,true);if(coverFile)await fileStore('put','cover',coverFile);}}
   refreshCoverPreview();savePublish();saveCardDraft();saveFeedback();write(storage.preview,preview);write(storage.views,Object.fromEntries(galleryViews));if(!legacyOwner)write('funtrack.real.owner',user.id);write('funtrack.real.migrated:'+user.id,true);
 }
-async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;}catch(e){if(e.status!==401)throw e;me=null;}finally{identity();}authChecked=true;if(me){
+async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;guestVisits.signedIn(Boolean(me));}catch(e){if(e.status!==401)throw e;me=null;guestVisits.signedIn(false);}finally{identity();}authChecked=true;if(me){
     await activateDrafts(me);
     try{await migrateInbox(me.id);}catch{notify(t('无法读取草稿箱。'));}
   }
@@ -422,6 +432,7 @@ async function renderRoute(options={}){
   const publicPath=(!authChecked||!me)&&legacyPublicCardPath(location.hash);
   if(publicPath){location.replace(publicPath);return;}
   intro?.dispose();intro=null;
+  closeGuestPrompt();
   document.documentElement.classList.remove('intro-route');
   if(!options.localeOnly)visitRecorded=false;
   onboardingPanel?.dispose();onboardingPanel=null;
@@ -441,7 +452,9 @@ async function renderRoute(options={}){
   $$('.site-header nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===activeNav));
   syncNavigation();finishRouteLoading?.();finishRouteLoading=beginRouteLoading(main,{html:pageSkeleton(t("正在加载…"),r.path),slowText:t('还在加载，请稍候或重试。'),retryText:t('重试')});
   try{
-    if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro')||r.params.get('following')==='1')throw error;me=null;}}
+    // The Feed and the intro only read, so they survive the sign-in service being unreachable for anyone. A work's
+    // page does too, for a browser that was not last seen signed in: an account must not be played as a visitor.
+    if(!authChecked){try{await loadMe();}catch(error){if((r.path!=='/feed'&&r.path!=='/intro'&&!(r.path.startsWith('/work/')&&!guestVisits.wasSignedIn()))||r.params.get('following')==='1')throw error;me=null;}}
     if(number!==routeNumber)return;
     if(me?.id)returns.beforeRoute(previousRoute,r,me.id,main,history);
     identity();
@@ -460,7 +473,8 @@ async function renderRoute(options={}){
       }
       if(number!==routeNumber)return;
       document.documentElement.classList.add('intro-route');
-      const link = path => me?'#'+path:getAuthConfig().provider==='unknown'
+      // A work opens without an account; everything else the intro links to still starts with signing in.
+      const link = path => me||path.startsWith('/work/')?'#'+path:getAuthConfig().provider==='unknown'
         ? '/auth/sign-in.html?return_to='+encodeURIComponent('/site.html#'+path)
         : authURL('sign-in','/site.html#'+path);
       // The public intro can still play if Clerk or /api/me is unavailable.
@@ -473,7 +487,7 @@ async function renderRoute(options={}){
     document.documentElement.classList.remove('home-pending');
     const welcome=me&&onboardingRoute(onboardingState,r.path);
     if(welcome){location.replace('#'+welcome);return;}
-    if(!me&&(r.path!=='/feed'||r.params.get('following')==='1')){applyHTML(pageError(new ApiError('',401)),number);return;}
+    if(!me&&!r.path.startsWith('/work/')&&(r.path!=='/feed'||r.params.get('following')==='1')){applyHTML(pageError(new ApiError('',401)),number);return;}
     await loadRouteTools(r.path);
     if(number!==routeNumber)return;
     if(r.path==='/welcome')onboardingPanel=mountOnboarding(main,{route:r,user:me,state:onboardingState,api,render:html=>applyHTML(html,number),esc,current:()=>number===routeNumber&&me?.id===draftOwner,onSaved:result=>{me=result.user;onboardingState=result.onboarding;identity();syncCardPreview(me);},onBrowse:()=>onboardingInvitation.dismiss(me),go});
@@ -673,7 +687,9 @@ async function renderCreator(r,number){
 
 async function renderWork(r,number,countView=true,autoPlay=true){
   const id=decodeURIComponent(r.path.split('/')[2]);let work;
-  if(r.params.get('card')){const {card}=await api('/api/cards/'+encodeURIComponent(r.params.get('card')));work=card.works.find(w=>w.id===id);if(!work)throw new ApiError("这件作品不在该名片中。",404,'SNAPSHOT_WORK_NOT_FOUND');}
+  // A signed-out visitor gets the work the public way: its current version, whatever card or preview the address names.
+  if(!me)work=(await api('/api/public/works/'+encodeURIComponent(id))).work;
+  else if(r.params.get('card')){const {card}=await api('/api/cards/'+encodeURIComponent(r.params.get('card')));work=card.works.find(w=>w.id===id);if(!work)throw new ApiError("这件作品不在该名片中。",404,'SNAPSHOT_WORK_NOT_FOUND');}
   else if(canonicalPath((r.params.get('from')||'').split('?')[0])==='/cards/me/preview'){
     const origin=r.params.get('from');
     work=new URLSearchParams(origin.split('?')[1]).has('append')
@@ -683,12 +699,13 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   }
   else work=(await api('/api/works/'+encodeURIComponent(id))).work;
   const from=r.params.get('from')||'/feed',href=work.source==='url'?safeExternal(work.url):'';
-  if(typeof work.likedByMe!=='boolean'){try{const live=(await api('/api/works/'+encodeURIComponent(id))).work;syncSocial(live);}catch{}}else syncSocial(work);
+  if(!me)syncSocial({...work,likedByMe:false});
+  else if(typeof work.likedByMe!=='boolean'){try{const live=(await api('/api/works/'+encodeURIComponent(id))).work;syncSocial(live);}catch{}}else syncSocial(work);
   const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t(playWording(work.category).start)}</button>`;
   // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
   const inline=opensInline(work);
-  const pinned=r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
-  const ownerActions=work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}&amp;via=detail">${t("数据")}</a></div>`:'';
+  const pinned=!me?'':r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
+  const ownerActions=me&&work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}&amp;via=detail">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
@@ -696,7 +713,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
       <aside class="work-summary">
         ${pinned?`<p class="work-pinned">${esc(pinned)}</p>`:''}
         <h1>${workText('name',work.name,esc)}</h1>
-        <a class="detail-author" href="${authorHref(work.authorId,r.raw)}">${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}</a>
+        ${work.authorId?`<a class="detail-author" href="${authorHref(work.authorId,r.raw)}">`:'<span class="detail-author">'}${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}${work.authorId?'</a>':'</span>'}
         <div class="work-launch"${inline?' hidden':''}>${action}</div>
         ${work.desc?`<p class="work-description">${workText('desc',work.desc,esc)}</p>`:''}
         ${originalWorkMarkup(work,esc)}
@@ -712,16 +729,22 @@ async function renderWork(r,number,countView=true,autoPlay=true){
     <div class="work-browse-back"><a class="button quiet" href="#${esc(from)}">← ${t('继续浏览')}</a></div>
   </div>`,number))return;
   if(countView){postAction('work_view',{workId:id,versionId:work.versionId});visitRecorded=true;}
+  // The fifth work a visitor opens suggests signing in once more (guest-visits.js). Whatever opens by itself waits for their answer.
+  const suggestion=!me&&countView&&guestVisits.opened()?openGuestPrompt('fifth',{signInHref:signInTo(r.raw)}):null;
   $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work,{auto:inline})));
   $('[data-action="discussion"]').addEventListener('click',()=>{$('#discussion').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#comment-input')?.focus({preventScroll:true});});
-  const discussionOwner=me.id;
-  discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});
-  api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
+  // Reading and joining the discussion, and the author's other works, belong to an account.
+  if(!me)$('#discussion').innerHTML=guestDiscussionMarkup({count:work.commentsCount,signInHref:signInTo(withParam(r.raw,'discussion','1')),esc,n});
+  else{const discussionOwner=me.id;
+  discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});}
+  if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
+  const open=()=>{if(number!==routeNumber)return;
   if(inline)startGame(work,{auto:true});
-  else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);
+  else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);};
+  if(suggestion)suggestion.then(open);else open();
   // An external site is shown in place when it allows framing. Until the server answers, and whenever the answer is no, the cover and the outbound link stay.
   const outside=work.source==='url'?frameableAddress(href,location.origin):'';
-  if(outside){const owner=me.id;api('/api/works/'+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
+  if(outside){const owner=me?.id;api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
 
@@ -1382,7 +1405,7 @@ async function renderCard(r,number,countView=true){
     : t('历史版本');
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
   const choice=own&&!historyView&&r.params.has('sourceWork')?additionBack(r.params.get('sourceWork'),r.params,true):null;
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，试玩时再登录。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，公开作品可以直接试玩。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');
@@ -1413,6 +1436,7 @@ function socialControls(work,{share=true,comments=false,favorite=share,views=fal
 function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':'';});}
 function acceptLike(id,response){if(response.workId!==id||typeof response.liked!=='boolean'||!Number.isInteger(response.likesCount)||response.likesCount<0)throw new Error(t("暂时没有收到点赞结果。"));socialState.set(id,{liked:response.liked,likesCount:response.likesCount,confirmedAt:performance.now()});}
 async function toggleLike(id){
+  if(!me){void openGuestPrompt('like',{signInHref:signInTo(route().raw)});return;}
   if(likePending.has(id))return;
   const account=draftOwner,desired=likeRetry.has(id)?likeRetry.get(id):!socialState.get(id)?.liked;likePending.add(id);refreshSocial(id);
   try{if(desired)await waitForPendingPlayStart(sessionQueues,{workId:id,ownerId:account,flush:flushSession});if(account!==draftOwner)return;const response=await api('/api/works/'+encodeURIComponent(id)+'/like',{method:'POST',body:{liked:desired}});if(account!==draftOwner)return;acceptLike(id,response);likeRetry.delete(id);}
@@ -1427,16 +1451,18 @@ async function copyLink(url){try{await navigator.clipboard.writeText(url);notify
 function shareLink(title,url,text=''){return manualShare(url,title,text);}
 
 function postAction(type,fields){const item=frozenAction(uid(),type,fields);actionQueue.set(item.eventId,{body:item,attempts:0,timer:null});flushAction(item.eventId);}
-async function flushAction(id){const item=actionQueue.get(id);if(!item||item.sending)return;item.sending=true;try{const result=await api('/api/events',{method:'POST',body:item.body,keepalive:true});if(result.receipt?.clientEventId===id||result.duplicate)actionQueue.delete(id);else throw new Error('Missing receipt');}catch(error){if([400,403,404,422].includes(error.status)){actionQueue.delete(id);return;}item.attempts++;clearTimeout(item.timer);item.timer=setTimeout(()=>flushAction(id),Math.min(30000,700*2**Math.min(item.attempts,6)));}finally{item.sending=false;}}
+async function flushAction(id){const item=actionQueue.get(id);if(!item||item.sending)return;item.sending=true;const guest=!me;try{const result=await api(guest?'/api/public/events':'/api/events',{method:'POST',body:item.body,keepalive:true});if(result.receipt?.clientEventId===id||result.duplicate)actionQueue.delete(id);else throw new Error('Missing receipt');}catch(error){if(answerIsFinal(error,guest)){actionQueue.delete(id);return;}item.attempts++;clearTimeout(item.timer);item.timer=setTimeout(()=>flushAction(id),Math.min(30000,700*2**Math.min(item.attempts,6)));}finally{item.sending=false;}}
 
-function makeQueue(session,workId,ownerId){const queue={id:session.id,token:session.token,workId,ownerId,pending:[],sending:false,inFlight:null,timer:null,seq:0,attempts:0,startedAt:performance.now(),expiresAt:Date.parse(session.expiresAt)||Date.now()+3600000};sessionQueues.add(queue);return queue;}
+function makeQueue(session,workId,ownerId,guest=false){const queue={id:session.id,token:session.token,workId,ownerId,guest,pending:[],sending:false,inFlight:null,timer:null,seq:0,attempts:0,startedAt:performance.now(),expiresAt:Date.parse(session.expiresAt)||Date.now()+3600000};sessionQueues.add(queue);return queue;}
 function enqueueSession(queue,type,result){const event={id:uid(),type,seq:++queue.seq,elapsedMs:Math.min(3600000,Math.max(0,Math.round(performance.now()-queue.startedAt)))};if(result)event.result=result;queue.pending.push(event);flushSession(queue);return event.id;}
 function flushSession(queue){
+  // A visitor's play that could not be counted has no session to post to (guest-play.js).
+  if(!queue.id){clearTimeout(queue.timer);queue.pending=[];sessionQueues.delete(queue);return Promise.resolve();}
   if(queue.inFlight)return queue.inFlight;if(!queue.pending.length)return Promise.resolve();if(Date.now()>queue.expiresAt){clearTimeout(queue.timer);sessionQueues.delete(queue);return Promise.resolve();}
   queue.sending=true;clearTimeout(queue.timer);const batch=queue.pending.slice(0,20);
   queue.inFlight=(async()=>{
-    try{const response=await api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:batch},keepalive:true});const acknowledged=new Set([...(response.accepted||[]).map(e=>e.clientEventId),...(response.duplicates||[])]);queue.pending=queue.pending.filter(e=>!acknowledged.has(e.id));if(!acknowledged.size)throw new Error('Missing acknowledgment');queue.attempts=0;}
-    catch(error){if([400,403,404,410,422].includes(error.status)){queue.pending=[];sessionQueues.delete(queue);}else queue.attempts++;}
+    try{const response=await api(sessionEventsPath(queue),{method:'POST',body:{token:queue.token,events:batch},keepalive:true});const acknowledged=new Set([...(response.accepted||[]).map(e=>e.clientEventId),...(response.duplicates||[])]);queue.pending=queue.pending.filter(e=>!acknowledged.has(e.id));if(!acknowledged.size)throw new Error('Missing acknowledgment');queue.attempts=0;}
+    catch(error){if(answerIsFinal(error,queue.guest,[410])){queue.pending=[];sessionQueues.delete(queue);}else queue.attempts++;}
     finally{queue.sending=false;queue.inFlight=null;if(queue.pending.length)queue.timer=setTimeout(()=>flushSession(queue),queue.attempts?Math.min(30000,500*2**Math.min(queue.attempts,6)):0);else if(queue.closed)sessionQueues.delete(queue);}
   })();return queue.inFlight;
 }
@@ -1475,18 +1501,34 @@ function gameLoadReady(session){
   const button=$('#expand-game',session.shell);button.hidden=false;
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }
+// A visitor's play was answered "sign in" although the page offered it. Either the work changed after the page was
+// built (a new version, or it left the Feed), and reading it again shows the page as it is now, sign-in page included;
+// or it is a work only an account can start, and the visitor is told so.
+async function guestRefused(work){
+  const asked=routeNumber;let fresh=null;
+  try{fresh=(await api('/api/public/works/'+encodeURIComponent(work.id))).work;}catch{}
+  if(asked!==routeNumber)return;
+  if(!fresh||fresh.versionId!==work.versionId){void renderRoute({localeOnly:true});return;}
+  void openGuestPrompt('open',{signInHref:signInTo(withParam(route().raw,'play','1'))});
+}
 // auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
 // cover, and a failure brings out the start control instead of leaving an empty frame.
 async function startGame(work,{auto=false}={}){
   // One start at a time. A page that opens by itself has no button to press again, so when it arrives while
   // an earlier start is still settling (the visitor moved from one website to another), it waits its turn.
   if(startPending){if(auto)queuedStart={work,route:routeNumber};return;}
+  // A visitor's first game: suggest signing in before it starts, saying there is no save without it. Declining goes straight on.
+  if(!me&&!auto&&work.source==='html'&&guestVisits.beforePlay()){
+    const asked=routeNumber;
+    await openGuestPrompt('play',{signInHref:signInTo(withParam(route().raw,'play','1')),category:work.category});
+    if(asked!==routeNumber||startPending)return;
+  }
   queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
     await Promise.all([...saveClosures]);
     if(originRoute!==routeNumber||ownerId!==draftOwner)return;
-    const session=await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}),queue=makeQueue(session,work.id,ownerId);
+    const session=me?await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}):await guestSession(api,work),queue=makeQueue(session,work.id,ownerId,!me);
     if(originRoute!==routeNumber){queue.closed=true;enqueueSession(queue,'session_end',{label:'exit'});return;}
     const gameUrl=new URL(session.gameUrl,location.origin),isolated=session.runtime?.mode==='isolated'&&session.runtime.origin===gameUrl.origin&&gameUrl.protocol==='https:'&&gameUrl.origin!==location.origin&&gameUrl.pathname.startsWith('/launch/');if(gameUrl.origin!==location.origin&&!isolated)throw new Error(t("作品地址不正确，请重试。"));
     const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
@@ -1500,13 +1542,15 @@ async function startGame(work,{auto=false}={}){
     buttons.filter(b=>b.isConnected).forEach(b=>{b.hidden=true;});
     if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
     else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
+  }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);if(!me&&error.status===401)void guestRefused(work);else notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
   finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
 }
 function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
 // What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
 // only when there is something to say, and offers a way to start over once a save exists.
 async function mountSaveSync(session){
+  // A visitor has no account to keep progress in: no save is read or written, and the toolbar says so when the game first saves.
+  if(!me)return guestSaves($('.game-save-state',session.shell));
   const note=$('.game-save-state',session.shell),reset=$('#reset-save',session.shell),path='/api/works/'+encodeURIComponent(session.work.id)+'/save';
   const paint=state=>{
     if(!note||!session.shell.isConnected)return;
@@ -1562,7 +1606,9 @@ document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisibl
 window.addEventListener('hashchange',()=>{if(guardEditor(route()))return;if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
-window.addEventListener('pagehide',()=>{void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.pending.length)api('/api/sessions/'+encodeURIComponent(queue.id)+'/events',{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});});
+// Leaving the page: what is still waiting is posted once more, to the route that matches who was playing. A visitor's play that could not be counted has nowhere to post.
+function leavePage(){void activeSession?.saves?.flush();endSession('exit');actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(queue=>{if(queue.id&&queue.pending.length)api(sessionEventsPath(queue),{method:'POST',body:{token:queue.token,events:queue.pending.slice(0,20)},keepalive:true}).catch(()=>{});});}
+window.addEventListener('pagehide',leavePage);
 document.addEventListener('click',async event=>{
   const restore=event.target.closest('[data-restore-draft]');
   if(restore){restorePreviousDraft(restore);return;}

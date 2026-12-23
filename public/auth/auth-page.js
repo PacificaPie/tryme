@@ -8,7 +8,7 @@ registerMessages({
   '正在加载…': 'Loading…', '正在退出…': 'Signing out…', '重试': 'Retry',
   '登录暂不可用': 'Sign-in is unavailable', '已登录': 'You are signed in', '已退出登录': 'You are signed out',
   '测试环境': 'Test environment', '退出当前账号': 'Sign out of your account',
-  '登录后可继续发布和试玩。': 'Sign in to continue publishing and playing.',
+  '登录后可继续发布作品，游戏进度也会保存。': 'Sign in to continue publishing and keep your game progress.',
   '退出后需要重新登录才能继续。': 'You will need to sign in again to continue.',
 });
 
@@ -66,7 +66,7 @@ function render() {
     return;
   }
   if (config.provider === 'sites') {
-    main.innerHTML = `<section class="auth-panel"><h1>${esc(t('登录'))}</h1><p>${esc(t('登录后可继续发布和试玩。'))}</p><div class="auth-actions">${link('登录', authURL('sign-in', returnTo))}${link('返回', backTo, true)}</div></section>`;
+    main.innerHTML = `<section class="auth-panel"><h1>${esc(t('登录'))}</h1><p>${esc(t('登录后可继续发布作品，游戏进度也会保存。'))}</p><div class="auth-actions">${link('登录', authURL('sign-in', returnTo))}${link('返回', backTo, true)}</div></section>`;
     return;
   }
   if (config.smsSubject || clerk?.isSignedIn) {

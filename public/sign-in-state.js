@@ -3,7 +3,7 @@ import { t, registerMessages } from './i18n.js';
 registerMessages({
   '登录 TryMe': 'Sign in to TryMe',
   '登录 / 注册': 'Sign in / Sign up',
-  '登录后即可试玩、发布作品和制作名片。': 'Sign in to play, publish works, and create your card.',
+  '登录后即可发布作品、制作名片，游戏进度也会保存。': 'Sign in to publish works, create your card, and keep your game progress.',
   '继续浏览 Feed': 'Keep exploring the Feed',
 });
 
@@ -46,6 +46,6 @@ const illustrations = [
 export function signInState(action) {
   return `<div class="page sign-in-page"><section class="sign-in-state" aria-labelledby="sign-in-title">
     <div class="sign-in-art" aria-hidden="true">${illustrations.map((art, index) => `<div class="sign-in-cover sign-in-cover-${index + 1}">${art}</div>`).join('')}</div>
-    <div class="sign-in-copy"><h1 id="sign-in-title">${t('登录 TryMe')}</h1><p>${t('登录后即可试玩、发布作品和制作名片。')}</p><div class="sign-in-action">${action}</div><p><a href="#/feed">${t('继续浏览 Feed')}</a></p></div>
+    <div class="sign-in-copy"><h1 id="sign-in-title">${t('登录 TryMe')}</h1><p>${t('登录后即可发布作品、制作名片，游戏进度也会保存。')}</p><div class="sign-in-action">${action}</div><p><a href="#/feed">${t('继续浏览 Feed')}</a></p></div>
   </section></div>`;
 }

@@ -78,3 +78,17 @@ test('QR works entry selects the works face while ordinary and unknown views ret
   assert.equal(cityView(publicCardInitialView('?view=works'),[{id:'work-one'}],{backStyle:'ink'}).face,'front');
   assert.equal(publicCardInitialView('?view=works').open,true);
 });
+
+test('the card\'s work dialog opens the work itself: playing no longer starts with signing in',async()=>{
+  // 2026-12-23: a visitor may play a listed work without an account. A signed-in viewer still gets the version saved in the card.
+  const {readFileSync}=await import('node:fs');
+  const page=readFileSync(new URL('../public/public-card.js',import.meta.url),'utf8');
+  assert.match(page,/<a class="button primary" href="\$\{escape\(snapshotPlayPath\(card\.id,work\.id\)\)\}">\$\{t\('打开作品'\)\} ↗<\/a>/);
+  assert.match(page,/'打开作品':'Open work'/);assert.doesNotMatch(page,/登录后试玩|Sign in to play|publicPlaySignInPath/);
+  const target=new URL(snapshotPlayPath(cardId,workId),origin);
+  assert.equal(target.origin,origin);assert.equal(target.pathname,'/site.html');assert.match(target.hash,/^#\/work\//);
+  // Signing in from there (the first-play suggestion) still finds its way back to this card when cancelled.
+  assert.equal(publicCardBackPath(snapshotPlayPath(cardId,workId)),'/c/'+cardId);
+  const poster=readFileSync(new URL('../public/card-export.js',import.meta.url),'utf8');
+  assert.match(poster,/'Scan to view and play' : '扫码查看名片 · 试玩作品'/);assert.doesNotMatch(poster,/登录后试玩|Sign in to play/);
+});

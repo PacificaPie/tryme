@@ -66,7 +66,7 @@ test('legacy version covers work, but a card cannot expose a cover belonging to 
 });
 
 test('public sharing opens no games, sessions, events, account data, lists or mutations',async t=>{
-  const f=fixture(t),{work}=await f.publish({cover:true}),{card}=await save(f,work);
+  const f=fixture(t,{bindings:{FUNTRACK_GUEST_PLAY_ENABLED:'1'}}),{work}=await f.publish({cover:true}),{card}=await save(f,work);
   for(const path of ['/api/me','/api/cards','/api/cards/me','/api/works?mine=1','/api/works/'+work.id,'/api/analytics','/api/media/'+work.metadataId,publicPath(card)+'/works/'+work.id+'/game',publicPath(card)+'/sessions',publicPath(card)+'/events']){
     assert.equal((await handleAPI(anonymous(path))).status,401,path);
   }
@@ -75,6 +75,12 @@ test('public sharing opens no games, sessions, events, account data, lists or mu
   assert.equal(f.count('ft_play_sessions'),0);assert.equal(f.count('ft_events'),0);
   const head=await handleAPI(anonymous(publicPath(card),{method:'HEAD'}));assert.equal(head.status,200);assert.equal(await head.text(),'');
   const coverHead=await handleAPI(anonymous(publicPath(card)+'/works/'+work.id+'/cover',{method:'HEAD'}));assert.equal(coverHead.status,200);assert.equal(await coverHead.text(),'');
+  // A card opens no game by itself. Whether a visitor may play a work is the Feed's rule (tests/guest-play.test.mjs):
+  // the document a visitor's page asks for is there while the Feed shows the work, and gone once it stops, although the card still shows it.
+  assert.equal((await gameResponse(anonymous('/game/'+work.versionId+'?guest=1'),work.versionId)).status,200);
+  await f.discovery(work.id,'hide');
+  assert.equal((await handleAPI(anonymous(publicPath(card)))).status,200);
+  assert.equal((await gameResponse(anonymous('/game/'+work.versionId+'?guest=1'),work.versionId)).status,401);
 });
 
 test('share HTML serves escaped card-specific OG metadata and no-script content without authentication or telemetry',async t=>{

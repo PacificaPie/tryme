@@ -3,13 +3,13 @@ import { openShareDialog, cardShareText } from './sharing.js';
 import {t,getLocale,setLocale,registerMessages} from './i18n.js';
 import {renderPortfolioCard,mountPortfolioCard} from './card-templates.js';
 import {createGalleryBridge} from './gallery/embed.js';
-import {publicCardId,publicCoverPath,publicPlaySignInPath,isCardId,isPublicWorkId} from './public-card-links.js';
+import {publicCardId,publicCoverPath,snapshotPlayPath,isCardId,isPublicWorkId} from './public-card-links.js';
 
 registerMessages({
   '正在加载名片…':'Loading card…', '名片暂时无法打开':'This card is unavailable',
   '这张名片不存在或已不可访问。':'This card does not exist or is no longer available.',
   '连接暂时中断，请重试。':'The connection was interrupted. Please try again.',
-  '重试':'Retry', '关闭作品':'Close work', '登录后试玩':'Sign in to play',
+  '重试':'Retry', '关闭作品':'Close work', '打开作品':'Open work',
   '加入 TryMe':'Join TryMe', '查看作品':'View work', '名片中的版本':'Version saved in this card',
   '正在加载 3D 名片…':'Loading 3D card…', '重新加载 3D':'Reload 3D',
   '3D 名片加载超时，请重试。':'The 3D card took too long to load. Try again.',
@@ -65,7 +65,7 @@ function mountPublicPage(root) {
     const work=card?.works.find(item=>item.id===workId);if(!work)return;
     selectedWork=work.id;lastFocused=document.activeElement;
     const cover=publicCoverPath(work.coverUrl,card.id,work.id);
-    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(publicPlaySignInPath(card.id,work.id))}">${t('登录后试玩')} ↗</a></div>`;
+    const modal=dialog();modal.innerHTML=`<button type="button" class="public-work-close" aria-label="${t('关闭作品')}">×</button>${cover?`<div class="public-work-art"><img src="${escape(cover)}" alt="${escape(work.name)}"></div>`:''}<div class="public-work-copy"><p class="public-work-version">${t('名片中的版本')}</p><h2 id="public-work-title">${escape(work.name)}</h2>${work.desc?`<p class="public-work-description">${escape(work.desc)}</p>`:''}<a class="button primary" href="${escape(snapshotPlayPath(card.id,work.id))}">${t('打开作品')} ↗</a></div>`;
     modal.querySelector('button').addEventListener('click',closeWork);
     if(!modal.open)modal.showModal();
   }

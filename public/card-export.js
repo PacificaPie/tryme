@@ -135,7 +135,7 @@ export async function renderCardPoster({ card, url, canvas, signal, locale = 'zh
     ctx.fillStyle = '#dfe4e8'; ctx.fillRect(80, 920, 1040, 2);
     drawQR(ctx, qrMatrix(url), 80, 990, 290);
     ctx.fillStyle = '#252c34'; ctx.font = '600 36px system-ui, sans-serif'; ctx.fillText(english ? 'Explore my creations' : '一起看看我的作品', 420, 1080);
-    ctx.fillStyle = '#5c6672'; ctx.font = '27px system-ui, sans-serif'; ctx.fillText(english ? 'Scan to view · Sign in to play' : '扫码查看名片 · 登录后试玩', 420, 1140);
+    ctx.fillStyle = '#5c6672'; ctx.font = '27px system-ui, sans-serif'; ctx.fillText(english ? 'Scan to view and play' : '扫码查看名片 · 试玩作品', 420, 1140);
     ctx.font = '24px system-ui, sans-serif'; ctx.fillText(new URL(url).host, 420, 1200);
     ctx.font = '22px system-ui, sans-serif'; ctx.fillText(english ? (card.works.length > 3 ? `First 3 works · Scan to see all ${card.works.length}` : `${card.works.length} works`) : (card.works.length > 3 ? `展示前 3 件作品 · 扫码查看全部 ${card.works.length} 件` : `${card.works.length} 件作品`), 80, 1365);
     return canvas;
