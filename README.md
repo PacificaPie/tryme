@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-23 | 优化窄屏作品比较、统计范围说明与版本切换入口 | [#175](https://github.com/PacificaPie/tryme/pull/175) |
+| 2026-12-23 | 区分名片草稿和历史版本，优化手机端名片选择并将删除收进更多菜单 | [#174](https://github.com/PacificaPie/tryme/pull/174) |
+| 2026-12-23 | 修复单件作品互动误标全局已读及返回来源丢失，显示作品名 | [#173](https://github.com/PacificaPie/tryme/pull/173) |
 | 2026-12-23 | 修复作品数据返回错页，统一全站返回入口 | [#172](https://github.com/PacificaPie/tryme/pull/172) |
 | 2026-12-23 | 加入现有名片时在预览页调整作品，保留返回路径和作品版本 | [#169](https://github.com/PacificaPie/tryme/pull/169) |
 | 2026-12-23 | 优化创作中心搜索、作品分页和来源返回 | [#168](https://github.com/PacificaPie/tryme/pull/168) |
 | 2026-12-23 | 优化个人主页名片展示与分享、管理入口 | [#167](https://github.com/PacificaPie/tryme/pull/167) |
-| 2026-12-22 | 调整访客首页的创作流程，最后展示 9 件社区原作 | [#170](https://github.com/PacificaPie/tryme/pull/170) |
-| 2026-12-19 | 修复连续上传作品时误报登录失效的 bug | [#166](https://github.com/PacificaPie/tryme/pull/166) |
-| 2026-12-19 | Merge creator workspace improvements (#161–#165) | [d0d2890](https://github.com/PacificaPie/tryme/commit/d0d2890778b7fba07608d87af9788e44f0b81916) |
 
 ## 仓库配置
 
