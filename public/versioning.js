@@ -134,7 +134,7 @@ async function mountUpdate(view,work){
   const back=view.fromHistory?historyPath(work.id):'/studio/works';
   h.render(`<div class="page narrow version-page version-editor">
     <a class="back" href="#${back}">← ${t(view.fromHistory?'版本历史':'我的作品')}</a>
-    <div class="page-head"><div><h1>${t('更新版本')}</h1><p>${e(work.name)} · <span id="version-baseline"></span></p></div></div>
+    <div class="page-head"><div><h1>${t('上传新版本')}</h1><p>${e(work.name)} · <span id="version-baseline"></span></p></div></div>
     <form id="version-update-form" class="form">
       <fieldset class="field source-picker"><legend>${t('新版本文件')}</legend><div class="segmented">${[['html','本地 HTML'],['github','GitHub']].map(([value,label])=>`<label><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${releaseIcon(value)}${t(label)}</label>`).join('')}</div></fieldset>
       <div id="version-import-availability" class="import-availability" aria-live="polite"></div>
@@ -177,16 +177,16 @@ function confirmActivate(view,version){
   const {h,ctx}=view,old=q('#version-activate-dialog');if(old)old.remove();const previous=read(ctx.storage+':activate'),attempt=previous?.versionId===version.id?previous:{key:uuid(),versionId:version.id,expectedRevision:view.data.revision,fromLabel:view.data.work.version,toLabel:version.version};
   const dialog=document.createElement('dialog');dialog.id='version-activate-dialog';dialog.className='studio-confirm';
   dialog.innerHTML=`<div class="confirm-copy">
-    <h2 id="activate-title">${h.esc(t('启用 {version}？',{version:attempt.toLabel}))}</h2>
+    <h2 id="activate-title">${h.esc(t('切换到 {version}？',{version:attempt.toLabel}))}</h2>
     <div class="version-transition">
       <span>${t('当前版本')}<strong>${h.esc(attempt.fromLabel)}</strong></span>
       ${releaseIcon('arrow')}
-      <span>${t('将启用')}<strong>${h.esc(attempt.toLabel)}</strong></span>
+      <span>${t('切换后')}<strong>${h.esc(attempt.toLabel)}</strong></span>
     </div>
     <div id="activate-description"><p>${h.esc(t('切换后，访客打开作品链接时会看到 {version}。',{version:attempt.toLabel}))}</p><p>${t('原版本会保留，之后可以切换回来。')}</p></div>
     <p id="activate-error" class="error" role="alert"></p></div>
     <div class="confirm-actions"><button id="activate-back" class="button" type="button" autofocus>${t('取消')}</button>
-    <button id="activate-confirm" class="button primary" type="button">${h.esc(t('启用 {version}',{version:attempt.toLabel}))}</button></div>`;
+    <button id="activate-confirm" class="button primary" type="button">${h.esc(t('切换到 {version}',{version:attempt.toLabel}))}</button></div>`;
   dialog.setAttribute('aria-labelledby','activate-title');
   dialog.setAttribute('aria-describedby','activate-description');
   dialog.addEventListener('cancel',event=>{if(view.activating)event.preventDefault();});
@@ -213,7 +213,7 @@ async function mountHistory(view,data){
   h.render(`<div class="page narrow version-page version-history">
     <a class="back" href="#${archived?'/studio/works?state=archived':'/studio/works'}">← ${t(archived?'已归档作品':'我的作品')}</a>
     <div class="page-head"><div><h1>${t('版本历史')}</h1><div class="history-subhead"><span>${e(data.work.name)}</span>${flash?`<span class="release-feedback" role="status">${releaseIcon('done')}${e(flash)}</span>`:''}</div></div>
-      ${archived?`<a class="button" href="#${archivedWorkPath(data.work.id)}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#${updatePath(data.work.id)}?from=versions">${releaseIcon('add')}${t('更新版本')}</a>`}</div>
+      ${archived?`<a class="button" href="#${archivedWorkPath(data.work.id)}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#${updatePath(data.work.id)}?from=versions">${releaseIcon('add')}${t('上传新版本')}</a>`}</div>
     <div id="version-list"></div><p id="version-error" class="error" role="alert"></p>
     <button id="versions-more" class="comments-more" ${cursor?'':'hidden'}>${t('查看更多')}</button></div>`);
   const draw=()=>{
@@ -225,7 +225,7 @@ async function mountHistory(view,data){
       return `<article class="version-row" ${current?'aria-current="true"':''}>
         <a class="release-thumb" href="#${path}" aria-label="${e(t('试玩 {version}',{version:v.version}))}">
           ${cover?`<img src="${e(cover)}" loading="lazy" alt="">`:''}
-          <span>${releaseIcon('play')}${t('试玩')}</span>
+          <span>${releaseIcon('play')}<b>${t('试玩')}</b></span>
         </a>
         <div class="version-row-main">
           <a class="version-row-heading" href="#${path}">${e(v.version)}</a>
@@ -233,7 +233,7 @@ async function mountHistory(view,data){
           <span class="tiny muted"><time>${e(new Date(v.createdAt).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</time> · ${v.build?'GitHub · '+e(v.build.commitSha?.slice(0,7)||''):'HTML'}</span>
         </div>
         ${current?`<span class="version-current-label">${releaseIcon('done')}${t(getLocale().startsWith('en')?'当前':'当前版本')}</span>`
-          :archived?'':`<button type="button" class="button release-enable" data-activate="${e(v.id)}" aria-label="${e(t('启用 {version}',{version:v.version}))}">${releaseIcon('activate')}${t('启用')}</button>`}
+          :archived?'':`<button type="button" class="button release-enable" data-activate="${e(v.id)}" aria-label="${e(t('切换到 {version}',{version:v.version}))}">${e(t('切换到 {version}',{version:v.version}))}</button>`}
       </article>`;
     }).join('')+(!archived&&versions.length===1&&!cursor?`<p class="muted tiny">${t('发布新版本后，可以在这里切换回旧版本。')}</p>`:'');
     q('#versions-more').hidden=!cursor;
@@ -246,7 +246,7 @@ async function mountHistory(view,data){
 }
 async function mountHistorical(view,data){
   const {h}=view,work=versionWork(data.work,data.version),e=h.esc,path=historyPath(work.id);view.ctx={id:work.id,owner:h.owner,storage:storeKey(h.owner,work.id)};view.data={...data,revision:data.current.revision,work:data.work};
-  h.render(`<div class="page narrow version-page"><a class="back" href="#${path}">← ${t('版本历史')}</a><div class="page-head"><div><h1>${e(work.name)} · ${e(work.version)}</h1><p>${t(work.versionId===data.current.versionId?'当前线上版本':'历史版本')}</p></div></div><div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${h.workImage(work)}</div></div><p class="version-release-notes">${e(data.version.releaseNotes||t('首次发布'))}</p><div class="form-footer release-actions"><button data-action="start-game">${releaseIcon('play')}${e(t('试玩 {version}',{version:work.version}))}</button>${work.versionId!==data.current.versionId&&!isArchived(data.work)?`<button id="historical-activate">${releaseIcon('activate')}${t('启用 {version}',{version:work.version})}</button>`:''}</div><p id="version-error" class="error" role="alert"></p></div>`);
+  h.render(`<div class="page narrow version-page"><a class="back" href="#${path}">← ${t('版本历史')}</a><div class="page-head"><div><h1>${e(work.name)} · ${e(work.version)}</h1><p>${t(work.versionId===data.current.versionId?'当前线上版本':'历史版本')}</p></div></div><div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}"><div class="detail-cover">${h.workImage(work)}</div></div><p class="version-release-notes">${e(data.version.releaseNotes||t('首次发布'))}</p><div class="form-footer release-actions"><button data-action="start-game">${releaseIcon('play')}${e(t('试玩 {version}',{version:work.version}))}</button>${work.versionId!==data.current.versionId&&!isArchived(data.work)?`<button id="historical-activate">${releaseIcon('activate')}${t('切换到 {version}',{version:work.version})}</button>`:''}</div><p id="version-error" class="error" role="alert"></p></div>`);
   q('[data-action="start-game"]').addEventListener('click',()=>h.startGame(work));q('#historical-activate')?.addEventListener('click',()=>confirmActivate(view,data.version));
 }
 export async function renderVersioning(route,h){

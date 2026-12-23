@@ -1,5 +1,6 @@
 import {registerMessages} from './i18n.js';
 export const creatorMessages={
+  '切换到 {version}？':'Switch to {version}?','切换到 {version}':'Switch to {version}','切换后':'After switching',
   '发布更新':'Publish update','启用 {version}？':'Activate {version}?','将启用':'New version',
   '原版本会保留，之后可以切换回来。':'The previous version will remain available to switch back to.',
   '启用':'Activate','启用 {version}':'Activate {version}','试玩':'Play',

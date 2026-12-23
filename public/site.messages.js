@@ -1,6 +1,6 @@
 import { registerMessages } from './i18n.js';
 registerMessages({
-  "编辑作品信息":"Edit work details", "更新版本":"Update version", "版本历史":"Version history",
+  "编辑作品信息":"Edit work details", "更新版本":"Update version", "上传新版本":"Upload new version", "版本历史":"Version history",
   "← 返回发现":"← Back to Discover","← 返回{category}":"← Back to {category}",
   "移除":"Remove", "移除文件":"Remove file", "移除封面":"Remove cover",
   "全屏":"Full screen",

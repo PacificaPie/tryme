@@ -299,3 +299,13 @@
 @media(prefers-reduced-motion:reduce){
   .site-header.in-studio,.site-header.in-studio .header-search,.in-studio .studio-find{transition:none}
 }
+
+.release-thumb b{font-weight:inherit}
+.version-history .version-row{grid-template-columns:112px minmax(0,1fr) minmax(7rem,max-content)}
+@media(max-width:600px){
+  .version-history .version-row{grid-template-columns:72px minmax(0,1fr) auto}
+  .version-history .release-thumb span{width:26px;height:26px;justify-content:center;padding:0}
+  .version-history .release-thumb b{display:none}
+  .version-history .release-enable{font-size:13px;white-space:normal;max-width:106px}
+  .version-history .page-head .button{font-size:13px;padding-inline:10px}
+}

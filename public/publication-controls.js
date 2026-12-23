@@ -31,7 +31,7 @@ export function publicationFailureActions(error,{esc,workId}={}){
   if(error?.code==='DUPLICATE_WORK'&&existing?.id){
     const id=encodeURIComponent(existing.id);
     if(isArchived(existing))return `<a class="button small" href="#${archivedWorkPath(existing.id)}">${t('前往归档恢复')}${existing.name?' · '+esc(existing.name):''}</a><a class="button quiet small" href="#/work/${id}">${t('打开已有作品')}</a>`;
-    return `<a class="button small" href="#/work/${id}">${esc(t('打开已有作品'))}${existing.name?' · '+esc(existing.name):''}</a>${existing.source==='html'?`<a class="button quiet small" href="#/studio/works/${id}/update">${t('更新版本')}</a>`:''}`;
+    return `<a class="button small" href="#/work/${id}">${esc(t('打开已有作品'))}${existing.name?' · '+esc(existing.name):''}</a>${existing.source==='html'?`<a class="button quiet small" href="#/studio/works/${id}/update">${t('上传新版本')}</a>`:''}`;
   }
   if(error?.code==='WORK_ARCHIVED'&&workId)return `<a class="button small" href="#${archivedWorkPath(workId)}">${t('前往归档恢复')}</a>`;
   if(error?.code==='VERSION_UNCHANGED'&&workId)return `<a class="button small" href="#/studio/works/${encodeURIComponent(workId)}/edit">${t('编辑作品信息')}</a>`;
