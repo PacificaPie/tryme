@@ -133,7 +133,9 @@ function frame(now){
   raf=0;if(disposed||paused||document.hidden)return;
   var dt=last?Math.min(.05,(now-last)/1000):1/60;last=now;clock+=dt;
   if(playing){tt=Math.min(END,tt+dt);playing=tt<END;}
-  if(flip){flip.elapsed+=dt;var k=reduce.matches?1:U.eio(Math.min(1,flip.elapsed/.85));rotation.yaw=U.lerp(flip.from.yaw,flip.to.yaw,k);rotation.pitch=U.lerp(flip.from.pitch,flip.to.pitch,k);
+  // The simulation caps dt on slow frames. Keep the turn on real time.
+  if(flip){
+    var k=reduce.matches?1:U.eio(Math.min(1,Math.max(0,(now-flip.startedAt)/500)));rotation.yaw=U.lerp(flip.from.yaw,flip.to.yaw,k);rotation.pitch=U.lerp(flip.from.pitch,flip.to.pitch,k);
     if(k>=1)flip=null;}
   if(dip){
     dip.k=Math.min(1,dip.k+dt/(dip.out?.24:.36));canvas.style.opacity=String(dip.out?1-dip.k:dip.k);
@@ -171,13 +173,13 @@ function showFace(face,animate=true,level=false){
   rotation.yaw-=Math.round((rotation.yaw-yaw)/(2*Math.PI))*2*Math.PI;
   rotation.pitch-=Math.round((rotation.pitch-pitch)/(2*Math.PI))*2*Math.PI;
   const to={yaw,pitch};
-  if(animate&&!reduce.matches)flip={from:{...rotation},to,elapsed:0,face};
+  if(animate&&!reduce.matches)flip={from:{...rotation},to,startedAt:performance.now(),face};
   else{flip=null;Object.assign(rotation,to);}
   draw(reduce.matches?2:0);wake();
 }
 const back=createCardBack(core,scene.group,options.author||{},wake);
 const gestures=attachCityGestures(canvas,{
-  onStart:e=>{if(e.pointerType==='mouse')canvas.focus({preventScroll:true});var interrupted=!!flip;if(interrupted)pose='free';flip=null;return settle()||interrupted;},
+  onStart:e=>{if(e.pointerType==='mouse')canvas.focus({preventScroll:true});return settle()||!!flip;},
   onHover:e=>{if(playing||flip)return;aimAt(e);if(!e){if(touchIdx<0)hover(-1);return;}touchIdx=-1;var i=hit(e);if(i!==hoverIdx||addedIndex>=0&&i>=0)hover(i);if(i<0)canvas.style.cursor=websiteHit(e)?'pointer':'grab';},
   onTap:e=>{if(websiteHit(e)){options.onWebsite?.();return;}var i=hit(e);if(e.pointerType!=='mouse'){if(i<0){touchIdx=-1;hover(-1);}else if(touchIdx===i)onSelect(i);else{touchIdx=i;hover(i);}}else if(i>=0)onSelect(i);},
   onDrag:(dx,dy)=>rotate(-dx*.009,dy*.009),

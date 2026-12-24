@@ -12,7 +12,7 @@ C.CAM.phiP=[[0,.46],[1.4,.46],[5.2,.60,'eio'],[8.2,.60],[12.6,1.12,'eio']];
 C.CAM.city={...C.CAM.city,cx:.5,fill:.82,fillP:.84};
 // One look in either site theme: this document never loads the site's theme controller.
 applyCityStage(SP);
-let data=null,view={page:0,face:'back',focusWorkId:null},player=null,failed=false,disposed=false,presented=false,key='',requestId=null,lastHeight=0,en=false;
+let data=null,view={page:0,face:'back',focusWorkId:null},player=null,failed=false,disposed=false,key='',requestId=null,lastHeight=0,en=false;
 const documentId=crypto.randomUUID(),listeners=[],send=message=>{if(parent!==window)parent.postMessage(message,location.origin);};
 const say=(zh,english)=>en?english:zh;
 function listen(node,type,fn){node.addEventListener(type,fn);listeners.push(()=>node.removeEventListener(type,fn));}
@@ -34,7 +34,7 @@ function text(){
   const first=portraitFirst(data.author);
   $('flip').textContent=first?(view.face==='back'?say('看作品 ↻','View works ↻'):say('回到正面 ↻','Back to the front ↻')):(view.face==='back'?say('回到作品 ↻','View works ↻'):say('翻到背面 ↻','About the creator ↻'));
   $('front').setAttribute('aria-label',say('可翻转的作品名片','Rotatable creator card'));$('back').setAttribute('aria-label',first?say('名片正面的创作者资料','Creator details on the front'):say('身份背面','Creator back'));$('prev').setAttribute('aria-label',say('上一组作品','Previous works'));$('next').setAttribute('aria-label',say('下一组作品','Next works'));$('pager').setAttribute('aria-label',say('作品分页','Work pages'));
-  $('hint').textContent=say((first?'左右或上下拖动可翻转名片；':'左右或上下拖动可旋转到名片背面；')+'鼠标悬停抬升，点击进入作品。触屏点一次抬升，再点进入。方向键选择，回车打开；Shift 加方向键旋转，Esc 结束动画并恢复视角。',(first?'Drag horizontally or vertically to turn the card over.':'Drag horizontally or vertically to turn the card, including its reverse.')+' Hover to lift and click to open. On touch, tap to lift, then tap again to open. Arrow keys select, Enter opens, Shift + arrows rotate, Escape ends the intro and resets the view.');$('list-title').textContent=say('作品目录','Work index');
+  $('hint').textContent=say((first?'左右或上下拖动可翻转名片；':'左右或上下拖动可旋转到名片背面；')+'鼠标悬停抬升，点击进入作品。触屏点一次抬升，再点进入。方向键选择，回车打开；Shift 加方向键旋转，Esc 恢复视角。',(first?'Drag horizontally or vertically to turn the card over.':'Drag horizontally or vertically to turn the card, including its reverse.')+' Hover to lift and click to open. On touch, tap to lift, then tap again to open. Arrow keys select, Enter opens, Shift + arrows rotate, Escape resets the view.');$('list-title').textContent=say('作品目录','Work index');
   $('count').textContent=String(data.works.length).padStart(2,'0')+say(' 件作品',' WORKS');$('canvas').setAttribute('aria-describedby','hint');$('canvas').setAttribute('aria-label',say('作品城市，方向键选择、回车打开','City of works. Use arrow keys to select and Enter to open.'));
   $('front').hidden=!player&&view.face==='back';$('back').hidden=!!player||view.face!=='back';
   $('front-foot').hidden=false;$('details').hidden=view.face==='back';$('pager').hidden=view.face==='back'||data.works.length<=PAGE_SIZE;
@@ -57,8 +57,18 @@ function rebuild(){
   $('hover-title').textContent='';
   $('canvas').hidden=!works.length;$('fallback').hidden=!!works.length;$('fallback').textContent=say('先选入作品，点亮你的城市。','Choose works to light up your city.');
   if(works.length){
-    C.WORKS=works.map((w,i)=>{const b={...blueprints[i],zh:w.name,en:'',note:'',fx:{gamma:1,gain:1}};if(works.length<=3){b.row='B';b.x=(i-(works.length-1)/2)*3.3;}else if(works.length<=6){const cols=Math.ceil(works.length/2);b.row=i<cols?'A':'C';b.x=((i%cols)-(cols-1)/2)*3.6;}return b;});
-    try{player=createCityPlayer($('canvas'),i=>openWork(works[i].id),i=>{$('hover-title').textContent=i>=0?works[i].name:'';},{autoplay:!presented,state:saved,author:{...data.author,english:en},face:view.face,portraitFirst:portraitFirst(data.author),onWebsite:()=>$('website').click(),onFace:face=>{if(view.face!==face){view.face=face;text();state();}}});presented=true;works.forEach((w,i)=>{player.setWork(C.WORKS[i].id,placeholder(w));if(w.cover)player.setWork(C.WORKS[i].id,w.cover);});}catch{fallback();}
+    C.WORKS=works.map((w,i)=>{const b={...blueprints[i],zh:w.name,en:'',note:'',fx:{gamma:1,gain:1}};
+      if(works.length<=3){b.row='B';b.x=(i-(works.length-1)/2)*3.3;}
+      else if(works.length<=6){
+        const cols=Math.ceil(works.length/2),last=i>=cols;
+        b.row=last?'C':'A';
+        b.x=((i%cols)-((last?works.length-cols:cols)-1)/2)*3.6;
+      }else if(i>=5){
+        // Keep the 3 + 2 upper rows and center the remaining covers.
+        b.x=(i-5-(works.length-6)/2)*3;
+      }
+      return b;});
+    try{player=createCityPlayer($('canvas'),i=>openWork(works[i].id),i=>{$('hover-title').textContent=i>=0?works[i].name:'';},{autoplay:false,state:saved,author:{...data.author,english:en},face:view.face,portraitFirst:portraitFirst(data.author),onWebsite:()=>$('website').click(),onFace:face=>{if(view.face!==face){view.face=face;text();state();}}});works.forEach((w,i)=>{player.setWork(C.WORKS[i].id,placeholder(w));if(w.cover)player.setWork(C.WORKS[i].id,w.cover);});}catch{fallback();}
   }
   text();
 }
@@ -68,8 +78,7 @@ function initialize(payload){
   const reveal = !key && payload.open===true && payload.face==='front' && payload.revealWorkId;
   // A QR opens straight onto the settled works, without replaying the opening.
   const addition=!key&&payload.open===true&&payload.addedWorkId===payload.focusWorkId&&payload.addedWorkId;
-  if(addition)presented=true;
-  else if(!key&&payload.open===true){presented=true;$('details').open=true;}
+  if(!addition&&!key&&payload.open===true)$('details').open=true;
   en=payload.locale==='en';const nextKey=JSON.stringify({en,data:next}),oldPage=view.page,oldFace=view.face;data=next;view=cityView(payload,data.works,data.author);
   if(key!==nextKey||oldPage!==view.page||(!player&&data.works.length&&!failed)){key=nextKey;rebuild();}else{if(oldFace!==view.face)player?.showFace(view.face,false);text();}
   if(reveal && view.focusWorkId===reveal){
