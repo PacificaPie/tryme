@@ -18,6 +18,7 @@ import { renderCardUpdate, updatePreviewWork, editorWorks, switchDraft, changedS
 import { additionOrigin, additionBack, profileBack, renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
+import {mountPortrait} from './game-portrait.js';
 import {mountDevices} from './game-devices.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
@@ -1016,7 +1017,7 @@ function renderPublish(number,r){
   const describeShot=async()=>{const blob=await shootWork();if(!blob)return null;try{return await fitCoverFile(blob);}catch{return null;}};
   publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
     remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot});
-  const publishAi=mountPublishAi(form,{api,onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
+  const publishAi=mountPublishAi(form,{api,phoneOnly:()=>d.category==='game'&&d.devices==='mobile',onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
@@ -1052,8 +1053,11 @@ function renderPublish(number,r){
       // A work at an address is opened and shared by the creator (or pasted); the server's first screen is there on request.
       openCapture({mode:source.source==='url'?'site':mode,file:source.file,link:source.url});
     }});
+  const portrait=mountPortrait(slotRoot,api,()=>({category:d.category,devices:d.devices,name:d.name,desc:d.desc,
+    file:coverFile,preview:coverPreview,pending:publishPending,offer:aiCover?.offer,available:aiCover?.canDraw}));
+  form.portrait=portrait;
   let coverSlotShown=JSON.stringify(coverSlotState());
-  refreshCoverSlot=()=>{const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
+  refreshCoverSlot=()=>{portrait.refresh();const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // 交给 Agent (publish-agent.js). What the Agent uploaded is downloaded and claimed before anything here changes, then takes
   // the paths a chosen file, typed text and an uploaded cover take. Its words are the creator's own, so nothing suggests over them.
   const checkPending=()=>api('/api/agent/handoffs').then(({pending})=>{if($('#publish-form')!==form)return;agentPending=pending||null;refreshPublishState();},()=>{});
@@ -1115,7 +1119,7 @@ function renderPublish(number,r){
   // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
   returns.decorate(form,r,me);
-  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
   // The link the Agent was given (confirmUrl) opens this page with its handoff.
@@ -1162,6 +1166,8 @@ async function submitPublish(form){
   const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   if(coverFile){const error=coverFileError(coverFile);if(error){publishError=error;refreshPublishState();return;}body.set('cover',coverFile);}
+  if(form?.portrait?.busy){publishError=t('请等待手机封面生成，或取消生成。');refreshPublishState();return;}
+  if(form?.portrait?.file)body.set('portrait',form.portrait.file);
   for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);
   publishPending=true;refreshPublishState();
   try{

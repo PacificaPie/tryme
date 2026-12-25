@@ -4,7 +4,7 @@
 // (The description is filled from the work itself by publish-desc.js; the old "polish this" button is gone.)
 import { t, registerMessages } from './i18n.js';
 import { createCoverSuggestionController } from './publish-cover-ai.js';
-import { composeCover, GAME_TITLE_LAYOUT } from './cover-title.js';
+import { composeCover, GAME_TITLE_LAYOUT, PHONE_TITLE_LAYOUT } from './cover-title.js';
 import { workMaterial, materialIsEmpty } from './work-material.js';
 import {COVER_MAX_BYTES} from './cover-rules.js';
 export {COVER_MAX_BYTES};
@@ -66,7 +66,7 @@ export const nextCoverMode=previousBasis=>previousBasis==='description'?'screens
 // getLink: the work's address when it is a link, read by the server for a text-only draw. applyCover: takes the accepted File.
 // onCover: when given, the page shows the cover suggestion itself (the publish page's cover slot);
 // the helper block stays hidden and every change is reported as {offer,canDraw,busy,interactive,file,basis,status}.
-export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?.value||'',getFile=()=>null,getLink=()=>'',compose=composeCover,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null,onCover=null}){
+export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?.value||'',phoneOnly=()=>false,getFile=()=>null,getLink=()=>'',compose=composeCover,getCoverSource=async()=>null,applyCover=()=>{},isCurrent=()=>true,fitCover=fitCoverFile,getCoverContext=null,savedCovers={},persistCovers=()=>{},restoreCover=async()=>null,onCover=null}){
   const coverRoot=form.querySelector('#publish-ai-cover');
   if(!coverRoot)return {refresh(){},dispose(){}};
   let disposed=false;const alive=()=>!disposed&&isCurrent()&&form.isConnected,urls=new Set();
@@ -76,7 +76,7 @@ export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?
   // Separate cached candidates and invalidate in-flight results on a category switch.
   const context=()=>{
     const source=getCoverContext?.()||{key:manualKey,draftId:manualKey,active:true,choice:'manual'};
-    return source.key?{...source,key:JSON.stringify([source.key,getCategory()])}:source;
+    return source.key?{...source,key:JSON.stringify([source.key,getCategory(),...(phoneOnly()?['portrait']:[])])}:source;
   };
   const currentName=()=>form.elements.name.value.trim().slice(0,80);
   let last=null,background=null,backgroundName=null,backgroundCategory=null,titled=null,titledFor=null,titledURL='',composing=0,nameTimer=null;
@@ -106,7 +106,7 @@ export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?
         if(!text){if(!shotTried&&await takeShot())mode='screenshot';else throw Object.assign(Error('AI_CONTEXT_REQUIRED'),{code:'AI_CONTEXT_REQUIRED'});}
       }
       const body=new FormData();
-      body.set('name',name);body.set('desc',desc);body.set('category',category);
+      body.set('name',name);body.set('desc',desc);body.set('category',category);if(phoneOnly())body.set('aspect','portrait');
       if(mode==='screenshot')body.set('image',new File([source],'source',{type:source.type||'image/png'}));
       else{
         body.set('mode','text');
@@ -124,7 +124,7 @@ export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?
     onChange(state){last=state;retitle();render();},
   });
   // The picture shown is the background with the current name on it. A failed composition shows the background as it is.
-  const titleOf=(file,name,category)=>Promise.resolve().then(()=>compose(file,name,{fit:fitCover,layout:category==='game'?GAME_TITLE_LAYOUT:undefined})).catch(()=>fitCover(file));
+  const titleOf=(file,name,category)=>Promise.resolve().then(()=>compose(file,name,{fit:fitCover,layout:category==='game'?(phoneOnly()?PHONE_TITLE_LAYOUT:GAME_TITLE_LAYOUT):undefined})).catch(()=>fitCover(file));
   // titledFor: the background, category and name the shown picture was made from (a newer one may still be on its way).
   function show(file,made=null){
     if(titledURL){URL.revokeObjectURL(titledURL);urls.delete(titledURL);}

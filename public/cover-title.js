@@ -2,6 +2,7 @@
 // The layout leaves the lower-left to the title, and the cover prompts ask the model to keep that area quiet.
 export const TITLE_LAYOUT=Object.freeze({width:1280,height:800,left:72,bottom:64,maxWidth:1136,maxSize:88,minSize:56,step:4,lineHeight:1.18,shadeStart:0.55,shade:0.55});
 export const GAME_TITLE_LAYOUT=Object.freeze({...TITLE_LAYOUT,maxSize:112,maxWidth:960,shadeStart:.47,shade:.79,weight:900});
+export const PHONE_TITLE_LAYOUT=Object.freeze({...GAME_TITLE_LAYOUT,width:1152,height:1536,maxWidth:1008,maxSize:104,bottom:100});
 export const TITLE_FONT='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
 
 // measure(text,size) → width in pixels. Returns the font size and at most two lines; a cut second line ends in "…".

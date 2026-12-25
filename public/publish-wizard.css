@@ -246,6 +246,13 @@
  .device-choice [data-device] span{transition:opacity .16s}
 }
 .game-devices :focus-visible{outline:2px solid var(--text);outline-offset:3px}
+.game-portrait:not([hidden]){display:flex;align-items:center;gap:16px;margin-block:16px}
+.game-portrait img{width:96px;aspect-ratio:3/4;height:128px;object-fit:cover;border-radius:12px}
+.game-portrait small{display:block;margin:5px 0;color:var(--text-secondary)}
+.game-portrait button{padding:8px 0;color:inherit;text-decoration:underline;text-underline-offset:4px}
+
+
+.publish-cover-slot-body.phone-only .cover-slot.filled{width:min(100%,330px);aspect-ratio:3/4;margin-inline:auto}
 .adapt{max-width:480px;margin-top:14px;border-radius:13px;border:1px solid var(--line);background:var(--surface);color:var(--text);container-type:inline-size}
 .adapt[hidden]{display:none}
 .adapt .adapt-open{box-sizing:border-box;width:100%;min-height:52px;display:flex;align-items:center;gap:9px;text-align:left;color:inherit;background:none;border:0;padding:10px 15px;border-radius:12px;font-size:14px}

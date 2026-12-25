@@ -1171,3 +1171,27 @@ test('game cover: gameplay art fills both modes, websites and old clients keep t
   assert(coverPrompt(fields,'Keep the blue palette.').startsWith('Keep the blue palette.'));
   assert.equal(h.calls.length,2);
 });
+
+test('portrait uses the reference and a vertical game brief through the metered route',async t=>{
+ const h=harness(t),form=coverForm(png(3000),{name:'小跑',desc:'奔跑'});
+ form.set('category','game');form.set('aspect','portrait');
+ h.state.respond=()=>picture(jpeg(5000));
+ assert.equal((await h.cover({country:'US'},form)).status,200);
+ const body=h.calls[0].init.body;
+ assert.equal(body.get('size'),'1152x1536');
+ assert.match(body.get('prompt'),/Portrait, 3:4/);
+ assert.doesNotMatch(body.get('prompt'),/16:10/);
+ assert.match(body.get('prompt'),/Recompose the reference/);
+ assert.equal(body.getAll('image[]').length,1);
+});
+
+test('website portrait recomposes a site interface without game instructions',async t=>{
+ const h=harness(t),form=coverForm(png(3000),{name:'Gallery',desc:'Exhibition'});
+ form.set('category','website');form.set('aspect','portrait');
+ h.state.respond=()=>picture(jpeg(5000));
+ assert.equal((await h.cover({country:'US'},form)).status,200);
+ const body=h.calls[0].init.body;
+ assert.equal(body.get('size'),'1152x1536');
+ assert.match(body.get('prompt'),/3:4.*website/);
+ assert.doesNotMatch(body.get('prompt'),/gameplay|16:10/);
+});
