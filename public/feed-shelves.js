@@ -228,7 +228,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     const read=async(id,params)=>{
       let works;
       try{
-        const response=await api(base+new URLSearchParams({...params,type:'works',shelf:id}),{signal:controller.signal});
+        const response=await api(base+new URLSearchParams({...params,type:'works',shelf:id,device:'desktop'}),{signal:controller.signal});
         works=(response.items||response.works||[]).filter(work=>work.type!=='card');
         if(id==='featured'){data.title=response.title;data.bannerSort=response.sort;}
       }

@@ -149,6 +149,7 @@ export async function mountDiscovery(root, options) {
     slowTimer=setTimeout(()=>{if(alive()&&version===request&&pending){slow=true;draw();}},6500);
     const params=new URLSearchParams({...query,limit:String(PAGE_SIZE)});if(authorId)params.set('author',authorId);if(append)params.set('cursor',cursor);
     if(compact())params.delete('page');
+    if(shelves&&!query.q&&query.sort==='recommended')params.set('device',compact()?'mobile':'desktop');
     if(guest)params.delete('following');params.delete('view');
     try{
       const data=await api((guest?'/api/public/discover?':'/api/discover?')+params,{signal:controller.signal});if(!alive()||version!==request)return;

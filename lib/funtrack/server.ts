@@ -1,7 +1,7 @@
 import {workInbox,consumeInbox,inboxRef,cleanInbox} from './work-inbox.mjs';
 import {handleCardHistory,headSQL,historyToken} from './card-history.mjs';
 import {draftRef,handleCardDrafts} from './card-drafts.mjs';
-import {createHomepageService,selectShelf} from './homepage-service.mjs';
+import {createHomepageService,selectShelf,deviceCondition} from './homepage-service.mjs';
 import { purgeWork, drainPurge } from './archive-purge.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
@@ -134,8 +134,8 @@ function publicWorks(works:Row[]){
 }
 // Preview and both public/signed-in shelves use identical selection. Decorate
 // the unique works once even when a banner work also appears in its category.
-async function renderShelves(config:Row,areas:string[],at:string,user:User|null){
-  const lists=await Promise.all(areas.map(area=>selectShelf(db,WORK_QUERY,area,config[area],at)));
+async function renderShelves(config:Row,areas:string[],at:string,user:User|null,device:string|null=null){
+  const lists=await Promise.all(areas.map(area=>selectShelf(db,WORK_QUERY,area,config[area],at,device)));
   const unique=new Map<string,Row>();
   for(const list of lists)for(const row of list)if(row)unique.set(row.id,row);
   const works=await withWorkStats([...unique.values()].map(workJSON),user);
@@ -146,9 +146,11 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   if(mine&&!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');
   const params=new URLSearchParams(url.searchParams);if(mine)params.set('author',user!.id);
   if(!mine&&!traversal&&params.has('shelf'))return homepage.read(params,user);
+  const requestedDevice=params.get('device');params.delete('device');
   if(!user)for(const key of params.keys())if(!['q','source','category','sort','limit','cursor','page'].includes(key))fail(422,'INVALID_QUERY','公开发现页不支持此筛选。');
   const state=mine?mineWorkState(params.get('state')):'active';
-  const query=discoverQuery(params),cursor=decodeDiscoverCursor(params.get('cursor'),query),scope=!user?'public-feed':mine?'mine:'+user.id+':'+state:query.following?'following:'+user.id:'public',asOf=cursor?.asOf||traversal?.asOf||iso();
+  const query=discoverQuery(params),cursor=decodeDiscoverCursor(params.get('cursor'),query),device=!mine&&!query.q&&!query.author&&!query.following&&query.sort==='recommended'?requestedDevice:null,
+    scope=(!user?'public-feed':mine?'mine:'+user.id+':'+state:query.following?'following:'+user.id:'public')+(device?':'+device:''),asOf=cursor?.asOf||traversal?.asOf||iso();
   if(cursor&&(cursor.scope||'public')!==scope)fail(400,'INVALID_CURSOR','分页游标与当前列表不符，请重新加载');
   // Capture all high-water marks in one SQLite read snapshot. A write that
   // started before asOf but commits after this read cannot reshape page two.
@@ -161,6 +163,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   const conditions=['w.created_at<=?',...mine?(state==='all'?[]:[state==='archived'?'w.archived_at IS NOT NULL':'w.archived_at IS NULL']):[DISCOVERY_ELIGIBLE]],values:any[]=[asOf];
   if(snapshot){conditions.push('w.rowid<=?');values.push(snapshot.works);}
   if(query.source!=='all'){conditions.push('w.source=?');values.push(query.source);}
+  if(device!==null)conditions.push(deviceCondition(device));
   if(query.category){conditions.push('d.category=?');values.push(query.category);}
   if(query.author){conditions.push('w.author_id=?');values.push(query.author);}
   if(query.following){conditions.push('EXISTS(SELECT 1 FROM ft_creator_follows f WHERE f.follower_id=? AND f.creator_id=w.author_id AND f.created_at<=?)');values.push(user!.id,asOf);}
