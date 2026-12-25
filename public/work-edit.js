@@ -1,3 +1,4 @@
+import {mountDevices} from './game-devices.js';
 import { categoryField, mountEditDiscovery } from './publication-controls.js';
 import {COVER_UPLOAD_HINT,COVER_SIZE_ERROR} from './cover-rules.js';
 import {publishAiCoverMarkup,mountPublishAi} from './publish-ai.js';
@@ -45,7 +46,7 @@ async function context(view, work) {
     })();
   }
   await ctx.loading;
-  if (ctx.categoryEdit?.value === work.category) ctx.categoryEdit = null;
+  if (ctx.categoryEdit?.value === work.category && (ctx.categoryEdit.devices??work.devices)===work.devices) ctx.categoryEdit = null;
   ctx.h = h; ctx.work = work; ctx.archived = isArchived(work);
   if (!workEditChanged(ctx.draft) && !ctx.draft.attempted && !ctx.pending) { ctx.draft = newWorkEditDraft(work, uuid()); ctx.conflict = false; }
   if (ctx.draft.expectedRevision !== work.revision && !ctx.draft.attempted) ctx.conflict = true;
@@ -58,6 +59,7 @@ function refresh(view) {
   const d = ctx.draft, busy = ctx.pending || ctx.rebasing, changed = workEditChanged(d) || !!ctx.categoryEdit;
   query('.edit-display').inert = Boolean(busy);
   query('#work-category').disabled = busy;
+  if(view.devices)view.devices.box.disabled=busy;
   form.querySelectorAll('input,textarea,button').forEach(el => {
     if (!el.closest('#publish-ai-cover')) el.disabled = busy;
   });
@@ -88,7 +90,7 @@ async function rebase(view) {
     ctx.archived = false; ctx.work = work;
     if (ctx.categoryEdit) ctx.categoryEdit.revision = work.discovery.revision;
     wireDisplay(view);
-    query('#work-category').value = ctx.categoryEdit?.value || work.category; ctx.draft = rebaseWorkEditDraft(ctx.draft, work, uuid()); ctx.conflict = false; ctx.unauthorized = false; saveDraft(ctx);
+    query('#work-category').value = ctx.categoryEdit?.value || work.category; view.devices?.update(ctx.categoryEdit?.devices??work.devices); ctx.draft = rebaseWorkEditDraft(ctx.draft, work, uuid()); ctx.conflict = false; ctx.unauthorized = false; saveDraft(ctx);
     query('#work-edit-name').value = ctx.draft.name; query('#work-edit-desc').value = ctx.draft.desc;
     view.h.notify(t('已载入最新信息，请检查后保存。'));
   } catch (error) { ctx.error = errorText(error); ctx.unauthorized = error.status === 401; }
@@ -97,6 +99,7 @@ async function rebase(view) {
 async function submit(view) {
   const { ctx, h } = view, d = ctx.draft;
   if (ctx.pending || ctx.rebasing || ctx.archived || ctx.conflict || ctx.fileError || !workEditChanged(d) && !d.attempted && !ctx.categoryEdit) return;
+  if(ctx.categoryEdit?.value==='game'&&!ctx.categoryEdit.devices){ctx.error='请选择至少一种支持设备。';refresh(view);view.devices.box.querySelector('button').focus();return;}
   if (!d.name.trim() || !d.desc.trim()) { ctx.error = '作品名称和介绍不能为空。'; refresh(view); return; }
   if (d.replaceCover && coverFileError(ctx.cover)) { ctx.fileError = coverFileError(ctx.cover); refresh(view); return; }
   // The discovery and metadata endpoints have independent revision checks.
@@ -105,9 +108,9 @@ async function submit(view) {
     ctx.pending = true; ctx.error = ''; refresh(view);
     try {
       const {work} = await h.api('/api/works/' + encodeURIComponent(ctx.id) + '/discovery', {
-        method:'PATCH', body:{action:'categorize',category:ctx.categoryEdit.value,expectedRevision:ctx.categoryEdit.revision}
+        method:'PATCH', body:{action:'categorize',category:ctx.categoryEdit.value,devices:ctx.categoryEdit.devices||undefined,expectedRevision:ctx.categoryEdit.revision}
       });
-      ctx.work.category = work.category;
+      ctx.work.category = work.category;ctx.work.devices=work.devices;
       ctx.work.discovery = work.discovery;
       ctx.categoryEdit = null;
       ctx.categorySaved = true;
@@ -164,8 +167,10 @@ export async function renderWorkEdit(route, h) {
   if (!h.render(`<div class="page narrow work-edit-page"><a class="back" href="#${e(view.returnPath)}">${t(view.returnPath === '/studio/works' ? '← 我的作品' : '← 返回作品')}</a><div class="page-head"><h1>${t('编辑作品信息')}</h1></div><form id="work-edit-form" class="form"><div class="work-edit-pair"><div class="field"><label for="work-edit-name">${t('作品名称')}</label><input id="work-edit-name" name="name" maxlength="80" required value="${e(d.name)}"></div>${categoryField(work,ctx.categoryEdit?.value || work.category)}</div><div class="field"><label for="work-edit-desc">${t('一句介绍')}</label><textarea id="work-edit-desc" name="desc" maxlength="500" required>${e(d.desc)}</textarea></div><div class="field"><label for="work-edit-cover">${t('封面')}</label><div class="work-edit-cover"><div class="work-edit-cover-preview"><img id="work-edit-preview" alt="${t('封面预览')}" hidden><span id="work-edit-no-cover">${t('暂无封面')}</span></div><div class="work-edit-cover-controls"><label class="studio-file"><span>${t('选择封面')}</span><input id="work-edit-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('选择封面')}"></label><small>${t(COVER_UPLOAD_HINT)}</small><span id="work-edit-cover-name"></span><button class="button quiet small" id="work-edit-cover-reset" type="button" hidden>${t('沿用当前封面')}</button></div></div><p id="work-edit-cover-error" class="error" role="alert"></p>${publishAiCoverMarkup()}</div><div class="edit-display"></div><section id="work-edit-conflict" class="version-conflict" hidden><p>${t('作品信息已变化，你的修改已保留。')}</p><button id="work-edit-rebase" type="button" class="button small">${t('刷新后继续编辑')}</button></section><p id="work-edit-error" class="error" role="alert"></p><div class="form-footer"><button id="work-edit-submit" class="button primary" type="submit">${t('保存修改')}</button><span id="work-edit-status" class="tiny muted" role="status"></span></div></form></div>`)) return true;
   wireDisplay(view);
   const category=query('#work-category');
+  view.devices=mountDevices(category,ctx.categoryEdit?.devices??work.devices,()=>category.onchange());
   category.onchange=()=>{
-    ctx.categoryEdit=category.value===ctx.work.category?null:{value:category.value,revision:ctx.work.discovery.revision};
+    const devices=category.value==='game'?view.devices.value:'';
+    ctx.categoryEdit=category.value===ctx.work.category&&devices===(ctx.work.devices||'')?null:{value:category.value,devices,revision:ctx.work.discovery.revision};
     ctx.error=''; saveDraft(ctx); refresh(view); view.ai?.refresh();
   };
   if(match[2]==='discovery')requestAnimationFrame(()=>{if(visible(view))category.focus();});
