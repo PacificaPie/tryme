@@ -33,7 +33,7 @@ import { createVersionService } from './version-service.mjs';
 import { createWorkEditService } from './work-edit-service.mjs';
 import { createDuplicateService } from './duplicate-service.mjs';
 import { createArchiveService, requireActiveWork, archiveConstraint, mineWorkState } from './archive-service.mjs';
-import { createDiscoveryService,discoveryJSON,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
+import { createDiscoveryService,discoveryJSON,gameDevices,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
 import { createRecommendationService,hotSelection,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
 import { metadataId } from './work-metadata.mjs';
 import { createPublicSharingService } from './public-sharing.mjs';
@@ -84,7 +84,7 @@ const notificationAPI=createNotificationService({db,bodyJSON,json});
 const homepage=createHomepageService({db,bodyJSON,json,hash,renderShelves});
 const operations=createOperationsService({homepage,db,bodyJSON,json,hash,env:()=>env,bucket,putObject:storageBudget.put,readForm:readPublicationForm,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
-function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
+function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,...(w.devices?{devices:w.devices}:{}),category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
 async function getWork(id:unknown,withProfile=true):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');if(!withProfile)return w;const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
 // Whether an external-link work may be shown inside its page: the other site decides (external-embed.mjs).
 const embedCheck=createEmbedCheck();
@@ -290,12 +290,13 @@ async function publish(request:Request,user:User) {
   const name=requiredText(form.get('name'),'作品名',NAME_MAX),description=requiredText(form.get('desc'),'作品简介',DESC_MAX);
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
   const category=form.has('category')?workCategory(form.get('category')):'other';
+  const devices=gameDevices(category,form.get('devices'));
   const url=source==='url'?safeURL(form.get('url')):null;
   let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
   const inbox=form.has('inboxId')?inboxRef(form.get('inboxId'),Number(form.get('inboxRevision'))):null;
   const mediaChoices=publicationChoices(form);
   const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
-  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
+  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(devices?{devices}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
@@ -317,6 +318,7 @@ async function publish(request:Request,user:User) {
       sql('INSERT INTO ft_work_metadata(id,work_id,name,description,cover_key,cover_mime,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)',initialMetadataId,id,name,description,coverKey,coverMime,createdAt,user.id),
       duplicates.claim(user.id,source,fingerprint,id,versionId,createdAt),
       initialDiscovery(sql,id,createdAt,category),
+      ...(devices?[sql('UPDATE ft_works SET devices=? WHERE id=?',devices,id)]:[]),
       ...(uploaded.uploadId?await uploads.publicationStatements(uploaded.uploadId,user.id,versionId):[]),
       ...(previewId?[sql("INSERT INTO ft_video_preview_jobs(id,work_id,version_id,owner_id,content_hash,status,attempts,object_key,byte_size,duration_ms,created_at,updated_at) VALUES(?,?,?,?,?,'ready',1,?,?,?,?,?)",previewId,id,versionId,user.id,fingerprint,previewKey,prepared!.video.bytes.length,prepared!.video.duration_ms,createdAt,createdAt)]:[]),
     ]);

@@ -28,14 +28,14 @@ export function normalizePublishDraft(draft){
 // other source a selected file, so a source this page does not know can never
 // pass as "nothing to check". With 交给 Agent the first step waits for the Agent's upload,
 // which the page loads and leaves as a file upload.
-export function publishStepIssue(step,{via,source,file,ready,url,name,desc,category}){
+export function publishStepIssue(step,{via,source,file,ready,url,name,desc,category,devices}){
  if(step===0){
   if(via==='agent')return {field:'agent-panel',message:'等 Agent 传上来，或者改成自己上传。'};
   if(source==='github'){if(!ready)return {field:'github-url',message:'请先完成仓库导入。'};}
   else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
   else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
  }
- if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};}
+ if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};if(category==='game'&&devices!==undefined&&!['mobile','desktop','both'].includes(devices))return {field:'publish-devices',message:'请选择至少一种支持设备。'};}
  return null;
 }
 // The cover is chosen on the details step, which also publishes; the last label is the published result page.
@@ -62,7 +62,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
  move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),form.querySelector('#runtime-field'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
- move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category')]);
+ move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category'),form.querySelector('.game-devices')]);
  const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
  // The cover slot itself is mounted by the page into the body of this section; the upload input,

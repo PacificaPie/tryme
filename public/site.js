@@ -17,6 +17,7 @@ import { renderCardUpdate, updatePreviewWork, editorWorks, switchDraft, changedS
 import { additionOrigin, additionBack, profileBack, renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
+import {mountDevices} from './game-devices.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
 import { mountCoverSlot, captureMode, coverShowsWork } from './cover-slot.js';
@@ -844,6 +845,7 @@ function refreshPublishState(){
   const d=publishDraft,build=matchingBuild(),building=activeBuild(build),ready=githubReady(),isFile=githubFileLink(d.githubURL),availability=publishAvailability?.state||{status:'checking'},blocked=repositoryImportBlocked(availability,d.githubURL);
   for(const source of ['html','folder','github','url','runtime'])$('#'+source+'-field').hidden=d.source!==source;
   $$('input,textarea,select',form).forEach(input=>input.disabled=publishPending);
+  const devices=$('.game-devices',form);if(devices)devices.disabled=publishPending;
   $('#github-url').disabled=publishPending||d.source!=='github'||building;
   $('#publish-url').disabled=publishPending||d.source!=='url';
   const readButton=$('#github-read');readButton.disabled=publishPending||githubPending||building||!d.githubURL?.trim()||blocked;readButton.textContent=githubPending?t("正在导入…"):building?t("构建中…"):isFile?t("读取文件"):build?.status==='failed'||build?.status==='cancelled'?t("重新构建"):t("导入并构建");
@@ -946,6 +948,10 @@ function renderPublish(number,r){
   const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
+  const deviceField=mountDevices($('#publish-category',form),d.devices,value=>{
+    d.devices=value;d.key=uid();publishError='';savePublish();refreshPublishState();
+  });
+  deviceField.box.querySelector('button').id='publish-devices';
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);agentPanel?.refresh();if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
   form.addEventListener('input',event=>{
@@ -1015,7 +1021,7 @@ function renderPublish(number,r){
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
     getCoverSource:shootWork});
-  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,devices:publishDraft.devices||'',via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
   const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
@@ -1152,7 +1158,7 @@ async function submitPublish(form){
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
-  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
+  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   if(coverFile){const error=coverFileError(coverFile);if(error){publishError=error;refreshPublishState();return;}body.set('cover',coverFile);}
   for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);

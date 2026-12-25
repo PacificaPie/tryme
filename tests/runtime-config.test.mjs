@@ -70,7 +70,7 @@ test('deployment kill switch wins and unexpected storage errors or invalid store
 
 test('0031 migration preserves existing works and controls, begins with no overrides',async t=>{
   const f=fixture(t,{through:30}),work=f.seed(),before=f.readWork(work.id);f.migrate();
-  assert.deepEqual(f.readWork(work.id),before);assert.equal(f.count('ft_runtime_config'),0);assert.equal(f.count('ft_runtime_config_revisions'),0);
+  assert.equal(f.readWork(work.id).devices,null);before.devices=null;assert.deepEqual(f.readWork(work.id),before);assert.equal(f.count('ft_runtime_config'),0);assert.equal(f.count('ft_runtime_config_revisions'),0);
   assert.equal((await readRuntimeAI(()=>f.db)).length,20);
 });
 
