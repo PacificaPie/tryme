@@ -62,3 +62,12 @@ test('sparse results start at the left in normal-width columns, like the first c
   const one=shortestColumnLayout([260],1180);
   assert.equal(one.columns,4);assert.equal(one.columnWidth,277);assert.deepEqual(one.items.map(item=>item.x),[0]);
 });
+
+test('phone discovery keeps two columns in the available width, including 320px screens',async()=>{
+ const {phoneColumns}=await import('../public/feed-layout.js');
+ for(const width of [280,358,560,680]){
+  const options=phoneColumns(width);
+  assert.equal(options.columns,2);
+  assert.equal(options.columnWidth*2+options.gap,width);
+ }
+});

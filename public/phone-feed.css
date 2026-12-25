@@ -1,0 +1,42 @@
+.phone-feed-tabs{display:none}
+@media(max-width:720px){
+  html.feed-route .site-header{row-gap:6px;padding-block:6px 0;border-color:transparent}
+  html.feed-route .site-header .header-search{height:38px;padding-inline:14px;gap:8px}
+  html.feed-route .site-header #work-search{font-size:16px}
+  html.feed-route .site-header #work-search::placeholder{font-size:14px}
+  html.feed-route .page.discovery-page{padding-top:5px}
+  html.feed-route .account-menu>summary:focus-visible{outline:1px solid var(--focus);outline-offset:-2px}
+  html.feed-route .account-menu[open]>summary{background:none}
+  html.feed-route .account-options{width:min(208px,calc(100vw - 88px));padding:5px;border-radius:14px;background:var(--surface);top:calc(100% + 4px);box-shadow:0 8px 24px #0002}
+  html.feed-route .account-identity{padding:9px 10px 10px;gap:8px}
+  html.feed-route .account-identity .account-avatar{width:24px;height:24px}
+  html.feed-route .account-identity strong{font-size:13px}
+  html.feed-route .account-identity>div>span,html.feed-route .account-group-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+  html.feed-route .account-group,html.feed-route .account-session{padding:2px 0}
+  html.feed-route .account-options :is(a,button){min-height:44px;padding:6px 12px;font-size:14px}
+  html.feed-route .account-options :is(a,button):focus-visible{outline-width:1px}
+  html.feed-route .account-session a{color:var(--text-secondary);font-size:13px}
+  .discovery-page .phone-feed .feed-toolbar,.discovery-page .phone-feed .feed-back,
+  #main .phone-feed [data-feed-home],.phone-feed .feed-city{display:none}
+  .phone-feed .phone-feed-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(12px,6vw,32px);margin:0 0 8px}
+  .phone-feed-tabs button{position:relative;min-height:44px;padding:0 6px;font-size:14px;font-weight:450;color:var(--text-secondary);background:none;border:0}
+  .phone-feed-tabs button[aria-pressed=true]{color:var(--text);font-weight:600}
+  .phone-feed-tabs button:after{content:'';position:absolute;inset:auto 0 3px;margin:auto;width:18px;height:2px;border-radius:4px;background:currentColor;transform:scaleX(0)}
+  .phone-feed-tabs button[aria-pressed=true]:after{transform:scaleX(1)}
+  .phone-feed-tabs button:focus-visible{outline:none;color:var(--focus)}
+  .phone-feed-tabs button:focus-visible:after{width:calc(100% - 10px);transform:scaleX(1);background:var(--focus)}
+  @media(forced-colors:active){.phone-feed-tabs button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
+  .phone-feed .feed-grid .work-tile .cover{border-radius:12px}
+  .phone-feed .feed-grid .tile-meta{display:grid;grid-template-columns:20px minmax(0,1fr) auto;grid-template-areas:"title title title" "avatar author stats";gap:3px 5px;padding:8px 2px 0;align-items:center}
+  .phone-feed .feed-grid .tile-meta :is(.tile-head,.tile-copy){display:contents}
+  .phone-feed .feed-grid .tile-meta .tile-title{grid-area:title;line-height:1.4;font-size:14px;-webkit-line-clamp:2;overflow-wrap:anywhere}
+  .phone-feed .feed-grid .tile-meta .tile-avatar{grid-area:avatar}
+  .phone-feed .feed-grid .tile-meta .feed-author-avatar{width:20px;height:20px}
+  .phone-feed .feed-grid .tile-meta .creator-link{grid-area:author;min-width:0;align-items:center;min-height:34px}
+  .phone-feed .feed-grid .tile-meta .creator-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .phone-feed .feed-grid .tile-meta .work-actions{grid-area:stats}
+  .phone-feed .feed-grid .tile-meta .work-view-count{display:none}
+  .phone-feed .feed-grid .tile-meta .work-actions button{min-height:36px;min-width:36px}
+  .phone-feed .work-entry:active .cover{opacity:.84}
+  @media(prefers-reduced-motion:no-preference){.phone-feed-tabs button:after{transition:transform .18s ease-out}}
+}

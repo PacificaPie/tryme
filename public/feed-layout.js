@@ -31,6 +31,10 @@ export function shortestColumnLayout(heights, width, options = feedColumns(width
   });
   return { items, height: heights.length ? Math.max(...bottoms) - rowGap : 0, columns, columnWidth };
 }
+export function phoneColumns(width){
+  const gap=10;
+  return {columns:2,gap,rowGap:18,columnWidth:(width-gap)/2,offset:0};
+}
 export function mountFeedLayout(grid, { host = grid } = {}) {
   let stopped = false, frame = null, lastWidth = 0, measuring = false;
   const observed = new Set(), imageListeners = new Map(), measured = new WeakMap();
@@ -71,7 +75,7 @@ export function mountFeedLayout(grid, { host = grid } = {}) {
     const width = grid.clientWidth;
     if (!width) { measuring = false; return; }
     const before = grid.dataset.feedLayout === 'ready' ? anchor() : null;
-    const items = [...grid.children], options = feedColumns(width); lastWidth = width;
+    const items = [...grid.children], options = (host.classList?.contains?.('phone-feed') || (grid.closest?.('.creator-home-works') && globalThis.matchMedia?.('(max-width:720px)').matches)) ? phoneColumns(width) : feedColumns(width); lastWidth = width;
     grid.dataset.feedLayout = 'ready';
     for (const item of items) {
       setCover(item); item.style.width = `${options.columnWidth}px`;
