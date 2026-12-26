@@ -148,7 +148,14 @@ export async function mountDiscovery(root, options) {
     const version=++request,requestedAt=performance.now(),key=cacheKey();pending=true;slow=false;error='';draw();
     slowTimer=setTimeout(()=>{if(alive()&&version===request&&pending){slow=true;draw();}},6500);
     const params=new URLSearchParams({...query,limit:String(PAGE_SIZE)});if(authorId)params.set('author',authorId);if(append)params.set('cursor',cursor);
-    if(compact())params.delete('page');
+    if(compact()){
+      params.delete('page');
+      // Scope recommendations before pagination. Preserve the desktop route and global search.
+      if(!query.q){
+        params.set('category','game');
+        params.set('type','works');
+      }
+    }
     if(shelves&&!query.q&&query.sort==='recommended')params.set('device',compact()?'mobile':'desktop');
     if(guest)params.delete('following');params.delete('view');
     try{
@@ -177,28 +184,10 @@ export async function mountDiscovery(root, options) {
     if(shelves){
       // 看全部 shows ← 发现 and the tabs; the page title is for screen readers, since the selected tab says it.
       root.classList.toggle('phone-feed',compact());
-      root.querySelectorAll('[data-phone-feed]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.phoneFeed===query.category)));
       const home=isShelfView(query),title=root.querySelector('#feed-title');
       root.classList.toggle('feed-home',home);
       title.textContent=home?t(mixed?'发现内容':'发现作品'):query.category==='all'?t('全部作品'):t(WORK_CATEGORIES.find(category=>category.id===query.category).short);
     }
-  }
-  if(shelves&&root.prepend){
-    const tabs=document.createElement('div');
-    tabs.className='phone-feed-tabs';
-    tabs.setAttribute('role','group');
-    tabs.setAttribute('aria-label',t('作品类型'));
-    tabs.innerHTML=['all','game','website'].map(id=>{
-      const label=id==='all'?(getLocale()==='en'?'For you':'推荐'):t(WORK_CATEGORIES.find(item=>item.id===id).short);
-      return `<button type="button" data-phone-feed="${id}">${esc(label)}</button>`;
-    }).join('');
-    root.prepend?.(tabs);
-    tabs.onclick=event=>{
-      const id=event.target.closest('button')?.dataset.phoneFeed;
-      if(!id||id===query.category)return;
-      change({category:id,view:id==='all'?'':'all',type:'works'});
-      window.scrollTo({top:0});
-    };
   }
   updateTypeControls();
   shelfPanel?.update(compact()?{...query,view:'all'}:query);

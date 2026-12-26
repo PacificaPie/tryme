@@ -32,6 +32,12 @@ function installPhone(mountSaved) {
     document.body.insertAdjacentHTML('beforeend', `<button id="phone-find" aria-label="${label('搜索', 'Search')}">${icon('M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6')}</button>
 <nav id="dock"><a href="#/feed" aria-current="page">${home}${label('首页', 'Home')}</a><a href="#/following">${follow}${label('关注', 'Following')}</a><button aria-label="${label('新建', 'Create')}" class="phone-plus">${icon('M5 12h14M12 5v14')}</button><a href="#/notifications">${icon("M21 11a9 8 0 0 1-9 8H9l-5 2 1-5a9 8 0 1 1 16-5M8 11h.1M12 11h.1M16 11h.1")}${label("消息", "Inbox")}</a><button class="phone-me">${icon('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 8 0 0 1 16 0')}${label('我的', 'Me')}</button></nav>
 <dialog id="phone-sheet"><button class="phone-handle" aria-label="${label('关闭', 'Close')}"></button><section></section></dialog>`);
+    const feedTitle = document.createElement('div');
+    feedTitle.id = 'phone-feed-title';
+    feedTitle.setAttribute('role', 'heading');
+    feedTitle.setAttribute('aria-level', '1');
+    feedTitle.textContent = label('推荐', 'For you');
+    document.body.append(feedTitle);
     const sheet = $('#phone-sheet'), find = $('#phone-find');
     function show(sel) {
         const source = $(sel);
@@ -68,33 +74,15 @@ function installPhone(mountSaved) {
         search(false);
         sheet.close();
     } });
-    let start;
+    let handleStart;
     listen(document, 'pointerdown', e => {
-        start = e.isPrimary && e.button === 0 && e.target.closest('.phone-feed,.phone-handle') ? { x: e.clientX, y: e.clientY, sheet: sheet.open } : null;
+        handleStart = e.isPrimary && e.button === 0 && sheet.open && e.target.closest('.phone-handle') ? e.clientY : null;
     });
-    listen(document, 'pointercancel', () => start = null);
+    listen(document, 'pointercancel', () => handleStart = null);
     listen(document, 'pointerup', e => {
-        if (!start)
-            return;
-        const dx = e.clientX - start.x, dy = e.clientY - start.y, s = start;
-        start = null;
-        if (s.sheet) {
-            if (dy > 36)
-                sheet.close();
-            return;
-        }
-        if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.7)
-            return;
-        const list = [...document.querySelectorAll('[data-phone-feed]')], next = list[list.findIndex(b => b.ariaPressed === 'true') + (dx < 0 ? 1 : -1)];
-        if (!next)
-            return;
-        const block = ev => { if (ev.isTrusted) {
-            ev.stopImmediatePropagation();
-            ev.preventDefault();
-        } };
-        listen(document, 'click', block, true);
-        setTimeout(() => document.removeEventListener('click', block, true), 260);
-        next.click();
+        if (handleStart != null && e.clientY - handleStart > 36)
+            sheet.close();
+        handleStart = null;
     });
     function personalize() {
         const face = $('.account-trigger .account-avatar')?.cloneNode(true);
@@ -796,7 +784,7 @@ function installPhone(mountSaved) {
                 a.ariaLabel = a.dataset.originalLabel;
             el.remove();
         }
-        for (const el of [dock, find, sheet])
+        for (const el of [dock, find, sheet, feedTitle])
             el.remove();
         html.classList.remove('finding', 'mine-mobile', 'phone-publish');
         for (const key of ['phone', 'dockMode', 'primary', 'inner'])
