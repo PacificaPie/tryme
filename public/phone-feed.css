@@ -1,4 +1,3 @@
-.phone-feed-tabs{display:none}
 @media(max-width:720px){
   html.feed-route .site-header{row-gap:6px;padding-block:6px 0;border-color:transparent}
   html.feed-route .site-header .header-search{height:38px;padding-inline:14px;gap:8px}
@@ -18,14 +17,6 @@
   html.feed-route .account-session a{color:var(--text-secondary);font-size:13px}
   .discovery-page .phone-feed .feed-toolbar,.discovery-page .phone-feed .feed-back,
   #main .phone-feed [data-feed-home],.phone-feed .feed-city{display:none}
-  .phone-feed .phone-feed-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(12px,6vw,32px);margin:0 0 8px}
-  .phone-feed-tabs button{position:relative;min-height:44px;padding:0 6px;font-size:14px;font-weight:450;color:var(--text-secondary);background:none;border:0}
-  .phone-feed-tabs button[aria-pressed=true]{color:var(--text);font-weight:600}
-  .phone-feed-tabs button:after{content:'';position:absolute;inset:auto 0 3px;margin:auto;width:18px;height:2px;border-radius:4px;background:currentColor;transform:scaleX(0)}
-  .phone-feed-tabs button[aria-pressed=true]:after{transform:scaleX(1)}
-  .phone-feed-tabs button:focus-visible{outline:none;color:var(--focus)}
-  .phone-feed-tabs button:focus-visible:after{width:calc(100% - 10px);transform:scaleX(1);background:var(--focus)}
-  @media(forced-colors:active){.phone-feed-tabs button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
   .phone-feed .feed-grid .work-tile .cover{border-radius:12px}
   .phone-feed .feed-grid .tile-meta{display:grid;grid-template-columns:20px minmax(0,1fr) auto;grid-template-areas:"title title title" "avatar author stats";gap:3px 5px;padding:8px 2px 0;align-items:center}
   .phone-feed .feed-grid .tile-meta :is(.tile-head,.tile-copy){display:contents}
@@ -38,7 +29,6 @@
   .phone-feed .feed-grid .tile-meta .work-view-count{display:none}
   .phone-feed .feed-grid .tile-meta .work-actions button{min-height:36px;min-width:36px}
   .phone-feed .work-entry:active .cover{opacity:.84}
-  @media(prefers-reduced-motion:no-preference){.phone-feed-tabs button:after{transition:transform .18s ease-out}}
 }
 @media(max-width:720px){
   .phone-feed .feed-grid .work-tile .cover{aspect-ratio:3/4}

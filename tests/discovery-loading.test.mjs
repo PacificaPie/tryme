@@ -396,3 +396,24 @@ test('a page number is a round button as wide as every button is tall',async()=>
   assert.equal(Number(/min-width:(\d+)px/.exec(rule)[1]),tall,'The current page is a circle, not an oval');assert.equal(Number(/(?:^|;)height:(\d+)px/.exec(rule)[1]),tall);
   assert.match(rule,/border-radius:999px/);assert.doesNotMatch(css,/feed-page-step/,'No 上一页 / 下一页 left');
 });
+
+test('phone recommendations request mobile games on every page, without restricting global search',async t=>{
+  const f=fixture(t);
+  globalThis.matchMedia=()=>({matches:true});
+  t.after(()=>{delete globalThis.matchMedia;});
+  await f.mount({mixed:true,shelves:true});
+  const params=()=>new URL(f.calls.at(-1).url,'https://site.test').searchParams;
+  const check=()=>{
+    assert.equal(params().get('category'),'game');
+    assert.equal(params().get('device'),'mobile');
+    assert.equal(params().get('type'),'works');
+  };
+  check();
+  f.calls.at(-1).resolve({works:[{id:'one'}],total:2,nextCursor:'next'});await settle();
+  f.root.querySelector('#load-works').fire('click');
+  assert.equal(params().get('cursor'),'next');check();
+  f.search.value='studio';f.search.fire('input');f.tick(250);
+  assert.equal(params().get('category'),'all');
+  assert.equal(params().has('device'),false);
+  f.search.value='';f.search.fire('input');f.tick(250);check();
+});
