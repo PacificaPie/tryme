@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-26 | 为手机 Feed 增加 3:4 封面与原图回退 | [#182](https://github.com/PacificaPie/tryme/pull/182) |
+| 2026-12-26 | 按设备筛选游戏推荐，保留历史游戏的电脑曝光 | [#181](https://github.com/PacificaPie/tryme/pull/181) |
+| 2026-12-26 | 优化手机双列 Feed、个人主页、消息和沉浸试玩，隔离桌面布局 | [#180](https://github.com/PacificaPie/tryme/pull/180) |
+| 2026-12-26 | 发布游戏时选择支持的设备并提供适配提示 | [#179](https://github.com/PacificaPie/tryme/pull/179) |
+| 2026-12-24 | playing no longer needs an account | [a560ec6](https://github.com/PacificaPie/tryme/commit/a560ec61b219ed7e07a0c8328ffa55757f8f6181) |
 | 2026-12-23 | 修复首次访客开场偶发跳过和创作卡片重影 | [#171](https://github.com/PacificaPie/tryme/pull/171) |
 | 2026-12-23 | 接入阿里云 +86 短信注册、登录及原账号绑定，保留邮箱登录 | [#176](https://github.com/PacificaPie/tryme/pull/176) |
-| 2026-12-23 | 优化窄屏作品比较、统计范围说明与版本切换入口 | [#175](https://github.com/PacificaPie/tryme/pull/175) |
-| 2026-12-23 | 区分名片草稿和历史版本，优化手机端名片选择并将删除收进更多菜单 | [#174](https://github.com/PacificaPie/tryme/pull/174) |
-| 2026-12-23 | 修复单件作品互动误标全局已读及返回来源丢失，显示作品名 | [#173](https://github.com/PacificaPie/tryme/pull/173) |
-| 2026-12-23 | 修复作品数据返回错页，统一全站返回入口 | [#172](https://github.com/PacificaPie/tryme/pull/172) |
-| 2026-12-23 | 加入现有名片时在预览页调整作品，保留返回路径和作品版本 | [#169](https://github.com/PacificaPie/tryme/pull/169) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0040_sms_auth.sql](drizzle/0040_sms_auth.sql) |
+| 最新 D1 迁移文件 | [0043_game_portraits.sql](drizzle/0043_game_portraits.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
