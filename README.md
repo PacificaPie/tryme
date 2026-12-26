@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-26 | 轻点名片作品直接查看详情，优化移动端与桌面弹窗 | [#178](https://github.com/PacificaPie/tryme/pull/178) |
+| 2026-12-26 | 名片翻面直接展示作品，居中末排封面 | [#177](https://github.com/PacificaPie/tryme/pull/177) |
 | 2026-12-26 | 为手机 Feed 增加 3:4 封面与原图回退 | [#182](https://github.com/PacificaPie/tryme/pull/182) |
 | 2026-12-26 | 按设备筛选游戏推荐，保留历史游戏的电脑曝光 | [#181](https://github.com/PacificaPie/tryme/pull/181) |
 | 2026-12-26 | 优化手机双列 Feed、个人主页、消息和沉浸试玩，隔离桌面布局 | [#180](https://github.com/PacificaPie/tryme/pull/180) |
 | 2026-12-26 | 发布游戏时选择支持的设备并提供适配提示 | [#179](https://github.com/PacificaPie/tryme/pull/179) |
 | 2026-12-24 | playing no longer needs an account | [a560ec6](https://github.com/PacificaPie/tryme/commit/a560ec61b219ed7e07a0c8328ffa55757f8f6181) |
-| 2026-12-23 | 修复首次访客开场偶发跳过和创作卡片重影 | [#171](https://github.com/PacificaPie/tryme/pull/171) |
-| 2026-12-23 | 接入阿里云 +86 短信注册、登录及原账号绑定，保留邮箱登录 | [#176](https://github.com/PacificaPie/tryme/pull/176) |
 
 ## 仓库配置
 
