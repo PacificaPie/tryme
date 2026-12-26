@@ -29,7 +29,11 @@ export function authorHref(id, from='') {
 export function createWorkTiles({route=()=>({raw:'/feed'}),socialControls}={}) {
   function workHref(work, from=route().raw, cardId=''){return '#/work/'+encodeURIComponent(work.id)+'?from='+encodeURIComponent(from)+(cardId?'&card='+encodeURIComponent(cardId):'');}
   function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false,publishedActions=''}={}){
-    const href=workHref(work,from,cardId),src=safeCover(work.coverUrl);
+    const href=workHref(work,from,cardId);
+    let src=safeCover(work.coverUrl);
+    if(src&&feed&&['game','website'].includes(work.category)&&globalThis.matchMedia?.('(max-width:720px)').matches){
+      const url=new URL(src);url.searchParams.set('aspect','portrait');src=url.href;
+    }
     const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;
     const creatorMarkup=work.authorId?`<a class="creator-link" href="${authorHref(work.authorId,from)}">${author}</a>`:`<span class="creator-link">${author}</span>`;
     if(published){

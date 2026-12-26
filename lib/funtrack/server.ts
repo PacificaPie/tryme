@@ -193,6 +193,16 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
   const result={works:user?works:publicWorks(works),nextCursor,total:Number(results[1].results[0]?.n||0),sort:query.sort,asOf,...(query.page?{page:query.page}:{}),...(recommended?{rankingVersion:RECOMMENDATION_VERSION}:{})};
   return traversal?{...result,positions:page.map(position)}:json(result);
 }
+async function readCoverObject(request:Request,row:Row){
+  if(new URL(request.url).searchParams.get('aspect')==='portrait'){
+    const alt=await first('SELECT object_key,mime FROM ft_game_portraits WHERE source_key=?',row.cover_key);
+    if(alt){
+      const item=await bucket().get(alt.object_key);
+      if(item){row.cover_mime=alt.mime;return item;}
+    }
+  }
+  return bucket().get(row.cover_key);
+}
 async function publicFeedAPI(request:Request) {
   const route=publicFeedReadRoute(request);if(!route)return null;
   if(route.kind==='discover'){
@@ -204,7 +214,7 @@ async function publicFeedAPI(request:Request) {
   // Recheck visibility on every read, including old bookmarked cover URLs.
   const w=await first(WORK_QUERY+' WHERE w.id=? AND '+DISCOVERY_ELIGIBLE,route.workId);
   if(!w?.cover_key||!['image/png','image/jpeg','image/webp'].includes(w.cover_mime))throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');
-  const object=await bucket().get(w.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');
+  const object=await readCoverObject(request,w);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');
   return new Response(request.method==='HEAD'?null:object.body as unknown as BodyInit,{headers:{'Content-Type':w.cover_mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
 async function workLike(request:Request,user:User,workId:string) {
@@ -289,7 +299,7 @@ const handleVersionAPI=createVersionService({db,bucket,putObject:storageBudget.p
 
 async function publish(request:Request,user:User) {
   const key=eventId(request.headers.get('idempotency-key'));
-  const form=await readPublicationForm(request);
+  const form=await readPublicationForm(request,PUBLICATION_MAX_BYTES+4*1024*1024);
   const name=requiredText(form.get('name'),'作品名',NAME_MAX),description=requiredText(form.get('desc'),'作品简介',DESC_MAX);
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
   const category=form.has('category')?workCategory(form.get('category')):'other';
@@ -297,9 +307,14 @@ async function publish(request:Request,user:User) {
   const url=source==='url'?safeURL(form.get('url')):null;
   let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
   const inbox=form.has('inboxId')?inboxRef(form.get('inboxId'),Number(form.get('inboxRevision'))):null;
+  const portrait=form.get('portrait');
+  if(portrait!==null&&((category!=='website'&&devices!=='both')||!coverBytes||typeof portrait==='string'||!portrait.size||portrait.size>4*1024*1024))
+    throw new ApiError(422,'INVALID_PORTRAIT','请为网站或双端游戏同时提供主封面和有效的手机封面');
+  const portraitBytes=portrait instanceof File?new Uint8Array(await portrait.arrayBuffer()):null;
+  const portraitMime=portraitBytes&&portrait instanceof File?coverType(portraitBytes,portrait.type):null;
   const mediaChoices=publicationChoices(form);
   const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
-  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(devices?{devices}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(mediaChoices.draftId?{mediaChoices}:{})}));
+  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(devices?{devices}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(portraitBytes?{portrait:await hash(portraitBytes)}:{}),...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
@@ -313,11 +328,17 @@ async function publish(request:Request,user:User) {
   try {
     if(gameKey&&gameBytes){await storageBudget.put(user.id,gameKey,gameBytes,{httpMetadata:{contentType:'text/html'}});written.push(gameKey);}
     if(coverKey&&coverBytes){await storageBudget.put(user.id,coverKey,coverBytes,{httpMetadata:{contentType:coverMime!}});written.push(coverKey);}
+    const portraitKey='covers/'+versionId+'-portrait';
+    if(portraitBytes&&portraitMime){
+      await storageBudget.put(user.id,portraitKey,portraitBytes,{httpMetadata:{contentType:portraitMime}});
+      written.push(portraitKey);
+    }
     if(previewKey&&prepared?.video){await storageBudget.put(user.id,previewKey,prepared.video.bytes,{httpMetadata:{contentType:'video/mp4'}});written.push(previewKey);}
     await db().batch([
       ...(inbox?consumeInbox(sql,user.id,inbox):[]),
       sql('INSERT INTO ft_works (id,author_id,author_name,name,description,source,current_version_id,url,created_at,idempotency_key,request_hash,revision,updated_at,current_metadata_id,initial_metadata_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)',id,user.id,(await userProfile(user)).name,name,description,source,versionId,url,createdAt,key,requestHash,createdAt,initialMetadataId,initialMetadataId),
       sql('INSERT INTO ft_work_versions (id,work_id,version,game_key,cover_key,cover_mime,created_at,provenance_json,ordinal,content_hash,created_by) VALUES (?,?,?,?,?,?,?,?,1,?,?)',versionId,id,'v1',gameKey,coverKey,coverMime,createdAt,provenanceJSON,source==='html'?fingerprint:null,user.id),
+      ...(portraitBytes?[sql('INSERT INTO ft_game_portraits(work_id,source_key,object_key,mime) VALUES(?,?,?,?)',id,coverKey,portraitKey,portraitMime)]:[]),
       sql('INSERT INTO ft_work_metadata(id,work_id,name,description,cover_key,cover_mime,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)',initialMetadataId,id,name,description,coverKey,coverMime,createdAt,user.id),
       duplicates.claim(user.id,source,fingerprint,id,versionId,createdAt),
       initialDiscovery(sql,id,createdAt,category),
@@ -845,7 +866,7 @@ export async function publicProfileResponse(request:Request,code:string) {
   try{return await publicSharing.profile(request,code);}catch(e){return errorResponse(e);}
 }
 export async function mediaResponse(request:Request,id:string) {
-  try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await bucket().get(v.cover_key);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
+  try{authenticate(request.headers);const v=await first('SELECT cover_key,cover_mime FROM ft_work_versions WHERE id=? UNION ALL SELECT cover_key,cover_mime FROM ft_work_metadata WHERE id=? LIMIT 1',id,id);if(!v?.cover_key)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');const object=await readCoverObject(request,v);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面文件不存在');return new Response(object.body as unknown as BodyInit,{headers:{'Content-Type':v.cover_mime,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }
 export async function gameResponse(request:Request,id:string) {
   try{
