@@ -32,12 +32,15 @@ export function updateDiscoveryWork(id,patch){for(const visit of visits.values()
 export async function mountDiscovery(root, options) {
   const { api, esc, workTile, workHero, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false, dots = mountFeedDots } = options;
   const guest=!userId;
+  const screen=shelves&&globalThis.matchMedia?.('(max-width: 720px)');
+  const compact=()=>Boolean(screen?.matches);
+  const desktopHome=()=>shelves&&!compact()&&isShelfView(query);
   // The Feed has no order menu: its pages follow 推荐, so an old link's order or 只看关注 is not kept.
   const fixed=shelves?{sort:'recommended',following:'0'}:{};
   // 看全部 is one category at a time; a link to 看全部 without one opens 游戏, the first tab.
   if(shelves&&initial.view==='all'&&!FEED_CATEGORY_ORDER.includes(initial.category))fixed.category=FEED_CATEGORY_ORDER[0];
   let query={q:initial.q||'',source:'all',category:FEED_CATEGORY_ORDER.includes(initial.category)?initial.category:'all',sort:['recommended','newest','likes','comments'].includes(initial.sort)?initial.sort:authorId?'newest':'recommended',following:!authorId&&initial.following==='1'?'1':'0',...shelves&&initial.view==='all'?{view:'all',...pageParam(initial.page)?{page:pageParam(initial.page)}:{}}:{},...fixed};
-  const paged=()=>shelves&&query.view==='all',currentPage=()=>Number(query.page||1),offset=()=>paged()?(currentPage()-1)*PAGE_SIZE:0;
+  const paged=()=>shelves&&!compact()&&query.view==='all',currentPage=()=>Number(query.page||1),offset=()=>paged()?(currentPage()-1)*PAGE_SIZE:0;
   // When card discovery is enabled, the Feed has works and creator-card views; phase one keeps only works.
   // The former mixed "全部内容" view is no longer offered; a link that still asks for it opens works.
   if(mixed&&!authorId)query.type=FEED_CARDS_ENABLED&&initial.type==='cards'&&query.category==='all'&&!['likes','comments'].includes(query.sort)?'cards':'works';
@@ -45,7 +48,7 @@ export async function mountDiscovery(root, options) {
   let grid=null,layout=null,impressions=null,tileState=new Map(),restored=false,pagerHTML='';
   let mediaPages=[];
   const alive=()=>!disposed&&root.isConnected;
-  const cacheKey=()=>JSON.stringify([FEED_CARDS_ENABLED,userId,authorId,query]);
+  const cacheKey=()=>JSON.stringify([FEED_CARDS_ENABLED,userId,authorId,compact(),query]);
   const mediaRefresh=createFeedMediaRefresh({api,getWorks:()=>works,onMedia:fresh=>{
     if(!alive()||pending)return;
     const byId=new Map(fresh.map(work=>[work.id,work]));let changed=false;
@@ -78,7 +81,7 @@ export async function mountDiscovery(root, options) {
   if(shelves)try{stopDots=dots(root)||stopDots;}catch{/* decoration only */}
   // The front page has no categories or order; 看全部 opens the page that has them.
   const browse=next=>{change({category:'all',source:'all',view:'all',...mixed?{type:'works'}:{},...next});window.scrollTo?.({top:0});};
-  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>browse({category:id}),onReady:(ready,{pending:waiting=false}={})=>{root.classList.toggle('feed-home-ready',ready);root.classList.toggle('feed-home-pending',waiting);if(!ready&&!waiting&&isShelfView(query)&&!loaded&&!pending)void load(false,true);}}):null;
+  const shelfPanel=shelves?mountFeedShelves(root.querySelector('.feed-shelves'),{api,guest,userId,workTile,workHero,syncSocial,esc,onCategory:id=>browse({category:id}),onReady:(ready,{pending:waiting=false}={})=>{root.classList.toggle('feed-home-ready',ready);root.classList.toggle('feed-home-pending',waiting);if(!ready&&!waiting&&desktopHome()&&!loaded&&!pending)void load(false,true);}}):null;
   function resetLayout(){impressions?.dispose();impressions=null;layout?.dispose();layout=null;grid=null;tileState.clear();}
   function createTile(work,index){
     const template=document.createElement('template');template.innerHTML=(work.type==='card'?feedCardTile(work,{esc}):workTile(work,{social:!guest,feed:true})).trim();
@@ -138,13 +141,14 @@ export async function mountDiscovery(root, options) {
     return pageNumbers(current,count).map(page=>page==='…'?'<span class="feed-page-gap" aria-hidden="true">…</span>':`<button type="button" data-page="${page}"${page===current?' aria-current="page"':''} aria-label="${esc(t('第 {page} 页',{page}))}">${page}</button>`).join('');
   }
   async function load(append=false,fallback=false){
-    if(shelves&&isShelfView(query)&&!fallback)return;
+    if(desktopHome()&&!fallback)return;
     if(append&&(pending||!cursor))return;
     if(!append){mediaRefresh.reset();mediaPages=[];}
     controller?.abort();controller=new AbortController();clearTimeout(slowTimer);
     const version=++request,requestedAt=performance.now(),key=cacheKey();pending=true;slow=false;error='';draw();
     slowTimer=setTimeout(()=>{if(alive()&&version===request&&pending){slow=true;draw();}},6500);
     const params=new URLSearchParams({...query,limit:String(PAGE_SIZE)});if(authorId)params.set('author',authorId);if(append)params.set('cursor',cursor);
+    if(compact())params.delete('page');
     if(guest)params.delete('following');params.delete('view');
     try{
       const data=await api((guest?'/api/public/discover?':'/api/discover?')+params,{signal:controller.signal});if(!alive()||version!==request)return;
@@ -171,23 +175,52 @@ export async function mountDiscovery(root, options) {
     root.querySelectorAll('[data-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.sort===query.sort)));
     if(shelves){
       // 看全部 shows ← 发现 and the tabs; the page title is for screen readers, since the selected tab says it.
+      root.classList.toggle('phone-feed',compact());
+      root.querySelectorAll('[data-phone-feed]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.phoneFeed===query.category)));
       const home=isShelfView(query),title=root.querySelector('#feed-title');
       root.classList.toggle('feed-home',home);
       title.textContent=home?t(mixed?'发现内容':'发现作品'):query.category==='all'?t('全部作品'):t(WORK_CATEGORIES.find(category=>category.id===query.category).short);
     }
   }
+  if(shelves&&root.prepend){
+    const tabs=document.createElement('div');
+    tabs.className='phone-feed-tabs';
+    tabs.setAttribute('role','group');
+    tabs.setAttribute('aria-label',t('作品类型'));
+    tabs.innerHTML=['all','game','website'].map(id=>{
+      const label=id==='all'?(getLocale()==='en'?'For you':'推荐'):t(WORK_CATEGORIES.find(item=>item.id===id).short);
+      return `<button type="button" data-phone-feed="${id}">${esc(label)}</button>`;
+    }).join('');
+    root.prepend?.(tabs);
+    tabs.onclick=event=>{
+      const id=event.target.closest('button')?.dataset.phoneFeed;
+      if(!id||id===query.category)return;
+      change({category:id,view:id==='all'?'':'all',type:'works'});
+      window.scrollTo({top:0});
+    };
+  }
   updateTypeControls();
-  shelfPanel?.update(query);
+  shelfPanel?.update(compact()?{...query,view:'all'}:query);
   if(mixed&&!FEED_CARDS_ENABLED&&initial.type&&initial.type!=='works')onQuery?.(query);
   function change(next){
     clearTimeout(timer);restored=false;query={...query,...(search?{q:search.value}:{}),...next};query.q=query.q.trim();if(query.view!=='all')delete query.view;
     // Any other change starts again at page 1.
     if(!('page' in next)||!query.page||!paged())delete query.page;
     onQuery(query);request++;controller?.abort();clearTimeout(slowTimer);loaded=false;works=[];cursor=null;total=0;pending=false;
-    root.querySelectorAll('[data-filter]').forEach(button=>{const selected=button.dataset.filter===query.category;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});updateTypeControls();shelfPanel?.update(query);load();
+    root.querySelectorAll('[data-filter]').forEach(button=>{const selected=button.dataset.filter===query.category;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});updateTypeControls();shelfPanel?.update(compact()?{...query,view:'all'}:query);load();
   }
   // The search box lives in the site header and outlives this panel, so its listeners go with dispose().
   const listeners=new AbortController(),{signal}=listeners;
+  screen?.addEventListener?.('change',()=>{
+    resetLayout();
+    // Desktop shelves may skip the results request. Never retain tiles from the other viewport.
+    results.replaceChildren();
+    change({});
+  },{signal});
+  const endObserver=screen&&typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    if(compact()&&alive()&&!error&&entries.some(e=>e.isIntersecting))void load(true);
+  },{rootMargin:'300px'}):null;
+  endObserver?.observe(more);
   if(search)search.value=query.q;
   const schedule=()=>{if(composing)return;clearTimeout(timer);timer=setTimeout(()=>{if(alive())change({q:search.value});},250);};
   search?.addEventListener('input',schedule,{signal});search?.addEventListener('compositionstart',()=>composing=true,{signal});search?.addEventListener('compositionend',()=>{composing=false;schedule();},{signal});
@@ -229,5 +262,5 @@ export async function mountDiscovery(root, options) {
   if(cached){restored=true;works=[...cached.works];cursor=cached.cursor;total=cached.total;mediaPages=[...(cached.mediaPages||[])];loaded=true;if(authorId&&!authorCard&&!worksOnly&&works[0]){root.querySelector('#author-name').textContent=works[0].authorName;root.querySelector('.large-avatar').textContent=[...(works[0].authorName||t('创作者'))][0];}draw();for(const page of mediaPages)mediaRefresh.watch(page.url,works.filter(work=>page.ids.includes(work.id)));requestAnimationFrame(()=>{if(alive())restoreScroll();});}
   // Return disposal immediately, including while the first request is pending.
   else void load();
-  return {dispose(){if(disposed)return;disposed=true;listeners.abort();stopDots();shelfPanel?.dispose();request++;controller?.abort();mediaRefresh.dispose();document.removeEventListener?.('visibilitychange',resumeMedia);clearTimeout(timer);clearTimeout(slowTimer);resetLayout();}};
+  return {dispose(){if(disposed)return;disposed=true;listeners.abort();endObserver?.disconnect();stopDots();shelfPanel?.dispose();request++;controller?.abort();mediaRefresh.dispose();document.removeEventListener?.('visibilitychange',resumeMedia);clearTimeout(timer);clearTimeout(slowTimer);resetLayout();}};
 }

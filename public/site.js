@@ -1,3 +1,4 @@
+import {mountPhone} from './phone-ui.js';
 import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
 import {workText,originalWorkMarkup} from './work-localization.js';
@@ -710,7 +711,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
-      <div id="play-area" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
+      <div id="play-area" data-devices="${esc(work.devices||'')}" class="work-media" data-built-project="${Boolean(work.build)}" data-work-category="${esc(work.category||'other')}"><div class="detail-cover">${workImage(work)}</div></div>
       <aside class="work-summary">
         ${pinned?`<p class="work-pinned">${esc(pinned)}</p>`:''}
         <h1>${workText('name',work.name,esc)}</h1>
@@ -1661,6 +1662,11 @@ window.addEventListener('funtrack:localechange',()=>{
   $('#share-link-dialog')?.remove();renderRoute({localeOnly:true});
 });
 for(const draft of Object.values(feedbackDrafts))draft.pending=false;
-renderChrome();renderRoute();
+renderChrome();
+mountPhone({
+  mountSaved:root=>mountFavorites(root,{api,workTile,syncSocial,userId:me.id}),
+  refreshReadOnly:()=>renderRoute({localeOnly:true})
+});
+renderRoute();
 
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=$('.creation-menu[open]');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}}});
