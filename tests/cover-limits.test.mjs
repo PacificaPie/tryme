@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {COVER_MAX_BYTES,PUBLICATION_MAX_BYTES,HTML_MAX_BYTES} from '../lib/funtrack/limits.mjs';
 import {COVER_MAX_BYTES as CLIENT_MAX,coverFileError} from '../public/cover-rules.js';
 import {COVER_MAX_BYTES as AI_MAX,fitCoverFile} from '../public/publish-ai.js';
-import {AVATAR_MAX_BYTES} from '../lib/funtrack/avatar-rules.mjs';
+import {AVATAR_MAX_BYTES,PORTRAIT_MAX_BYTES} from '../lib/funtrack/avatar-rules.mjs';
 import {fixture,html,handleAPI} from './helpers/router-fixture.mjs';
 const image=size=>{const bytes=new Uint8Array(size);bytes.set([137,80,78,71,13,10,26,10]);return new File([bytes],'cover.png',{type:'image/png'});};
 test('4 MiB is inclusive across browser and AI output; avatar limit stays independent',async()=>{
- assert.equal(COVER_MAX_BYTES,4194304);assert.equal(CLIENT_MAX,COVER_MAX_BYTES);assert.equal(AI_MAX,COVER_MAX_BYTES);assert.equal(AVATAR_MAX_BYTES,2097152);
+ assert.equal(COVER_MAX_BYTES,4194304);assert.equal(CLIENT_MAX,COVER_MAX_BYTES);assert.equal(AI_MAX,COVER_MAX_BYTES);assert.equal(AVATAR_MAX_BYTES,4194304);assert.equal(PORTRAIT_MAX_BYTES,2097152);
  for(const size of [2*1024*1024+1,COVER_MAX_BYTES-1,COVER_MAX_BYTES]){const file=image(size);assert.equal(coverFileError(file),'');assert.equal(await fitCoverFile(file,{decode(){assert.fail('already fits');}}),file);}
  assert.match(coverFileError(image(COVER_MAX_BYTES+1)),/4 MiB/);assert(PUBLICATION_MAX_BYTES>HTML_MAX_BYTES+COVER_MAX_BYTES);
 });

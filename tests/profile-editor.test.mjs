@@ -35,6 +35,7 @@ test('crop coordinates stay square and in bounds for landscape, portrait and zoo
 });
 
 test('avatar input rejects unsupported and oversized images before decoding', () => {
+  assert.equal(AVATAR_MAX_BYTES,4*1024*1024);
   for(const type of ['image/png','image/jpeg','image/webp'])assert.equal(avatarFileError({type,size:AVATAR_MAX_BYTES}),'');
   for(const file of [{type:'image/svg+xml',size:100},{type:'image/gif',size:100},{type:'image/png',size:0},{type:'image/png',size:AVATAR_MAX_BYTES+1}])assert(avatarFileError(file));
 });
