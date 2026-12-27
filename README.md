@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-27 | 修复已加入名片的作品提示提前出现的问题 | [#184](https://github.com/PacificaPie/tryme/pull/184) |
 | 2026-12-27 | 手机首页只保留「推荐」，展示支持手机的游戏 | [#183](https://github.com/PacificaPie/tryme/pull/183) |
 | 2026-12-26 | 轻点名片作品直接查看详情，优化移动端与桌面弹窗 | [#178](https://github.com/PacificaPie/tryme/pull/178) |
 | 2026-12-26 | 名片翻面直接展示作品，居中末排封面 | [#177](https://github.com/PacificaPie/tryme/pull/177) |
 | 2026-12-26 | 为手机 Feed 增加 3:4 封面与原图回退 | [#182](https://github.com/PacificaPie/tryme/pull/182) |
 | 2026-12-26 | 按设备筛选游戏推荐，保留历史游戏的电脑曝光 | [#181](https://github.com/PacificaPie/tryme/pull/181) |
 | 2026-12-26 | 优化手机双列 Feed、个人主页、消息和沉浸试玩，隔离桌面布局 | [#180](https://github.com/PacificaPie/tryme/pull/180) |
-| 2026-12-26 | 发布游戏时选择支持的设备并提供适配提示 | [#179](https://github.com/PacificaPie/tryme/pull/179) |
 
 ## 仓库配置
 
