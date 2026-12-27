@@ -13,13 +13,15 @@ function pngBlob(dataURL){
   return new Blob([out],{type:'image/png'});
 }
 
-export async function shootInFrame(file,{doc=document,win=window,settleMs=2000,timeoutMs=8000,uuid=()=>crypto.randomUUID()}={}){
+export async function shootInFrame(file,{phone=false,doc=document,win=window,settleMs=2000,timeoutMs=8000,uuid=()=>crypto.randomUUID()}={}){
   let text;try{text=await file.text();}catch{return null;}
-  let docURL;try{docURL=win.URL.createObjectURL(new Blob([captureDocument(text,win.location.origin)],{type:'text/html'}));}catch{return null;}
+  const size=phone?{width:390,height:520}:CAPTURE_SIZE;
+  let docURL;try{docURL=win.URL.createObjectURL(new Blob([captureDocument(text,win.location.origin,size)],{type:'text/html'}));}catch{return null;}
   const id=uuid(),frame=doc.createElement('iframe');
   frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');frame.setAttribute('referrerpolicy','no-referrer');
   frame.setAttribute('aria-hidden','true');frame.setAttribute('tabindex','-1');frame.setAttribute('inert','');
   frame.style.cssText=HIDDEN_STYLE;
+  if(phone){frame.style.width='390px';frame.style.height='520px';}
   return new Promise(resolve=>{
     let settle=null,done=false;
     const finish=value=>{
@@ -30,7 +32,7 @@ export async function shootInFrame(file,{doc=document,win=window,settleMs=2000,t
     function onMessage(event){
       if(event.source!==frame.contentWindow)return;
       const d=event.data;if(!d||typeof d!=='object'||d.type!=='tryme-capture-result'||d.id!==id)return;
-      const url=shotDataURL(acceptResult(event,frame.contentWindow,id));
+      const url=shotDataURL(acceptResult(event,frame.contentWindow,id),size);
       let blob=null;if(url)try{blob=pngBlob(url);}catch{blob=null;}
       finish(blob);
     }

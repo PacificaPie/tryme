@@ -1095,7 +1095,8 @@ function renderPublish(number,r){
   // AI suggestions have their own durable attempt marker; screenshots are reference material, not consent.
   // On this page a cover is drawn only when asked, and the drawing is shown in the cover slot.
   let aiCover=null,refreshCoverSlot=()=>{};
-  const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId]);};
+  let target;
+  const sourceKey=()=>{const s=publishSource();return JSON.stringify([s.source,s.url,s.buildId,captureMode(s)==='frame'&&target?.phone()]);};
   const fetchImage=url=>fetch(url,{credentials:'same-origin',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('MEDIA_MISSING');return r.blob();});
   // The screenshot of the work used by the AI cover and, for a work that says too little to be read, by the one-line
   // description: taken out of sight when one of them uses it, kept for this work only, never shown.
@@ -1107,7 +1108,7 @@ function renderPublish(number,r){
     if(workShot.file===publishFile&&workShot.key===key&&(workShot.blob||mode==='server'))return workShot.blob;
     // The description and the AI cover may both ask while a shot is being taken: they share it.
     if(shooting&&shooting.file===file&&shooting.key===key)return shooting.promise;
-    const promise=mode==='frame'?shootInFrame(source.file):mode==='server'?shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):Promise.resolve(null);
+    const promise=mode==='frame'?shootInFrame(source.file,{phone:target?.phone()}):mode==='server'?shootOnServer({api,draft:()=>publishUploadDraft?.state,fetchImage}):Promise.resolve(null);
     shooting={file,key,promise};const blob=await promise.finally(()=>{if(shooting?.promise===promise)shooting=null;});
     if(publishFile!==file||sourceKey()!==key)return null;
     if(blob||mode==='server')workShot={file,key,blob};
@@ -1117,7 +1118,6 @@ function renderPublish(number,r){
   const describeShot=async()=>{const blob=await shootWork();if(!blob)return null;try{return await fitCoverFile(blob);}catch{return null;}};
   publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
     remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot});
-  let target;
   const publishAi=mountPublishAi(form,{api,phoneOnly:()=>target?.phone(),onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:(target?.phone()?phoneFile:coverFile)?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
@@ -1128,7 +1128,7 @@ function renderPublish(number,r){
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
   target=mountTargets(slotRoot,d,()=>{publishAi.refresh();refreshCoverSlot();});
-  const coverSlotState=()=>({game:d.category==='game',cover:(target.phone()?phonePreview:coverPreview)||null,origin:target.phone()?d.phoneOrigin||'upload':coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
+  const coverSlotState=()=>({phone:target.phone(),game:d.category==='game',cover:(target.phone()?phonePreview:coverPreview)||null,origin:target.phone()?d.phoneOrigin||'upload':coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
   // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
   // 「用这张」 while a drawing waits.
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
