@@ -351,6 +351,11 @@ async function activateDrafts(user){
   syncCardPreview(user);galleryViews.clear();Object.entries(stored('views',{})).forEach(([key,value])=>galleryViews.set(key,value));
   [publishFile,coverFile,phoneFile]=await Promise.all([fileStore('get','game'),fileStore('get','cover'),fileStore('get','phone-cover')]);
   if(canMigrate){if(!publishFile){publishFile=await fileStore('get','game',null,true);if(publishFile)await fileStore('put','game',publishFile);}if(!coverFile){coverFile=await fileStore('get','cover',null,true);if(coverFile)await fileStore('put','cover',coverFile);}}
+  if(publishDraft.category==='game'&&publishDraft.devices==='mobile'&&coverFile&&!phoneFile&&!publishDraft.splitCovers){
+    phoneFile=coverFile;coverFile=null;publishDraft.phoneOrigin=publishDraft.coverOrigin;
+    await fileStore('put','phone-cover',phoneFile);await fileStore('delete','cover');
+  }
+  if(publishDraft.category==='game')publishDraft.splitCovers=true;
   refreshCoverPreview();savePublish();saveCardDraft();saveFeedback();write(storage.preview,preview);write(storage.views,Object.fromEntries(galleryViews));if(!legacyOwner)write('funtrack.real.owner',user.id);write('funtrack.real.migrated:'+user.id,true);
 }
 async function loadMe(){try{const data=await api('/api/me');me=data.user;onboardingState=data.onboarding||null;guestVisits.signedIn(Boolean(me));}catch(e){if(e.status!==401)throw e;me=null;guestVisits.signedIn(false);}finally{identity();}authChecked=true;if(me){
@@ -817,13 +822,17 @@ async function renderWork(r,number,countView=true,autoPlay=true){
 }
 
 function publicationHelpers(number){return {api,esc,owner:me.id,notify,isCurrent:()=>number===routeNumber,render:html=>applyHTML(html,number),onChanged:()=>clearDiscovery(),reload:()=>renderRoute()};}
-async function replaceUpload(next,game=null,cover=null){
+async function replaceUpload(next,game=null,cover=null,portrait=null){
   const old=publishDraft;
   stopBuildPolling();githubJob++;
   publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...next});
-  publishFile=game;phoneFile=null;coverFile=cover;publishError='';publishFailure=null;
+  publishFile=game;phoneFile=portrait;coverFile=cover;
+  // Old phone-only drafts stored their one image as the main cover.
+  if(next?.category==='game'&&next.devices==='mobile'&&!portrait){
+    phoneFile=cover;coverFile=null;publishDraft.phoneOrigin=next.coverOrigin;
+  }publishError='';publishFailure=null;
   refreshCoverPreview();savePublish();
-  await Promise.all([fileStore('delete','phone-cover'),fileStore(game?'put':'delete','game',game),fileStore(cover?'put':'delete','cover',cover),
+  await Promise.all([fileStore(phoneFile?'put':'delete','phone-cover',phoneFile),fileStore(game?'put':'delete','game',game),fileStore(coverFile?'put':'delete','cover',coverFile),
     ...Object.keys(old.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);
 }
 async function renderMyWorks(r,number){
@@ -831,7 +840,7 @@ async function renderMyWorks(r,number){
     const owner=draftOwner;
     return showWorkInbox({api,download:agentDownload,esc,go,notify,date,replace:replaceUpload,
       current:()=>number===routeNumber&&draftOwner===owner&&me?.id===owner&&!publishPending,
-      local:hasUpload(publishDraft,publishFile)||coverFile?publishDraft:null,
+      local:hasUpload(publishDraft,publishFile)||coverFile||phoneFile?publishDraft:null,
       render:html=>applyHTML(studio(html,'works'),number)});
   }
   const archived=r.params.get('state')==='archived',works=await readMine(archived?'archived':'active');
@@ -1001,7 +1010,9 @@ function renderPublish(number,r){
     const owner=draftOwner;
     publishPending=true;saveButton.disabled=true;refreshPublishState();
     try{
-      const saved=await saveUpload(api,d,publishSource().file,coverFile);
+      const saved=await saveUpload(api,d,publishSource().file,
+        d.category==='game'&&d.devices==='mobile'?null:coverFile,
+        d.category==='game'&&['mobile','both'].includes(d.devices)?phoneFile:null);
       if(owner!==draftOwner||d!==publishDraft)return;
       d.inbox={id:saved.id,revision:saved.revision};
       if(number!==routeNumber){savePublish();if(route().path==='/studio/works')renderRoute();return;}
@@ -1023,7 +1034,7 @@ function renderPublish(number,r){
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
   const deviceField=mountDevices($('#publish-category',form),d.devices,value=>{
-    d.devices=value;d.key=uid();publishError='';savePublish();refreshPublishState();
+    d.splitCovers=true;d.devices=value;d.key=uid();publishError='';savePublish();refreshPublishState();
   });
   deviceField.box.querySelector('button').id='publish-devices';
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
@@ -1261,7 +1272,14 @@ async function submitPublish(form){
   const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   const mobile=d.category==='game'&&d.devices==='mobile',both=d.category==='game'&&d.devices==='both';
-  const primary=mobile?phoneFile:coverFile;
+  let primary=mobile?phoneFile:coverFile;
+  // Publication needs a main image alongside the portrait. Never drop a phone-first selection.
+  if(both&&phoneFile&&!primary){
+    const key=d.key;
+    try{primary=await cropImage(phoneFile,false,null,true);}
+    catch{notify(t('图片无法读取，请换一张。'));return;}
+    if(d!==publishDraft||key!==d.key||publishPending||!form.isConnected)return;
+  }
   if(primary){const error=coverFileError(primary);if(error){publishError=error;refreshPublishState();return;}body.set('cover',primary);}
   if(both&&phoneFile&&primary)body.set('portrait',phoneFile);
   if(form?.portrait?.busy){publishError=t('请等待手机封面生成，或取消生成。');refreshPublishState();return;}

@@ -163,9 +163,10 @@ export function mountPublishAi(form,{api,getCategory=()=>form.elements.category?
   const useSuggestion=async()=>{
     if(context().pending)return;
     const name=currentName(),category=getCategory(),ready=titled&&titledFor?.file===cover.state.file&&titledFor.name===name&&titledFor.category===category?titled:null;
+    const acceptedKey=context().key;
     const file=cover.accept();if(!file)return;
     let made;try{made=ready||await titleOf(file,name,category);}catch{return;}
-    if(alive())applyCover(made);
+    if(alive()&&context().key===acceptedKey)applyCover(made);
   };
   q('[data-ai-use]').addEventListener('click',useSuggestion);
   q('[data-ai-drop]').addEventListener('click',()=>cover.discard());

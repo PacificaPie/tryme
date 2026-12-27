@@ -71,3 +71,19 @@ test('local-only removal cannot delete a newer revision or clear another editor'
  await deleteInboxRow(row,assert.fail,()=>{cleared=true},()=>true);
  assert.ok(cleared);
 });
+
+test('dual-device covers round trip independently, with owner checks and revision cleanup',async t=>{
+ const f=fixture(t);
+ const image=name=>new File([name],name+'.png',{type:'image/png'});
+ const savePair=inbox=>saveUpload(f.api,{category:'game',devices:'both',source:'html',inbox},null,image('wide'),image('tall'));
+ const a=await savePair();
+ const read=(part,ref,owner)=>handleAPI(f.request(path+'?part='+part+'&id='+ref.id+'&revision='+ref.revision,{owner}));
+ assert.equal((await read('portrait',a,OTHER)).status,409);
+ assert.equal(await (await read('portrait',a)).text(),'tall');
+ assert.equal(await (await read('cover',a)).text(),'wide');
+ const b=await savePair(a);
+ assert.equal((await read('portrait',a)).status,409);
+ assert.equal(f.objects.size,2);
+ assert.equal((await remove(f,b)).deleted,true);
+ assert.equal(f.objects.size,0);
+});
