@@ -137,8 +137,8 @@ test('the banner names itself, tells each slide its place, and a row\'s title (w
   assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
   for(const id of ['game','website']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
-    const action=id==='game'?'查看全部游戏':'看全部网站灵感';
-    const hint=id==='game'?'<span class="feed-shelf-hint" aria-hidden="true">查看全部游戏</span>':'';
+    const action=id==='game'?'查看全部游戏':'查看全部网站';
+    const hint=`<span class="feed-shelf-hint" aria-hidden="true">${action}</span>`;
     assert.match(row,new RegExp(`^<section class="feed-shelf feed-shelf--${id}" aria-labelledby="shelf-${id}"><div class="feed-shelf-head"><h2><button type="button" class="feed-shelf-title" data-shelf-category="${id}" aria-label="${action}"><span id="shelf-${id}">[^<]+</span><svg[^>]*><path d="[^"]+"/></svg>${hint}</button></h2><div class="feed-shelf-tools"><button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="上一组" disabled><svg[^>]*><path d="[^"]+"/></svg></button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="下一组"><svg[^>]*><path d="[^"]+"/></svg></button></div></div><div class="feed-grid feed-shelf-row is-start"`),id);
   }
   // An arrow moves its own row by a little less than a screenful (the faded edges stay in view), in its own
@@ -251,7 +251,7 @@ test('the banner\'s dots are laid on once the page is in place, taken off before
   plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[false,true]);plain.panel.dispose();
 });
 
-test('game shelf navigation follows the final work, shares the title action and leaves website rows alone',async()=>{
+test('game shelf navigation follows the final work, shares the title action and supports website rows',async()=>{
   const {setLocale}=await import('../public/i18n.js');
   try{
     for(const [locale,count,action] of [['zh-CN',8,'查看全部游戏'],['en',3,'See all games']]){
@@ -259,7 +259,9 @@ test('game shelf navigation follows the final work, shares the title action and 
       const f=mount({game:works('game',count),website:works('web',4)});
       f.panel.update(base);await settle();
       const [games,sites]=f.target.innerHTML.split('<section class="feed-shelf feed-shelf--website"');
-      assert.doesNotMatch(sites,/feed-shelf-hint|feed-shelf-more|--game-count/);
+      assert.match(sites,/feed-shelf-hint/);
+      assert.equal(sites.split('data-shelf-category="website"').length,3);
+      assert(sites.split('</article>').at(-1).includes(locale==='en'?'See all websites':'查看全部网站'));
       assert(games.includes('--game-count:'+count+'"'));
       assert(games.includes('class="feed-shelf-hint" aria-hidden="true">'+action+'</span>'));
       assert.equal((games.match(/<article /g)||[]).length,count);
