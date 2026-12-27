@@ -45,11 +45,11 @@ function browser(look={}){
 }
 
 function page(b){
-  // A banner 1180 x 500 with two slides; each cover is 16:10, so it stands 800 wide at the right.
+  // A banner 1180 x 500 with two slides; a landscape image followed by a square image.
   const frame={addEventListener:b.listen('frame')},track={scrollLeft:0,clientWidth:1180,addEventListener:b.listen('track')};
   const slides=[0,1].map(index=>{
     const kids=[],art={kids,querySelector:selector=>kids.find(kid=>'.'+kid.className===selector)||null,append(...added){kids.push(...added);}};
-    const cover={complete:true,naturalWidth:1600,naturalHeight:1000,getBoundingClientRect:()=>b.box(380+index*1180,100,800,500),addEventListener(){}};
+    const cover={complete:true,naturalWidth:index?1000:1600,naturalHeight:1000,getBoundingClientRect:()=>b.box(index?1860:380,100,index?500:800,500),addEventListener(){}};
     const slide={index,art,video:false,getBoundingClientRect:()=>b.box(index*1180,100,1180,500),
       querySelector:selector=>selector==='.feed-hero-art'?art:selector==='.feed-hero-cover'?cover:selector==='.feed-hero-video.is-playing'?(slide.video?{}:null):null};
     return slide;
@@ -104,6 +104,7 @@ test('on the page: the banner gets its curtain and its ground, a work its halo a
       assert.deepEqual(curtain.painted[0].first,[8,8,10]);assert.ok(curtain.painted[0].lit>500&&curtain.painted[0].lit<rows*60,'Only the edge is covered: '+curtain.painted[0].lit);
       assert.deepEqual(ground.painted[0].first,[0xEC,0xE9,0xE2]);assert.ok(ground.painted[0].lit>100&&ground.painted[0].dim>100,JSON.stringify(ground.painted[0]));
     }
+    assert.deepEqual(p.slides[0].art.kids[0].painted,p.slides[1].art.kids[0].painted,'Same dissolve on square and landscape covers');
     // The pointer on the banner's left: the slide that is showing is drawn again, frame by frame, until the light settles.
     const [curtain,ground]=p.slides[0].art.kids,rest=ground.painted[0];
     b.fire('frame','pointermove',{pointerType:'mouse',clientX:300,clientY:300,target:{closest:()=>null}});
