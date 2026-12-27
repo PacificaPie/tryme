@@ -13,7 +13,7 @@ import {createSaveOutbox} from './game-save-outbox.js';
 import { createFavoriteControls, mountFavorites } from './favorites.js';
 import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
-import { isIntroRoute } from './landing/route.js';
+import { isIntroRoute, phoneIntroSeen, markPhoneIntroSeen } from './landing/route.js';
 import { renderCardUpdate, updatePreviewWork, editorWorks, switchDraft, changedSinceAppend, confirmRestore, sharedIdentityGate } from './card-update-preview.js';
 import { additionOrigin, additionBack, profileBack, renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
@@ -461,6 +461,11 @@ async function renderRoute(options={}){
     if(number!==routeNumber)return;
     if(me?.id)returns.beforeRoute(previousRoute,r,me.id,main,history);
     identity();
+    const phoneIntro=(r.raw==='/'||r.raw==='/intro') && document.documentElement.hasAttribute('data-phone');
+    if(phoneIntro && !options.localeOnly && phoneIntroSeen()){
+      location.replace('#/feed');
+      return;
+    }
     if(isIntroRoute(r.raw, Boolean(me))){
       let tour;
       try{
@@ -484,6 +489,7 @@ async function renderRoute(options={}){
       // Keep authChecked unchanged so protected routes must retry authentication.
       intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me),
         autoPlay:number===1&&!me&&!getClerk()?.session,search:searchFeed});
+      if(phoneIntro)markPhoneIntroSeen();
       document.documentElement.classList.remove('home-pending');
       return;
     }

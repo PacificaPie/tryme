@@ -499,3 +499,8 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  .work-entry:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:12px}
  }
 }
+
+/* A signed-out root can be the intro even though it reserves the Feed header. */
+@media(max-width:720px){
+ html.intro-route :is(.site-header,#phone-find,#phone-feed-title,#dock){display:none!important}
+}
