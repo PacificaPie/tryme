@@ -37,7 +37,9 @@ export function mountTargets(root,d,change){
       const label=document.createElement('span');
       label.textContent=t(phone?'手机封面':'电脑封面');
       const size=document.createElement('small');
-      size.textContent=(phone?'3:4':'16:10')+(ids.length===2?' · '+t(url?'已设置':'未设置'):'');
+      size.textContent=phone?'3:4':'16:10';
+      el.setAttribute('aria-label',[label.textContent,size.textContent,t(url?'已设置':'未设置')].join(' · '));
+      if(url)el.className='cover-ready';
       label.append(size);el.append(frame,label);bar.append(el);
     }
   }};

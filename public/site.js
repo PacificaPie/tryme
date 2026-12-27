@@ -1128,7 +1128,7 @@ function renderPublish(number,r){
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
   target=mountTargets(slotRoot,d,()=>{publishAi.refresh();refreshCoverSlot();});
-  const coverSlotState=()=>({cover:(target.phone()?phonePreview:coverPreview)||null,origin:target.phone()?d.phoneOrigin||'upload':coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
+  const coverSlotState=()=>({game:d.category==='game',cover:(target.phone()?phonePreview:coverPreview)||null,origin:target.phone()?d.phoneOrigin||'upload':coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
   // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
   // 「用这张」 while a drawing waits.
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
