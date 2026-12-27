@@ -48,7 +48,7 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
   assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','已有网站','']]);
   for(const id of ['html-field','folder-field','github-field','url-field','game-file','folder-input','github-url','publish-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
   assert.match(zh,/<input id="folder-input" type="file" webkitdirectory multiple>/);assert.match(zh,/<input id="game-file" type="file" accept="\.html,\.htm,text\/html">/);
-  assert.match(zh,/<label for="publish-url">作品链接<\/label><input id="publish-url" name="url" type="url" placeholder="https:\/\/" value=""><small>已部署的网站（含 GitHub Pages），将在新窗口打开。<\/small>/);
+  assert.match(zh,/<label for="publish-url">作品链接<\/label><input id="publish-url" name="url" type="url" placeholder="https:\/\/" value=""><small id="embed-status" role="status" aria-live="polite"><\/small>/);
   // The prompt block follows the selected source of the draft.
   assert(zh.includes(esc(publishPrompt('html','zh-CN'))));assert.doesNotMatch(zh,/<section id="publish-prompts"[^>]* hidden>/);
   assert(publishForm('zh-CN',{name:'',desc:'',source:'folder',key:'k'}).includes(esc(publishPrompt('folder','zh-CN'))));

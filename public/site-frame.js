@@ -38,9 +38,13 @@ export function siteFrameMarkup({work,url,esc,loading}){
 }
 
 // Replaces the cover in `area` with the framed site. The caller disposes it when the page changes.
-export function mountSiteFrame(area,{work,url,esc,loading,labels,mountDisplay=mountGameDisplay,timers=globalThis}){
+export function mountSiteFrame(area,{work,url,esc,loading,labels,mountDisplay=mountGameDisplay,timers=globalThis,embeddedOnly=false}){
   area.innerHTML=siteFrameMarkup({work,url,esc,loading});
   const shell=area.querySelector('.game-shell'),frame=shell.querySelector('#game-frame'),state=shell.querySelector('.game-load-state'),button=shell.querySelector('#expand-game');
+  if(embeddedOnly){
+    shell.querySelector('[data-outbound]')?.remove();
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-pointer-lock');
+  }
   let display=null,shown=false,disposed=false;
   const reveal=()=>{
     if(shown||disposed)return;
