@@ -96,7 +96,12 @@ async function importTitle(request:Request,user:User|null) {if(!user)fail(401,'A
   const [title,embed]=await Promise.all([pageTitle(url),embedCheck(url,new URL(request.url).origin)]);
   return json({title,embed});
 }
-async function workEmbed(request:Request,id:unknown) {const w=await getWork(id);const allowed=w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed;return json({embed:{allowed}});}
+async function workEmbed(request:Request,w:Row) {
+  const embed=w.source==='url'&&typeof w.url==='string'
+    ? await embedCheck(w.url,new URL(request.url).origin)
+    : {allowed:false};
+  return json({embed});
+}
 async function ownWork(id:unknown,user:User) {const w=await getWork(id);if(w.author_id!==user.id)throw new ApiError(403,'NOT_OWNER','只能访问自己的作品数据');return w;}
 async function userProfile(user:User) {return creators.me(user);}
 async function withWorkStats(works:Row[],user:User|null) {
@@ -403,7 +408,7 @@ async function guestAPI(request:Request) {
   if(!guestPlayEnabled())guestSignIn();
   if(route.kind==='work'||route.kind==='embed'){
     const w=await guestWork(route.workId);let response;
-    if(route.kind==='embed')response=json({embed:{allowed:w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed}});
+    if(route.kind==='embed')response=await workEmbed(request,w);
     else{
       // The Feed's public fields, plus the two things that open this one work: its current version and, for a linked work, its address.
       const [work]=await withWorkStats([workJSON(w)],null),[shown]=publicWorks([work]);
@@ -828,7 +833,7 @@ export async function handleAPI(request:Request) {
         const portrait=url.searchParams.get('includePortrait')==='1'&&user.id===row.author_id&&row.cover_key&&await first('SELECT 1 FROM ft_game_portraits WHERE work_id=? AND source_key=?',row.id,row.cover_key);
         return json({work:portrait?{...work,portraitUrl:work.coverUrl+'?aspect=portrait'}:work});
       }
-      if(parts[0]==='works'&&parts.length===3&&parts[2]==='embed')return await workEmbed(request,parts[1]);
+      if(parts[0]==='works'&&parts.length===3&&parts[2]==='embed')return await workEmbed(request,await getWork(parts[1]));
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='like')return await workLike(request,user,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='comments')return await workComments(url,user,parts[1]);
       if(parts[0]==='comments'&&parts.length===1)return await commentInbox(url,user);

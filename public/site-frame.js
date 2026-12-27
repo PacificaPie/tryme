@@ -24,14 +24,7 @@ export const SITE_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms all
 // and whether a framed page loaded at all cannot be read across origins, so after this long it is shown anyway.
 export const SITE_FRAME_REVEAL_MS=3000;
 
-// The address to frame, or '' when it must not be framed: only https, never this site or a host above or below it.
-export function frameableAddress(value,siteOrigin){
-  try{
-    const url=new URL(value),host=url.hostname.toLowerCase(),own=new URL(siteOrigin).hostname.toLowerCase();
-    if(url.protocol!=='https:'||url.username||url.password||host===own||host.endsWith('.'+own)||own.endsWith('.'+host))return '';
-    return url.href;
-  }catch{return '';}
-}
+export {frameableAddress} from './embed-policy.js';
 
 export function siteFrameMarkup({work,url,esc,loading}){
   return `<section class="game-shell outside-site" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${workText('name',work.name,esc)}</span><div class="game-tool-actions"><a class="button quiet small" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(work.id)}" data-version="${esc(work.versionId)}">${t('新窗口打开')} <span aria-hidden="true">↗</span></a><button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t('全屏')}</button></div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${esc(loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="${SITE_FRAME_SANDBOX}" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe></section>`;
@@ -57,4 +50,20 @@ export function mountSiteFrame(area,{work,url,esc,loading,labels,mountDisplay=mo
   const timer=timers.setTimeout(reveal,SITE_FRAME_REVEAL_MS);
   frame.src=url;
   return {dispose(){if(disposed)return;disposed=true;timers.clearTimeout(timer);frame.removeEventListener('load',reveal);display?.dispose();display=null;}};
+}
+
+registerMessages({
+  '这个链接不支持站内打开。':'This link cannot be opened inside TryMe.',
+  '链接没有返回可展示的网页。':'The link did not return a web page.',
+  '暂时无法确认能否站内打开，请重试。':'Could not check if this site can open here. Please try again.',
+  '重新检测':'Check again'
+});
+
+export function embedFeedback(reason) {
+  switch (reason) {
+    case 'REFUSED': return {message:t('这个网站不允许在站内打开。'), retry:false};
+    case 'ADDRESS': return {message:t('这个链接不支持站内打开。'), retry:false};
+    case 'NOT_A_PAGE': return {message:t('链接没有返回可展示的网页。'), retry:true};
+    default: return {message:t('暂时无法确认能否站内打开，请重试。'), retry:true};
+  }
 }

@@ -69,7 +69,7 @@ import {openGuestPrompt,closeGuestPrompt} from './guest-prompt.js';
 import {guestSession,guestSaves,sessionEventsPath,answerIsFinal,guestDiscussionMarkup,withParam} from './guest-play.js';
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
-import { mountSiteFrame, frameableAddress } from './site-frame.js';
+import { mountSiteFrame, frameableAddress, embedFeedback } from './site-frame.js';
 import { authHeaders, assertAuthAccount, authURL, getAuthConfig, getClerk } from './auth-client.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
@@ -822,6 +822,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
         <h1>${workText('name',work.name,esc)}</h1>
         ${work.authorId?`<a class="detail-author" href="${authorHref(work.authorId,r.raw)}">`:'<span class="detail-author">'}${avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl})}${esc(work.authorName||t('创作者'))}${work.authorId?'</a>':'</span>'}
         <div class="work-launch"${inline?' hidden':''}>${action}</div>
+        ${work.source==='url'?`<div class="embed-feedback" hidden role="status"><span class="embed-message"></span><button type="button" class="embed-retry" hidden>${t('重新检测')}</button></div>`:''}
         ${work.desc?`<p class="work-description">${workText('desc',work.desc,esc)}</p>`:''}
         ${originalWorkMarkup(work,esc)}
         <div class="detail-social">${socialControls(work)}<button class="discussion-jump" data-action="discussion" aria-label="${t("查看讨论")}">${commentIcon()}<span>${t("讨论")}</span></button></div>
@@ -849,36 +850,66 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   if(inline)startGame(work,{auto:true});
   else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);};
   if(suggestion)suggestion.then(open);else open();
-  // An external site is shown in place when it allows framing. Until the server answers, and whenever the answer is no, the cover and the outbound link stay.
-  const outside=work.source==='url'?frameableAddress(href,location.origin):'';
-  if(work.source==='url' && globalThis.document?.documentElement?.hasAttribute?.('data-phone')){
-    const owner=me?.id;
+  // Desktop checks on entry; phones check on tap. Neither frames a link
+  // without the same address policy and an explicit approval from the server.
+  if(work.source==='url'){
+    const outside=frameableAddress(href,location.origin);
+    const owner=me?.id,phone=globalThis.document?.documentElement?.hasAttribute?.('data-phone');
     const launch=$('.work-launch .play-launch');
-    const inside=async event=>{
-      event.preventDefault();
-      event.stopPropagation();
-      if(launch.getAttribute('aria-busy')==='true')return;
-      launch.setAttribute('aria-busy','true');
+    let busy=false;
+    const check=async()=>{
+      if(busy)return;
+      busy=true;
+      const retry=$('.embed-retry');
+      if(retry)retry.disabled=true;
+      if(phone)launch.setAttribute('aria-busy','true');
+      let embed;
       try{
-        const result=outside && await api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed');
-        const area=$('#play-area');
-        if(number!==routeNumber||me?.id!==owner||!area)return;
-        if(!result?.embed?.allowed){notify(t('这个网站不允许在站内打开。'));return;}
-        siteFrame?.dispose();
-        siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(work.category).loading),labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:true});
-        $$('.work-launch').forEach(node=>{node.hidden=true;});
-        area.scrollIntoView({block:'center'});
-      }catch{if(number===routeNumber)notify(t('暂时无法打开，请稍后重试。'));}
-      finally{launch.removeAttribute('aria-busy');}
+        embed=outside
+          ? (await api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed')).embed
+          : {allowed:false,reason:'ADDRESS'};
+      }catch{embed={allowed:false,reason:'UNREACHABLE'};}
+      finally{
+        busy=false;
+        if(retry)retry.disabled=false;
+        if(phone)launch.removeAttribute('aria-busy');
+      }
+      const area=$('#play-area');
+      if(number!==routeNumber||me?.id!==owner||!area)return;
+      const status=$('.embed-feedback');
+      if(!embed?.allowed){
+        const feedback=embedFeedback(embed?.reason);
+        if(phone)notify(feedback.message);
+        else if(status){
+          $('.embed-message').textContent=feedback.message;
+          retry.hidden=!feedback.retry;
+          status.hidden=false;
+        }
+        return;
+      }
+      if(status)status.hidden=true;
+      siteFrame?.dispose();
+      siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(phone?work.category:'website').loading),
+        labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:!!phone});
+      $$('.work-launch').forEach(node=>{node.hidden=true;});
+      if(phone){
+        if(work.category==='game')$('.work-page').scrollIntoView({block:'start'});
+        else area.scrollIntoView({block:'center'});
+      }
     };
-    if(launch){
-      launch.removeAttribute('target');launch.removeAttribute('data-outbound');
-      launch.href='#'+r.raw;
-      launch.addEventListener('click',inside);
+    if(phone){
+      if(launch){
+        launch.removeAttribute('target');launch.removeAttribute('data-outbound');
+        launch.href='#'+r.raw;
+        launch.addEventListener('click',event=>{
+          event.preventDefault();event.stopPropagation();void check();
+        });
+      }
+      return;
     }
-    return;
+    $('.embed-retry')?.addEventListener('click',check);
+    void check();
   }
-  if(outside){const owner=me?.id;api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
 
