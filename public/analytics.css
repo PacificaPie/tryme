@@ -182,6 +182,7 @@
 .an-detail-section{padding-top:20px}
 .an-detail-section+.an-detail-section{border-top:1px solid var(--an-line)}
 .analytics .an-detail-section h3{font-size:12px;font-weight:550;color:var(--an-ink)}
+@media(min-width:781px){.an-detail-section .an-detail-metrics:has(> :nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}}
 .an-detail-section .an-detail-metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin:18px 0 25px!important}
 .analytics .an-work-table thead th:first-child,.analytics .an-work-table tbody th:first-child{position:sticky;left:0;z-index:1;background:var(--surface,#fff)}
 .analytics .an-work-table thead th:first-child{background:var(--an-soft)}
