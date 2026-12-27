@@ -1,9 +1,9 @@
-const baseFor = work => ({ name: work.name, desc: work.desc, coverUrl: work.coverUrl || '' });
+const baseFor = work => ({ name: work.name, desc: work.desc, coverUrl: work.coverUrl || '', portraitUrl:work.portraitUrl||'', devices:work.devices||'' });
 export function newWorkEditDraft(work, key) {
   return { key, expectedRevision: work.revision, base: baseFor(work), name: work.name, desc: work.desc, replaceCover: false, attempted: false };
 }
 export function workEditChanged(draft) {
-  return draft.replaceCover || draft.name.trim() !== draft.base.name.trim() || draft.desc.trim() !== draft.base.desc.trim();
+  return draft.replaceCover || Boolean(draft.replacePortrait) || draft.name.trim() !== draft.base.name.trim() || draft.desc.trim() !== draft.base.desc.trim();
 }
 export function editWorkDraft(draft, values, key) {
   if (Object.entries(values).every(([field, value]) => draft[field] === value)) return draft;

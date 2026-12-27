@@ -353,3 +353,9 @@
 @media(prefers-reduced-motion:no-preference){
  .cover-targets button,.cover-targets:not([hidden])+.publish-cover-slot-body .cover-slot-pair button{transition:background-color .16s,border-color .16s,transform .16s}
 }
+
+@container (max-width: 490px) {
+  .work-edit-page .publish-cover-slot .cover-targets:not([hidden]) button small { display:block; margin:0 }
+  .work-edit-page .cover-targets:not([hidden])+.phone-only .cover-slot-pair button { white-space:normal; text-align:start; padding-inline:12px }
+  .work-edit-page .cover-slot-pair svg { flex:none }
+}

@@ -11,11 +11,11 @@ The standalone deployment authenticates protected endpoints through Clerk, strip
 | GET `/api/works` | no `mine` | `{works:Work[]}`; public listed works, newest first, maximum 200 |
 | POST `/api/feed/impressions` | `{expectedActorId?,impressions:[{eventId,workId,sort}]}`; 1–24 records | `{accepted:[{eventId,workId,receivedAt}],duplicates:[eventId],ignored:[eventId]}`; authenticated actor, server timestamp, one actor/work/UTC day; missing/hidden works ignored |
 | GET `/api/works?mine=1` | discovery search/sort/limit/cursor parameters | `{works:Work[],nextCursor,total,sort,asOf}`; all owned works including hidden ones, private owner-bound pagination |
-| GET `/api/works/:id` | — | `{work:Work}` |
+| GET `/api/works/:id` | Optional `?includePortrait=1` adds `portraitUrl` for owners with a separate portrait | `{work:Work}` |
 | GET `/api/works/:id/discovery` | owner only | `{work}` with current visibility state |
 | PATCH `/api/works/:id/discovery` | owner only; `{action:'hide'|'restore',expectedRevision}` | `{work}`; stale visibility revision returns 409 `DISCOVERY_CONFLICT` |
 | `/api/review/*` and discovery `action:'submit'` | legacy routes/actions | 410 `REVIEW_DISABLED`; no state mutation |
-| PATCH `/api/works/:id` | owner only; multipart `name` (1–80), `desc` (1–500), `expectedRevision`, optional PNG/JPEG/WebP `cover` (≤2 MiB); required `Idempotency-Key` | 200 `{work,operation:EditOperation,current:{versionId,revision,metadataId}}`; see immutable editing contract below |
+| PATCH `/api/works/:id` | owner only; multipart `name` (1–80), `desc` (1–500), `expectedRevision`, optional PNG/JPEG/WebP `cover` and `portrait` (≤4 MiB each). Omitted images are retained; required `Idempotency-Key` | 200 `{work,operation:EditOperation,current:{versionId,revision,metadataId}}`; see immutable editing contract below |
 | GET `/api/works/:id/like` | — | `{workId,liked:boolean,likesCount:number}` for the requesting user |
 | POST `/api/works/:id/like` | `{liked:boolean}` (strict boolean; explicit set, never toggle) | `{workId,liked:boolean,likesCount:number}` from the database transaction |
 | GET `/api/works/:id/favorite` | — | `{workId,favorite:boolean}` for the requesting user only |

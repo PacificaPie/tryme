@@ -9,6 +9,7 @@ export const CAPTURE_MESSAGES={
   '取消':'Cancel','用这张':'Use this one','重新截图':'Retake screenshot','正在截第一屏…':'Capturing the first screen…',
   '这一刻没截到，换个画面再试':'That moment did not come through. Try another view.',
   '现在截不了，稍后再试，或者上传一张图片':'Capture is not available right now. Try again later, or upload an image.',
+  '当前浏览器无法共享标签页，请粘贴作品截图。':'Tab sharing is unavailable. Paste a screenshot of your work.',
   '打开作品':'Open work','共享标签页':'Share the tab','换一个标签页':'Share another tab','让服务器截第一屏':'Capture the first screen for me',
   '先打开作品，再把那个标签页共享到这里。在作品里玩到想要的画面，回到这里按快门。':'Open your work, then share its tab here. Play to the moment you want, come back and press the shutter.',
   '也可以自己截图，按 ⌘V 粘贴或拖到这里。':'Or take a screenshot yourself and paste it with ⌘V, or drop it here.',
@@ -170,7 +171,7 @@ export function openCaptureWindow({phone=false,mode,file,link='',server,onUse,re
   if(site){
     const mac=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'');
     guide.append(el('p','',t('先打开作品，再把那个标签页共享到这里。在作品里玩到想要的画面，回到这里按快门。')),el('p','capture-guide-hint',t(mac?'也可以自己截图，按 ⌘V 粘贴或拖到这里。':'也可以自己截图，按 Ctrl+V 粘贴或拖到这里。')));
-    if(address)tools.append(openWork);tools.append(shareTab,firstScreen);panel.insertBefore(tools,status);
+    if(address)tools.append(openWork);tools.append(shareTab);if(server)tools.append(firstScreen);panel.insertBefore(tools,status);
   }
 
   function renderFrame(){
@@ -209,7 +210,7 @@ export function openCaptureWindow({phone=false,mode,file,link='',server,onUse,re
     shareTab.hidden=state.status==='unsupported';shareTab.disabled=state.status==='asking';
     shareTab.textContent=t(stream?'换一个标签页':'共享标签页');
     const first=capture?.state.status;firstScreen.disabled=first==='preparing'||first==='running'||first==='limit';
-    say(note||SHARE_STATUS[state.status]||'');
+    say(note||(!server&&state.status==='unsupported'?'当前浏览器无法共享标签页，请粘贴作品截图。':SHARE_STATUS[state.status])||'');
   }
   async function grab(){
     if(closed||grabbing||!video?.videoWidth||shots.length>=MAX_SHOTS)return;

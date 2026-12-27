@@ -1,5 +1,9 @@
 import {mountDevices} from './game-devices.js';
 import { categoryField, mountEditDiscovery } from './publication-controls.js';
+import {mountTargets} from './cover-targets.js';
+import {mountCoverSlot} from './cover-slot.js';
+import {cropImage} from './cover-crop-dialog.js';
+import {openCaptureWindow} from './capture-window.js';
 import {COVER_UPLOAD_HINT,COVER_SIZE_ERROR} from './cover-rules.js';
 import {publishAiCoverMarkup,mountPublishAi} from './publish-ai.js';
 import { t } from './i18n.js';
@@ -17,12 +21,15 @@ const saveDraft = ctx => write(ctx.key, {...ctx.draft, categoryEdit:ctx.category
 const visible = view => active === view && !view.disposed && view.h.isCurrent();
 const query = selector => document.querySelector(selector);
 function safeCover(value) { try { const url = new URL(value, location.origin); return value && url.origin === location.origin ? url.href : ''; } catch { return ''; } }
-function revoke(ctx) { if (ctx?.previewURL) URL.revokeObjectURL(ctx.previewURL); if (ctx) ctx.previewURL = ''; }
-function fileWrite(ctx, action, file) {
-  ctx.fileWrites = (ctx.fileWrites || Promise.resolve()).then(() => ctx.h.fileStore(action, ctx.fileKey, file, true));
+function revoke(ctx) {
+  for(const key of ['previewURL','phoneURL'])if(ctx?.[key]){URL.revokeObjectURL(ctx[key]);ctx[key]='';}
+}
+function fileWrite(ctx, action, file, suffix="") {
+  ctx.fileWrites = (ctx.fileWrites || Promise.resolve()).then(() => ctx.h.fileStore(action, ctx.fileKey+suffix, file, true));
   return ctx.fileWrites;
 }
 function errorText(error) {
+  if (error.code === 'COVER_UNAVAILABLE') return '原封面无法读取，请稍后重试。';
   if (error.code === 'WORK_ARCHIVED') return '这件作品已归档，请先恢复再继续。';
   if (error.code === 'WORK_CONFLICT') return '作品信息已变化，你的修改已保留。';
   if (error.code === 'IDEMPOTENCY_CONFLICT') return '保存内容与上次提交不一致，请刷新后继续编辑。';
@@ -31,7 +38,7 @@ function errorText(error) {
   return error.message;
 }
 export function hasPendingWorkEdit() { return [...contexts.values()].some(ctx => ctx.pending); }
-export function disposeWorkEdit() { if (active) { active.disposed = true; active.ai?.dispose(); revoke(active.ctx); active = null; } }
+export function disposeWorkEdit() { if (active) { active.disposed = true; active.life?.abort(); active.capture?.close(); active.ai?.dispose(); revoke(active.ctx); active = null; } }
 
 async function context(view, work) {
   const { h } = view, key = `funtrack.work-info:${h.owner}:${work.id}`;
@@ -42,13 +49,14 @@ async function context(view, work) {
     ctx = { key, categoryEdit:valid ? stored.categoryEdit : null, fileKey: `work-info:${h.owner}:${work.id}:cover`, id: work.id, h, work, draft: valid ? stored : newWorkEditDraft(work, uuid()), cover: null, pending: false, error: '', fileError: '', conflict: false, previewURL: '' };
     contexts.set(key, ctx);
     ctx.loading = (async () => {
-      if (ctx.draft.replaceCover) { ctx.cover = await h.fileStore('get', ctx.fileKey, null, true); if (!ctx.cover) ctx.fileError = '封面草稿无法恢复，请重新选择图片。'; }
+      if(ctx.draft.replacePortrait)ctx.portrait=await h.fileStore('get',ctx.fileKey+':portrait',null,true);
+      if (ctx.draft.replaceCover) ctx.cover = await h.fileStore('get', ctx.fileKey, null, true);
     })();
   }
   await ctx.loading;
   if (ctx.categoryEdit?.value === work.category && (ctx.categoryEdit.devices??work.devices)===work.devices) ctx.categoryEdit = null;
   ctx.h = h; ctx.work = work; ctx.archived = isArchived(work);
-  if (!workEditChanged(ctx.draft) && !ctx.draft.attempted && !ctx.pending) { ctx.draft = newWorkEditDraft(work, uuid()); ctx.conflict = false; }
+  if (!workEditChanged(ctx.draft) && !ctx.draft.attempted && !ctx.pending) { ctx.draft = {...newWorkEditDraft(work, uuid()),aiCovers:ctx.draft.aiCovers}; ctx.conflict = false; }
   if (ctx.draft.expectedRevision !== work.revision && !ctx.draft.attempted) ctx.conflict = true;
   saveDraft(ctx); return ctx;
 }
@@ -58,33 +66,28 @@ function refresh(view) {
   const { ctx } = view, form = query('#work-edit-form'); if (!form) return;
   const d = ctx.draft, busy = ctx.pending || ctx.rebasing, changed = workEditChanged(d) || !!ctx.categoryEdit;
   query('.edit-display').inert = Boolean(busy);
-  query('#work-category').disabled = busy;
-  if(view.devices)view.devices.box.disabled=busy;
+  if(view.devices)view.devices.box.disabled=Boolean(busy||view.aiBusy||view.cropping);
+  query('#work-category').disabled=Boolean(busy||view.aiBusy||view.cropping);
   form.querySelectorAll('input,textarea,button').forEach(el => {
-    if (!el.closest('#publish-ai-cover')) el.disabled = busy;
+    if (!el.closest('#publish-ai-cover,.publish-cover-slot')) el.disabled = busy;
   });
   query('#publish-ai-cover').inert = Boolean(busy);
-  query('#work-edit-submit').disabled = busy || ctx.archived || ctx.conflict || Boolean(ctx.fileError) || !changed && !d.attempted;
+  query('#work-edit-submit').disabled = busy || ctx.archived || ctx.conflict || Boolean(ctx.fileError || d.replacePortrait&&!ctx.portrait || d.replaceCover&&!ctx.cover || view.aiBusy || view.cropping) || !changed && !d.attempted;
   query('#work-edit-submit').textContent = t(ctx.pending ? '正在保存…' : d.attempted ? ctx.error ? '重试保存' : '确认保存结果' : '保存修改');
   query('#work-edit-status').textContent = t(changed || d.attempted ? '未保存' : '没有修改');
   query('#work-edit-error').textContent = (ctx.categorySaved && ctx.error ? t('作品类型已保存，其他修改尚未确认。') + ' ' : '') + t(ctx.conflict && ctx.error === '作品信息已变化，你的修改已保留。' ? '' : ctx.error || '');
   if (ctx.unauthorized) query('#work-edit-error').innerHTML = view.h.esc(t(ctx.error)) + ` <a class="text-link" target="_top" href="${view.h.esc(view.h.signinURL())}">${t('重新登录')}</a>`;
   if (ctx.archived) query('#work-edit-error').innerHTML = view.h.esc(t('这件作品已归档，请先恢复再继续。')) + ` <a class="text-link" href="#${archivedWorkPath(ctx.id)}">${t('前往归档恢复')}</a>`;
-  query('#work-edit-cover-error').textContent = t(ctx.fileError || ctx.storageWarning || '');
+  query('#work-edit-cover-error').textContent = t(ctx.fileError || (d.replaceCover&&!ctx.cover||d.replacePortrait&&!ctx.portrait?'封面草稿无法恢复，请重新选择图片。':ctx.storageWarning||''));
   query('#work-edit-conflict').hidden = !ctx.conflict;
-  query('#work-edit-cover-reset').hidden = !d.replaceCover && !ctx.fileError;
-  const img = query('#work-edit-preview');
-  if (ctx.cover && d.replaceCover && !ctx.previewURL) ctx.previewURL = URL.createObjectURL(ctx.cover);
-  const src = d.replaceCover && ctx.cover ? ctx.previewURL : safeCover(d.base.coverUrl);
-  img.hidden = !src; if (src && img.getAttribute('src') !== src) img.src = src;
-  query('#work-edit-no-cover').hidden = Boolean(src);
-  query('#work-edit-cover-name').textContent = d.replaceCover ? ctx.cover?.name || '' : '';
+  view.refreshPictures?.();
+
 }
 async function rebase(view) {
   const { ctx } = view; if (ctx.pending || ctx.rebasing) return;
   ctx.rebasing = true; ctx.error = ''; refresh(view);
   try {
-    const { work } = await view.h.api('/api/works/' + encodeURIComponent(ctx.id));
+    const { work } = await view.h.api('/api/works/' + encodeURIComponent(ctx.id)+'?includePortrait=1');
     if (!visible(view)) return;
     if (isArchived(work)) { ctx.archived = true; ctx.error = '这件作品已归档，请先恢复再继续。'; return; }
     ctx.archived = false; ctx.work = work;
@@ -92,16 +95,35 @@ async function rebase(view) {
     wireDisplay(view);
     query('#work-category').value = ctx.categoryEdit?.value || work.category; view.devices?.update(ctx.categoryEdit?.devices??work.devices); ctx.draft = rebaseWorkEditDraft(ctx.draft, work, uuid()); ctx.conflict = false; ctx.unauthorized = false; saveDraft(ctx);
     query('#work-edit-name').value = ctx.draft.name; query('#work-edit-desc').value = ctx.draft.desc;
+    view.ai?.refresh();
     view.h.notify(t('已载入最新信息，请检查后保存。'));
   } catch (error) { ctx.error = errorText(error); ctx.unauthorized = error.status === 401; }
   finally { ctx.rebasing = false; refresh(view); }
 }
 async function submit(view) {
   const { ctx, h } = view, d = ctx.draft;
-  if (ctx.pending || ctx.rebasing || ctx.archived || ctx.conflict || ctx.fileError || !workEditChanged(d) && !d.attempted && !ctx.categoryEdit) return;
+  if (ctx.pending || ctx.rebasing || ctx.archived || ctx.conflict || ctx.fileError || view.aiBusy || view.cropping || !workEditChanged(d) && !d.attempted && !ctx.categoryEdit) return;
   if(ctx.categoryEdit?.value==='game'&&!ctx.categoryEdit.devices){ctx.error='请选择至少一种支持设备。';refresh(view);view.devices.box.querySelector('button').focus();return;}
   if (!d.name.trim() || !d.desc.trim()) { ctx.error = '作品名称和介绍不能为空。'; refresh(view); return; }
+  if (d.replacePortrait && coverFileError(ctx.portrait)) { ctx.fileError=coverFileError(ctx.portrait); refresh(view); return; }
   if (d.replaceCover && coverFileError(ctx.cover)) { ctx.fileError = coverFileError(ctx.cover); refresh(view); return; }
+  // A phone-only publication may store its vertical art in the primary slot.
+  // Preserve that original when adding a desktop image for the first time.
+  let originalPhone;
+  if(d.replaceCover&&!d.replacePortrait&&d.base.devices==='mobile'&&!d.base.portraitUrl&&d.base.coverUrl){
+    ctx.pending=true; refresh(view);
+    try{
+      const url=safeCover(d.base.coverUrl);
+      if(!url)throw Error();
+      const response=await fetch(url,{credentials:'same-origin'});
+      if(!response.ok)throw Error();
+      originalPhone=await response.blob();
+      if(coverFileError(originalPhone))throw Error();
+    }catch{
+      ctx.error='原封面无法读取，请稍后重试。';return;
+    }finally{ctx.pending=false;refresh(view);}
+    if(!visible(view))return;
+  }
   // The discovery and metadata endpoints have independent revision checks.
   // Record a successful category change before trying metadata, so retry never replays it.
   if (ctx.categoryEdit) {
@@ -117,7 +139,7 @@ async function submit(view) {
       if (visible(view)) wireDisplay(view);
       saveDraft(ctx); h.onChanged();
       if (!workEditChanged(d) && !d.attempted) {
-        remove(ctx.key); contexts.delete(ctx.key);
+        remove(ctx.key); await clearCandidates(ctx); contexts.delete(ctx.key);
         h.notify(t('作品类型已保存'));
         if (visible(view)) h.go(view.returnPath);
         return;
@@ -134,12 +156,18 @@ async function submit(view) {
     }
   }
   const body = new FormData(); body.set('name', d.name.trim()); body.set('desc', d.desc.trim()); body.set('expectedRevision', String(d.expectedRevision)); if (d.replaceCover) body.set('cover', ctx.cover);
+  // Like publish, a phone-only game without a separate variant uses its primary image.
+  if(originalPhone)body.set('portrait',originalPhone,'phone');
+  if(d.replacePortrait){
+    const primary=!d.replaceCover&&ctx.work.devices==='mobile'&&d.base.devices==='mobile'&&!d.base.portraitUrl;
+    body.set(primary?'cover':'portrait',ctx.portrait);
+  }
   ctx.pending = true; ctx.error = ''; ctx.unauthorized = false; d.attempted = true; saveDraft(ctx); refresh(view);
   try {
     await ctx.fileWrites;
     const result = await h.api('/api/works/' + encodeURIComponent(ctx.id), { method: 'PATCH', headers: { 'Idempotency-Key': d.key }, body });
     if (result.work?.id !== ctx.id || result.operation?.action !== 'edit' || !Number.isInteger(result.current?.revision)) throw new Error('保存结果尚未确认，请使用同一份草稿重试。');
-    remove(ctx.key); await fileWrite(ctx, 'delete'); contexts.delete(ctx.key); ctx.pending = false; h.onChanged();
+    remove(ctx.key); await fileWrite(ctx, 'delete'); await fileWrite(ctx,'delete',null,':portrait'); await clearCandidates(ctx); contexts.delete(ctx.key); ctx.pending = false; h.onChanged();
     const later = result.current.revision !== result.operation.revision;
     h.notify(t(later ? '作品信息已保存；线上后来又有更新' : '作品信息已保存'));
     if (visible(view) || active?.ctx === ctx && visible(active)) h.go(active?.ctx === ctx ? active.returnPath : view.returnPath);
@@ -159,12 +187,12 @@ function wireDisplay(view) {
 export async function renderWorkEdit(route, h) {
   const match = /^\/studio\/works\/([^/]+)\/(edit|discovery)$/.exec(route.path); if (!match) return false;
   const id = decodeURIComponent(match[1]), view = { h, disposed: false, returnPath: workEditReturnPath(route.params.get('from'), id) }; active = view;
-  const { work } = await h.api('/api/works/' + encodeURIComponent(id)); if (!visible(view)) return true;
+  const { work } = await h.api('/api/works/' + encodeURIComponent(id)+'?includePortrait=1'); if (!visible(view)) return true;
   if (work.authorId !== h.owner) throw new Error(t('只能编辑自己的作品信息。'));
   if (isArchived(work)) { h.render(archiveGuardMarkup(work, h)); return true; }
   view.ctx = await context(view, work); if (!visible(view)) return true;
   const ctx = view.ctx, d = ctx.draft, e = h.esc;
-  if (!h.render(`<div class="page narrow work-edit-page"><a class="back" href="#${e(view.returnPath)}">${t(view.returnPath === '/studio/works' ? '← 我的作品' : '← 返回作品')}</a><div class="page-head"><h1>${t('编辑作品信息')}</h1></div><form id="work-edit-form" class="form"><div class="work-edit-pair"><div class="field"><label for="work-edit-name">${t('作品名称')}</label><input id="work-edit-name" name="name" maxlength="80" required value="${e(d.name)}"></div>${categoryField(work,ctx.categoryEdit?.value || work.category)}</div><div class="field"><label for="work-edit-desc">${t('一句介绍')}</label><textarea id="work-edit-desc" name="desc" maxlength="500" required>${e(d.desc)}</textarea></div><div class="field"><label for="work-edit-cover">${t('封面')}</label><div class="work-edit-cover"><div class="work-edit-cover-preview"><img id="work-edit-preview" alt="${t('封面预览')}" hidden><span id="work-edit-no-cover">${t('暂无封面')}</span></div><div class="work-edit-cover-controls"><label class="studio-file"><span>${t('选择封面')}</span><input id="work-edit-cover" type="file" accept="image/png,image/jpeg,image/webp" aria-label="${t('选择封面')}"></label><small>${t(COVER_UPLOAD_HINT)}</small><span id="work-edit-cover-name"></span><button class="button quiet small" id="work-edit-cover-reset" type="button" hidden>${t('沿用当前封面')}</button></div></div><p id="work-edit-cover-error" class="error" role="alert"></p>${publishAiCoverMarkup()}</div><div class="edit-display"></div><section id="work-edit-conflict" class="version-conflict" hidden><p>${t('作品信息已变化，你的修改已保留。')}</p><button id="work-edit-rebase" type="button" class="button small">${t('刷新后继续编辑')}</button></section><p id="work-edit-error" class="error" role="alert"></p><div class="form-footer"><button id="work-edit-submit" class="button primary" type="submit">${t('保存修改')}</button><span id="work-edit-status" class="tiny muted" role="status"></span></div></form></div>`)) return true;
+  if (!h.render(`<div class="page narrow work-edit-page"><a class="back" href="#${e(view.returnPath)}">${t(view.returnPath === '/studio/works' ? '← 我的作品' : '← 返回作品')}</a><div class="page-head"><h1>${t('编辑作品信息')}</h1></div><form id="work-edit-form" class="form"><div class="work-edit-pair"><div class="field"><label for="work-edit-name">${t('作品名称')}</label><input id="work-edit-name" name="name" maxlength="80" required value="${e(d.name)}"></div>${categoryField(work,ctx.categoryEdit?.value || work.category)}</div><div class="field"><label for="work-edit-desc">${t('一句介绍')}</label><textarea id="work-edit-desc" name="desc" maxlength="500" required>${e(d.desc)}</textarea></div><section class="publish-cover-slot"><h3>${t('封面')}</h3><input id="work-edit-cover" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="${t('选择封面')}"><div class="publish-cover-slot-body"></div><button class="button quiet small" id="work-edit-cover-reset" type="button" hidden>${t('沿用当前封面')}</button><p id="work-edit-cover-error" class="error" role="alert"></p>${publishAiCoverMarkup()}</section><div class="edit-display"></div><section id="work-edit-conflict" class="version-conflict" hidden><p>${t('作品信息已变化，你的修改已保留。')}</p><button id="work-edit-rebase" type="button" class="button small">${t('刷新后继续编辑')}</button></section><p id="work-edit-error" class="error" role="alert"></p><div class="form-footer"><button id="work-edit-submit" class="button primary" type="submit">${t('保存修改')}</button><span id="work-edit-status" class="tiny muted" role="status"></span></div></form></div>`)) return true;
   wireDisplay(view);
   const category=query('#work-category');
   view.devices=mountDevices(category,ctx.categoryEdit?.devices??work.devices,()=>category.onchange());
@@ -179,23 +207,136 @@ export async function renderWorkEdit(route, h) {
     const field = event.target.name; if (!['name', 'desc'].includes(field) || ctx.pending) return;
     ctx.draft = editWorkDraft(ctx.draft, { [field]: event.target.value }, uuid()); ctx.error = ''; ctx.unauthorized = false; saveDraft(ctx); refresh(view);
   });
-  const useCover = async (file, input) => { if (!file || ctx.pending) return;
-    ctx.fileError = coverFileError(file); if (ctx.fileError) { if(input)input.value = ''; refresh(view); return; }
-    revoke(ctx); ctx.cover = file; ctx.draft = editWorkDraft(ctx.draft, { replaceCover: true }, uuid());
-    // A second chosen image changes the request even if replacement mode was already set.
-    ctx.draft = { ...ctx.draft, key: uuid(), attempted: false }; ctx.error = ''; ctx.storageWarning = ''; saveDraft(ctx); refresh(view);
-    const saved = await fileWrite(ctx, 'put', file); if (!saved && ctx.cover === file) { ctx.storageWarning = '封面尚未保存在本地，刷新页面后需要重新选择。'; refresh(view); }
-  };
-  query('#work-edit-cover').addEventListener('change',event=>useCover(event.target.files[0],event.target));
-  query('#work-edit-cover-reset').addEventListener('click', async () => {
-    if (ctx.pending) return; revoke(ctx); ctx.cover = null; ctx.fileError = ''; ctx.storageWarning = ''; ctx.error = ''; ctx.draft = editWorkDraft(ctx.draft, { replaceCover: false }, uuid()); saveDraft(ctx); query('#work-edit-cover').value = ''; refresh(view); await fileWrite(ctx, 'delete');
-  });
+  mountPictures(view,form,category);
   query('#work-edit-rebase').addEventListener('click', () => rebase(view));
   form.addEventListener('submit', event => {
     event.preventDefault();
     submit(view);
   });
-  view.ai=mountPublishAi(form,{api:h.api,getCategory:()=>category.value,isCurrent:()=>visible(view),applyCover:file=>{if(!ctx.pending&&!ctx.rebasing&&!ctx.archived)void useCover(file);},
-    getCoverSource:async()=>{if(category.value==='game')return null;if(ctx.cover)return ctx.cover;const url=safeCover(ctx.draft.base.coverUrl);if(!url)return null;const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});return response.ok?response.blob():null;}});
   refresh(view); return true;
+}
+
+const candidateKey=key=>':suggestion:'+key;
+async function clearCandidates(ctx){
+  for(const key of Object.keys(ctx.draft.aiCovers||{}))await fileWrite(ctx,'delete',null,candidateKey(key));
+}
+
+function mountPictures(view,form,category){
+  const {ctx,h}=view,root=form.querySelector('.publish-cover-slot-body');
+  const input=query('#work-edit-cover'),reset=query('#work-edit-cover-reset');
+  const life=view.life=new AbortController();
+  const settings={
+    get category(){return category.value;},
+    get devices(){return view.devices.value;}
+  };
+  const editing=new Set();
+  const target=mountTargets(root,settings,()=>{
+    view.ai.refresh();
+    refresh(view);
+  });
+  const side=()=>target.phone()?'portrait':'cover';
+  const locked=()=>Boolean(ctx.pending||ctx.rebasing||view.cropping);
+  let ai=null,last='',state={};
+  const fileURL=(file,key)=>file?(ctx[key]||=URL.createObjectURL(file)):'';
+  const focus=()=>root.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+  const busy=()=>locked()||view.aiBusy||!visible(view);
+  view.refreshPictures=()=>{
+    const d=ctx.draft,phone=target.phone(),key=side();
+    const singlePhone=d.base.devices==='mobile'&&!d.base.portraitUrl;
+    const desktop=fileURL(ctx.cover,'previewURL')||(!singlePhone||settings.category!=='game'?safeCover(d.base.coverUrl):'');
+    const mobile=fileURL(ctx.portrait,'phoneURL')||safeCover(d.base.portraitUrl||(singlePhone?d.base.coverUrl:''));
+    const url=phone?mobile:desktop;
+    const changing=editing.has(key)||ai?.file||ai?.busy;
+    target.refresh(desktop,mobile,Boolean(locked()||view.aiBusy));
+    root.classList.toggle('phone-only',phone);
+    reset.hidden=Boolean(ai?.file)||!(changing||ctx[key]||ctx.fileError||(phone?d.replacePortrait:d.replaceCover));
+    reset.disabled=Boolean(locked()||view.aiBusy);
+    reset.textContent=t(changing?'取消':'沿用当前封面');
+    state={phone,game:category.value==='game',cover:changing?null:url,
+      origin:ctx[key]?d[key+'Origin']||'upload':'existing',ai,pending:locked()||Boolean(view.aiBusy),
+      mode:ctx.work.source==='url'?'site':'frame',
+      editHint:!url&&phone&&desktop?t('尚未设置手机封面，暂用电脑封面。'):t(COVER_UPLOAD_HINT)};
+    const stamp=JSON.stringify(state);
+    if(stamp!==last){last=stamp;slot.refresh();}
+  };
+  async function use(file,origin='upload'){
+    if(!file||locked()||!visible(view))return;
+    const key=side(),phone=target.phone();
+    const error=coverFileError(file);
+    if(error){h.notify(t(error));return;}
+    if(settings.category==='game'&&settings.devices&&origin!=='ai'){
+      view.cropping=true;refresh(view);
+      try{file=await cropImage(file,phone,life.signal);}
+      catch{if(visible(view))h.notify(t('图片无法读取，请换一张。'));return;}
+      finally{view.cropping=false;refresh(view);}
+    }
+    if(!file||!visible(view)||key!==side()||locked())return;
+    revoke(ctx);ctx[key]=file;
+    ctx.draft={...ctx.draft,[phone?'replacePortrait':'replaceCover']:true,[key+'Origin']:origin,key:uuid(),attempted:false};
+    editing.delete(key);ctx.fileError='';ctx.storageWarning='';ctx.error='';
+    saveDraft(ctx);refresh(view);focus();
+    const saved=await fileWrite(ctx,'put',file,phone?':portrait':'');
+    if(!saved&&ctx[key]===file){ctx.storageWarning='封面尚未保存在本地，刷新页面后需要重新选择。';refresh(view);}
+  }
+  input.onchange=()=>{const file=input.files[0];input.value='';void use(file);};
+  reset.onclick=()=>{
+    if(busy())return;
+    const key=side();
+    if(editing.has(key)){
+      editing.delete(key);
+    }else{
+      revoke(ctx);ctx[key]=null;ctx.fileError='';ctx.storageWarning='';
+      ctx.draft=editWorkDraft(ctx.draft,{[target.phone()?'replacePortrait':'replaceCover']:false},uuid());
+      saveDraft(ctx);void fileWrite(ctx,'delete',null,target.phone()?':portrait':'');
+    }
+    refresh(view);focus();
+  };
+  async function capture(){
+    if(busy())return;
+    const key=side(),site=ctx.work.source==='url';
+    let file;
+    if(!site){
+      try{
+        const response=await fetch('/game/'+encodeURIComponent(ctx.work.versionId),{signal:life.signal});
+        if(!response.ok||!response.headers.get('Content-Type')?.includes('text/html'))throw Error();
+        file=await response.blob();
+      }catch{if(visible(view))h.notify(t('暂时无法打开作品，请上传图片。'));return;}
+    }
+    if(busy()||key!==side()||view.capture&&!view.capture.closed)return;
+    view.capture=openCaptureWindow({mode:site?'site':'frame',file,link:ctx.work.url,phone:target.phone(),
+      returnFocus:{get isConnected(){return root.isConnected;},focus},
+      onUse:(picture,origin)=>{if(key===side())void use(picture,origin);}});
+  }
+  const slot=mountCoverSlot(root,{getState:()=>state,
+    onUpload:()=>{if(!busy())input.click();},onDropFile:file=>{if(!busy())void use(file);},onCapture:capture,
+    onReset:()=>{editing.add(side());refresh(view);focus();},
+    onAiDraw:()=>void view.ai.cover.draw(),onAiUse:()=>void view.ai.cover.use(),
+    onAiDiscard:()=>{view.ai.cover.discard();focus();}});
+  view.ai=mountPublishAi(form,{api:h.api,getCategory:()=>category.value,phoneOnly:target.phone,
+    isCurrent:()=>visible(view),getLink:()=>ctx.work.url||'',
+    getCoverContext:()=>({key:ctx.key,active:true,pending:locked(),manualOnly:true}),
+    savedCovers:ctx.draft.aiCovers||{},
+    persistCovers:async(records,candidate)=>{
+      if(!visible(view))return;
+      ctx.draft.aiCovers=records;saveDraft(ctx);
+      if(candidate){
+        const key=Object.keys(records).find(k=>records[k].id===candidate.id);
+        if(key)await fileWrite(ctx,'put',candidate,candidateKey(key));
+      }
+    },
+    restoreCover:async id=>{
+      const records=ctx.draft.aiCovers||{},key=Object.keys(records).find(k=>records[k].id===id);
+      if(!key)return null;
+      const saved=await h.fileStore('get',ctx.fileKey+candidateKey(key),null,true);
+      return saved?.id===id?saved.file:null;
+    },
+    onCover:result=>{ai=result;view.aiBusy=result.busy;refresh(view);},
+    applyCover:file=>void use(file,'ai'),
+    getCoverSource:async()=>{
+      if(category.value==='game')return null;
+      if(ctx.cover)return ctx.cover;
+      const url=safeCover(ctx.draft.base.coverUrl);if(!url)return null;
+      const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+      return response.ok?response.blob():null;
+    }});
 }

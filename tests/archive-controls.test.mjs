@@ -133,7 +133,7 @@ test('old editing and update deep links resolve to restore without loading draft
   try {
     for (const render of [renderWorkEdit, renderVersioning]) {
       let markup = '', fileReads = 0; const calls = [];
-      const h = { esc, owner: 'owner', isCurrent: () => true, render: html => { markup = html; return true; }, fileStore: () => { fileReads++; }, api: async (path, options) => { calls.push([path, options]); return path === '/api/works/my-work' ? { work: archived() } : { online: true, status: 'online' }; } };
+      const h = { esc, owner: 'owner', isCurrent: () => true, render: html => { markup = html; return true; }, fileStore: () => { fileReads++; }, api: async (path, options) => { calls.push([path, options]); return path === '/api/works/my-work' + (render === renderWorkEdit ? '?includePortrait=1' : '') ? { work: archived() } : { online: true, status: 'online' }; } };
       assert.equal(await render({ path: '/studio/works/my-work/' + (render === renderWorkEdit ? 'edit' : 'update'), params: new URLSearchParams() }, h), true);
       assert.match(markup, /archive-guard/); assert.match(markup, /前往归档恢复/); assert.doesNotMatch(markup, /<form/);
       assert.equal(fileReads, 0); assert(calls.every(([, options]) => !options?.method || options.method === 'GET'));

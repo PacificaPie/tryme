@@ -2,6 +2,7 @@ import {t,registerMessages} from './i18n.js';
 import {HTML_MAX_BYTES} from './import-status.js';
 
 export const COVER_SLOT_MESSAGES={
+  '当前封面':'Current cover',
   'AI 帮做竖版':'AI portrait cover',
   '留空则自动截图':'Leave blank for an automatic screenshot',
   '上传图片':'Upload an image',
@@ -24,7 +25,7 @@ registerMessages(COVER_SLOT_MESSAGES);
 
 // How a suggestion was drawn: from a screenshot of the work, or from its text alone.
 const BASIS_LABEL={screenshot:'AI 画的 · 参考作品截图',description:'AI 画的 · 根据作品文字'};
-const ORIGIN_LABEL={upload:'上传的图片',capture:'从作品里截的',server:'开屏截图',ai:'AI 画的'};
+const ORIGIN_LABEL={existing:'当前封面',upload:'上传的图片',capture:'从作品里截的',server:'开屏截图',ai:'AI 画的'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // A shot from the work shows that work, and an AI cover is drawn from it and carries its name, so both go when the work
@@ -44,7 +45,7 @@ const CAPTURE_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" 
 
 // ai: what the AI helper reports — {offer,canDraw,busy,interactive,file,basis,status}. A drawn picture waits in the slot
 // until the creator uses or discards it; a chosen cover always comes first.
-export function coverSlotHTML({phone=false,game=false,cover=null,origin=null,mode=null,pending=false,ai=null,manualMediaOnly=false}={}){
+export function coverSlotHTML({editHint=null,phone=false,game=false,cover=null,origin=null,mode=null,pending=false,ai=null,manualMediaOnly=false}={}){
   const off=pending?' disabled':'';
   const status=ai?.status&&!cover?`<p class="cover-slot-status" role="status">${escape(ai.status)}</p>`:'';
   if(cover){
@@ -56,7 +57,7 @@ export function coverSlotHTML({phone=false,game=false,cover=null,origin=null,mod
   }
   const capture=mode?`<button type="button" data-cover-capture${off}>${CAPTURE_ICON}${escape(t('从作品里截'))}</button>`:'';
   const draw=ai?.offer?`<button type="button" data-cover-ai${ai.canDraw&&!pending?'':' disabled'}${ai.busy?' aria-busy="true"':''}>${AI_ICON}${escape(t(phone?'AI 帮做竖版':'AI 帮做'))}</button>`:'';
-  return `<div class="cover-slot${ai?.busy?' drawing':''}" data-cover-slot><span class="cover-slot-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div class="cover-slot-center"><div class="cover-slot-pair"><button type="button" data-cover-upload${off}>${UPLOAD_ICON}${escape(t('上传图片'))}</button>${capture}${draw}</div><p>${escape(t(manualMediaOnly?'上传封面，或用 AI 制作一张':game?'留空则自动截图':'没有封面也可以，发布后会自动截一张作品画面'))}</p></div></div>${status}`;
+  return `<div class="cover-slot${ai?.busy?' drawing':''}" data-cover-slot><span class="cover-slot-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div class="cover-slot-center"><div class="cover-slot-pair"><button type="button" data-cover-upload${off}>${UPLOAD_ICON}${escape(t('上传图片'))}</button>${capture}${draw}</div><p>${escape(editHint||t(manualMediaOnly?'上传封面，或用 AI 制作一张':game?'留空则自动截图':'没有封面也可以，发布后会自动截一张作品画面'))}</p></div></div>${status}`;
 }
 
 export function mountCoverSlot(root,{getState,onUpload,onCapture,onReset,onDropFile,onAiDraw,onAiUse,onAiDiscard}){
