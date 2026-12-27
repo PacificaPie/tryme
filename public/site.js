@@ -269,7 +269,68 @@ function syncCardPreview(user){
   if(cardPreviewFingerprint(preview)===fingerprint){if(JSON.stringify(preview.stats??null)!==JSON.stringify(updated.stats??null)){preview.stats=updated.stats;write(storage.preview,preview);}return;}
   preview={...updated,fingerprint,saveKey:uid()};write(storage.preview,preview);
 }
-function savePublish(){write(storage.publish,publishDraft);}
+// A suggested image may occupy an empty draft slot, but must never be published as an accepted cover.
+async function saveWithPictures(d,game,cover,phone){
+  const copy={...d},suggestions={};
+  async function picture(file,slot){
+    if(file||!d.upload?.key)return file;
+    const key=JSON.stringify([d.upload.key,d.category,...(slot==='portrait'?['portrait']:[])]);
+    const record=d.aiCovers?.[key];
+    if(record?.status!=='ready')return null;
+    const item=await fileStore('get','ai-cover:'+key);
+    if(item?.id!==record.id||!(item.file instanceof Blob))return null;
+    suggestions[slot]={key,record};
+    return item.file;
+  }
+  const [main,vertical]=await Promise.all([picture(cover,'cover'),picture(phone,'portrait')]);
+  if(d!==publishDraft)throw Error(t('草稿未同步，请手动保存'));
+  if(Object.keys(suggestions).length)copy.suggestions=suggestions;
+  return saveUpload(api,copy,game,main,vertical);
+}
+let autosaver;
+function savePublish(){write(storage.publish,publishDraft);autosaver?.schedule();}
+function watchUpload(d,form,owner){
+  let timer,running,dirty=false,closed=false;
+  const current=()=>owner===draftOwner&&me?.id===owner&&d===publishDraft;
+  const stamp=()=>JSON.stringify([d.aiCovers,d.name,d.desc,d.category,d.devices,d.source,d.url,d.githubURL,d.step,d.coverOrigin,d.phoneOrigin,d.githubBuild?.id]);
+  const snapshot=()=>[stamp(),publishFile,coverFile,phoneFile];
+  let last=snapshot();
+  const changed=()=>snapshot().some((v,i)=>v!==last[i]);
+  const note=document.createElement('small');
+  note.className='tiny muted';note.setAttribute('role','status');
+  form.querySelector('[data-save-upload]').parentElement.before(note);
+  async function flush(){
+    clearTimeout(timer);
+    if(running)return running;
+    if(!current()||!dirty||!changed()||publishPending||githubPending)return;
+    const source=publishSource();
+    if(!hasUpload(d,source.file)&&!coverFile&&!phoneFile)return;
+    dirty=false;
+    const captured=snapshot();
+    note.textContent=t('正在保存草稿…');
+    running=saveWithPictures(d,source.file,coverFile,phoneFile).then(saved=>{
+      if(!current())return;
+      d.inbox={id:saved.id,revision:saved.revision};
+      write(storage.publish,d);last=captured;
+      note.textContent=t('草稿已保存');
+      if(closed&&route().path==='/studio/works'&&route().params.get('inbox')==='1')renderRoute();
+    }).catch(()=>{if(current()){
+      note.textContent=t('草稿未同步，请手动保存');
+      if(closed)notify(note.textContent);
+    }}).finally(()=>{running=null;if(dirty)void flush();});
+    return running;
+  }
+  function schedule(){
+    if(closed||!current()||!changed())return;
+    dirty=true;clearTimeout(timer);note.textContent='';
+    timer=setTimeout(flush,1600);
+  }
+  function hide(){if(document.hidden)void flush();}
+  document.addEventListener('visibilitychange',hide);
+  return {schedule,async settle(){clearTimeout(timer);dirty=false;await running;},
+    close(){closed=true;document.removeEventListener('visibilitychange',hide);void flush();}};
+}
+registerMessages({'正在保存草稿…':'Saving draft…','草稿已保存':'Draft saved','草稿未同步，请手动保存':'Draft not synced. Save manually.'});
 // Fill the work's name from what was just chosen, unless the creator has written their own (publish-name.js).
 function suggestName(value){
   const input=$('#publish-name');if(!input)return;
@@ -826,14 +887,24 @@ async function replaceUpload(next,game=null,cover=null,portrait=null){
   const old=publishDraft;
   stopBuildPolling();githubJob++;
   publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...next});
+  const candidates=[];
+  for(const [slot,file] of [['cover',cover],['portrait',portrait]]){
+    const pending=next?.suggestions?.[slot];
+    if(!file||!pending||typeof pending.key!=='string'||pending.record?.status!=='ready')continue;
+    (publishDraft.aiCovers??={})[pending.key]=pending.record;
+    candidates.push([pending.key,{id:pending.record.id,file}]);
+    if(slot==='cover')cover=null;else portrait=null;
+  }
+  delete publishDraft.suggestions;
   publishFile=game;phoneFile=portrait;coverFile=cover;
   // Old phone-only drafts stored their one image as the main cover.
-  if(next?.category==='game'&&next.devices==='mobile'&&!portrait){
+  if(next?.category==='game'&&next.devices==='mobile'&&!portrait&&!next.splitCovers){
     phoneFile=cover;coverFile=null;publishDraft.phoneOrigin=next.coverOrigin;
   }publishError='';publishFailure=null;
   refreshCoverPreview();savePublish();
   await Promise.all([fileStore(phoneFile?'put':'delete','phone-cover',phoneFile),fileStore(game?'put':'delete','game',game),fileStore(coverFile?'put':'delete','cover',coverFile),
     ...Object.keys(old.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);
+  await Promise.all(candidates.map(([key,value])=>fileStore('put','ai-cover:'+key,value)));
 }
 async function renderMyWorks(r,number){
   if(r.params.get('inbox')==='1'){
@@ -1005,14 +1076,15 @@ function renderPublish(number,r){
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
   const saveButton=form.querySelector('[data-save-upload]');
+  autosaver=form.autosaver=watchUpload(d,form,draftOwner);
   saveButton.onclick=async()=>{
     if(publishPending||githubPending||d!==publishDraft||number!==routeNumber)return;
     const owner=draftOwner;
     publishPending=true;saveButton.disabled=true;refreshPublishState();
     try{
-      const saved=await saveUpload(api,d,publishSource().file,
-        d.category==='game'&&d.devices==='mobile'?null:coverFile,
-        d.category==='game'&&['mobile','both'].includes(d.devices)?phoneFile:null);
+      if(form?.autosaver)await form.autosaver.settle();
+      if(owner!==draftOwner||d!==publishDraft)return;
+      const saved=await saveWithPictures(d,publishSource().file,coverFile,phoneFile);
       if(owner!==draftOwner||d!==publishDraft)return;
       d.inbox={id:saved.id,revision:saved.revision};
       if(number!==routeNumber){savePublish();if(route().path==='/studio/works')renderRoute();return;}
@@ -1225,7 +1297,7 @@ function renderPublish(number,r){
   // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
   returns.decorate(form,r,me);
-  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){cropLife.abort();portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){autosaver?.close();autosaver=null;cropLife.abort();portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
   // The link the Agent was given (confirmUrl) opens this page with its handoff.
@@ -1269,6 +1341,8 @@ async function submitPublish(form){
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
   if(d.source==='url'&&new URL(d.url).hostname==='github.com'){publishError="这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。";refreshPublishState();return;}
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
+  if(form?.autosaver)await form.autosaver.settle();
+  if(publishPending||d!==publishDraft||owner!==draftOwner||form?.isConnected===false)return;
   const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   const mobile=d.category==='game'&&d.devices==='mobile',both=d.category==='game'&&d.devices==='both';

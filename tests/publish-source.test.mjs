@@ -34,7 +34,7 @@ function publishForm(locale,draft={name:'',desc:'',source:'html',key:'k'}){
   setLocale(locale);
   try{
     let html='';
-    const context=vm.createContext({t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,runtimeUploadMarkup,publishPromptsMarkup,publishAiCoverMarkup,SUGGESTED_CLASS,publishDraft:draft,coverFile:null,coverPreview:'',
+    const context=vm.createContext({autosaver:null,t,esc,PICKABLE_CATEGORIES,COVER_UPLOAD_HINT,HTML_UPLOAD_HINT,uploadSizeHint,folderFieldMarkup,runtimeUploadMarkup,publishPromptsMarkup,publishAiCoverMarkup,SUGGESTED_CLASS,publishDraft:draft,coverFile:null,coverPreview:'',
       refreshCoverPreview(){},fileStore:async()=>{},savePublish(){},applyHTML:markup=>{html=markup;return false;}});
     vm.runInContext(production('head','renderPublish'),context);context.renderPublish(1);
     return html;
@@ -68,7 +68,7 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
 
 test('a file source sends the hosted HTML file, a GitHub import its build, a link only its address',async()=>{
   const file=new File(['<!doctype html><html></html>'],'site.html',{type:'text/html'}),state={build:null,ready:false};
-  const context=vm.createContext({publishDraft:{},publishUploadDraft:null,publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
+  const context=vm.createContext({autosaver:null,publishDraft:{},publishUploadDraft:null,publishFile:file,matchingBuild:()=>state.build,githubReady:()=>state.ready});
   vm.runInContext(production('publishSource'),context);
   const keys=[];
   for(const source of ['html','folder','runtime',undefined,'zip']){
@@ -96,7 +96,7 @@ test('a file source sends the hosted HTML file, a GitHub import its build, a lin
 });
 
 function submission(draft,file){
-  const requests=[],context=vm.createContext({UPLOAD_REQUEST_TIMEOUT_MS,FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
+  const requests=[],context=vm.createContext({autosaver:null,UPLOAD_REQUEST_TIMEOUT_MS,FormData,File,URL,encodeURIComponent,publishDraft:draft,publishFile:file,coverFile:null,publishPending:false,githubPending:false,publishError:'',publishFailure:null,
     draftOwner:'owner',me:{id:'owner'},uid:()=>'next-key',htmlFileError,coverFileError,sourceForm,matchingBuild:()=>null,githubReady:()=>false,
     publishUploadDraft:{canPublish:true,choices:()=>({draftId:'draft-1',coverChoice:'skip',videoChoice:'skip'})},publishedCardPrompt:{published(){}},
     api:async(path,options)=>{requests.push({path,options});return {work:{id:'work-12345678',authorId:'owner'}};},
@@ -139,7 +139,7 @@ test('submitting publishes the packed file of a folder, or the address of a link
 
 function activation(stored,file=null){
   const session=new Map(Object.entries(stored).map(([key,value])=>[key,JSON.stringify(value)])),base={publish:'funtrack.real.publish',card:'funtrack.real.card',preview:'funtrack.real.preview',feedback:'funtrack.real.feedback',views:'funtrack.real.gallery'};
-  const context=vm.createContext({normalizePublishDraft,NEW_CARD_STYLE,JSON,Object,Promise,
+  const context=vm.createContext({autosaver:null,normalizePublishDraft,NEW_CARD_STYLE,JSON,Object,Promise,
     read:(key,fallback)=>{try{return JSON.parse(session.get(key))??fallback;}catch{return fallback;}},write:(key,value)=>session.set(key,JSON.stringify(value)),
     storage:{...base},storageBase:{...base},draftOwner:null,fileScope:'',publishDraft:{},cardDraft:{},preview:null,publishFile:null,coverFile:null,cardPending:false,cardError:'',githubJob:0,githubPending:false,
     feedbackDrafts:{},galleryViews:new Map(),socialState:new Map(),likePending:new Set(),likeRetry:new Map(),uid:()=>'fresh-key',
