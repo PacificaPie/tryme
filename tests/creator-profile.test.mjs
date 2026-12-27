@@ -193,3 +193,17 @@ test('profile migration is additive and preserves existing cards, author fields 
   assert.deepEqual([...f.objects.entries()].map(([key,bytes])=>[key,Buffer.from(bytes).toString('hex')]),stored);
   assert.equal((await f.api('/api/me')).user.avatarUrl,'');assert.equal(f.count('ft_creator_follows'),0);assert.equal(f.count('ft_profile_avatars'),0);
 });
+
+test('a 4 MiB PNG fits the avatar endpoint but not the card portrait endpoint',async t=>{
+  const f=fixture(t);
+  const {crc32}=await import('node:zlib');
+  const chunk=Buffer.alloc(4*1024*1024-png.length);
+  chunk.writeUInt32BE(chunk.length-12);
+  chunk.write('paDd',4);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4,-4)),chunk.length-4);
+  const bytes=Buffer.concat([png.slice(0,-12),chunk,png.slice(-12)]);
+  assert.equal((await upload(f,{bytes})).status,200);
+  const form=new FormData();
+  form.set('portrait',new File([bytes],'portrait.png',{type:'image/png'}));
+  assert.equal((await f.api('/api/me/portrait',{method:'POST',body:form})).status,413);
+});
