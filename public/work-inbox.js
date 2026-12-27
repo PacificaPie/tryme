@@ -17,13 +17,13 @@ registerMessages({
  '保存草稿并返回':'Save draft and return',
 });
 const path='/api/work-inbox';
-const fields=['source','name','desc','url','githubURL','category','devices','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
+const fields=['source','name','desc','url','githubURL','category','devices','coverOrigin','phoneOrigin','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
 const pick=draft=>Object.fromEntries(fields.filter(k=>draft[k]!=null).map(k=>[k,draft[k]]));
 export function hasUpload(d,file){
   return Boolean(file||d.name?.trim()||d.desc?.trim()||d.githubURL?.trim()||d.url?.trim()||(typeof d.html==='string'&&d.html.trim())||d.inbox);
 }
-export async function saveUpload(api,d,file,cover){
-  if(!hasUpload(d,file)&&!cover)throw Error(t('请先选择作品或填写内容。'));
+export async function saveUpload(api,d,file,cover,portrait=null){
+  if(!hasUpload(d,file)&&!cover&&!portrait)throw Error(t('请先选择作品或填写内容。'));
   const body=new FormData();
   const content=pick(d);
   if(content.githubBuild){
@@ -34,6 +34,7 @@ export async function saveUpload(api,d,file,cover){
   if(d.inbox){body.set('id',d.inbox.id);body.set('revision',d.inbox.revision);}
   if(file&&d.source!=='url')body.set('game',file);
   if(cover)body.set('cover',cover);
+  if(portrait)body.set('portrait',portrait);
   return api(path,{method:'POST',body});
 }
 function ask(title,copy,label,esc){
@@ -151,8 +152,8 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
               const blob=await download(path+'?'+new URLSearchParams({part,id,revision}));
               return new File([blob],info.name,{type:info.type});
             };
-            const [game,cover]=await Promise.all([read('game'),read('cover')]);
-            if(current())await replace({...pick(draft),inbox:{id,revision}},game,cover);
+            const [game,cover,portrait]=await Promise.all([read('game'),read('cover'),read('portrait')]);
+            if(current())await replace({...pick(draft),inbox:{id,revision}},game,cover,portrait);
           }
           if(current())go('/publish?from=inbox');
         }
