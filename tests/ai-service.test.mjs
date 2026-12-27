@@ -1207,3 +1207,20 @@ test('website portrait recomposes a site interface without game instructions',as
  assert.match(body.get('prompt'),/3:4.*website/);
  assert.doesNotMatch(body.get('prompt'),/gameplay|16:10/);
 });
+
+test('phone game art uses the same vertical brief for both configured image providers', async t=>{
+  const h=harness(t),prompts=[];
+  h.state.respond=()=>picture(jpeg(5000));
+  for(const country of ['US','CN']){
+    const form=coverForm(png(3000),{name:'星际轨道',desc:'轻触屏幕，穿过星轨，探索一颗橙色的小行星。'});
+    form.set('category','game');form.set('aspect','portrait');
+    assert.equal((await h.cover({country,owner:'test-'+country},form)).status,200);
+    const body=h.calls.at(-1).init.body;
+    if(country==='US')assert.equal(body.get('quality'),'high');
+    const payload=country==='US'?Object.fromEntries(body):JSON.parse(body);
+    assert.equal(payload.size,'1152x1536');
+    assert.match(payload.prompt,/upper center/);
+    prompts.push(payload.prompt);
+  }
+  assert.equal(prompts[0],prompts[1]);
+});
