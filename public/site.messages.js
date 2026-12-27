@@ -1,5 +1,6 @@
 import { registerMessages } from './i18n.js';
 registerMessages({
+  '单个 HTML 和文件夹由 TryMe 托管，玩家无需跳转到外部网站。':'TryMe hosts single HTML files and folders so players can stay on TryMe.',
   "编辑作品信息":"Edit work details", "更新版本":"Update version", "上传新版本":"Upload new version", "版本历史":"Version history",
   "← 返回发现":"← Back to Discover","← 返回{category}":"← Back to {category}",
   "移除":"Remove", "移除文件":"Remove file", "移除封面":"Remove cover",
