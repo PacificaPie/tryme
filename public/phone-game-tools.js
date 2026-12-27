@@ -6,7 +6,7 @@ export function mountPhoneGameTools(shell, label) {
   const exit = actions.querySelector('#exit-game');
   const expand = actions.querySelector('#expand-game');
   const capsule = document.createElement('div');
-  capsule.className = 'play-capsule';
+  capsule.className = 'play-capsule on-left';
   const more = document.createElement('button');
   more.type = 'button';
   more.ariaLabel = label('游戏菜单', 'Game menu');
