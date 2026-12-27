@@ -17,7 +17,7 @@ registerMessages({
   '今天的 AI 次数已用完。':'No AI drawings left today.',
   '请先同意照片使用说明。':'Please agree to the photo use notice first.',
   '一句话':'One line', '写一句印在名片上的话':'A line printed on your card',
-  '同意将照片发送给第三方模型生成卡通，平台不保存原图。':'I agree to send this photo to a third-party model to create a cartoon. TryMe does not keep the original.',
+  '同意将照片发送给第三方模型生成形象。每次选图可生成一次，平台不保存原图。':'I agree to send this photo to a third-party model. One portrait per selection. TryMe does not keep the original.',
   '调整形象':'Adjust the portrait', '亮度':'Brightness', '对比度':'Contrast', '简单去背景':'Remove simple background',
   '恢复默认调整':'Reset adjustments', '保存形象':'Save portrait', '取消':'Cancel',
   '正在处理图片…':'Preparing the picture…', '正在保存形象…':'Saving the portrait…', '正在画，大约半分钟…':'Drawing, about half a minute…',
@@ -40,9 +40,10 @@ export function cardFaceStepMarkup({signature='',person=''}={}){
     <div class="card-face-tools"><div class="card-face-portrait"><strong>${t('形象')}</strong>
     <p class="card-face-hint">${t('选一张照片，做成你的名片形象。')}</p>
     <div class="card-face-actions"><button type="button" class="button small primary" data-portrait-upload>${t('上传照片')}</button><button type="button" class="button small quiet" data-portrait-remove hidden>${t('去掉')}</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-portrait-file></div>
-    <p class="card-face-hint" data-portrait-availability role="status">${t('正在检查 AI 可用状态…')}</p>
-    <label class="card-face-consent" hidden><input type="checkbox" data-portrait-consent><span>${t('同意将照片发送给第三方模型生成卡通，平台不保存原图。')}</span></label>
-    <div class="card-face-actions"><button type="button" class="button small primary" data-portrait-ai disabled>${t('AI 卡通')}</button><button type="button" class="button small" data-portrait-local disabled>${t('黑白照片')}</button></div>
+    <canvas class="photo-source" width="124" height="124" hidden aria-hidden="true"></canvas>
+    <p class="card-face-hint" data-portrait-availability hidden role="status">${t('正在检查 AI 可用状态…')}</p>
+    <label class="card-face-consent" hidden><input type="checkbox" data-portrait-consent><span>${t('同意将照片发送给第三方模型生成形象。每次选图可生成一次，平台不保存原图。')}</span></label>
+    <div class="card-face-actions" data-photo-options hidden><button type="button" class="button small" data-portrait-ai disabled>${t('AI 卡通')}</button><button type="button" class="button small" data-portrait-local disabled>${t('黑白照片')}</button></div>
     <fieldset class="card-face-adjust" hidden><legend>${t('调整形象')}</legend>
       <p class="card-face-kind" data-portrait-kind></p>
       <label for="portrait-brightness">${t('亮度')} <output for="portrait-brightness" data-brightness-value>0</output></label><input id="portrait-brightness" data-portrait-brightness type="range" min="-50" max="50" value="0">
@@ -84,10 +85,14 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
   function controls(){
     uploadButton.textContent=t(photo||person.portraitUrl?'换一张照片':'上传照片');
     removeButton.hidden=!person.portraitUrl||!!candidate;candidateBar.hidden=!candidate;adjust.hidden=!candidate;
-    consent.hidden=!drawing;consentBox.disabled=busy;adjust.disabled=busy;
+    const choosing=!!photo&&!candidate;
+    q('.photo-source').hidden=!choosing;
+    q('[data-photo-options]').hidden=!choosing;
+    q('[data-portrait-availability]').hidden=!choosing||drawing;
+    consent.hidden=!choosing||!drawing;consentBox.disabled=busy;adjust.disabled=busy;
     for(const button of [uploadButton,removeButton,...candidateBar.querySelectorAll('button')])button.disabled=busy;
-    aiButton.disabled=busy||!drawing||!photo;localButton.disabled=busy||!photo;
-    aiButton.textContent=t(candidate?.kind==='ai'?'再画一张':'AI 卡通');
+    aiButton.disabled=busy||!drawing||!photo;localButton.disabled=aiButton.disabled;
+    aiButton.textContent=t('AI 卡通');
     q('[data-portrait-kind]').textContent=t(candidate?.kind==='ai'?'AI 卡通':'黑白照片');
     if(submit)submit.disabled=busy;
   }
@@ -121,17 +126,17 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     const availability=q('[data-portrait-availability]');
     availability.textContent=drawing?'':t(portrait?.enabled?'今天的 AI 次数已用完。':'AI 卡通暂不可用。');availability.hidden=drawing;controls();
   }
-  async function draw(){
-    if(!photo||!drawing)return;
+  async function draw(kind){
+    if(!photo||candidate||!drawing)return;
     if(!consentBox.checked){say('请先同意照片使用说明。');consentBox.focus();return;}
     say('正在画，大约半分钟…');
     try{
-      const form=new FormData();form.set('photo',new File([await shrinkPhoto(photo)],'photo.jpg',{type:'image/jpeg'}));form.set('consent','1');
+      const form=new FormData();form.set('photo',new File([await shrinkPhoto(photo)],'photo.jpg',{type:'image/jpeg'}));form.set('consent','1');form.set('style',kind==='ai'?'cartoon':'mono');
       if(!alive())return;
       const {image}=await api('/api/ai/portrait',{method:'POST',body:form,signal:AbortSignal.timeout(150000)});
       if(!alive())return;
       const bytes=Uint8Array.from(atob(image.base64),char=>char.charCodeAt(0));
-      await preview(new Blob([bytes],{type:image.mime}),'ai');
+      await preview(new Blob([bytes],{type:image.mime}),kind);
     }catch(error){
       say(error?.code==='AI_LIMIT'?'今天的 AI 次数已用完。':'生成失败，请重试。');
     }finally{await capabilities();}
@@ -143,15 +148,19 @@ export function mountCardFaceStep({root,user,api,english=false,isCurrent=()=>tru
     finally{setBusy(false);}
   }
   uploadButton.addEventListener('click',()=>file.click());
-  aiButton.addEventListener('click',()=>run(draw));
-  localButton.addEventListener('click',()=>run(()=>preview(photo,'local')));
+  aiButton.addEventListener('click',()=>run(()=>draw('ai')));
+  localButton.addEventListener('click',()=>run(()=>draw('mono')));
   file.addEventListener('change',()=>{
     const chosen=file.files?.[0];file.value='';if(!chosen||busy)return;
     const problem=portraitFileError(chosen);if(problem){say(problem);return;}
     run(async()=>{
       say('正在处理图片…');
-      await preview(chosen,'local');
-      if(!alive())return;photo=chosen;consentBox.checked=false;controls();
+      const thumb=await preparePortrait(chosen,{removeBackground:false});
+      if(!alive())return;
+      q('.photo-source').getContext('2d').drawImage(thumb.canvas,0,0,124,124);
+      candidate=null;photo=chosen;consentBox.checked=false;controls();repaint();say('');
+      q('[data-portrait-availability]').textContent=t('正在检查 AI 可用状态…');
+      await capabilities();
     });
   });
   for(const input of [brightness,contrast])input.addEventListener('input',()=>{if(!busy)tone();});
