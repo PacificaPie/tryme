@@ -131,14 +131,14 @@ test('a slow site is given up on, and an answer is reused for a while',async()=>
   clock+=2;await check('https://calm.example.org/',SITE);assert.equal(net.pagesAsked().length,asked+2);
 });
 
-test('the work route answers for link works only, to signed-in readers, without exposing why',async t=>{
+test('the work route answers for link works only, with an optional reason on refusal',async t=>{
   const f=fixture(t),original=globalThis.fetch;
   const net=internet({'https://open.example.org/':{},'https://closed.example.org/':{headers:{'Content-Security-Policy':"frame-ancestors 'none'"}}});
   globalThis.fetch=net.fetcher;t.after(()=>{globalThis.fetch=original;});
   const open=await f.publish({source:'url',url:'https://open.example.org/',name:'Open site'}),closed=await f.publish({source:'url',url:'https://closed.example.org/',name:'Closed site'}),hosted=await f.publish({name:'Hosted'});
   assert.equal(open.status,201,JSON.stringify(open));assert.equal(closed.status,201);assert.equal(hosted.status,201);
   assert.deepEqual(await f.api('/api/works/'+open.work.id+'/embed'),{status:200,embed:{allowed:true}});
-  assert.deepEqual(await f.api('/api/works/'+closed.work.id+'/embed'),{status:200,embed:{allowed:false}});
+  assert.deepEqual(await f.api('/api/works/'+closed.work.id+'/embed'),{status:200,embed:{allowed:false,reason:'REFUSED'}});
   // Another signed-in reader gets the same answer; it reveals nothing about the reader or the owner.
   assert.deepEqual(await f.api('/api/works/'+open.work.id+'/embed',{owner:'someone-else'}),{status:200,embed:{allowed:true}});
   // A hosted work is never an outside site, and no request leaves for it.
@@ -147,4 +147,33 @@ test('the work route answers for link works only, to signed-in readers, without 
   assert.equal((await f.api('/api/works/does-not-exist/embed')).status,404);
   // It is a read: nothing is written, and other methods are not routed to it.
   assert.notEqual((await f.api('/api/works/'+open.work.id+'/embed',{method:'POST',body:{}})).status,200);
+});
+
+test('the approved game still requires a page that accepts this origin, including redirects',async()=>{
+  const url='https://qmj.trymecard.cn/',cn='https://trymecard.cn';
+  const pages={[url]:{headers:{'Content-Security-Policy':'frame-ancestors https://trymecard.com'}}};
+  const {fetcher,pagesAsked}=internet(pages);
+  const check=createEmbedCheck({fetcher});
+  assert.deepEqual(await check(url,SITE),{allowed:true});
+  assert.deepEqual(await check(url,cn),{allowed:false,reason:'REFUSED'});
+  pages[url]={status:302,headers:{Location:SITE+'/site'}};
+  assert.deepEqual(await createEmbedCheck({fetcher})(url,cn),{allowed:false,reason:'ADDRESS'});
+  assert.deepEqual(pagesAsked(),[url,url,url]);
+});
+
+test('guest and member checks explain failures and a temporary error can be retried immediately',async t=>{
+  const f=fixture(t,{bindings:{FUNTRACK_GUEST_PLAY_ENABLED:'1'}});
+  const url='https://qmj.trymecard.cn/',pages={[url]:{status:503}};
+  const old=globalThis.fetch;
+  globalThis.fetch=internet(pages).fetcher;
+  t.after(()=>{globalThis.fetch=old;});
+  const {work}=await f.publish({source:'url',url,category:'game',name:'Link game',cover:true});
+  const path='works/'+work.id+'/embed';
+  for(const prefix of ['/api/public/','/api/']){
+    assert.deepEqual((await f.api(prefix+path)).embed,{allowed:false,reason:'UNREACHABLE'});
+  }
+  pages[url]={};
+  for(const prefix of ['/api/public/','/api/']){
+    assert.deepEqual((await f.api(prefix+path)).embed,{allowed:true});
+  }
 });

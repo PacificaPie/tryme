@@ -87,6 +87,9 @@ h2{font-size:18px;letter-spacing:-.3px}
 .work-facts>div{display:flex;gap:25px}
 .work-facts dt{color:var(--text-tertiary);min-width:40px}
 .work-facts dd{margin:0;color:#636b77}
+.work-summary>.embed-feedback{grid-column:1/-1;font-size:13px;line-height:1.6;color:var(--text-secondary)}
+.embed-feedback .embed-retry{border:0;background:none;color:var(--text);text-decoration:underline;text-underline-offset:3px;padding:6px 8px;cursor:pointer}
+.embed-feedback .embed-retry:disabled{opacity:.55;cursor:wait}
 .work-launch .play-launch{width:100%;min-height:46px;gap:9px;font-size:14px}
 .play-launch svg{width:16px;height:16px;fill:currentColor;stroke:none}
 .detail-social{display:flex;align-items:center;gap:7px;margin-top:14px;padding:0 2px}

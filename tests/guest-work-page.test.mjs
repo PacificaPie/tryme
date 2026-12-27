@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {embedFeedback} from '../public/site-frame.js';
 import ts from 'typescript';
 import {opensInline,playWording} from '../public/play-wording.js';
 import {guestDiscussionMarkup,withParam,guestSession,guestSaves,sessionEventsPath,answerIsFinal} from '../public/guest-play.js';
@@ -37,7 +38,7 @@ function page(work,{me=null,path='/work/'+work.id+'?from=%2Ffeed',fifth=false,an
     applyHTML:markup=>{html.push(markup);return true;},postAction:(type,fields)=>posted.push({type,...fields}),startGame:(target,options={})=>started.push({id:target.id,...options}),
     $:node,$$:selector=>[node('all:'+selector)],notify(){},waitForPendingPlayStart:async()=>{},flushSession(){},updateDiscoveryWork(){},
     mountDiscussion:(target,options)=>{mounted.push(options);return {dispose(){}};},
-    frameableAddress:href=>frameable?href:'',mountSiteFrame:(area,options)=>{framed.push(options.url);return {dispose(){}};},
+    embedFeedback,frameableAddress:href=>frameable?href:'',mountSiteFrame:(area,options)=>{framed.push(options.url);return {dispose(){}};},
     updatePreviewWork:async()=>null,readMine:async()=>[],
     guestVisits:{opened:()=>{opened.push(1);return fifth;}},openGuestPrompt:(kind,options)=>{prompts.push({kind,...options});return prompt;},
     signInTo:target=>'/sign-in?to='+encodeURIComponent(target),guestDiscussionMarkup,withParam,
@@ -241,4 +242,28 @@ test('a tile says what opening the work does, for a visitor as for anyone, and n
   assert.equal(action(workTile(game)),'查看作品 ↗');
   for(const markup of [workTile(game,{feed:true}),workTile(game),workTile(link,{feed:true})])assert.doesNotMatch(markup,/登录后试玩/);
   assert.doesNotMatch(readFileSync(new URL('../public/work-tiles.js',import.meta.url),'utf8'),/登录后试玩|signedIn/);
+});
+
+test('mobile taps and desktop auto-open use the same embed decision for guests and members',async()=>{
+  for(const phone of [true,false])for(const me of [null,{id:'reader'}]){
+    const f=page({...link,category:'game'},{me,frameable:true});
+    const notices=[],button=f.node('.work-launch .play-launch');
+    f.context.notify=text=>notices.push(text);
+    f.context.document={documentElement:{hasAttribute:()=>phone}};
+    Object.assign(button,{setAttribute(){},removeAttribute(){}});
+    let embed={allowed:false,reason:'UNREACHABLE'};
+    const request=f.context.api;
+    const endpoint=(me?'/api/works/':'/api/public/works/')+link.id+'/embed';
+    f.context.api=target=>target===endpoint?{embed}:request(target);
+    const click=async node=>{node.listeners.get('click')({preventDefault(){},stopPropagation(){}});await f.settle();};
+    await f.context.renderWork(f.r,1);await f.settle();
+    if(phone)await click(button);
+    const feedback=()=>phone?notices.at(-1):f.node('.embed-message').textContent;
+    assert.match(feedback(),/重试/);
+    assert.deepEqual(f.framed,[]);
+    embed={allowed:true};
+    await click(phone?button:f.node('.embed-retry'));
+    assert.deepEqual(f.framed,[link.url]);
+    assert.equal(f.node('all:.work-launch').hidden,true);
+  }
 });

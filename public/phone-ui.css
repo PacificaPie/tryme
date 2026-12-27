@@ -326,6 +326,10 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
 @media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes] main .work-page:has(.detail-cover)>.back.rt{position:absolute;inset:12px auto auto 12px;background:#17171799;border-radius:50%;margin:0;color:white}
  html[data-phone][data-inner=yes] .work-page .phone-stage .work-launch{right:0;bottom:12px}
+ /* Leave the back control and the fixed interaction bar clear of the inline game. */
+ html[data-phone][data-inner=yes] .work-page .work-media[data-work-category=game] .outside-site:not(.game-display-active){
+ height:calc(100dvh - 124px - env(safe-area-inset-bottom))
+ }
  html[data-phone][data-inner=yes] .work-page .work-media[data-work-category=website] .game-shell:not(.game-display-active){height:clamp(300px,60dvh,560px)}
 }
 @media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){

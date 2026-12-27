@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {SITE_FRAME_SANDBOX,SITE_FRAME_REVEAL_MS,frameableAddress,siteFrameMarkup,mountSiteFrame} from '../public/site-frame.js';
+import {embedFeedback,SITE_FRAME_SANDBOX,SITE_FRAME_REVEAL_MS,frameableAddress,siteFrameMarkup,mountSiteFrame} from '../public/site-frame.js';
 import {embedTarget} from '../lib/funtrack/external-embed.mjs';
 import {GAME_CSP} from '../lib/funtrack/rules.mjs';
 import {t,setLocale} from '../public/i18n.js';
@@ -90,14 +90,11 @@ test('the work page frames a link work only after the server says its site allow
   // The cover and the outbound link are rendered first, exactly as before.
   assert.match(page,/const action=work\.source==='url'\?`<a class="button primary play-launch" href="\$\{esc\(href\)\}" target="_blank" rel="noopener noreferrer" data-outbound=/);
   assert.match(page,/<div class="work-launch"\$\{inline\?' hidden':''\}>\$\{action\}<\/div>/);
-  const wiring=page.slice(page.indexOf("const outside=work.source==='url'"));
-  // A signed-out visitor asks the public twin of the same question (tests/guest-work-page.test.mjs runs both).
-  assert.match(wiring,/^const outside=work\.source==='url'\?frameableAddress\(href,location\.origin\):'';[\s\S]*?if\(outside\)\{const owner=me\?\.id;api\(\(me\?'\/api\/works\/':'\/api\/public\/works\/'\)\+encodeURIComponent\(id\)\+'\/embed'\)\.then\(\(\{embed\}\)=>\{/);
-  // Nothing is framed for another route, another account, a refusal, or a failed request.
-  assert.match(wiring,/if\(number!==routeNumber\|\|me\?\.id!==owner\|\|!embed\?\.allowed\|\|!area\)return;siteFrame\?\.dispose\(\);siteFrame=mountSiteFrame\(area,\{work,url:outside,esc,/);
-  assert.match(wiring,/\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=true;\}\);\}\)\.catch\(\(\)=>\{\}\);\}/);
-  // It is not a play: no session is created and no event is posted for showing the site.
-  const framed=wiring.slice(0,wiring.indexOf(".catch(()=>{});}")+16);
+  const framed=page.slice(page.indexOf('const outside=frameableAddress'),page.indexOf("if(r.params.get('discussion')"));
+  assert.match(framed,/frameableAddress\(href,location\.origin\)/);
+  assert.match(framed,/if\(number!==routeNumber\|\|me\?\.id!==owner\|\|!area\)return;/);
+  assert.match(framed,/if\(!embed\?\.allowed\)[\s\S]*?return;[\s\S]*?siteFrame=mountSiteFrame/);
+  assert.match(framed,/node=>\{node.hidden=true;/);
   assert.doesNotMatch(framed,/startGame|\/api\/sessions|postAction|enqueueSession/);
   // Leaving the page releases the frame's full-screen control with everything else.
   assert.match(site,/const r=route\(\),number=\+\+routeNumber;siteFrame\?\.dispose\(\);siteFrame=null;/);
@@ -105,4 +102,30 @@ test('the work page frames a link work only after the server says its site allow
   assert.match(site,/const outbound=event\.target\.closest\('\[data-outbound\]'\);if\(outbound\)postAction\('outbound_click',/);
   // It gets the height of a website frame on desktop and on phones.
   assert.equal((styles.match(/\.work-media \.outside-site \.game-frame\{height:clamp\(/g)||[]).length,2);
+});
+
+test('both sites allow the reviewed game but never either app or an unapproved sibling',()=>{
+  for(const site of ['https://trymecard.com','https://trymecard.cn']){
+    for(const url of ['https://qmj.trymecard.cn/','https://qmj.trymecard.cn/play?a=b#join','https://other.example.org/']){
+      assert.equal(frameableAddress(url,site),url);
+      assert.equal(embedTarget(url,site)?.href,url);
+    }
+    for(const url of ['https://trymecard.cn/','https://trymecard.com/','https://other.trymecard.cn/',
+      'https://www.trymecard.com/','https://sub.qmj.trymecard.cn/','https://qmj.trymecard.cn:444/',
+      'https://qmj.trymecard.cn./','http://qmj.trymecard.cn/','https://user@qmj.trymecard.cn/']){
+      assert.equal(frameableAddress(url,site),'',url);
+      assert.equal(embedTarget(url,site),null,url);
+    }
+  }
+  assert.equal(frameableAddress('https://qmj.trymecard.cn/','https://qmj.trymecard.cn'),'');
+});
+
+test('only a confirmed refusal claims the site disallows framing',()=>{
+  assert.deepEqual(embedFeedback('REFUSED'),{message:'这个网站不允许在站内打开。',retry:false});
+  assert.deepEqual(embedFeedback('ADDRESS'),{message:'这个链接不支持站内打开。',retry:false});
+  for(const reason of ['NOT_A_PAGE','UNREACHABLE',undefined]){
+    const feedback=embedFeedback(reason);
+    assert.doesNotMatch(feedback.message,/不允许/);
+    assert.equal(feedback.retry,true);
+  }
 });
