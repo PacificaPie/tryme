@@ -57,6 +57,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   </button>`;
   render(`<div class="lp" lang="${en?'en':'zh-CN'}">
     <header class="lp-bar"><div class="lp-width">
+      <a class="lp-logo brand lp-phone-home" href="#/feed" aria-label="${say('返回推荐','Back to recommendations')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</a>
       <button class="lp-logo brand" data-jump="card" aria-label="TryMe"><img class="tryme-brand-mark" width="29" height="29" src="/assets/tryme-logo.svg" alt="">TryMe</button>
       <nav aria-label="${say('产品介绍','Product tour')}">${nav.map(([key,label])=>`<button data-jump="${key}">${label}</button>`).join('')}</nav>
       <div class="lp-account"><button data-language>${icon('globe')}${say('EN','中文')}</button><a class="button quiet" href="${idLink}">${signedIn?feed+icon('arrow'):say('登录','Log in')}</a></div>

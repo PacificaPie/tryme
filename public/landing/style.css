@@ -294,3 +294,9 @@ html:has(.lp-preview[open]){overflow:hidden}
  .lp *,.lp *::before,.lp *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
  .lp-work:is(:hover,:focus-visible) img{transform:none}
 }
+
+.lp-bar a.lp-phone-home{display:none}
+@media(max-width:720px){
+  .lp-bar button.lp-logo{display:none}
+  .lp-bar a.lp-phone-home{display:flex;min-height:44px;text-decoration:none}
+}
