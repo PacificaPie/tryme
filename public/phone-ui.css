@@ -506,6 +506,92 @@ html[data-phone] .work-page .game-display-active .game-quick{display:none}
 }
 
 /* A signed-out root can be the intro even though it reserves the Feed header. */
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.intro-route :is(.site-header,#phone-find,#phone-feed-title,#dock){display:none!important}
+}
+
+/* The phone layout survives rotation. Fit the whole poster above the action
+   bar without imposing the portrait height on a short, wide screen. */
+@media (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
+ html.feed-route .feed-dots::before{display:none}
+ html.feed-route .page.discovery-page{max-width:clamp(380px,112svh,560px);margin-inline:auto}
+ html[data-phone][data-inner=yes] .work-page{
+  .work-detail{display:flex;flex-direction:column;align-items:stretch}
+  .work-summary{width:100%;display:block}
+  .detail-cover{height:calc(100svh - 60px - env(safe-area-inset-bottom));aspect-ratio:auto}
+  .detail-cover:before{content:'';position:absolute;inset:-28px;background:var(--art,none) center/cover;filter:blur(26px) brightness(.55)}
+  .detail-cover img{object-fit:contain}
+ }
+}
+
+/* The controls float over the game; the frame keeps its entire viewport. */
+html[data-phone] .work-page .game-shell.play-immersive{
+ .game-tools{display:none}
+ .launch-veil{inset:0;height:100%}
+ .play-capsule{
+   --edge:max(8px,env(safe-area-inset-top));
+   position:absolute;z-index:10;right:max(10px,env(safe-area-inset-right));
+   top:clamp(var(--edge),calc(var(--play-y,0%) - 22px),calc(100% - 48px - env(safe-area-inset-bottom)));
+   display:flex;align-items:center;touch-action:none;user-select:none;-webkit-user-select:none;
+   color:white;isolation:isolate;transition:opacity .18s;
+   &.on-left{left:max(10px,env(safe-area-inset-left));right:auto}
+   &::before{content:'';position:absolute;inset:5px 0;border-radius:24px;background:#101012bf;border:1px solid #ffffff47;backdrop-filter:blur(10px);z-index:-1}
+   &::after{content:'';position:absolute;left:50%;height:15px;width:1px;background:#ffffff45;pointer-events:none}
+   &.quiet:not(:has(:focus-visible)){opacity:.58}
+   button,#exit-game{display:grid;place-items:center;position:relative;min-width:44px;width:44px;height:44px;min-height:44px;border:0;background:none;color:inherit;padding:0;box-shadow:none;border-radius:22px;touch-action:none}
+   svg{pointer-events:none}
+   #exit-game{font-size:0}
+   #exit-game::before,#exit-game::after{content:'';position:absolute;inset:50% auto auto 50%;height:1.7px;width:16px;border:0;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg)}
+   #exit-game::after{transform:translate(-50%,-50%) rotate(-45deg)}
+   button:focus-visible{outline:2px solid white;outline-offset:1px}
+ }
+ .play-warning:not(:empty){position:absolute;bottom:12px;left:50%;transform:translateX(-50%);max-width:80%;z-index:5;border-radius:12px;background:#181818de;color:white;font-size:13px;line-height:1.4;padding:8px 14px;pointer-events:none}
+ .play-menu{
+   width:min(382px,calc(100vw - 36px));max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;
+   margin:auto;padding:22px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--text);
+   box-shadow:0 12px 48px #0004;text-align:left;
+   &::backdrop{background:#0007}
+   strong{display:block;font-size:18px;padding:2px 6px 17px;margin-bottom:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+   .game-tool-actions{display:flex;align-items:stretch;flex-direction:column;gap:0;max-width:none}
+   .game-tool-actions button:not([hidden]){justify-content:flex-start;padding-inline:6px;text-align:left;font-size:15px}
+   &:has(details[open]) :is(strong,.game-tool-actions){display:none}
+   &:has(details[open]) details{border:0}
+   button:not([hidden]),summary{display:flex;justify-content:flex-start;align-items:center;width:100%;height:auto;min-height:52px;background:none;padding:10px 6px;border:0;color:inherit;font-size:15px;font-weight:500;text-align:left;cursor:pointer}
+   #reset-save{order:2;color:var(--danger,#dc7464)}
+   .game-save-state{white-space:normal;margin:6px;overflow-wrap:anywhere}
+   #expand-game::before{display:none}
+   &.no-native #expand-game{display:none}
+   details{border-top:1px solid var(--line)}
+   summary{justify-content:space-between}
+   summary::-webkit-details-marker{display:none}
+   summary::after{content:'＋';color:var(--text-secondary)}
+   details[open] summary::after{content:'−'}
+   li+li{margin-top:8px}
+   p,ol{font-size:14px;line-height:1.65;color:var(--text-secondary);margin:8px 6px 14px;white-space:normal}
+   ol{padding-inline-start:18px}
+   &>button:last-child{margin-top:16px;background:var(--text);color:var(--surface);border-radius:14px;justify-content:center;font-weight:600}
+   @media (orientation:landscape) and (min-width:540px) and (max-height:540px){
+     width:min(520px,calc(100vw - 64px));padding:16px 22px;
+     &[open]{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+     strong,.game-save-state,&>button:last-child,details[open]{grid-column:1/-1}
+     strong{padding-bottom:12px;margin:0 0 4px}
+     .game-tool-actions{display:contents}
+     .game-save-state{margin:0}
+     button:not([hidden]),summary,.game-tool-actions button:not([hidden]){
+       min-height:46px;justify-content:center;text-align:center;border-radius:13px;background:#ffffff0a;padding:9px;
+     }
+     details{border:0}
+     details:not([open]) summary{gap:10px}
+     details[open] summary{justify-content:space-between;background:none}
+     #reset-save{order:0}
+     &>button:last-child{margin-top:6px;background:var(--text)}
+   }
+ }
+ &.game-display-active .play-menu .play-social-action{display:none}
+ &:is(.game-display-active,.play-no-native) .play-capsule.quiet:not(:has(:focus-visible)){
+   #exit-game,&::after{display:none}
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-phone] .work-page .game-shell.play-immersive .play-capsule{transition:none}
 }

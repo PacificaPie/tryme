@@ -1,6 +1,8 @@
+import {mountPhoneGameTools} from './phone-game-tools.js';
+import {phoneViewport} from './phone-viewport.js';
 // Phone chrome is scoped to the current viewport, never inferred from the user agent.
 export function mountPhone({ mountSaved, refreshReadOnly }) {
-    const screen = matchMedia('(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px)');
+    const screen = phoneViewport();
     let dispose;
     function reset() {
         dispose?.();
@@ -434,8 +436,7 @@ function installPhone(mountSaved) {
                     return;
                 const wide = img.naturalWidth > img.naturalHeight;
                 frame.classList.toggle('wide-source', wide);
-                if (wide)
-                    frame.style.setProperty('--art', 'url(' + JSON.stringify(img.src) + ')');
+                frame.style.setProperty('--art', 'url(' + JSON.stringify(img.src) + ')');
             }
             img.onload = adapt;
             img.onerror = () => { img.onerror = null; img.src = original; };
@@ -539,7 +540,8 @@ function installPhone(mountSaved) {
                 stage.append(hint);
             }
             const rememberCover = () => {
-                page.dataset.playScroll = String(scrollY);
+                // A landscape poster fits above the interaction bar. Restore its back button too.
+                page.dataset.playScroll = String(innerWidth > innerHeight ? 0 : scrollY);
                 const cover = media.querySelector('.detail-cover img');
                 if (cover?.naturalWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches)
                     page.launchCover = { src: cover.currentSrc, bounds: cover.getBoundingClientRect() };
@@ -645,7 +647,7 @@ function installPhone(mountSaved) {
                 requestAnimationFrame(() => {
                     const p = document.querySelector('.work-page[data-play-scroll]');
                     if (p) {
-                        scrollTo({ top: +p.dataset.playScroll, behavior: 'instant' });
+                        scrollTo({ top: innerWidth > innerHeight ? 0 : +p.dataset.playScroll, behavior: 'instant' });
                         p.querySelector('.phone-start')?.focus({ preventScroll: true });
                         delete p.dataset.playScroll;
                     }
@@ -677,27 +679,7 @@ function installPhone(mountSaved) {
             watch.observe(shell, { attributes: true, attributeFilter: ['data-game-status'] });
             finish();
         }
-        const actions = shell.querySelector('.game-tool-actions');
-        const exit = actions.querySelector('#exit-game');
-        exit.ariaLabel = exit.title = exit.textContent;
-        shell.querySelector('.game-tools').prepend(exit);
-        const expand = actions.querySelector('#expand-game');
-        if (expand)
-            expand.title = expand.textContent;
-        restoreGame = () => { actions.append(exit); shell.querySelectorAll('.game-quick,.launch-veil').forEach(n => n.remove()); };
-        requestAnimationFrame(() => exit.focus({ preventScroll: true }));
-        for (const selector of ['.discussion-jump', '[data-share-url]']) {
-            const source = document.querySelector('.work-page .detail-social ' + selector);
-            if (!source?.querySelector('svg'))
-                continue;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'game-quick';
-            button.ariaLabel = source.getAttribute('aria-label');
-            button.append(source.querySelector('svg').cloneNode(true));
-            button.onclick = () => source.click();
-            actions.insertBefore(button, actions.querySelector('#expand-game'));
-        }
+        restoreGame = mountPhoneGameTools(shell, lang);
     };
     function setOrigin() {
         const path = location.hash, origin = routes.get(path);

@@ -11,3 +11,14 @@ test('desktop never mounts phone chrome or writes to the document, including loc
   mountPhone({mountSaved:assert.fail,refreshReadOnly:assert.fail});
   events.dispatchEvent(new Event('funtrack:localechange'));
 });
+
+test('the phone stylesheet and intro guard remain active across touch rotation', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const {PHONE_VIEWPORT} = await import('../public/phone-viewport.js');
+  const source = file => readFile(new URL('../public/' + file, import.meta.url), 'utf8');
+  const html = await source('site.html');
+  const link = html.match(/<link[^>]+href="\/phone-ui\.css"[^>]*>/)[0];
+  assert.equal(link.match(/media="([^"]+)"/)[1], PHONE_VIEWPORT);
+  const css = await source('phone-ui.css');
+  assert.ok(css.includes('@media' + PHONE_VIEWPORT + '{\n html.intro-route'));
+});

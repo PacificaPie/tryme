@@ -1,3 +1,4 @@
+import {phoneViewport} from './phone-viewport.js';
 import {workText} from './work-localization.js';
 import {t, getLocale} from './i18n.js';
 import {avatarMarkup} from './avatars.js';
@@ -31,7 +32,7 @@ export function createWorkTiles({route=()=>({raw:'/feed'}),socialControls}={}) {
   function workTile(work,{from=route().raw,creator=true,cardId='',social=false,feed=false,published=false,publishedActions=''}={}){
     const href=workHref(work,from,cardId);
     let src=safeCover(work.coverUrl);
-    if(src&&feed&&['game','website'].includes(work.category)&&globalThis.matchMedia?.('(max-width:720px)').matches){
+    if(src&&feed&&['game','website'].includes(work.category)&&phoneViewport()?.matches){
       const url=new URL(src);url.searchParams.set('aspect','portrait');src=url.href;
     }
     const author=avatarMarkup({name:work.authorName,avatarUrl:work.authorAvatarUrl},{className:'feed-author-avatar'})+`<span class="creator-name">${esc(work.authorName||t('创作者'))}</span>`;

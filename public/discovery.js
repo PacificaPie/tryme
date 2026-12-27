@@ -1,3 +1,4 @@
+import {phoneViewport} from './phone-viewport.js';
 import {FEED_CARDS_ENABLED} from './feed-policy.js';
 import {feedCardTile,feedItemKey} from './feed-card.js';
 import {WORK_CATEGORIES} from './work-categories.js';
@@ -32,7 +33,7 @@ export function updateDiscoveryWork(id,patch){for(const visit of visits.values()
 export async function mountDiscovery(root, options) {
   const { api, esc, workTile, workHero, syncSocial, userId, authorId = '', authorCard = null, worksOnly = false, mixed = false, initial = {}, onQuery, restoreScroll, onSignIn, search = null, shelves = false, dots = mountFeedDots } = options;
   const guest=!userId;
-  const screen=shelves&&globalThis.matchMedia?.('(max-width: 720px)');
+  const screen=shelves&&phoneViewport();
   const compact=()=>Boolean(screen?.matches);
   const desktopHome=()=>shelves&&!compact()&&isShelfView(query);
   // The Feed has no order menu: its pages follow 推荐, so an old link's order or 只看关注 is not kept.
