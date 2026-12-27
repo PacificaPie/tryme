@@ -1,5 +1,8 @@
 import { registerMessages } from './i18n.js';
 registerMessages({
+  "原封面无法读取，请稍后重试。":"Could not read the existing cover. Try again later.",
+  "尚未设置手机封面，暂用电脑封面。":"No phone cover yet. Using the desktop cover for now.",
+  "暂时无法打开作品，请上传图片。":"Could not open the work. Upload an image instead.",
   '编辑作品信息': 'Edit work details',
   '作品类型已保存，其他修改尚未确认。':'Work type saved. Other changes are not yet confirmed.',
   '公开展示中':'Publicly listed','已隐藏，仍可通过链接访问':'Hidden from listings. Direct links still work.',

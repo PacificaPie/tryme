@@ -822,7 +822,12 @@ export async function handleAPI(request:Request) {
       if(parts[0]==='discover'&&parts.length===1)return await discoverFeed(url,user);
       if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+DISCOVERY_ELIGIBLE+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
       // withWorkStats reads the current profile; avoid fetching it twice here.
-      if(parts[0]==='works'&&parts.length===2)return json({work:(await withWorkStats([workJSON(await getWork(parts[1],false))],user))[0]});
+      if(parts[0]==='works'&&parts.length===2){
+        const row=await getWork(parts[1],false);
+        const work=(await withWorkStats([workJSON(row)],user))[0];
+        const portrait=url.searchParams.get('includePortrait')==='1'&&user.id===row.author_id&&row.cover_key&&await first('SELECT 1 FROM ft_game_portraits WHERE work_id=? AND source_key=?',row.id,row.cover_key);
+        return json({work:portrait?{...work,portraitUrl:work.coverUrl+'?aspect=portrait'}:work});
+      }
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='embed')return await workEmbed(request,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='like')return await workLike(request,user,parts[1]);
       if(parts[0]==='works'&&parts.length===3&&parts[2]==='comments')return await workComments(url,user,parts[1]);

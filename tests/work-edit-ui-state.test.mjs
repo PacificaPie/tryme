@@ -41,3 +41,13 @@ test('editing from a filtered work detail preserves return context without autop
   assert.equal(workEditReturnPath(path,'work'),path);
   assert.equal(workEditReturnPath(path+'&play=1','work'),path);
 });
+
+test('a phone-only edit stays dirty across a reload and rebase adopts the latest untouched cover',()=>{
+ const d=newWorkEditDraft({...work,portraitUrl:'/media/original?aspect=portrait'},'a');
+ const edited=editWorkDraft(d,{replacePortrait:true},'b');
+ assert(workEditChanged(edited));
+ const merged=rebaseWorkEditDraft(JSON.parse(JSON.stringify(edited)),{...work,revision:3,coverUrl:'/media/new'},'c');
+ assert.equal(merged.replacePortrait,true);
+ assert.equal(merged.base.coverUrl,'/media/new');
+ assert.equal(workEditChanged(editWorkDraft(merged,{replacePortrait:false},'d')),false);
+});
