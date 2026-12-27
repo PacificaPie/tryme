@@ -1,3 +1,4 @@
+import {enableInstall, installButton, notePlayExit} from './phone-install.js';
 import {mountPhoneGameTools} from './phone-game-tools.js';
 import {phoneViewport} from './phone-viewport.js';
 // Phone chrome is scoped to the current viewport, never inferred from the user agent.
@@ -28,6 +29,7 @@ function installPhone(mountSaved) {
     let restoreDetail, restoreGame;
     const $ = s => document.querySelector(s), html = document.documentElement;
     html.dataset.phone = '';
+    enableInstall(signal);
     const icon = d => '<svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
     const home = icon('M3 10 12 3l9 7v10H3z M9 20v-7h6v7'), follow = icon('M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a7 7 0 0 1 14 0M19 7v6m-3-3h6'), studio = icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z');
     const en = html.lang.startsWith('en'), label = (a, b) => en ? b : a;
@@ -177,6 +179,10 @@ function installPhone(mountSaved) {
                     }
                 dust.innerHTML = '<svg width="136" height="44" viewBox="0 0 136 44" fill="currentColor">' + dots + '</svg>';
                 entry.append(dust);
+                const install = installButton(label);
+                install.className = 'install-home';
+                install.insertAdjacentHTML('afterbegin', icon('M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'));
+                nav.append(install);
                 const share = actions.querySelector('[data-share-url]');
                 const card = hero.querySelector('.creator-home-card-actions [data-share-url]');
                 if (share) {
@@ -629,6 +635,11 @@ function installPhone(mountSaved) {
             undo.push(() => { counts.disconnect(); count.textContent = text; });
         }
     }
+    listen(document, 'click', e => {
+        const shell = e.target.closest('#exit-game')?.closest('.play-immersive');
+        if (shell?.dataset.gameStatus === 'ready') notePlayExit(label, shell.closest('.work-page'), signal);
+        if (e.target.closest('.phone-start')) document.querySelector('.install-note')?.remove();
+    }, true);
     let current;
     const prepare = () => {
         const shell = document.querySelector('.work-page .game-shell:has(#exit-game)');
@@ -744,6 +755,8 @@ function installPhone(mountSaved) {
     update();
     return () => {
         lifecycle.abort();
+        document.querySelector('.install-guide')?.remove();
+        document.querySelector('.install-home')?.remove();
         observer.disconnect();
         identityWatcher.disconnect();
         savedPanel?.dispose();

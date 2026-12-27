@@ -1,3 +1,4 @@
+import {installButton} from './phone-install.js';
 // Keep the real session buttons (and their handlers), never move the iframe.
 export function mountPhoneGameTools(shell, label) {
   const bar = shell.querySelector('.game-tools');
@@ -37,26 +38,7 @@ export function mountPhoneGameTools(shell, label) {
     action.onclick = () => { menu.close(); source.click(); };
     actions.append(action);
   }
-  if (!navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
-    const guide = document.createElement('details');
-    guide.innerHTML = '<summary></summary><p></p><ol><li></li><li></li><li></li></ol>';
-    guide.querySelector('summary').textContent = label('添加到主屏幕', 'Add to Home Screen');
-    guide.querySelector('p').textContent = label('想直达推荐页？请在首页添加。','For a shortcut to TryMe home, go to For you first.');
-    const steps = /Android/i.test(navigator.userAgent) ? [
-      label('在 Chrome 打开 TryMe。','Open TryMe in Chrome.'),
-      label('点右上角 ⋮ → 添加到主屏幕。','Tap ⋮ → Add to Home screen.'),
-      label('按提示安装或创建快捷方式。','Follow the prompt to install or create a shortcut.')
-    ] : [
-      label('在 iPhone 的 Safari 中点分享按钮。','In Safari on iPhone, tap Share.'),
-      label('选择「添加到主屏幕」。','Choose Add to Home Screen.'),
-      label('开启「作为网页 App 打开」（如有），点「添加」。','Keep Open as Web App on if available, then tap Add.')
-    ];
-    guide.querySelectorAll('li').forEach((li,i) => li.textContent = steps[i]);
-    menu.insertBefore(guide, resume);
-    guide.ontoggle = () => { if (guide.open) menu.scrollTop = 0; };
-    menu.addEventListener('close', () => { guide.open = false; });
-  }
-
+  menu.insertBefore(installButton(label, menu), resume);
   // Keep save failures visible even when the menu is closed.
   const status = actions.querySelector('.game-save-state');
   const warning = document.createElement('span');
