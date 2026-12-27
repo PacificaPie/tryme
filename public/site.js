@@ -15,7 +15,7 @@ import { mountCardDiscovery } from './feed-card.js';
 import { mountOnboarding, onboardingRoute, createOnboardingInvitation, onboardingInvitationMarkup } from './onboarding.js';
 import { isIntroRoute } from './landing/route.js';
 import { renderCardUpdate, updatePreviewWork, editorWorks, switchDraft, changedSinceAppend, confirmRestore, sharedIdentityGate } from './card-update-preview.js';
-import { additionOrigin, additionBack, profileBack, renderCardDraftStart } from './card-draft-flow.js';
+import { consumeCardView, includedNotice, additionOrigin, additionBack, profileBack, renderCardDraftStart } from './card-draft-flow.js';
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
 import {mountPortrait} from './game-portrait.js';
@@ -539,7 +539,7 @@ async function renderRoute(options={}){
       await renderBuilder(r,number);
     }
     // The private chooser must survive reload. Legacy #/card/ links still open public shares.
-    else if(r.path.startsWith('/card/') || (r.path.startsWith('/cards/') && publicCardPath(r.path.slice(7))))await renderCard(r,number,!visitRecorded);
+    else if(r.path.startsWith('/card/') || (r.path.startsWith('/cards/') && publicCardPath(r.path.slice(7))))await renderCard(r,number,!visitRecorded,options.clickedCard);
     else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
   }catch(error){if(number===routeNumber){document.documentElement.classList.remove('home-pending','intro-route');applyHTML(pageError(error,r),number);}}
 }
@@ -1410,7 +1410,7 @@ async function saveCard(){
     }
   }
 }
-async function renderCard(r,number,countView=true){
+async function renderCard(r,number,countView=true,clickedCard=false){
   const {card}=await api('/api/cards/'+encodeURIComponent(decodeURIComponent(r.path.split('/')[2]))),own=card.authorId===me.id,shared=location.origin+publicCardPath(card.id);
   const historyView=own&&r.params.get('history')==='1';
   const versionLabel=historyView&&date(card.createdAt)
@@ -1425,6 +1425,7 @@ async function renderCard(r,number,countView=true){
   const selected = focus && card.works.find(work=>work.id===focus);
   if(selected)galleryViews.set(r.raw,{v:2,face:'front',open:true,inside:card.template==='fold',focusWorkId:selected.id,revealWorkId:selected.id});
   mountCard(card,r.raw);
+  if(clickedCard && selected && choice) $('.card-view').insertAdjacentHTML('beforeend',includedNotice());
   if(selected && !['city','fold','collection'].includes(card.template)){
     const target=Array.from(document.querySelectorAll('.card-preview [data-card-work],.card-preview [data-work-id]'))
       .find(node=>(node.dataset.cardWork||node.dataset.workId)===selected.id);
@@ -1616,7 +1617,7 @@ function receiveGallery(event){
 window.addEventListener('message',event=>{receiveGame(event);receiveGallery(event);});
 document.addEventListener('visibilitychange',()=>{activeSession?.clock.setVisible(!document.hidden);if(document.hidden)void activeSession?.saves?.flush();});
 // The header search belongs to the Feed; leaving it empties the box, and Enter elsewhere goes to the Feed.
-window.addEventListener('hashchange',()=>{if(guardEditor(route()))return;if(route().path!=='/feed')$('#work-search').value='';renderRoute();});
+window.addEventListener('hashchange',()=>{if(guardEditor(route()))return;if(route().path!=='/feed')$('#work-search').value='';renderRoute({clickedCard:consumeCardView(location.hash)});});
 for(const type of ['wheel','touchstart'])window.addEventListener(type,()=>{if(currentGallery)currentGallery.restoreScroll=null;},{passive:true});
 window.addEventListener('online',()=>{void activeSession?.saves?.flush();actionQueue.forEach((_,id)=>flushAction(id));sessionQueues.forEach(flushSession);});
 // Leaving the page: what is still waiting is posted once more, to the route that matches who was playing. A visitor's play that could not be counted has nowhere to post.

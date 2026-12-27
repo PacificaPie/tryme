@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fixture, OWNER, OTHER, handleAPI } from './helpers/router-fixture.mjs';
 import { CARD_TEMPLATES } from '../public/card-templates.js';
 import { planCardAddition, hasCardDraft } from '../public/card-addition.js';
-import { additionBack, profileBack, renderCardDraftStart } from '../public/card-draft-flow.js';
+import { consumeCardView, includedNotice, additionBack, profileBack, renderCardDraftStart } from '../public/card-draft-flow.js';
 import { withCardIdentity, cardPreviewFingerprint } from '../public/card-identity.js';
 import { prepareCardPreview, previewReferences } from '../public/versioning-state.js';
 
@@ -127,7 +127,7 @@ test('source choices explain the result, distinguish duplicate and full cards an
   const works = Array.from({length:31}, (_,i) => ({
     id:'work-demo-'+i, authorId:OWNER, name:'Demo '+i, coverUrl:i===1?'https://external.invalid/private':'/media/cover-'+i
   }));
-  for (const [n,index,expected] of [[17,17,'保留原有作品，再加上这一件'],[17,2,'已在名片中'],[30,30,'名片已满（30 件）'],[30,29,'已在名片中']]) {
+  for (const [n,index,expected] of [[17,17,'保留原有作品，再加上这一件'],[17,2,'查看当前名片'],[30,30,'名片已满（30 件）'],[30,29,'查看当前名片']]) {
     const card={id:randomUUID(),authorId:OWNER,template:'city',works:works.slice(0,n)};
     let markup;
     await renderCardDraftStart({params:new URLSearchParams({addWork:works[index].id})}, {
@@ -188,5 +188,36 @@ test('profile keeps the new-card origin after preview only for the same editor a
     assert.equal(profileBack(editor,['other'],empty),null);
     assert.equal(profileBack({},[id],empty),null);
     assert.deepEqual(editor.draft,{ids:[id]});
+  }
+});
+
+test('only a work already on the current card announces that no addition is needed', async t => {
+  const previous = globalThis.document;
+  t.after(() => { if(previous) globalThis.document=previous; else delete globalThis.document; });
+  let click;
+  const link={hash:'#/cards/current?focusWork=existing-work',addEventListener:(_,fn)=>{click=fn;}};
+  globalThis.document={querySelectorAll:selector=>selector.includes('a.card-source')?[link]:[]};
+  const works=['existing-work' ,'another-work'].map(id=>({id,name:id,authorId:OWNER}));
+  const card={id:randomUUID(),authorId:OWNER,template:'city',works:works.slice(0,1)};
+  for(const work of works){
+    click=undefined;
+    const notices=[];let rendered;
+    await renderCardDraftStart({params:new URLSearchParams({addWork:work.id})},{
+      api:async()=>({card}),readMine:async()=>works,owner:OWNER,current:()=>true,
+      getDraft:()=>({ids:[]}),getPreview:()=>null,esc:String,render:html=>{rendered=html;return true;},notify:value=>notices.push(value)
+    });
+    assert.deepEqual(notices,[]);
+    assert.equal(rendered.split('class="card-source"').length,3);
+    assert.doesNotMatch(rendered,/card-included-toast|已在名片中|已在当前名片中/);
+    assert.equal(consumeCardView(link.hash),false);
+    assert.equal(Boolean(click),work===works[0]);
+    if(click){
+      click({ctrlKey:true});
+      assert.equal(consumeCardView(link.hash),false);
+      click({});
+      assert.equal(consumeCardView(link.hash),true);
+      assert.equal(consumeCardView(link.hash),false);
+      assert.match(includedNotice(),/这件作品已在当前名片中/);
+    }
   }
 });
