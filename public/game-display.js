@@ -67,7 +67,8 @@ export function mountGameDisplay(shell, {
     entering = true; pending = true; render();
     try {
       // Invoke synchronously in the button's user activation; do not fetch first.
-      await shell.requestFullscreen();
+      if(doc.documentElement.hasAttribute?.('data-phone')) await shell.requestFullscreen({navigationUI:'hide'});
+      else await shell.requestFullscreen();
       if (disposed || version !== intent || !desired || !shell.isConnected) {
         await exitOwnedFullscreen(); return mode;
       }
