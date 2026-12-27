@@ -44,7 +44,9 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
   const zh=publishForm('zh-CN');
   assert.match(zh,/data-runtime-option hidden/);
   assert.match(zh,/id="runtime-field"/);
-  const sources=[...zh.matchAll(/<label><input type="radio" name="source" value="([^"]+)" ([^>]*)>([^<]+)<\/label>/g)].map(match=>[match[1],match[3],match[2].trim()]);
+  assert.equal(zh.match(/class="source-recommended"/g)?.length,2);
+  for (const value of ['html','folder']) assert.match(zh,new RegExp('value="'+value+'" [^>]*>[^<]+<span class="source-recommended">推荐</span>'));
+  const sources=[...zh.replaceAll('<span class="source-recommended">推荐</span>','').matchAll(/<label><input type="radio" name="source" value="([^"]+)" ([^>]*)>([^<]+)<\/label>/g)].map(match=>[match[1],match[3],match[2].trim()]);
   assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','已有网站','']]);
   for(const id of ['html-field','folder-field','github-field','url-field','game-file','folder-input','github-url','publish-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
   assert.match(zh,/<input id="folder-input" type="file" webkitdirectory multiple>/);assert.match(zh,/<input id="game-file" type="file" accept="\.html,\.htm,text\/html">/);
