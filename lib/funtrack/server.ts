@@ -90,7 +90,12 @@ async function getWork(id:unknown,withProfile=true):Promise<Row> { if(typeof id!
 const embedCheck=createEmbedCheck();
 // A work published from a link starts with its page's title as the name (page-title.mjs). Signed-in only.
 const pageTitle=createPageTitle();
-async function importTitle(request:Request,user:User|null) {if(!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');const {url}=await bodyJSON(request);return json({title:typeof url==='string'&&url.length<=2048?await pageTitle(url):''});}
+async function importTitle(request:Request,user:User|null) {if(!user)fail(401,'AUTH_REQUIRED','请先登录后继续。');const {url,checkEmbed}=await bodyJSON(request);
+  if(typeof url!=='string'||url.length>2048)return json({title:''});
+  if(checkEmbed!==true)return json({title:await pageTitle(url)});
+  const [title,embed]=await Promise.all([pageTitle(url),embedCheck(url,new URL(request.url).origin)]);
+  return json({title,embed});
+}
 async function workEmbed(request:Request,id:unknown) {const w=await getWork(id);const allowed=w.source==='url'&&typeof w.url==='string'&&(await embedCheck(w.url,new URL(request.url).origin)).allowed;return json({embed:{allowed}});}
 async function ownWork(id:unknown,user:User) {const w=await getWork(id);if(w.author_id!==user.id)throw new ApiError(403,'NOT_OWNER','只能访问自己的作品数据');return w;}
 async function userProfile(user:User) {return creators.me(user);}

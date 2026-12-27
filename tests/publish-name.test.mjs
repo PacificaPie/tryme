@@ -42,7 +42,27 @@ test('the publish page fills the name from a file, a folder, a GitHub link and a
   assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);/,'A chosen HTML file');
   assert.match(site,/onPacked:async\(file,summary\)=>\{await selectGameFile\(file,summary\);suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/,'A packed folder');
   assert.match(site,/repositoryImportBlocked\(publishAvailability\?\.state,url\)\)\{refreshPublishState\(\);return;\}\n  publishDesc\?\.invalidate\(\);suggestName\(nameFromGithub\(url\)\);/,'Reading a GitHub link');
-  assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',\(\)=>void suggestTitle\(\)\);/,'Leaving the link field');
-  assert.match(site,/api\('\/api\/imports\/title',\{method:'POST',body:\{url\}\}\);if\(publishDraft\.source==='url'&&publishDraft\.url\?\.trim\(\)===url\)suggestName\(title\);/,'A stale answer is dropped');
+  assert(site.includes("input.addEventListener('change',inspect)"));
+  assert(site.includes('current!==revision||chosenLink()!==url'));
   assert.match(site,/const next=nextName\(publishDraft\.name,publishDraft\.autoName,value\);if\(next===null\)return;\n  input\.value=next;input\.dispatchEvent\(new Event\('input',\{bubbles:true\}\)\);publishDraft\.autoName=next;savePublish\(\);/,'The field is set the way typing sets it, and our name is remembered');
+});
+
+test('only explicit framing refusal recommends a file and a stale response cannot overwrite the new URL',async()=>{
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const draft={source:'url',url:''},status={getClientRects:()=>[{}]},handlers={},pending=[];
+  const input={value:'',addEventListener:(key,fn)=>handlers[key]=fn};
+  const form={isConnected:true,querySelector:key=>key==='#publish-url'?input:status,addEventListener:input.addEventListener};
+  const mount=Function('publishDraft','api','t','chosenLink','suggestName',site.slice(site.indexOf('function watchLink('),site.indexOf('// Files are read'))+';return watchLink;');
+  mount(draft,(_,opts)=>new Promise(resolve=>pending.push({resolve,opts})),v=>v,()=>draft.url,()=>{})(form);
+  const edit=value=>{input.value=draft.url=value;handlers.input({target:{name:'url'}});return handlers.change();};
+  const first=edit('https://one.invalid'),second=edit('https://two.invalid');
+  assert.equal(pending[0].opts.body.checkEmbed,true);
+  pending[1].resolve({embed:{allowed:true}});await second;
+  pending[0].resolve({embed:{allowed:false,reason:'REFUSED'}});await first;
+  assert.match(status.textContent,/未发现/);
+  for(const reason of ['UNREACHABLE','REFUSED']){
+    const check=edit('https://three.invalid');
+    pending.at(-1).resolve({embed:{allowed:false,reason}});await check;
+    assert.match(status.textContent,reason==='REFUSED'?/HTML.*文件夹/:/暂时无法确认/);
+  }
 });

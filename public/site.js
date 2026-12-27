@@ -92,7 +92,7 @@ async function loadRouteTools(path){
   }catch(error){throw Object.assign(new Error(t('页面资源未能加载，请重试。')),{reloadDocument:true,cause:error});}
 }
 let notificationPage=null;
-registerMessages({'产品介绍':'Product tour','恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
+registerMessages({'这个网站不允许在站内打开。':'This site does not allow embedded playback.','暂时无法打开，请稍后重试。':'Unable to open this right now. Try again later.','产品介绍':'Product tour','恢复之前的草稿':'Restore previous draft','页面资源未能加载，请重试。':'Page resources could not load. Please retry.','模板已选好，继续制作你的名片。':'The template is selected. Continue making your card.','这个名片模板不存在。':'This card template does not exist.','网站信息':'Site information','关于':'About','隐私政策':'Privacy','服务条款':'Terms'});
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const main = $('#main');
@@ -279,10 +279,40 @@ function chosenLink(){
   const url=publishDraft.url?.trim();if(publishDraft.source!=='url'||!url)return '';
   try{return new URL(url).protocol==='https:'?url:'';}catch{return '';}
 }
-// A link is named by its page's title, which only the server can read. An answer for an address no longer in the field is dropped.
-async function suggestTitle(){
-  const url=chosenLink();if(!url)return;
-  try{const {title}=await api('/api/imports/title',{method:'POST',body:{url}});if(publishDraft.source==='url'&&publishDraft.url?.trim()===url)suggestName(title);}catch{}
+// The upload field can change before the server has checked the previous URL.
+function watchLink(form){
+  const input=form.querySelector('#publish-url'), status=form.querySelector('#embed-status');
+  let timer,revision=0,requested='';
+  const unknown='暂时无法确认能否站内试玩，请检查链接或稍后重试。';
+  const refused='该网站不允许在 TryMe 内试玩。建议上传单个 HTML 文件或作品文件夹。';
+  async function inspect(){
+    clearTimeout(timer);
+    const url=chosenLink();
+    if(!form.isConnected||!url||requested===url)return;
+    requested=url;
+    const current=revision;
+    status.textContent=t('正在检查能否站内试玩…');
+    let result;
+    try{result=await api('/api/imports/title',{method:'POST',body:{url,checkEmbed:true}});}catch{}
+    if(!form.isConnected||current!==revision||chosenLink()!==url)return;
+    if(result?.title)suggestName(result.title);
+    const embed=result?.embed;
+    const message=embed?.allowed?'未发现站内试玩限制。':embed?.reason==='REFUSED'?refused:unknown;
+    status.textContent=t(message);
+    if(!embed?.allowed&&!status.getClientRects().length)notify(message);
+  }
+  function schedule(){
+    clearTimeout(timer);
+    revision++;requested='';status.textContent='';
+    if(publishDraft.source!=='url')return;
+    if(chosenLink())timer=setTimeout(inspect,500);
+    else if(/^http:\/\//i.test(input.value.trim()))status.textContent=t('站内试玩需要 HTTPS 链接，也可以上传 HTML 文件或文件夹。');
+  }
+  form.addEventListener('input',event=>{
+    if(['source','url'].includes(event.target.name))schedule();
+  });
+  input.addEventListener('change',inspect);
+  schedule();
 }
 // Files are read here; a whole GitHub project's README is read by the server at the build's pinned commit.
 function suggestDesc(file){
@@ -753,6 +783,33 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   if(suggestion)suggestion.then(open);else open();
   // An external site is shown in place when it allows framing. Until the server answers, and whenever the answer is no, the cover and the outbound link stay.
   const outside=work.source==='url'?frameableAddress(href,location.origin):'';
+  if(work.source==='url' && globalThis.document?.documentElement?.hasAttribute?.('data-phone')){
+    const owner=me?.id;
+    const launch=$('.work-launch .play-launch');
+    const inside=async event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      if(launch.getAttribute('aria-busy')==='true')return;
+      launch.setAttribute('aria-busy','true');
+      try{
+        const result=outside && await api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed');
+        const area=$('#play-area');
+        if(number!==routeNumber||me?.id!==owner||!area)return;
+        if(!result?.embed?.allowed){notify(t('这个网站不允许在站内打开。'));return;}
+        siteFrame?.dispose();
+        siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(work.category).loading),labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:true});
+        $$('.work-launch').forEach(node=>{node.hidden=true;});
+        area.scrollIntoView({block:'center'});
+      }catch{if(number===routeNumber)notify(t('暂时无法打开，请稍后重试。'));}
+      finally{launch.removeAttribute('aria-busy');}
+    };
+    if(launch){
+      launch.removeAttribute('target');launch.removeAttribute('data-outbound');
+      launch.href='#'+r.raw;
+      launch.addEventListener('click',inside);
+    }
+    return;
+  }
   if(outside){const owner=me?.id;api((me?'/api/works/':'/api/public/works/')+encodeURIComponent(id)+'/embed').then(({embed})=>{const area=$('#play-area');if(number!==routeNumber||me?.id!==owner||!embed?.allowed||!area)return;siteFrame?.dispose();siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording('website').loading),labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});$$('.work-launch').forEach(launch=>{launch.hidden=true;});}).catch(()=>{});}
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
 }
@@ -920,7 +977,7 @@ function renderPublish(number,r){
       <div class="field" id="html-field"><label for="game-file">${t("文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除文件")}" hidden>${t("移除")}</button></div></div>
       ${folderFieldMarkup()}${runtimeUploadMarkup()}
       <div class="field" id="github-field"><label for="github-url">${t("GitHub 链接")}</label><div class="github-input"><input id="github-url" name="githubURL" type="url" placeholder="${t("https://github.com/作者/仓库")}" value="${esc(d.githubURL||'')}"><button id="github-read" class="button" type="button">${t("导入并构建")}</button></div><p id="github-status" class="file-selected" role="status"></p><section id="github-build-panel" class="build-panel" hidden><progress id="build-progress" max="5" aria-label="${t("构建进度")}"></progress><div class="build-actions"><a id="build-preview" class="button small" target="_blank" rel="noopener">${t("预览试玩 ↗")}</a><button id="build-cancel" class="button quiet small" type="button">${t("取消构建")}</button></div><details class="build-details"><summary>${t("构建记录")}</summary><p id="build-source"></p><pre id="build-logs"></pre></details><p id="build-poll-error" class="error" role="status"></p></section></div>
-      <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small>${t("已部署的网站（含 GitHub Pages），将在新窗口打开。")}</small></div>
+      <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small id="embed-status" role="status" aria-live="polite"></small></div>
       <section id="publish-upload-status" class="publish-upload-status" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
@@ -977,7 +1034,7 @@ function renderPublish(number,r){
     const error=htmlFileError(file);if(error){publishError=error;event.target.value='';refreshPublishState();return;}
     await selectGameFile(file);suggestName(nameFromFile(file.name));suggestDesc(file);
   });
-  $('#publish-url').addEventListener('change',()=>void suggestTitle());
+  watchLink(form);
   $('#publish-url').addEventListener('change',suggestDescFromLink);
   $('#game-file-remove').addEventListener('click',async()=>{
     if(publishPending||githubPending)return;publishDesc?.invalidate();githubJob++;publishFile=null;dropWorkCover();publishDraft.githubImport=null;delete publishDraft.folderPack;delete publishDraft.html;delete publishDraft.htmlName;delete publishDraft.fromAgent;publishDraft.key=uid();publishError='';publishFailure=null;$('#game-file').value='';savePublish();refreshPublishState();await fileStore('delete','game');$('#game-file')?.focus();

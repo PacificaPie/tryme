@@ -92,7 +92,7 @@ test('the work page frames a link work only after the server says its site allow
   assert.match(page,/<div class="work-launch"\$\{inline\?' hidden':''\}>\$\{action\}<\/div>/);
   const wiring=page.slice(page.indexOf("const outside=work.source==='url'"));
   // A signed-out visitor asks the public twin of the same question (tests/guest-work-page.test.mjs runs both).
-  assert.match(wiring,/^const outside=work\.source==='url'\?frameableAddress\(href,location\.origin\):'';\n\s*if\(outside\)\{const owner=me\?\.id;api\(\(me\?'\/api\/works\/':'\/api\/public\/works\/'\)\+encodeURIComponent\(id\)\+'\/embed'\)\.then\(\(\{embed\}\)=>\{/);
+  assert.match(wiring,/^const outside=work\.source==='url'\?frameableAddress\(href,location\.origin\):'';[\s\S]*?if\(outside\)\{const owner=me\?\.id;api\(\(me\?'\/api\/works\/':'\/api\/public\/works\/'\)\+encodeURIComponent\(id\)\+'\/embed'\)\.then\(\(\{embed\}\)=>\{/);
   // Nothing is framed for another route, another account, a refusal, or a failed request.
   assert.match(wiring,/if\(number!==routeNumber\|\|me\?\.id!==owner\|\|!embed\?\.allowed\|\|!area\)return;siteFrame\?\.dispose\(\);siteFrame=mountSiteFrame\(area,\{work,url:outside,esc,/);
   assert.match(wiring,/\$\$\('\.work-launch'\)\.forEach\(launch=>\{launch\.hidden=true;\}\);\}\)\.catch\(\(\)=>\{\}\);\}/);
