@@ -108,11 +108,12 @@ function submission(draft,file){
 test('submitting publishes the packed file of a folder, or the address of a link',async()=>{
   const packed=new File(['<!doctype html><html><body>packed</body></html>'],'coin-game.html',{type:'text/html'});
   for(const source of ['folder','html']){
-    const f=submission({source,name:' 金币小游戏 ',desc:' 介绍 ',category:'game',key:'request-key',url:'https://my-site.vercel.app/'},packed);
+    const f=submission({source,name:' 金币小游戏 ',desc:' 介绍 ',category:'game',devices:'desktop',key:'request-key',url:'https://my-site.vercel.app/'},packed);
     await f.context.submitPublish();
     assert.equal(f.requests.length,1,source);
     const {path,options}=f.requests[0],body=options.body;
     assert.equal(path,'/api/works');assert.equal(options.headers['Idempotency-Key'],'request-key');
+    assert.equal(body.get('devices'),'desktop');
     assert.equal(body.get('source'),'html',source);assert.equal(body.has('url'),false,source);assert.equal(await body.get('file').text(),await packed.text());
     assert.deepEqual([body.get('name'),body.get('desc'),body.get('category'),body.get('draftId')],['金币小游戏','介绍','game','draft-1']);
     // After publishing the draft starts again as an empty file upload.
@@ -126,11 +127,11 @@ test('submitting publishes the packed file of a folder, or the address of a link
   assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);
   assert.deepEqual([sent.get('name'),sent.get('desc'),sent.get('category'),sent.get('draftId')],['我的网站','介绍','website','draft-1']);
   assert.deepEqual({...link.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'next-key'});
-  const cases=[[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
+  const cases=[[{source:'folder',devices:''},'请选择至少一种支持设备。'],[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
     [{source:'url',url:''},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'example.com'},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'https://user:secret@example.com/'},'请输入完整的 http:// 或 https:// 链接。'],
     [{source:'url',url:'https://github.com/owner/repo'},'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。']];
   for(const [draft,message] of cases){
-    const f=submission({name:'x',desc:'y',category:'game',key:'k',...draft},null);
+    const f=submission({name:'x',desc:'y',category:'game',devices:'desktop',key:'k',...draft},null);
     await f.context.submitPublish();
     assert.deepEqual(f.requests,[],JSON.stringify(draft));assert.equal(f.context.publishError,message,JSON.stringify(draft));
     setLocale('en');try{assert.doesNotMatch(t(message),chinese,message);}finally{setLocale('zh-CN');}
