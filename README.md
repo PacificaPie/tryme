@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
-| 2026-12-27 | 修复已加入名片的作品提示提前出现的问题 | [#184](https://github.com/PacificaPie/tryme/pull/184) |
-| 2026-12-27 | 手机首页只保留「推荐」，展示支持手机的游戏 | [#183](https://github.com/PacificaPie/tryme/pull/183) |
-| 2026-12-26 | 轻点名片作品直接查看详情，优化移动端与桌面弹窗 | [#178](https://github.com/PacificaPie/tryme/pull/178) |
-| 2026-12-26 | 名片翻面直接展示作品，居中末排封面 | [#177](https://github.com/PacificaPie/tryme/pull/177) |
-| 2026-12-26 | 为手机 Feed 增加 3:4 封面与原图回退 | [#182](https://github.com/PacificaPie/tryme/pull/182) |
-| 2026-12-26 | 按设备筛选游戏推荐，保留历史游戏的电脑曝光 | [#181](https://github.com/PacificaPie/tryme/pull/181) |
-| 2026-12-26 | 优化手机双列 Feed、个人主页、消息和沉浸试玩，隔离桌面布局 | [#180](https://github.com/PacificaPie/tryme/pull/180) |
+| 2026-12-27 | 自动保存作品文字、两端封面和待采用图片 | [#200](https://github.com/PacificaPie/tryme/pull/200) |
+| 2026-12-27 | 改进不同设备的封面构图与生成提示词 | [#199](https://github.com/PacificaPie/tryme/pull/199) |
+| 2026-12-27 | 补齐手机竖版封面生成入口与画幅 | [#198](https://github.com/PacificaPie/tryme/pull/198) |
+| 2026-12-27 | 优化封面制作的缩略图预览和设备切换 | [#197](https://github.com/PacificaPie/tryme/pull/197) |
+| 2026-12-27 | 支持分端 AI 封面制作和双封面账号草稿 | [#196](https://github.com/PacificaPie/tryme/pull/196) |
+| 2026-12-27 | 支持分端截图、上传和裁切作品封面 | [#195](https://github.com/PacificaPie/tryme/pull/195) |
+| 2026-12-27 | 按支持设备分别展示电脑和手机封面 | [#194](https://github.com/PacificaPie/tryme/pull/194) |
 
 ## 仓库配置
 
