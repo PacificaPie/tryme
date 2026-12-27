@@ -1,6 +1,6 @@
 import {t,registerMessages} from './i18n.js';
 import {gameDocument,gameCspMeta} from './game-document.js';
-import {CAPTURE_AGENT_SOURCE,CAPTURE_SIZE} from './cover-capture-agent.js';
+import {agentSource,CAPTURE_SIZE} from './cover-capture-agent.js';
 import {COVER_MAX_BYTES} from './cover-limits.js';
 import {createTabShare,workLink,coverCrop,pastedImage} from './tab-capture.js';
 
@@ -36,8 +36,8 @@ const PNG_PREFIX='data:image/png;base64,';
 
 // The work runs in a frame with its own CSP meta (a meta tag is all a blob document can carry),
 // then the platform's script, then the capture agent, then the work itself.
-export function captureDocument(html,parentOrigin){
-  const head='<!doctype html><meta charset="utf-8">',doc=gameDocument('<script>'+CAPTURE_AGENT_SOURCE+'</script>\n'+html,parentOrigin);
+export function captureDocument(html,parentOrigin,size=CAPTURE_SIZE){
+  const head='<!doctype html><meta charset="utf-8">',doc=gameDocument('<script>'+agentSource(size)+'</script>\n'+html,parentOrigin);
   if(!doc.startsWith(head))throw new Error('Unexpected game document');
   return head+gameCspMeta()+doc.slice(head.length);
 }
@@ -48,12 +48,12 @@ export function acceptResult(event,frameWindow,id){
   return typeof d.dataURL==='string'&&d.dataURL.startsWith('data:image/')?d.dataURL:null;
 }
 // Before anything decodes it: a base64 PNG, bounded in length, whose header says exactly 1200×750.
-export function shotDataURL(url){
+export function shotDataURL(url,size=CAPTURE_SIZE){
   if(typeof url!=='string'||!url.startsWith(PNG_PREFIX)||url.length>SHOT_MAX_CHARS)return null;
   let head;try{head=atob(url.slice(PNG_PREFIX.length,PNG_PREFIX.length+32));}catch{return null;}
   if(head.length<24||head.slice(1,4)!=='PNG'||head.slice(12,16)!=='IHDR')return null;
   const word=at=>((head.charCodeAt(at)<<24)|(head.charCodeAt(at+1)<<16)|(head.charCodeAt(at+2)<<8)|head.charCodeAt(at+3))>>>0;
-  return word(16)===CAPTURE_SIZE.width&&word(20)===CAPTURE_SIZE.height?url:null;
+  return word(16)===size.width&&word(20)===size.height?url:null;
 }
 const coverFile=blob=>new File([blob],'work-capture.jpg',{type:'image/jpeg'});
 export async function toCoverFile(encode,{target=1048576,max=COVER_MAX_BYTES}={}){
@@ -123,18 +123,18 @@ function closeIcon(){
   path.setAttribute('d','M6 6l12 12M18 6 6 18');svg.append(path);return svg;
 }
 // Draws the agent's PNG into a page canvas and re-encodes it as a JPEG cover. The string only ever becomes an image source.
-async function shotToFile(dataURL){
+async function shotToFile(dataURL,size){
   const image=new Image();image.decoding='async';image.src=dataURL;await image.decode();
-  const canvas=document.createElement('canvas');canvas.width=CAPTURE_SIZE.width;canvas.height=CAPTURE_SIZE.height;
+  const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
   const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
   context.drawImage(image,0,0,canvas.width,canvas.height);
   return toCoverFile(quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?.type==='image/jpeg'?resolve(blob):reject(new Error('ENCODE_FAILED')),'image/jpeg',quality)));
 }
 
 // Any picture (the shared tab's video, a pasted screenshot) as a cover: its middle at 16:10, re-encoded as a JPEG.
-async function pictureToFile(source,width,height){
-  const crop=coverCrop(width,height);if(!crop)throw new Error('NO_PICTURE');
-  const canvas=document.createElement('canvas');canvas.width=CAPTURE_SIZE.width;canvas.height=CAPTURE_SIZE.height;
+async function pictureToFile(source,width,height,size){
+  const crop=coverCrop(width,height,size);if(!crop)throw new Error('NO_PICTURE');
+  const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
   const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
   context.drawImage(source,crop.x,crop.y,crop.width,crop.height,0,0,canvas.width,canvas.height);
   return toCoverFile(quality=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?.type==='image/jpeg'?resolve(blob):reject(new Error('ENCODE_FAILED')),'image/jpeg',quality)));
@@ -144,7 +144,8 @@ async function pictureToFile(source,width,height){
 // mode 'site': a work at an address. The creator opens it in a tab and shares that tab here, or pastes a screenshot of
 // their own; the server's first screen is there when they ask for it.
 // `title` names the window and its frame: 「先玩一下」 opens this same window to play the work before publishing.
-export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,title='从作品里截一张'}){
+export function openCaptureWindow({phone=false,mode,file,link='',server,onUse,returnFocus,title='从作品里截一张'}){
+  const size=phone?{width:390,height:520}:CAPTURE_SIZE;
   const urls=new Set(),track=url=>{urls.add(url);return url;};
   let closed=false,docURL='',frame=null,inFlight=null,shots=[],picked=-1,capture=null,resize=null;
   const site=mode==='site',address=site?workLink(link):null;
@@ -153,7 +154,7 @@ export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,ti
   const dialog=el('dialog','capture-window');dialog.setAttribute('aria-labelledby',titleId);dialog.dataset.mode=mode;
   const panel=el('div','capture-window-panel'),head=el('header','capture-window-head'),heading=el('h2','',t(title));heading.id=titleId;
   const close=button('capture-window-close');close.setAttribute('aria-label',t('关闭'));close.append(closeIcon());head.append(heading,close);
-  const wrap=el('div','capture-stage-wrap'),stage=el('div','capture-stage'),view=el('div','capture-view'),corners=el('span','capture-corners'),flash=el('div','capture-flash');
+  const wrap=el('div','capture-stage-wrap'),stage=el('div',phone?'capture-stage phone-shot':'capture-stage'),view=el('div','capture-view'),corners=el('span','capture-corners'),flash=el('div','capture-flash');
   for(let i=0;i<4;i++)corners.append(el('i'));stage.append(view,corners,flash);wrap.append(stage);
   const status=el('p','capture-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const foot=el('footer','capture-window-foot'),strip=el('div','capture-strip'),shutter=button('capture-shutter'),actions=el('div','capture-actions');
@@ -214,13 +215,13 @@ export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,ti
     if(closed||grabbing||!video?.videoWidth||shots.length>=MAX_SHOTS)return;
     grabbing=true;note='';renderFrame();
     flash.classList.remove('go');void flash.offsetWidth;flash.classList.add('go');
-    try{const shot=await pictureToFile(video,video.videoWidth,video.videoHeight);if(!closed)addShot(shot,'capture');}
+    try{const shot=await pictureToFile(video,video.videoWidth,video.videoHeight,size);if(!closed)addShot(shot,'capture');}
     catch{if(!closed)note=UNAVAILABLE;}
     finally{grabbing=false;if(!closed)renderFrame();}
   }
   async function takePicture(picture){
     let bitmap=null;
-    try{bitmap=await createImageBitmap(picture);const shot=await pictureToFile(bitmap,bitmap.width,bitmap.height);if(!closed){note='';addShot(shot,'capture');}}
+    try{bitmap=await createImageBitmap(picture);const shot=await pictureToFile(bitmap,bitmap.width,bitmap.height,size);if(!closed){note='';addShot(shot,'capture');}}
     catch{if(!closed){note=BAD_PICTURE;renderFrame();}}
     finally{bitmap?.close?.();}
   }
@@ -247,7 +248,7 @@ export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,ti
   async function keep(dataURL){
     const id=inFlight?.id;
     try{
-      const shot=await shotToFile(dataURL);
+      const shot=await shotToFile(dataURL,size);
       if(closed||inFlight?.id!==id)return;
       shots.push({file:shot,origin:'capture',url:track(URL.createObjectURL(shot))});picked=shots.length-1;settle('');
     }catch{if(!closed&&inFlight?.id===id)settle(UNAVAILABLE);}
@@ -255,7 +256,7 @@ export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,ti
   function onMessage(event){
     if(!frame||!inFlight||inFlight.decoding||event.source!==frame.contentWindow)return;
     const d=event.data;if(!d||typeof d!=='object'||d.type!=='tryme-capture-result'||d.id!==inFlight.id)return;
-    const url=shotDataURL(acceptResult(event,frame.contentWindow,inFlight.id));
+    const url=shotDataURL(acceptResult(event,frame.contentWindow,inFlight.id),size);
     // The agent has answered; the page's own decoding gets a fresh guard of its own.
     if(url){const id=inFlight.id;inFlight.decoding=true;clearTimeout(inFlight.timer);inFlight.timer=setTimeout(()=>{if(inFlight?.id===id)settle(UNAVAILABLE);},SHOT_WAIT_MS);void keep(url);}
     else settle(d.ok===false&&d.reason==='blank'?BLANK:UNAVAILABLE);
@@ -269,17 +270,17 @@ export function openCaptureWindow({mode,file,link='',server,onUse,returnFocus,ti
     // The frame has an opaque origin, so '*' is the only target that reaches it; the request carries nothing private.
     frame.contentWindow.postMessage({type:'tryme-capture',id},'*');
   }
-  function fit(){if(frame)frame.style.transform='scale('+(stage.clientWidth/CAPTURE_SIZE.width)+')';}
+  function fit(){if(frame)frame.style.transform='scale('+(stage.clientWidth/size.width)+')';}
 
   async function openFrame(){
     renderFrame();
     let text;try{text=await file.text();}catch{if(!closed)say(UNAVAILABLE);return;}
     if(closed)return;
-    docURL=track(URL.createObjectURL(new Blob([captureDocument(text,location.origin)],{type:'text/html'})));
+    docURL=track(URL.createObjectURL(new Blob([captureDocument(text,location.origin,size)],{type:'text/html'})));
     frame=el('iframe','capture-frame');
     frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
     frame.setAttribute('referrerpolicy','no-referrer');frame.title=t(title);
-    frame.width=String(CAPTURE_SIZE.width);frame.height=String(CAPTURE_SIZE.height);
+    frame.width=String(size.width);frame.height=String(size.height);
     loadFrame(view,frame,docURL,{fit,onLoad:()=>{if(closed||!frame||frame.dataset.ready)return;frame.dataset.ready='1';renderFrame();}});
   }
   function renderServer(s){

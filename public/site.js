@@ -1,3 +1,4 @@
+import {cropImage} from './cover-crop-dialog.js';
 import {mountTargets} from './cover-targets.js';
 import {mountPhone} from './phone-ui.js';
 import {createReturnNavigation} from './return-navigation.js';
@@ -1063,8 +1064,16 @@ function renderPublish(number,r){
   });
   // One path for a cover the creator picked and for one they accepted from the AI helper.
   // `origin` names where the picture came from for the slot's label: upload, capture, server or ai.
+  const cropLife=new AbortController();
   const useCoverFile=async(file,input=null,origin='upload')=>{
     const error=coverFileError(file);if(error){publishError=error;if(input)input.value='';refreshPublishState();return;}
+    if(d.category==='game'&&d.devices&&origin!=='ai'){
+      const phone=target.phone(),key=d.key;
+      if(input)input.value='';
+      try{file=await cropImage(file,phone,cropLife.signal);}
+      catch{notify(t('图片无法读取，请换一张。'));return;}
+      if(!file||cropLife.signal.aborted||key!==d.key||phone!==target.phone()||publishPending)return;
+    }
     if(target.phone()){
       phoneFile=file;d.phoneOrigin=origin;d.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();
       await fileStore('put','phone-cover',file);return;
@@ -1119,7 +1128,7 @@ function renderPublish(number,r){
   // A shot is only used for the work the window was opened for, and never while publishing.
   const openCapture=({mode,file,link,title})=>{
     const opened=sourceKey(),work=publishFile;
-    captureWindow=openCaptureWindow({mode,file,link,title,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},
+    captureWindow=openCaptureWindow({mode,file,link,title,server:{api,draft:()=>publishUploadDraft?.state,fetchImage},phone:target.phone(),
       returnFocus:{get isConnected(){return slotRoot.isConnected;},focus:()=>focusCoverSlot('capture')},
       onUse:(file,origin)=>{if(publishPending||sourceKey()!==opened||publishFile!==work||$('#publish-form')!==form)return;void useCoverFile(file,null,origin);}});
   };
@@ -1205,7 +1214,7 @@ function renderPublish(number,r){
   // The source step also holds the folder, prompt and Agent blocks, so one handle
   // refreshes and disposes them with the wizard.
   returns.decorate(form,r,me);
-  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
+  publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){cropLife.abort();portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
   api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
   // The link the Agent was given (confirmUrl) opens this page with its handoff.
