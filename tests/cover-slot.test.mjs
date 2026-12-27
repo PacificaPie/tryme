@@ -176,7 +176,7 @@ test('the publish page shoots the current work once and forgets it when the work
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   const shoot=/const shootWork=async\(\)=>\{[^\n]*\n(?:[^\n]*\n){0,12}?\s*\};/.exec(site)?.[0]||'';
   assert(shoot,'The publish page has one place that takes the work shot');
-  assert.match(shoot,/captureMode\(source\)/);assert.match(shoot,/shootInFrame\(source\.file\)/);assert.match(shoot,/shootOnServer\(\{api,draft:\(\)=>publishUploadDraft\?\.state,fetchImage\}\)/);
+  assert.match(shoot,/captureMode\(source\)/);assert.match(shoot,/shootInFrame\(source\.file,\{phone:target\?\.phone\(\)\}\)/);assert.match(shoot,/shootOnServer\(\{api,draft:\(\)=>publishUploadDraft\?\.state,fetchImage\}\)/);
   assert.match(shoot,/workShot\.file===publishFile&&workShot\.key===key/,'A kept shot is reused only for the same file and source');
   assert.match(shoot,/if\(publishFile!==file\|\|sourceKey\(\)!==key\)return null;/,'A shot of a work that changed meanwhile is never used');
   // A server shot counts against the work's daily captures: one that failed is not asked for again for the same work.

@@ -273,7 +273,7 @@ function pageShootWork(state){
   const captureMode=({source,file})=>source==='url'?'server':file?'frame':null;
   const make=new Function('state','captureMode','shootInFrame','shootOnServer','isRuntimeFile',
     `let publishUploadDraft=null;const api=null,fetchImage=null;
-     const publishSource=()=>state.source;const sourceKey=()=>JSON.stringify([state.source.source,state.source.url,state.source.buildId]);
+     const target={phone:()=>false};const publishSource=()=>state.source;const sourceKey=()=>JSON.stringify([state.source.source,state.source.url,state.source.buildId]);
      let publishFile;Object.defineProperty(state,'file',{get:()=>publishFile,set:value=>{publishFile=value;}});
      ${site.slice(start,end)}
      return shootWork;`);
