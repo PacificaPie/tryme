@@ -22,3 +22,13 @@ test('the phone stylesheet and intro guard remain active across touch rotation',
   const css = await source('phone-ui.css');
   assert.ok(css.includes('@media' + PHONE_VIEWPORT + '{\n html.intro-route'));
 });
+
+test('phone game menu starts on the left and only shields the iframe while pressed',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=file=>readFile(new URL('../public/'+file,import.meta.url),'utf8');
+  const tools=await source('phone-game-tools.js');
+  const css=await source('phone-ui.css');
+  assert.match(tools,/capsule\.className = 'play-capsule on-left'/);
+  assert.match(tools,/capsule\.classList\.toggle\('on-left'/);
+  assert.match(css,/&:has\(\.play-capsule:active\) iframe\{pointer-events:none\}/);
+});

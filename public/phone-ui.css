@@ -543,6 +543,8 @@ html[data-phone] .work-page .game-display-active .game-quick{display:none}
 html[data-phone] .work-page .game-shell.play-immersive{
  .game-tools{display:none}
  .launch-veil{inset:0;height:100%}
+ /* Keep the embedded game from intercepting a drag across the screen. */
+ &:has(.play-capsule:active) iframe{pointer-events:none}
  .play-capsule{
    --edge:max(8px,env(safe-area-inset-top));
    position:absolute;z-index:10;right:max(10px,env(safe-area-inset-right));
