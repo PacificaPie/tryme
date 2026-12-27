@@ -399,7 +399,8 @@ test('a page number is a round button as wide as every button is tall',async()=>
 
 test('phone recommendations request mobile games on every page, without restricting global search',async t=>{
   const f=fixture(t);
-  globalThis.matchMedia=()=>({matches:true});
+  // A wide touch phone only matches the landscape branch.
+  globalThis.matchMedia=query=>({matches:query.includes("(orientation:landscape)") && query.includes("(pointer:coarse)")});
   t.after(()=>{delete globalThis.matchMedia;});
   await f.mount({mixed:true,shelves:true});
   const params=()=>new URL(f.calls.at(-1).url,'https://site.test').searchParams;

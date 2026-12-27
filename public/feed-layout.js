@@ -1,3 +1,4 @@
+import {phoneViewport} from './phone-viewport.js';
 // Layout follows the server's order. Every next item uses the shortest column;
 // ties go left to right, so DOM, keyboard and top-to-bottom visual order agree.
 const imageRatios = new Map();
@@ -75,7 +76,7 @@ export function mountFeedLayout(grid, { host = grid } = {}) {
     const width = grid.clientWidth;
     if (!width) { measuring = false; return; }
     const before = grid.dataset.feedLayout === 'ready' ? anchor() : null;
-    const items = [...grid.children], options = (host.classList?.contains?.('phone-feed') || (grid.closest?.('.creator-home-works') && globalThis.matchMedia?.('(max-width:720px)').matches)) ? phoneColumns(width) : feedColumns(width); lastWidth = width;
+    const items = [...grid.children], options = (host.classList?.contains?.('phone-feed') || (grid.closest?.('.creator-home-works') && phoneViewport()?.matches)) ? phoneColumns(width) : feedColumns(width); lastWidth = width;
     grid.dataset.feedLayout = 'ready';
     for (const item of items) {
       setCover(item); item.style.width = `${options.columnWidth}px`;
