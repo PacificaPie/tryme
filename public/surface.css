@@ -985,6 +985,14 @@ span.detail-author:hover{color:var(--text-secondary)}
 .feed-city canvas{position:absolute;left:50%;top:0;margin-left:-1280px}
 @media(max-width:720px){.feed-city,.feed-dots::before{display:none}}
 
+/* Keep the copy area quiet and feather the inner edge of narrower artwork. */
+@media(min-width:721px){
+ .feed-hero-art .feed-hero-ground{opacity:.42}
+ .feed-hero-art .feed-hero-curtain{mask-image:linear-gradient(90deg,#000 32%,transparent 51%)}
+ .feed-hero-art :is(.feed-hero-cover,.feed-hero-video){mask-image:linear-gradient(90deg,transparent,#000 14%)}
+ .feed-hero-art::before{background:linear-gradient(90deg,var(--hero-ink) 0%,#08080aee 18%,#08080ac9 32%,transparent 52%)}
+}
+
 /* The white page: the same dot matrix the other way round. Ink dots on paper, inked where a picture is dark;
    the banner is a sheet of the card's bone with ink words on it and an ink button. Wide screens only: on a phone
    the banner is the upright one of the first design, dark under its words, in either appearance. The two were

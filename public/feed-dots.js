@@ -61,7 +61,8 @@ function banner(section,tint){
     for(let y=0;y<rows;y++)for(let x=p.first;x<cols;x++){const j=y*cols+x,a=j*4;if(shown[j])ink[a+3]=0;else{ink[a]=ground[0];ink[a+1]=ground[1];ink[a+2]=ground[2];ink[a+3]=255;}}
     put(p.curtain,ink,cols,rows);
     const light=on?{x:lamp.x,y:lamp.y,radius:46,strength:0.5*power,gain:2*power}:null;
-    put(p.ground,plate(film?p.echo:p.field,cols,rows,{color:tint.dot,hidden:shown,light,tones:2},p.out),cols,rows);
+    const dots=plate(film?p.echo:p.field,cols,rows,{color:tint.dot,hidden:shown,light,tones:2},p.out);
+    put(p.ground,dots,cols,rows);
   }
   function build(slide){
     const art=slide.querySelector('.feed-hero-art'),cover=slide.querySelector('.feed-hero-cover');if(!art)return;
@@ -70,13 +71,12 @@ function banner(section,tint){
     const box=slide.getBoundingClientRect(),cols=Math.ceil(box.width/CELL),rows=Math.ceil(box.height/CELL);if(!cols||!rows)return;
     if(!curtain){curtain=sheet(cols,rows,'feed-hero-curtain');ground=sheet(cols,rows,'feed-hero-ground');art.append(curtain,ground);}
     resize(curtain,cols,rows);resize(ground,cols,rows);
-    // Where the picture stands inside the banner (the element is as tall as the banner; a very wide picture is
-    // fitted inside it), and how much of its left edge turns into dots.
-    let from=cols,width=0,field=new Float32Array(cols*rows),echo=field;
+    // Anchor the dissolve to the banner. Only the low-resolution luminance
+    // sample is normalised; the visible cover keeps its intrinsic aspect.
+    const from=Math.round(cols*.32),width=Math.round(cols*.19);
+    let field=new Float32Array(cols*rows),echo=field;
     if(loaded(cover)){
-      const rect=cover.getBoundingClientRect(),ratio=cover.naturalWidth/cover.naturalHeight,w=Math.min(rect.width,rect.height*ratio),h=Math.min(rect.height,rect.width/ratio);
-      const top=(rect.top-box.top+(rect.height-h)/2)/CELL,pw=Math.max(1,Math.round(w/CELL)),ph=Math.max(1,Math.round(h/CELL));
-      from=(rect.left-box.left+(rect.width-w)/2)/CELL;width=Math.min(60,w/CELL*0.26);
+      const pw=cols-from,ph=rows,top=0;
       const data=pixels(cover,pw,ph);
       if(data){
         // On ink it is the picture's lights that become dots; on paper, its shadows. A little more contrast than
@@ -84,7 +84,9 @@ function banner(section,tint){
         const picture=lumaFromPixels(data,pw,ph);
         for(let j=0;j<picture.length;j++){const tone=tint.shadows?1-picture[j]:picture[j];picture[j]=Math.min(1,Math.pow(tone,1.1)*1.1);}
         // On paper the mirror is kept lighter than on ink: a sheet with less on it reads better under ink words.
-        field=echoField(picture,pw,ph,cols,rows,{at:from,top,near:tint.shadows?0.78:0.9,far:tint.shadows?0.1:0.2});
+        field=echoField(picture,pw,ph,cols,rows,{at:from,top,near:.58,far:.08});
+        // Bound contrast so dark covers still have texture and pale ones do not turn solid.
+        if(!tint.shadows)for(let i=0;i<field.length;i++)field[i]=.08+.88*field[i];
         echo=field.slice();const first=Math.max(0,Math.round(from));for(let y=0;y<rows;y++)echo.fill(0,y*cols+Math.min(cols,first),(y+1)*cols);
       }
     }
