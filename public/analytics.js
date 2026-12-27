@@ -16,6 +16,7 @@ const METRICS = {
   returningPlayers: { label: '再次试玩人数', unit: '人' },
   comments: { label: '评论', unit: '条' },
   likes: { label: '点赞次数', unit: '次' },
+  favorites: { label: '收藏次数', unit: '次' },
   outboundClicks: { label: '外链点击', unit: '次' },
 };
 const PRIMARY = ['pv', 'uv', 'players', 'avgActiveMs'];
@@ -333,7 +334,7 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
   function drawSecondary() {
     $('.an-secondary-content').innerHTML = [
       ['试玩', ['opens', 'starts', 'totalActiveMs', 'completions', 'returningPlayers']],
-      ['互动统计', ['feedImpressions', 'feedViewers', 'comments', 'likes', 'outboundClicks']],
+      ['互动统计', ['feedImpressions', 'feedViewers', 'comments', 'likes', 'favorites', 'outboundClicks']],
     ].filter(([, metrics]) => !externalScope() || !metrics.every(metric => PLAY_METRICS.has(metric))).map(([title, metrics]) => `<section class="an-detail-section"><h3>${t(title)}</h3><dl class="an-detail-metrics">${metrics.map(metric => `<div><dt>${t(METRICS[metric].label)}</dt><dd>${valueLabel(metric, data.summary?.[metric])}</dd></div>`).join('')}</dl></section>`).join('');
   }
   function methodology() {
@@ -343,7 +344,7 @@ export async function mountAnalytics(root, { api, esc, back, initial = {}, onQue
       ["访问", "访问次数是作品详情页被打开的次数；访问人数按登录账号去重，同一账号浏览多件作品也只计一人。"],
       ["试玩", "打开试玩记录每次打开站内作品。首次操作后计入开始试玩；试玩人数按账号去重。再次试玩人数指所选期间内至少在两个不同日期试玩的人数。"],
       ["时长", "从首次操作起累计页面可见的时间，在试玩结束后计入。平均时长按有时长记录的试玩计算；暂无记录时显示 —。"],
-      ["完成与互动", "完成次数由作品报告。评论包括回复；点赞为所选期间新增且目前保留的点赞。曝光、评论和点赞按作品统计，选择「所有版本」可查看。"],
+      ["完成与互动", "完成次数由作品报告。评论包括回复；点赞和收藏只计入所选期间新增且尚未取消的记录。曝光、评论、点赞和收藏按作品统计，选择「所有版本」可查看。"],
       ["访客与试玩", "统计站内作品的访客中，在所选期间也打开或开始试玩过同一作品的人数；同一账号跨作品只计一次。"],
       ["时间与对比", "日期采用 UTC，包含起止日；对比上一段等长期间。周一为每周起点，边界周只统计选中日期；每周和整个期间的人数分别去重。"],
     ];
