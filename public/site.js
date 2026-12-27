@@ -1,3 +1,4 @@
+import {mountTargets} from './cover-targets.js';
 import {mountPhone} from './phone-ui.js';
 import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
@@ -120,7 +121,7 @@ let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, cur
 const scrolls=new Map();
 const galleryViews=new Map(Object.entries(read(storage.views,{})));
 const feedbackDrafts=read(storage.feedback,{});
-let publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...read(storage.publish,{})}),publishFile=null,coverFile=null,coverPreview='',publishPending=false,publishError='',githubPending=false,githubJob=0,buildPollTimer,buildPollRevision=0,buildCancelPending=false,buildPollError='',publishDesc=null;
+let publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...read(storage.publish,{})}),publishFile=null,coverFile=null,phoneFile=null,phonePreview='',coverPreview='',publishPending=false,publishError='',githubPending=false,githubJob=0,buildPollTimer,buildPollRevision=0,buildCancelPending=false,buildPollError='',publishDesc=null;
 // A draft is always a new card: whatever was stored, it has the one layout and back made now.
 let updateSnapshot=null;
 let cardDraft={ids:[],signature:'',...read(storage.card,{}),...NEW_CARD_STYLE},preview=read(storage.preview,null),cardPending=false,cardError='',cardKey=uid();
@@ -347,7 +348,7 @@ async function activateDrafts(user){
   cardDraft={ids:[],signature:'',...stored('card',{}),...NEW_CARD_STYLE};
   preview=stored('preview',null);if(preview&&!preview.fingerprint&&typeof preview.signature==='string'){preview.fingerprint=preview.signature;preview.signature='';}Object.keys(feedbackDrafts).forEach(key=>delete feedbackDrafts[key]);Object.assign(feedbackDrafts,stored('feedback',{}));Object.values(feedbackDrafts).forEach(d=>d.pending=false);
   syncCardPreview(user);galleryViews.clear();Object.entries(stored('views',{})).forEach(([key,value])=>galleryViews.set(key,value));
-  [publishFile,coverFile]=await Promise.all([fileStore('get','game'),fileStore('get','cover')]);
+  [publishFile,coverFile,phoneFile]=await Promise.all([fileStore('get','game'),fileStore('get','cover'),fileStore('get','phone-cover')]);
   if(canMigrate){if(!publishFile){publishFile=await fileStore('get','game',null,true);if(publishFile)await fileStore('put','game',publishFile);}if(!coverFile){coverFile=await fileStore('get','cover',null,true);if(coverFile)await fileStore('put','cover',coverFile);}}
   refreshCoverPreview();savePublish();saveCardDraft();saveFeedback();write(storage.preview,preview);write(storage.views,Object.fromEntries(galleryViews));if(!legacyOwner)write('funtrack.real.owner',user.id);write('funtrack.real.migrated:'+user.id,true);
 }
@@ -819,9 +820,9 @@ async function replaceUpload(next,game=null,cover=null){
   const old=publishDraft;
   stopBuildPolling();githubJob++;
   publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...next});
-  publishFile=game;coverFile=cover;publishError='';publishFailure=null;
+  publishFile=game;phoneFile=null;coverFile=cover;publishError='';publishFailure=null;
   refreshCoverPreview();savePublish();
-  await Promise.all([fileStore(game?'put':'delete','game',game),fileStore(cover?'put':'delete','cover',cover),
+  await Promise.all([fileStore('delete','phone-cover'),fileStore(game?'put':'delete','game',game),fileStore(cover?'put':'delete','cover',cover),
     ...Object.keys(old.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);
 }
 async function renderMyWorks(r,number){
@@ -892,10 +893,17 @@ async function renderData(r,number){
 }
 function openDraftDB(){return new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('unavailable'));return;}const req=indexedDB.open('funtrack-real-drafts',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function fileStore(action,key,value,unscoped=false){key=(unscoped?'':fileScope)+key;let db;try{db=await openDraftDB();return await new Promise((resolve,reject)=>{const tx=db.transaction('files',action==='get'?'readonly':'readwrite'),store=tx.objectStore('files');const req=action==='get'?store.get(key):action==='delete'?store.delete(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error||req.error);tx.onerror=()=>reject(tx.error||req.error);});}catch{return null;}finally{db?.close();}}
-function refreshCoverPreview(){if(coverPreview)URL.revokeObjectURL(coverPreview);coverPreview=coverFile?URL.createObjectURL(coverFile):'';}
+function refreshCoverPreview(){
+  if(phonePreview)URL.revokeObjectURL(phonePreview);
+  phonePreview=phoneFile?URL.createObjectURL(phoneFile):'';
+  if(coverPreview)URL.revokeObjectURL(coverPreview);coverPreview=coverFile?URL.createObjectURL(coverFile):'';}
 // Called where the work itself changes, not on render: the restored file is a new object after every reload.
 // The caller saves the draft and refreshes the page.
-function dropWorkCover(){if(!coverFile||!coverShowsWork(publishDraft.coverOrigin))return;coverFile=null;delete publishDraft.coverOrigin;refreshCoverPreview();const input=$('#cover-file');if(input)input.value='';void fileStore('delete','cover');}
+function dropWorkCover(){
+  if(phoneFile&&coverShowsWork(publishDraft.phoneOrigin)){
+    phoneFile=null;delete publishDraft.phoneOrigin;refreshCoverPreview();void fileStore('delete','phone-cover');
+  }
+  if(!coverFile||!coverShowsWork(publishDraft.coverOrigin))return;coverFile=null;delete publishDraft.coverOrigin;refreshCoverPreview();const input=$('#cover-file');if(input)input.value='';void fileStore('delete','cover');}
 const buildSteps=['queued','fetching','installing','building','packaging'];
 const buildLabels={queued:"等待构建",fetching:"导入源码",installing:"安装依赖",building:"构建项目",packaging:"整理运行包",ready:"构建完成",failed:"构建失败",cancelled:"已取消"};
 function matchingBuild(){const build=publishDraft.githubBuild;return build?.id&&build.inputURL===publishDraft.githubURL?.trim()?build:null;}
@@ -1041,6 +1049,11 @@ function renderPublish(number,r){
   });
   // The cover slot's 「换一张」 clears the cover.
   const removeCover=async()=>{
+    if(publishPending)return;
+    if(target.phone()){
+      phoneFile=null;delete d.phoneOrigin;d.key=uid();publishError='';$('#cover-file',form).value='';
+      refreshCoverPreview();savePublish();refreshPublishState();await fileStore('delete','phone-cover');return;
+    }
     if(publishPending)return;coverFile=null;delete publishDraft.coverSourceURL;delete publishDraft.coverOrigin;publishDraft.key=uid();publishError='';$('#cover-file',form).value='';refreshCoverPreview();savePublish();refreshPublishState();await fileStore('delete','cover');
   };
   $('#github-read').addEventListener('click',importGithub);$('#build-cancel').addEventListener('click',cancelGithubBuild);pollGithubBuild();
@@ -1052,6 +1065,10 @@ function renderPublish(number,r){
   // `origin` names where the picture came from for the slot's label: upload, capture, server or ai.
   const useCoverFile=async(file,input=null,origin='upload')=>{
     const error=coverFileError(file);if(error){publishError=error;if(input)input.value='';refreshPublishState();return;}
+    if(target.phone()){
+      phoneFile=file;d.phoneOrigin=origin;d.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();
+      await fileStore('put','phone-cover',file);return;
+    }
     coverFile=file;delete publishDraft.coverSourceURL;publishDraft.coverOrigin=origin;publishDraft.key=uid();publishError='';savePublish();refreshCoverPreview();refreshPublishState();await fileStore('put','cover',file);
   };
   $('#cover-file').addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;const done=useCoverFile(file,event.target);focusCoverSlot();return done;});
@@ -1080,8 +1097,9 @@ function renderPublish(number,r){
   const describeShot=async()=>{const blob=await shootWork();if(!blob)return null;try{return await fitCoverFile(blob);}catch{return null;}};
   publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
     remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot});
-  const publishAi=mountPublishAi(form,{api,phoneOnly:()=>d.category==='game'&&d.devices==='mobile',onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
-    getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:coverFile?'manual':'',reference:'',manualOnly:true};},
+  let target;
+  const publishAi=mountPublishAi(form,{api,phoneOnly:()=>target?.phone(),onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
+    getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:(target?.phone()?phoneFile:coverFile)?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
@@ -1089,7 +1107,8 @@ function renderPublish(number,r){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,devices:publishDraft.devices||'',via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
-  const coverSlotState=()=>({cover:coverPreview||null,origin:coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
+  target=mountTargets(slotRoot,d,()=>{publishAi.refresh();refreshCoverSlot();});
+  const coverSlotState=()=>({cover:(target.phone()?phonePreview:coverPreview)||null,origin:target.phone()?d.phoneOrigin||'upload':coverFile?publishDraft.coverOrigin||'upload':null,mode:captureMode(publishSource()),manualMediaOnly:publishSource().manualMediaOnly,pending:publishPending||githubPending,ai:aiCover});
   // The slot re-renders, so focus goes to its current primary control: 「换一张」 once a cover is set,
   // 「用这张」 while a drawing waits.
   const focusCoverSlot=(fallback='upload')=>['[data-cover-reset]','[data-ai-use]','[data-cover-'+fallback+']','[data-cover-upload]'].map(selector=>$(selector,slotRoot)).find(button=>button&&!button.disabled)?.focus({preventScroll:true});
@@ -1116,11 +1135,15 @@ function renderPublish(number,r){
       // A work at an address is opened and shared by the creator (or pasted); the server's first screen is there on request.
       openCapture({mode:source.source==='url'?'site':mode,file:source.file,link:source.url});
     }});
-  const portrait=mountPortrait(slotRoot,api,()=>({category:d.category,devices:d.devices,name:d.name,desc:d.desc,
+  const portrait=mountPortrait(slotRoot,api,()=>({category:d.category==='game'?'':d.category,devices:d.devices,name:d.name,desc:d.desc,
     file:coverFile,preview:coverPreview,pending:publishPending,offer:aiCover?.offer,available:aiCover?.canDraw}));
   form.portrait=portrait;
   let coverSlotShown=JSON.stringify(coverSlotState());
-  refreshCoverSlot=()=>{portrait.refresh();const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
+  refreshCoverSlot=()=>{
+    portrait.refresh();
+    slotRoot.classList.toggle('phone-only',target.phone());
+    target.refresh(coverPreview,phonePreview,Boolean(publishPending||aiCover?.busy));
+    const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // 交给 Agent (publish-agent.js). What the Agent uploaded is downloaded and claimed before anything here changes, then takes
   // the paths a chosen file, typed text and an uploaded cover take. Its words are the creator's own, so nothing suggests over them.
   const checkPending=()=>api('/api/agent/handoffs').then(({pending})=>{if($('#publish-form')!==form)return;agentPending=pending||null;refreshPublishState();},()=>{});
@@ -1228,13 +1251,16 @@ async function submitPublish(form){
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
   const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
-  if(coverFile){const error=coverFileError(coverFile);if(error){publishError=error;refreshPublishState();return;}body.set('cover',coverFile);}
+  const mobile=d.category==='game'&&d.devices==='mobile',both=d.category==='game'&&d.devices==='both';
+  const primary=mobile?phoneFile:coverFile;
+  if(primary){const error=coverFileError(primary);if(error){publishError=error;refreshPublishState();return;}body.set('cover',primary);}
+  if(both&&phoneFile&&primary)body.set('portrait',phoneFile);
   if(form?.portrait?.busy){publishError=t('请等待手机封面生成，或取消生成。');refreshPublishState();return;}
   if(form?.portrait?.file)body.set('portrait',form.portrait.file);
-  for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(coverFile))))body.set(key,value);
+  for(const [key,value] of Object.entries(publishUploadDraft.choices(Boolean(primary))))body.set(key,value);
   publishPending=true;refreshPublishState();
   try{
-    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body,timeoutMs:UPLOAD_REQUEST_TIMEOUT_MS});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','cover'),...Object.keys(d.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
+    const {work}=await api('/api/works',{method:'POST',headers:{'Idempotency-Key':d.key},body,timeoutMs:UPLOAD_REQUEST_TIMEOUT_MS});stopBuildPolling();publishDraft={name:'',desc:'',source:'html',url:'',key:uid()};publishFile=null;coverFile=null;phoneFile=null;refreshCoverPreview();savePublish();await Promise.all([fileStore('delete','game'),fileStore('delete','phone-cover'),fileStore('delete','cover'),...Object.keys(d.aiCovers||{}).map(key=>fileStore('delete','ai-cover:'+key))]);publishPending=false;clearDiscovery();if(route().path==='/publish'&&owner===draftOwner&&me?.id===owner){publishedCardPrompt.published(owner,work);go('/published/'+encodeURIComponent(work.id));}else notify(t("作品已发布。"));
   }catch(error){publishPending=false;publishFailure=error;publishError=['DUPLICATE_WORK','VERSION_UNCHANGED','VERSION_ALREADY_EXISTS'].includes(error.code)?publicationFailureMessage(error):importErrorText(error);refreshPublishState();if(route().path==='/publish'&&error.status===401)$('#publish-error').innerHTML=esc(t(error.message))+` <a class="text-link" target="_top" href="${esc(signinURL())}">${t("重新登录")}</a>`;}
 }
 async function renderPublished(r,number){

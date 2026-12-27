@@ -63,7 +63,7 @@ test('the publish page wires the slot to the cover file, the capture window and 
   assert.match(site,/publishDraft\.coverOrigin=origin/);
   assert.match(site,/useCoverFile\(file,null,origin\)/);
   // A saved cover without an origin is an upload.
-  assert.match(site,/origin:coverFile\?publishDraft\.coverOrigin\|\|'upload':null/);
+  assert.match(site,/origin:target\.phone\(\)\?d\.phoneOrigin\|\|'upload':coverFile\?publishDraft\.coverOrigin\|\|'upload':null/);
   // The source is recorded when the window opens; a late choice for another source, or while publishing, is dropped.
   assert.match(site,/const opened=sourceKey\(\),work=publishFile;/);
   assert.match(site,/onUse:\(file,origin\)=>\{if\(publishPending\|\|sourceKey\(\)!==opened\|\|publishFile!==work/);
@@ -86,7 +86,7 @@ test('the publish page drops a shot of the old work wherever the work itself cha
   const {readFileSync}=await import('node:fs');
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   // One helper decides, and it keeps uploaded covers.
-  assert.match(site,/function dropWorkCover\(\)\{if\(!coverFile\|\|!coverShowsWork\(publishDraft\.coverOrigin\)\)return;/);
+  assert.match(site,/function dropWorkCover\(\)\{\s*if\(phoneFile&&coverShowsWork\(publishDraft\.phoneOrigin\)\)\{[^}]+\}\s*if\(!coverFile\|\|!coverShowsWork\(publishDraft\.coverOrigin\)\)return;/);
   // Replacing the HTML file or packing a different folder: both go through selectGameFile.
   assert.match(site,/const selectGameFile=async\(file,pack=null\)=>\{[^\n]*?dropWorkCover\(\);[^\n]*?savePublish\(\)/);
   assert.match(site,/\$\('#game-file'\)\.addEventListener\('change',[\s\S]{0,300}?await selectGameFile\(file\);/);
