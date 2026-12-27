@@ -291,3 +291,21 @@ dialog.update-confirm{width:min(400px,calc(100% - 32px));padding:24px}
   .source-art:has(>:nth-child(2))>*{width:59%}
   .source-art:has(>:nth-child(2))>*+*{margin-left:-40%}
 }
+
+.card-view .card-included-toast{
+  position:fixed;z-index:45;inset-inline:0;bottom:calc(8vh + env(safe-area-inset-bottom));
+  display:flex;align-items:center;gap:12px;margin:auto;width:max-content;max-width:calc(100vw - 32px);
+  padding:15px 22px;border-radius:16px;background:var(--text);color:var(--bg);
+  font-size:15px;font-weight:600;line-height:1.5;box-shadow:0 8px 30px #0004;
+  pointer-events:none;animation:card-included-notice 4s both
+}
+.card-included-toast svg{flex:none}
+@keyframes card-included-notice{
+  0%{opacity:0;transform:translateY(8px)}
+  5%,92%{opacity:1;transform:none}
+  100%{opacity:0;visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){
+  .card-view .card-included-toast{animation:card-included-hide 4s step-end both}
+}
+@keyframes card-included-hide{from{visibility:visible}to{visibility:hidden}}
