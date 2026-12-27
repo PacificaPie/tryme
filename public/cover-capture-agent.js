@@ -82,4 +82,5 @@ function agent(isBlank,size,blank){
     }catch(e){answer({ok:false,reason:'error'});}
   }
 }
-export const CAPTURE_AGENT_SOURCE='('+agent.toString()+')('+isBlankPixels.toString()+','+JSON.stringify(CAPTURE_SIZE)+','+JSON.stringify(BLANK_SAMPLE)+')';
+export const agentSource=size=>'('+agent.toString()+')('+isBlankPixels.toString()+','+JSON.stringify(size)+','+JSON.stringify(BLANK_SAMPLE)+')';
+export const CAPTURE_AGENT_SOURCE=agentSource(CAPTURE_SIZE);
