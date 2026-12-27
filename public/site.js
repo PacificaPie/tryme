@@ -1150,6 +1150,7 @@ function renderPublish(number,r){
     if(['source','url','githubURL'].includes(event.target.name))dropWorkCover();
     if(event.target.name==='source'){runtimeUpload.invalidatePending();delete publishDraft.fromAgent;}
     if(event.target.name==='source'&&event.target.value==='runtime'&&publishDraft.source!=='runtime')void selectGameFile(null);
+    if(event.target.name==='category'&&event.target.value==='game')publishDraft.devices=deviceField.value;
     publishDraft[event.target.name]=event.target.value;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();if(event.target.name==='source'){pollGithubBuild();if(event.target.value==='github')publishAvailability?.refresh();}
   });
   $('#game-file').addEventListener('change',async event=>{
@@ -1364,6 +1365,7 @@ async function importGithub(){
 async function submitPublish(form){
   if(publishPending||githubPending)return;
   const d=publishDraft,owner=draftOwner;publishError='';publishFailure=null;
+  if(d.category==='game'&&!['desktop','mobile','both'].includes(d.devices)){publishError='请选择至少一种支持设备。';refreshPublishState();return;}
   // A link publishes its address, a GitHub import its build, every other source the selected file.
   const local=d.source!=='github'&&d.source!=='url';
   if(local&&!publishFile){publishError=d.source==='folder'?"请先选择作品文件夹。":"请先选择 HTML 文件。";refreshPublishState();return;}

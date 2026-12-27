@@ -27,7 +27,7 @@ test('source step cannot pass until an upload, a packed folder, a completed buil
  finally{setLocale('zh-CN');}
 });
 test('details step requires a meaningful title, introduction and category before cover selection',()=>{
- const good={name:'作品',desc:'介绍',category:'game'};assert.equal(publishStepIssue(1,good),null);
+ const good={name:'作品',desc:'介绍',category:'game',devices:'desktop'};assert.equal(publishStepIssue(1,good),null);
  for(const [key,field] of [['name','publish-name'],['desc','publish-desc'],['category','publish-category']])assert.equal(publishStepIssue(1,{...good,[key]:' '}).field,field);
 });
 test('a stored draft keeps its link; only a source this page does not know is reset',()=>{
@@ -124,7 +124,7 @@ test('交给 Agent holds the first step until the Agent\'s work arrives',()=>{
  assert.deepEqual(publishStepIssue(0,{via:'agent'}),{field:'agent-panel',message:'等 Agent 传上来，或者改成自己上传。'});
  assert.equal(publishStepIssue(0,{via:'self',source:'html',file:{}}),null);
  // The details step does not depend on how the work arrived.
- assert.equal(publishStepIssue(1,{via:'agent',name:'作品',desc:'介绍',category:'game'}),null);
+ assert.equal(publishStepIssue(1,{via:'agent',name:'作品',desc:'介绍',category:'game',devices:'desktop'}),null);
  setLocale('en');
  try{assert.doesNotMatch(t(publishStepIssue(0,{via:'agent'}).message),chinese);}
  finally{setLocale('zh-CN');}
@@ -161,7 +161,7 @@ test('in 交给 Agent the first step has no 下一步; it returns with 自己上
 });
 
 test('a resumed details step can return to the source without submitting or clearing fields',()=>{
- const state={source:'html',file:{name:'sample.html'},name:'Example',desc:'A test',category:'game'};
+ const state={source:'html',file:{name:'sample.html'},name:'Example',desc:'A test',category:'game',devices:'desktop'};
  const before=structuredClone(state);
  const w=mountedWizard(state,1);
  try{
@@ -181,4 +181,14 @@ test('a resumed details step can return to the source without submitting or clea
   assert.equal(w.second.hidden,false);
   assert.doesNotMatch(wizard.publishProgress(2),/<button/);
  }finally{w.restore();}
+});
+
+test('game drafts and validation require at least one device, including legacy drafts',()=>{
+ for(const devices of [undefined,'','unknown','desktop','mobile','both']){
+  const draft={source:'html',name:'Game',desc:'Playable',category:'game',devices};
+  const valid=['desktop','mobile','both'].includes(devices);
+  assert.equal(publishStepIssue(1,draft)?.field,valid?undefined:'publish-devices');
+  assert.equal(normalizePublishDraft(draft).devices,valid?devices:'desktop');
+ }
+ assert.equal(normalizePublishDraft({source:'url',category:'website'}).devices,undefined);
 });

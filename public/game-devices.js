@@ -4,7 +4,7 @@ registerMessages({
  '适配提示词':'AI prompt','收起':'Collapse',
  '支持设备（可多选）':'Supported devices (select all that apply)',
  '只在电脑端推荐':'Desktop recommendations only','只在手机端推荐':'Mobile recommendations only','将向两端推荐，请确认游戏已适配电脑和手机。':'Eligible for both feeds. Please confirm your game supports desktop and mobile.',
- '选择游戏已适配的设备':'Choose the devices your game supports',
+ '至少保留一项。要切换设备，请先选中另一项。':'Keep at least one device selected. To switch, select the other device first.',
  '还没适配手机？':'Need mobile support?', '还没适配电脑？':'Need desktop support?',
  '复制 AI 适配提示词':'Copy AI prompt', '粘贴到 AI 编程工具中使用':'Paste into your AI coding tool',
  '电脑':'Desktop','手机':'Mobile','复制提示词':'Copy prompt','已复制':'Copied',
@@ -23,6 +23,12 @@ export function adaptationPrompt(device,en=getLocale()==='en'){
     '为键盘、鼠标和悬停操作提供触屏替代，适配横竖屏与安全区，确保小屏上按钮不遮挡游戏。':
     '为触屏手势补充键盘和鼠标操作，显示按键提示，适配桌面窗口缩放。')+
     '在手机和电脑上分别验证开始、核心玩法、暂停和重新开始，列出未验证的部分。';
+}
+// Unmarked games have always been eligible for desktop recommendations only.
+export const gameDevices=value=>['desktop','mobile','both'].includes(value)?value:'desktop';
+export function toggleDevice(value,device){
+ if(value==='both')return device==='desktop'?'mobile':'desktop';
+ return value===device?value:'both';
 }
 export function mountDevices(select,initial,onChange){
  const box=document.createElement('fieldset');
@@ -51,10 +57,10 @@ export function mountDevices(select,initial,onChange){
  let value,feedback;
  function update(next){
    clearTimeout(feedback);delete copy.dataset.done;
-   value=next||'';box.hidden=select.value!=='game';
+   value=gameDevices(next);box.hidden=select.value!=='game';
    for(const b of buttons)b.setAttribute('aria-pressed',String(value==='both'||value===b.dataset.device));
-   box.querySelector(':scope > small').textContent=value?t(value==='both'?'将向两端推荐，请确认游戏已适配电脑和手机。':value==='desktop'?'只在电脑端推荐':'只在手机端推荐'):t('选择游戏已适配的设备');
-   expand(false);bar.hidden=!value||value==='both';
+   box.querySelector(':scope > small').textContent=t(value==='both'?'将向两端推荐，请确认游戏已适配电脑和手机。':value==='desktop'?'只在电脑端推荐':'只在手机端推荐');
+   expand(false);bar.hidden=value==='both';
    if(!bar.hidden){
      bar.querySelector('strong').textContent=t(value==='desktop'?'也想支持手机？':'也想支持电脑？');
      guide.querySelector('p').textContent=adaptationPrompt(value);
@@ -62,8 +68,12 @@ export function mountDevices(select,initial,onChange){
    }
  }
  buttons.forEach(b=>b.onclick=()=>{
-   const chosen=buttons.filter(item=>(item===b)!==(item.getAttribute('aria-pressed')==='true'));
-   update(chosen.length===2?'both':chosen[0]?.dataset.device);
+   const next=toggleDevice(value,b.dataset.device);
+   if(next===value){
+     box.querySelector(':scope > small').textContent=t('至少保留一项。要切换设备，请先选中另一项。');
+     return;
+   }
+   update(next);
    onChange(value);
  });
  copy.onclick=async()=>{

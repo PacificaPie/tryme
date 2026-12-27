@@ -1,4 +1,4 @@
-import {mountDevices} from './game-devices.js';
+import {gameDevices,mountDevices} from './game-devices.js';
 import { categoryField, mountEditDiscovery } from './publication-controls.js';
 import {mountTargets} from './cover-targets.js';
 import {mountCoverSlot} from './cover-slot.js';
@@ -54,7 +54,11 @@ async function context(view, work) {
     })();
   }
   await ctx.loading;
-  if (ctx.categoryEdit?.value === work.category && (ctx.categoryEdit.devices??work.devices)===work.devices) ctx.categoryEdit = null;
+  if (ctx.categoryEdit?.value === 'game') {
+    const edit = ctx.categoryEdit;
+    if (gameDevices(edit.devices) !== edit.devices) edit.devices = gameDevices(work.devices);
+  }
+  if (ctx.categoryEdit?.value === work.category && (work.category !== 'game' || ctx.categoryEdit.devices === gameDevices(work.devices))) ctx.categoryEdit = null;
   ctx.h = h; ctx.work = work; ctx.archived = isArchived(work);
   if (!workEditChanged(ctx.draft) && !ctx.draft.attempted && !ctx.pending) { ctx.draft = {...newWorkEditDraft(work, uuid()),aiCovers:ctx.draft.aiCovers}; ctx.conflict = false; }
   if (ctx.draft.expectedRevision !== work.revision && !ctx.draft.attempted) ctx.conflict = true;
@@ -126,6 +130,9 @@ async function submit(view) {
   }
   // The discovery and metadata endpoints have independent revision checks.
   // Record a successful category change before trying metadata, so retry never replays it.
+  // Only persist the legacy desktop default when the author actually saves an edit.
+  if (!ctx.categoryEdit && ctx.work.category === 'game' && !ctx.work.devices)
+    ctx.categoryEdit = {value:'game', devices:view.devices.value, revision:ctx.work.discovery.revision};
   if (ctx.categoryEdit) {
     ctx.pending = true; ctx.error = ''; refresh(view);
     try {
@@ -198,7 +205,7 @@ export async function renderWorkEdit(route, h) {
   view.devices=mountDevices(category,ctx.categoryEdit?.devices??work.devices,()=>category.onchange());
   category.onchange=()=>{
     const devices=category.value==='game'?view.devices.value:'';
-    ctx.categoryEdit=category.value===ctx.work.category&&devices===(ctx.work.devices||'')?null:{value:category.value,devices,revision:ctx.work.discovery.revision};
+    ctx.categoryEdit=category.value===ctx.work.category&&(category.value!=='game'||devices===gameDevices(ctx.work.devices))?null:{value:category.value,devices,revision:ctx.work.discovery.revision};
     ctx.error=''; saveDraft(ctx); refresh(view); view.ai?.refresh();
   };
   if(match[2]==='discovery')requestAnimationFrame(()=>{if(visible(view))category.focus();});

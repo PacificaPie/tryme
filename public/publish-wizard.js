@@ -1,3 +1,4 @@
+import {gameDevices} from './game-devices.js';
 import {t,registerMessages} from './i18n.js';
 import {isPickableCategory} from './work-categories.js';
 registerMessages({
@@ -20,6 +21,7 @@ export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url','runt
 export function normalizePublishDraft(draft){
  const rest={...draft};
  if(rest.category&&!isPickableCategory(rest.category))rest.category='';
+ if(rest.category==='game')rest.devices=gameDevices(rest.devices);
  if(PUBLISH_SOURCES.includes(rest.source))return rest;
  const {media,upload,...kept}=rest;
  return {...kept,source:'html',step:0};
@@ -35,7 +37,7 @@ export function publishStepIssue(step,{via,source,file,ready,url,name,desc,categ
   else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
   else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
  }
- if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};if(category==='game'&&devices!==undefined&&!['mobile','desktop','both'].includes(devices))return {field:'publish-devices',message:'请选择至少一种支持设备。'};}
+ if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};if(category==='game'&&gameDevices(devices)!==devices)return {field:'publish-devices',message:'请选择至少一种支持设备。'};}
  return null;
 }
 // The cover is chosen on the details step, which also publishes; the last label is the published result page.
