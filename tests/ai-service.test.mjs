@@ -1185,6 +1185,18 @@ test('portrait uses the reference and a vertical game brief through the metered 
  assert.equal(body.getAll('image[]').length,1);
 });
 
+test('mono keeps the approved portrait style and cartoon uses a more sculpted character', async t=>{
+  const h=harness(t);
+  h.state.respond=()=>picture(jpeg(5000));
+  for(const style of ['mono','cartoon']){
+    const form=portraitForm();form.set('style',style);
+    assert.equal((await h.portrait({country:'US',owner:'test-'+style},form)).status,200);
+    const prompt=h.calls.at(-1).init.body.get('prompt');
+    if(style==='mono')assert.equal(prompt,PORTRAIT_PROMPT);
+    else assert.match(prompt,/Oversized rounded head/);
+  }
+});
+
 test('website portrait recomposes a site interface without game instructions',async t=>{
  const h=harness(t),form=coverForm(png(3000),{name:'Gallery',desc:'Exhibition'});
  form.set('category','website');form.set('aspect','portrait');

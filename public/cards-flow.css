@@ -285,6 +285,10 @@ dialog.update-confirm{width:min(400px,calc(100% - 32px));padding:24px}
 .inbox-leave .error:empty{display:none}
 
 .card-start-page .source-brief{display:none}
+.card-face-actions[data-photo-options][hidden]{display:none}
+[data-photo-options] button{flex:1;min-height:44px}
+.card-face-portrait .photo-source{width:62px;height:62px;object-fit:cover;border-radius:12px}
+
 @media(max-width:540px),(hover:none),(pointer:coarse){
   .card-start-page .source-hint{display:none}
   .card-start-page .source-brief{display:block;margin:0;font-size:12px}
