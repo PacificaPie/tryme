@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2026-12-28 | 手机试玩菜单默认放到左上角，保留拖动和全屏 | [#207](https://github.com/PacificaPie/tryme/pull/207) |
+| 2026-12-28 | 限制编辑页封面缩略图尺寸，避免大图撑破布局 | [#206](https://github.com/PacificaPie/tryme/pull/206) |
+| 2026-12-28 | 游戏发布和编辑至少保留一种支持设备 | [#205](https://github.com/PacificaPie/tryme/pull/205) |
 | 2026-12-28 | 统一国内站和国际站外链试玩检测，修复《千面局》内嵌误拦截 | [#204](https://github.com/PacificaPie/tryme/pull/204) |
 | 2026-12-27 | 支持手机安装 TryMe 并修复短简介下个人主页布局收缩 | [#203](https://github.com/PacificaPie/tryme/pull/203) |
 | 2026-12-27 | 保持手机横屏推荐和详情布局，试玩改用可收起的悬浮菜单 | [#202](https://github.com/PacificaPie/tryme/pull/202) |
 | 2026-12-27 | 修复编辑作品时无法分别管理电脑和手机封面的问题 | [#201](https://github.com/PacificaPie/tryme/pull/201) |
-| 2026-12-27 | 自动保存作品文字、两端封面和待采用图片 | [#200](https://github.com/PacificaPie/tryme/pull/200) |
-| 2026-12-27 | 改进不同设备的封面构图与生成提示词 | [#199](https://github.com/PacificaPie/tryme/pull/199) |
-| 2026-12-27 | 补齐手机竖版封面生成入口与画幅 | [#198](https://github.com/PacificaPie/tryme/pull/198) |
 
 ## 仓库配置
 
