@@ -53,6 +53,8 @@
 .work-edit-pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(155px,1fr);gap:16px}
 .creator-workspace :is(#work-edit-form,#version-update-form) textarea{min-height:88px;height:88px}
 :is(.work-edit-page,.version-editor) :is(.error,.file-selected,.import-availability):empty,.work-edit-page #publish-ai-cover>p:first-child{display:none}
+.work-edit-page .publish-cover-slot img{max-width:100%}
+.work-edit-page .cover-targets img{max-width:27px;max-height:24px;object-fit:cover}
 .work-edit-page .work-edit-cover{padding:0;background:transparent;border:0;grid-template-columns:minmax(140px,190px) 1fr;gap:18px}
 .work-edit-page .work-edit-cover-controls small{display:block;margin-top:8px}
 .work-edit-page .publish-ai{margin:10px 0 0;padding:0;border:0}

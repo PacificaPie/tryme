@@ -33,7 +33,11 @@ export function mountTargets(root,d,change){
       }
       const frame=document.createElement('span');
       frame.className='target-'+id;
-      if(url){const img=new Image();img.src=url;img.alt='';frame.append(img);}
+      if(url){
+        // Do not let a full-resolution cover size the picker before its styles load.
+        const img=new Image(phone?18:27,phone?24:17);
+        img.alt='';img.src=url;frame.append(img);
+      }
       const label=document.createElement('span');
       label.textContent=t(phone?'手机封面':'电脑封面');
       const size=document.createElement('small');
