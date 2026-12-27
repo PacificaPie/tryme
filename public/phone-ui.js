@@ -1,6 +1,6 @@
 // Phone chrome is scoped to the current viewport, never inferred from the user agent.
 export function mountPhone({ mountSaved, refreshReadOnly }) {
-    const screen = matchMedia('(max-width:720px)');
+    const screen = matchMedia('(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px)');
     let dispose;
     function reset() {
         dispose?.();

@@ -1,5 +1,5 @@
 #dock,#phone-find,#phone-feed-title{display:none}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.feed-route{--dock:calc(58px + env(safe-area-inset-bottom));--top:54px}
  html.feed-route #phone-feed-title{
    display:flex;align-items:center;justify-content:center;position:fixed;inset:0 0 auto;z-index:31;
@@ -29,7 +29,7 @@
  #phone-sheet .account-session a{color:var(--text-secondary)}
  @media(prefers-reduced-motion:no-preference){#phone-sheet[open]{animation:rise .22s ease-out}@keyframes rise{from{transform:translateY(100%)}}}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.feed-route .site-header{background:transparent;backdrop-filter:none;pointer-events:none}
  html.feed-route .site-header :is(.header-actions,.header-search){pointer-events:auto}
  #dock button,html.feed-route #phone-find,.phone-handle{border:none;box-shadow:none}
@@ -38,7 +38,7 @@
  .phone-handle:focus-visible{outline:none}
  .phone-handle:focus-visible:after{background:var(--focus)}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.feed-route #notification-entry{display:none}
  html.feed-route #phone-find{right:8px}
  html.feed-route .site-header .brand{display:flex;position:fixed;top:5px;left:7px;width:44px;height:44px;justify-content:center;align-items:center;font-size:0;gap:0;pointer-events:auto;z-index:33}
@@ -52,9 +52,9 @@
  #phone-sheet .account-identity{display:flex;align-items:center;gap:12px;padding:4px 8px 16px}
  #phone-sheet .account-session a{justify-content:center;font-size:13px}
 }
-@media(max-width:720px){html.feed-route .site-header a.brand{display:flex!important}}
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){html.feed-route .site-header a.brand{display:flex!important}}
 .my-tools,.mine-return{display:none}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .site-header{display:none}
  html.mine-mobile .creator-home-page{position:relative;padding-top:12px;padding-bottom:calc(75px + env(safe-area-inset-bottom))}
  html.mine-mobile .creator-home-hero{position:static}
@@ -69,7 +69,7 @@
  @media(max-width:359px){.my-tools a svg{display:none}}
 }
 .mine-tabs,.mine-saved{display:none}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  .mine-mobile .creator-home-page>:first-child:not(.creator-home-hero),.mine-mobile .creator-home-page>.back,.mine-mobile .saved-only :is(.creator-home-works,.creator-home-publish),.mine-saved .page-head{display:none!important}
  html.mine-mobile .my-tools{position:static;display:flex;justify-content:space-between;grid-column:1/-1;margin-bottom:-12px}
  .mine-mobile .creator-home-hero{display:flex;flex-direction:column;gap:16px}
@@ -81,11 +81,11 @@
  .mine-saved:not([hidden]){display:block}
  .mine-mobile .creator-home-works{border:0;padding-top:0;margin-top:12px}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .my-tools{width:100%}
  .mine-mobile .creator-home-page:not(.card-only) .creator-home-card,.mine-mobile .card-only :is(.creator-home-works,.creator-home-publish),.mine-mobile .creator-home-works .catalog-heading,.mine-mobile .site-information{display:none!important}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-primary]:not([data-primary=""]){--dock:calc(58px + env(safe-area-inset-bottom));scroll-padding-bottom:var(--dock)}
  html[data-primary]:not([data-primary=""]) #dock{display:flex;align-items:center;position:fixed;inset:auto 0 0;height:var(--dock);padding-bottom:env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line);z-index:32}
  html[data-primary]:not([data-primary=""]) #dock [aria-current]{color:var(--text);font-weight:650}
@@ -101,8 +101,8 @@
  html[data-primary=notifications] .notification-panel-heading button{justify-self:end;font-size:12px;padding:0;min-height:44px}
  html[data-primary=following] .illustrated-empty{background:transparent;border:0;margin-top:6vh}
 }
-@media(max-width:720px){html[data-primary=notifications] main #notification-page .notification-panel-heading h1{font-size:17px;font-weight:600}}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){html[data-primary=notifications] main #notification-page .notification-panel-heading h1{font-size:17px;font-weight:600}}
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
 [data-primary=notifications] #notification-page{
  .notification-filters{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 0;border:none;padding:8px 0 0}
  .notification-filters button{display:grid;justify-items:center;align-items:center;gap:9px;color:var(--text);font-size:13px;min-height:44px;background:none}
@@ -130,7 +130,7 @@
  .notification-status{display:none}
 }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  [data-primary=notifications] #notification-page{
  .notification-filters a{display:grid;justify-items:center;gap:9px;padding:10px 0;color:var(--text);font-size:13px;text-decoration:none}
  .inbox-icon{width:52px;height:44px;background:none;border-radius:0}
@@ -147,13 +147,13 @@
  .notification-refresh svg{width:18px}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.feed-route[data-phone]{scroll-padding-top:calc(var(--top) + 10px)}
  html.feed-route[data-phone] .page.discovery-page{padding-top:calc(var(--top) + 10px)}
  html.feed-route[data-phone] .phone-feed .feed-grid .work-entry:is(:hover,:focus,:active),
  html.feed-route[data-phone] .phone-feed .feed-grid .work-entry:is(:hover,:focus,:active) .cover img{transform:none}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes]{
  --dock:calc(58px + env(safe-area-inset-bottom));
  scroll-padding-block:10px calc(var(--dock) + 14px);
@@ -186,7 +186,7 @@
  main :is(button,a):focus-visible{outline-offset:2px}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes]{
  main :is(.back,.studio-return).rt{display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;margin:4px 0 4px -8px;padding:0;background:none;color:var(--text)}
  main .studio-return.rt>*{display:none}
@@ -205,11 +205,11 @@
  .card-view .card-management .danger-text{color:#eeac9c;background:transparent}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
 html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt:before{position:absolute;inset:auto;left:17px;top:16px;width:10px;height:10px}
 html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:relative}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone].phone-publish .creator-workspace-nav,
  html[data-phone] #related-works{display:none!important}
  html[data-phone] .phone-work-author [data-share-url]{display:grid;place-items:center;margin-left:auto;width:44px;height:44px;background:none;border:none;color:var(--text)}
@@ -246,7 +246,7 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  .chat-drawer::backdrop{background:#0008}
  @media(prefers-reduced-motion:no-preference){.chat-drawer[open],.share-dialog[open]{animation:rise .2s ease-out}}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes] .work-page{
  .work-lower>#discussion .comment-composer{display:none}
  .detail-social [data-share-url]{color:var(--text-secondary);border:0;background:none}
@@ -264,11 +264,11 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  html[data-phone] .share-dialog .share-message{height:68px;font-size:13px;line-height:18px;padding:12px}
  html[data-phone] .share-dialog-actions button{min-height:44px}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes] .work-page .phone-stage .phone-start:not([hidden]){min-width:0;width:auto;padding-inline:16px}
  html[data-phone][data-inner=yes] .work-page .phone-stage .work-launch{min-width:0;width:auto}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes]:has(main .work-page){
  #dock{display:none}
  main{padding-bottom:0}
@@ -295,7 +295,7 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  .work-page .game-shell:not(.game-display-active) .game-frame{flex:1 1 0;min-height:0}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-dock-mode=deep]{
  --dock:env(safe-area-inset-bottom,0px);
  scroll-padding-bottom:calc(16px + env(safe-area-inset-bottom));
@@ -323,16 +323,16 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  }
  html[data-phone][data-inner=yes]:has(.work-page .game-shell #exit-game) .work-page>.back.rt{visibility:hidden}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes] main .work-page:has(.detail-cover)>.back.rt{position:absolute;inset:12px auto auto 12px;background:#17171799;border-radius:50%;margin:0;color:white}
  html[data-phone][data-inner=yes] .work-page .phone-stage .work-launch{right:0;bottom:12px}
  html[data-phone][data-inner=yes] .work-page .work-media[data-work-category=website] .game-shell:not(.game-display-active){height:clamp(300px,60dvh,560px)}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone] main .work-page:has(.detail-cover)>.back.rt{position:absolute!important;z-index:6!important;inset:12px auto auto 12px!important;background:#10101099!important;border-radius:50%!important;color:white!important}
  html[data-phone] main .work-page .detail-author{width:fit-content;max-width:100%;overflow-wrap:anywhere}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone][data-inner=yes] main .work-page{
  .work-summary{display:flex;flex-direction:column;gap:0}
  .work-summary h1{letter-spacing:0;font-size:20px;line-height:1.45}
@@ -367,19 +367,19 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  }
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone] .work-page .game-tools :is(#exit-game,#expand-game:not([aria-pressed=true])){font-size:0!important;line-height:0;display:flex;justify-content:center;align-items:center;gap:0}
  html[data-phone] .work-page .game-tools #expand-game[hidden]{display:none!important}
  html[data-phone] .work-page .game-tools #expand-game[aria-pressed=true]{display:flex}
  html[data-phone][data-inner=yes] main .work-page .work-lower{padding-top:0}
  html[data-phone][data-inner=yes] main .work-page .work-lower>#discussion{margin:0;padding-top:12px}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone] .game-tools :is(#exit-game,#expand-game){position:relative}
  html[data-phone] .game-tools :is(#exit-game,#expand-game)::before{position:absolute;top:50%;left:50%;translate:-50% -50%}
  html[data-phone] .game-tools #exit-game::before{margin-left:2px}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .my-tools,html[data-primary=notifications] #notification-page .notification-panel-heading{position:relative;isolation:isolate}
  html.mine-mobile .my-tools:before,html[data-primary=notifications] #notification-page .notification-panel-heading:before{
  content:'';position:absolute;left:49%;top:40%;height:2px;width:2px;pointer-events:none;z-index:-1;border-radius:50%;color:#ffcca080;
@@ -405,12 +405,12 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  @keyframes stardust{to{opacity:.45;transform:translateY(-4px)}}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .my-tools{inset:auto;margin-bottom:0}
  html[data-primary=notifications] main #notification-page:not(:has(.group-back)) .notification-panel-heading h1{margin:0;text-align:left}
  html[data-primary=notifications] #notification-page .notification-panel-heading:before{left:32%}
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .creator-home-actions{
  display:grid;grid-template-columns:1fr 1fr auto;gap:8px;width:100%;
  >*{height:44px;min-width:0;padding:0 4px;display:flex;justify-content:center;align-items:center;font-size:13px;gap:6px;border-radius:12px}
@@ -426,7 +426,7 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  .inbox-tools{border-top:1px solid var(--line);margin-top:6px;color:var(--text-secondary);font-size:13px;font-weight:500}
  }
 }
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile .my-tools{
  position:static;justify-content:flex-end;gap:4px;
  &:before{display:none}
@@ -458,9 +458,9 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  .dust-symbol canvas{width:100%;height:100%}
  html[data-primary=notifications] main #notification-page .notification-filters a:active{background:none;opacity:.65}
 }
-@media(max-width:720px){html.mine-mobile .my-tools{width:100%}html.mine-mobile .my-tools>*{flex-shrink:0;white-space:nowrap}}
-@media(max-width:720px){.quick-send .share-row button:only-child:after{content:'';margin-left:auto;height:7px;width:7px;border-right:1.5px solid;border-top:1.5px solid;transform:rotate(45deg);color:#aaa}}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){html.mine-mobile .my-tools{width:100%}html.mine-mobile .my-tools>*{flex-shrink:0;white-space:nowrap}}
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){.quick-send .share-row button:only-child:after{content:'';margin-left:auto;height:7px;width:7px;border-right:1.5px solid;border-top:1.5px solid;transform:rotate(45deg);color:#aaa}}
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html.mine-mobile{
  .my-tools{justify-content:space-between}
  .my-tools button:first-child{margin-left:-10px}
@@ -485,8 +485,13 @@ html[data-phone][data-inner=yes] main :is(.back,.studio-return).rt{position:rela
  @media(max-width:359px){.studio-entry>.studio-dust{right:24px}.studio-entry>.studio-dust svg{width:108px}}
  }
 }
-@media(max-width:720px){html.mine-mobile .creator-home-actions .studio-entry .studio-dust svg{display:block;stroke:none;fill:currentColor;opacity:.83}}
-@media(max-width:720px){
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){html.mine-mobile .creator-home-actions .studio-entry .studio-dust svg{display:block;stroke:none;fill:currentColor;opacity:.83}}
+html[data-phone] .work-page .game-shell.game-display-active{height:100dvh;display:flex;flex-direction:column}
+html[data-phone] .work-page .game-display-active .game-tools{min-height:36px;height:calc(36px + env(safe-area-inset-top));padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
+html[data-phone] .work-page .game-display-active .game-frame{flex:1;min-height:0;height:auto}
+html[data-phone] .work-page .game-display-active .game-quick{display:none}
+
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
  html[data-phone] .creator-home-page .creator-home-works .feed-grid{
 
  >.work-tile{align-self:start;min-width:0;height:auto;margin:0;}
