@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountAgentPanel,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,agentNotices,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
+import {mountAgentPanel,handoffImages,receiveHandoff,agentPendingMarkup,agentLoadingMarkup,agentNotices,rememberedVia,rememberVia,forgetHandoff,draftVia} from '../public/publish-agent.js';
 import {agentPublishPrompt} from '../public/publish-prompts.js';
 import {AGENT_HANDOFF,AGENT_CODE_PATTERN} from '../public/agent-handoff-rules.js';
 import {setLocale,t} from '../public/i18n.js';
@@ -526,20 +526,21 @@ test('the publish page loads the Agent\'s work as the creator\'s own, and offers
   // Downloaded and claimed before the draft changes; then the paths a chosen file and an uploaded cover take.
   assert.match(load,/await receiveHandoff\(\{api,download:agentDownload,id,still:here\}\);[\s\S]*await selectGameFile\(file\);/);
   // Once claimed, the code is used: the panel must not bring it back, whichever way the load started.
-  assert.match(load,/const received=await receiveHandoff\(\{api,download:agentDownload,id,still:here\}\);\s*if\(!received\)return;\s*const \{handoff,file,cover\}=received;\s*forgetHandoff\(owner,id\);/);
+  assert.match(load,/const received=await receiveHandoff\(\{api,download:agentDownload,id,still:here\}\);\s*if\(!received\)return;\s*const \{handoff,file\}=received;\s*forgetHandoff\(owner,id\);/);
   // Only this page and account: a page the creator left claims nothing (receiveHandoff asks `still`) and never writes
   // the shared draft, before or after any await, nor shows its error on the page the creator is on now.
   assert.match(load,/const here=\(\)=>\$\('#publish-form'\)===form&&owner===draftOwner;/);
   assert.match(load,/forgetHandoff\(owner,id\);\s*if\(!here\(\)\)return;/);
   assert.match(load,/await selectGameFile\(file\);if\(!here\(\)\)return;/);
-  assert.match(load,/else await removeCover\(\);\s*if\(!here\(\)\)return;/);
+  assert.match(load,/await Promise\.all\([\s\S]*?'phone-cover',phoneFile\)\]\);\s*if\(!here\(\)\)return;/);
   assert.match(load,/\}catch\(error\)\{\s*if\(!here\(\)\)return;/);
   assert.doesNotMatch(load,/if\(owner!==draftOwner\)return;/);
   // The Agent's words are the creator's: set as values, with no suggestion left to replace them and none asked for.
   assert.match(load,/input\.value=value\|\|'';/);
   assert.match(load,/delete publishDraft\.autoName;delete publishDraft\.autoDesc;/);
   assert.doesNotMatch(load,/suggestName|suggestDesc/);
-  assert.match(load,/if\(cover\)await useCoverFile\(cover,null,'upload'\);else await removeCover\(\);/);
+  assert.match(load,/forgetHandoff\(owner,id\);[\s\S]*form\.autosaver\.beginHandoff\(\);[\s\S]*await selectGameFile\(file\)/);
+  assert.match(load,/deviceField\.update\(images\.devices\)[\s\S]*coverFile=images\.desktop;phoneFile=images\.mobile;/);
   assert.match(load,/publishDraft\.via='self';publishDraft\.fromAgent=\{id\};savePublish\(\);refreshPublishState\(\);wizard\.goTo\(1\);/);
   // A second try in the page that already loaded it is not an error.
   assert.match(load,/if\(error\.code==='HANDOFF_CLAIMED'&&publishDraft\.fromAgent\?\.id===id\)return;/);
@@ -610,4 +611,38 @@ test('a restored draft past step 0 with no via of its own is a self upload',asyn
   assert.equal(draftVia({step:1,via:'robot'},remembers),'self');assert.equal(draftVia({step:0,via:'robot'},memory()),'self');
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
   assert.match(site,/publishDraft\.via=draftVia\(publishDraft\);/);assert.doesNotMatch(site,/publishDraft\.via=rememberedVia\(\)/);
+});
+
+test('receive both images before claiming, with a retry for an interrupted phone download',async()=>{
+  const item=handoff('dual','uploaded',{category:'game',devices:'both',hasCover:true,coverMime:'image/png',hasPortrait:true,portraitMime:'image/jpeg'});
+  let claims=0,failPortrait=true;
+  const api=async path=>{
+    if(path.endsWith('/claim'))claims++;
+    return {handoff:item};
+  };
+  const download=async path=>{
+    if(failPortrait&&path.endsWith('/portrait'))throw Error('interrupted');
+    return new Blob([path.split('/').at(-1)]);
+  };
+  const get=()=>receiveHandoff({api,download,id:item.id});
+  await assert.rejects(get(),/interrupted/);
+  assert.equal(claims,0);
+  failPortrait=false;
+  const images=handoffImages(await get());
+  assert.equal(claims,1);
+  assert.equal(images.devices,'both');
+  assert.deepEqual([await images.desktop.text(),images.desktop.type],['cover','image/png']);
+  assert.deepEqual([await images.mobile.text(),images.mobile.type],['portrait','image/jpeg']);
+  item.alreadyPublished=true;
+  await assert.rejects(get(),{code:'HANDOFF_PUBLISHED'});
+  assert.equal(claims,1);
+});
+
+test('legacy and single-device uploads only fill their own cover slot',()=>{
+  const setup=(devices,cover,portrait,category='game')=>handoffImages({handoff:{category,devices},cover,portrait});
+  assert.deepEqual(setup(undefined,'wide',null),{devices:'desktop',desktop:'wide',mobile:null});
+  assert.deepEqual(setup('mobile',null,'tall'),{devices:'mobile',desktop:null,mobile:'tall'});
+  assert.deepEqual(setup('mobile','single',null),{devices:'mobile',desktop:null,mobile:'single'});
+  assert.deepEqual(setup('both','wide',null),{devices:'both',desktop:'wide',mobile:null});
+  assert.deepEqual(setup(undefined,'wide',null,'website'),{devices:undefined,desktop:'wide',mobile:null});
 });
