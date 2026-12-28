@@ -3,6 +3,7 @@
 // download and claim of that upload. The status of a code always comes from the
 // server; the panel never decides on its own that a code has expired.
 import { t, registerMessages } from './i18n.js';
+import { gameDevices } from './game-devices.js';
 import { agentPublishPrompt } from './publish-prompts.js';
 import { AGENT_HANDOFF, AGENT_CODE_PATTERN } from './agent-handoff-rules.js';
 
@@ -29,6 +30,7 @@ registerMessages({
   'Agent 传来的作品已经过期了，请重新生成码。': 'The work from your Agent has expired. Make a new code.',
   'Agent 传来的《{name}》等你确认': '“{name}” from your Agent is waiting for you to confirm',
   '去确认': 'Review',
+  '已发布过这个文件，无需再次确认。': 'This file has already been published. No further confirmation is needed.',
 });
 
 const VIA_KEY = 'tryme.publish.via', HANDOFF_KEY = 'tryme.agent.handoff:';
@@ -117,6 +119,9 @@ export function mountAgentPanel(root, {
     const status = handoff?.status;
     elsewhere.hidden = !(status === 'waiting' && pickedUp());
     if (status === 'waiting') { show(t('等 Agent 上传…'), { remaining: timeLeft(handoff.codeExpiresAt ?? current.codeExpiresAt, now()), canRenew: true, busy: true }); wait(); return; }
+    if (status === 'uploaded' && handoff.alreadyPublished) {
+      halt(); forget(); show(t('已发布过这个文件，无需再次确认。'), { canRenew: true }); return;
+    }
     if (status === 'uploaded') { halt(); forget(); show(t('正在载入 Agent 传来的作品…'), { busy: true }); onUploaded?.(handoff); return; }
     if (ENDED[status]) { halt(); forget(); show(t(ENDED[status][0]), { canRenew: ENDED[status][1] }); return; }
     wait();
@@ -219,20 +224,23 @@ export function mountAgentPanel(root, {
   };
 }
 
-// Fetches what the Agent uploaded and claims it. The claim comes last, after both
+// Fetches what the Agent uploaded and claims it. The claim comes last, after all
 // downloads, so a failed download leaves the upload for another try. `still` is asked
 // right before the claim: a page the creator has left returns null and claims nothing,
 // so the upload stays for 去确认.
 export async function receiveHandoff({ api, download, id, still = () => true }) {
   const path = handoffPath(id), { handoff } = await api(path);
+  if (handoff?.alreadyPublished) throw Object.assign(new Error(t('已发布过这个文件，无需再次确认。')), { code: 'HANDOFF_PUBLISHED' });
   if (handoff?.status !== 'uploaded') {
     const claimed = handoff?.status === 'claimed';
     throw Object.assign(new Error(claimed ? '已经在另一个页面载入了。' : 'Agent 传来的作品已经过期了，请重新生成码。'), { status: claimed ? 409 : 410, code: claimed ? 'HANDOFF_CLAIMED' : 'HANDOFF_EXPIRED' });
   }
   const work = await download(path + '/file');
   const picture = handoff.hasCover ? await download(path + '/cover') : null;
+  const vertical = handoff.hasPortrait ? await download(path + '/portrait') : null;
   const file = new File([work], handoff.filename || 'work.html', { type: 'text/html' });
   const cover = picture ? new File([picture], 'cover', { type: handoff.coverMime }) : null;
+  const portrait = vertical ? new File([vertical], 'portrait', { type: handoff.portraitMime }) : null;
   if (!still()) return null;
   let claimed = handoff;
   try { claimed = (await api(path + '/claim', { method: 'POST' }))?.handoff ?? handoff; } catch (error) {
@@ -240,7 +248,18 @@ export async function receiveHandoff({ api, download, id, still = () => true }) 
     // gone through, and then the server has deleted its copy: the work already in hand is used.
     if (error?.status >= 400 && error?.status < 500) throw error;
   }
-  return { handoff: claimed, file, cover };
+  return { handoff: claimed, file, cover, portrait };
+}
+
+// Use the server selection, never the previously active cover tab or draft.
+// A mobile-only upload may send its single image in the original cover field.
+export function handoffImages({handoff,cover,portrait}) {
+  const devices = handoff.category === 'game' ? gameDevices(handoff.devices) : undefined;
+  return {
+    devices,
+    desktop: devices === 'mobile' ? null : cover,
+    mobile: devices === 'mobile' ? portrait || cover : devices === 'both' ? portrait : null,
+  };
 }
 
 // Once an upload is loaded its code is used up. Dropping the panel's stored entry for it

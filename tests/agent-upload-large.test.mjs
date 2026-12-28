@@ -88,7 +88,7 @@ test('the largest file an Agent may send is the size the publish page shows',asy
   const exact=page(20000000),ok=await send(over.code,standard(work(exact)),{pieces:1000000});
   assert.equal(ok.status,201,JSON.stringify(ok));assert.equal(f.row(over.handoff.id).game_bytes,20000000);assert.equal(f.row(over.handoff.id).content_hash,sha(exact));
   // A request that could not be a legal upload at all is refused before any of it is read or reserved.
-  const huge=await create(f),refused=await send(huge.code,[],{payload:new Uint8Array(10),length:20000000+4*MiB+128*1024+1});
+  const huge=await create(f),refused=await send(huge.code,[],{payload:new Uint8Array(10),length:20000000+2*4*MiB+128*1024+1});
   assert.equal(refused.status,413);assert.equal(refused.error.code,'BODY_TOO_LARGE');english(refused.error.messageEn);
   assert.equal(f.streamed().length,2,'Nothing new was reserved');
 });
@@ -335,4 +335,17 @@ test('only two large uploads of one creator are received at once',async t=>{
   assert.deepEqual(results.map(result=>result.status).sort(),[410,410],JSON.stringify(results));
   // Both gone, the third code uploads.
   const after=await send(third.code,standard(work(page(17*MiB))),{pieces:300000});assert.equal(after.status,201,JSON.stringify(after));
+});
+
+test('streaming a game keeps both covers and rejects an invalid portrait without leaving an HTML object',async t=>{
+  const f=setup(t),{code,handoff}=await create(f),file=page(17*MiB),horizontal=png(123),vertical=png(456);
+  const parts=picture=>standard(work(file),field('devices','both'),cover(horizontal),{...cover(picture),name:'portrait'});
+  const bad=await send(code,parts(text('not an image')),{pieces:256000});
+  assert.equal(bad.error.code,'INVALID_COVER');assert.equal(f.objects.size,0);
+  const sent=await send(code,parts(vertical),{pieces:256000});
+  assert.equal(sent.status,201);
+  const row=f.row(handoff.id);
+  assert.equal(row.devices,'both');
+  assert.deepEqual(f.objects.get(row.cover_key),horizontal);
+  assert.deepEqual(f.objects.get(row.portrait_key),vertical);
 });

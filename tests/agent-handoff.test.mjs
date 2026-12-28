@@ -396,3 +396,53 @@ test('a failed object delete is warned about without secrets', async t => {
   for(const secret of [made.code,OWNER,made.handoff.id,digest(made.code)])assert(!warnings[0].includes(secret));
   assert(handoffRow(f,made.handoff.id).game_key,'the keys stay so cleanup retries');
 });
+
+test('a dual-device handoff stores two independent images with owner-only downloads and claim cleanup',async t=>{
+  const f=on(t),vertical=new Uint8Array([...png,4]);
+  const id=await uploaded(f,{cover:new File([png],'desk.png',{type:'image/png'}),
+    extra:{devices:'both',portrait:new File([vertical],'phone.png',{type:'image/png'})}});
+  const path='/api/agent/handoffs/'+id;
+  const {handoff}=await f.api(path);
+  assert.deepEqual([handoff.devices,handoff.hasCover,handoff.hasPortrait,handoff.portraitMime],['both',true,true,'image/png']);
+  assert.equal((await send(f,path+'/portrait',{owner:OTHER})).status,404);
+  assert.deepEqual(new Uint8Array(await (await send(f,path+'/portrait')).arrayBuffer()),vertical);
+  assert.deepEqual(new Uint8Array(await (await send(f,path+'/cover')).arrayBuffer()),png);
+  assert.equal((await f.api(path+'/claim',{method:'POST',body:{}})).handoff.devices,'both');
+  assert.equal((await send(f,path+'/portrait')).status,410);
+  assert.equal(handoffRow(f,id).portrait_key,null);
+  assert.equal(f.objects.size,0);
+});
+
+test('pending skips earlier copies published by this author, not different bytes or another author',async t=>{
+  const f=on(t),name='Same title',pending=async()=>(await f.api('/api/agent/handoffs')).pending;
+  const different=await uploaded(f,{file:page('different'),name});
+  const first=await uploaded(f,{file:page('same'),name}),second=await uploaded(f,{file:page('same'),name});
+  assert.equal((await pending()).id,second);
+  await f.api('/api/agent/handoffs/'+second+'/claim',{method:'POST',body:{}});
+  await f.publish({owner:OTHER,name,bytes:html('same'),category:'game'});
+  assert.equal((await pending()).id,first);
+  assert.equal((await f.publish({name,bytes:html('same'),category:'game'})).status,201);
+  assert.equal((await pending()).id,different);
+  assert.equal((await f.api('/api/agent/handoffs/'+first)).handoff.alreadyPublished,true);
+  await f.api('/api/agent/handoffs/'+different+'/claim',{method:'POST',body:{}});
+  assert.equal(await pending(),null);
+});
+
+test('phone-only handoffs validate device declarations and each image before spending the code',async t=>{
+  const f=on(t),{code,handoff}=await create(f),portrait=new File([png],'p.png',{type:'image/png'});
+  for(const [category,extra,error] of [
+    ['game',{devices:'tv'},'INVALID_DEVICES'],
+    ['website',{devices:'mobile',portrait},'INVALID_DEVICES'],
+    ['game',{devices:'desktop',portrait},'INVALID_DEVICES'],
+    ['game',{devices:'both',portrait:new File([png],'bad.jpg',{type:'image/jpeg'})},'INVALID_COVER'],
+    ['game',{devices:'mobile',portrait:new File([new Uint8Array(4*1024*1024+1)],'p.png',{type:'image/png'})},'COVER_TOO_LARGE']
+  ])assert.equal((await upload(code,{category,extra})).error.code,error);
+  assert.equal(f.objects.size,0);
+  assert.equal((await upload(code,{extra:{devices:'mobile',portrait}})).status,201);
+  const row=handoffRow(f,handoff.id);
+  assert.equal(row.devices,'mobile');assert.equal(row.cover_key,null);assert.ok(row.portrait_key);
+  f.database.prepare("UPDATE ft_agent_handoffs SET keep_until='2020-01-01' WHERE id=?").run(handoff.id);
+  const {createAgentHandoffService}=await import('../lib/funtrack/agent-handoff-service.mjs');
+  await createAgentHandoffService({db:()=>f.db,bucket:()=>f.bucket}).cleanup();
+  assert.equal(f.objects.size,0);
+});

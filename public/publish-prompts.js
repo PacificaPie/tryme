@@ -194,14 +194,16 @@ ${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML �
 
 六、上传到 TryMe
 - 准备三项文字：作品名（不超过 ${f.nameMax} 字）、一句话介绍（一句话，${f.descWords} 字以内，说清楚这是什么、怎么玩）、分类（${f.categories.map(id=>`${id === 'game' ? '游戏' : '网站'}填 ${id}`).join('，')}）。
-- 可选：截一张 ${f.cover_size} 的封面图（PNG、JPEG 或 WebP，不超过 ${f.coverLimit}）。做不到就跳过，我会在网页上选封面。
+- 游戏要检查实际操作方式。结合我的说明和项目实现，分别验证键鼠和触屏能否完成主要玩法。两端都可玩就传 devices=both，仅电脑传 desktop，仅手机传 mobile。不能只看封面或页面能缩放就判断支持手机。不确定时先问我。网站省略 devices 和 portrait。
+- 先在本游戏项目和我指定的目录找作者已有的封面，核对文件名、内容和宽高比。电脑横图（16:10，例如 ${f.cover_size}）用 cover，手机竖图（3:4，例如 900×1200）用 portrait。双端游戏有两张就必须在同一次请求中都传，单端只传对应的图片，网站只传 cover。优先原图，不要用截图替换现成封面，不要上传无关文件。有多个候选无法确定时先问我。
+- 缺图时才尝试为对应端截图，无法截图就省略该文件参数并告诉我，不要因此改掉设备选择。每张用 PNG、JPEG 或 WebP，不超过 ${f.coverLimit}。
 - 运行下面这一行命令上传（Windows 请把 curl 换成 curl.exe）：
 
 ${f.command}
 
-把方括号连同里面的内容一起换掉；没有封面就删掉最后一个 -F。封面是 JPEG 或 WebP 时，把 cover.png 和 type 一起改成 cover.jpg、image/jpeg 或 cover.webp、image/webp；type 要和图片的真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
+把方括号连同里面的内容一起换掉。上面示例中的两个图片文件名都要换成实际路径，删除不适用的参数。JPEG、WebP 分别使用 image/jpeg、image/webp，type 必须和真实格式一致。文字用 --form-string 传，开头是 @ 或 < 也不会被当成文件。
 - 文件大时上传要几分钟甚至更久：给这条命令留足运行时间，等它返回再继续，不要中途打断。
-- 返回 "ok":true 就是传好了，把结果告诉我。返回 error 时按 message 改好再传，同一个码可以再试。
+- 返回 "ok":true 就是传好了，告诉我设备选择和实际上传的封面文件名。返回 error 时按 message 改好再传，同一个码可以再试。
 - 这个码 ${f.codeHours} 小时内有效，传成功一次就失效。不要把它写进项目文件或提交到仓库。
 
 ${report['zh-CN']('内嵌了哪些资源，以及上传返回的结果')}`,
@@ -227,14 +229,16 @@ ${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'R
 
 6. Upload to TryMe
 - Prepare three texts: the work's name (at most ${f.nameMax} characters), a one-sentence description (one sentence, within ${f.descWords} characters, saying what it is and how to play), and the category (${f.categories.map(id=>`${id === 'game' ? 'a game' : 'a website'}: ${id}`).join('; ')}).
-- Optional: capture a ${f.cover_size} cover image (PNG, JPEG or WebP, at most ${f.coverLimit}). Skip it if you cannot; I will choose a cover on the web page.
+- For games, use my instructions and the implementation to verify the core controls with mouse/keyboard and touch. Send devices=both when both work, desktop for computer only or mobile for phone only. Never infer phone support from a cover or a resizable layout. Ask me if unclear. For websites omit devices and portrait.
+- Look for existing artwork in this project and any folder I specify first. Check filenames, content and dimensions. Send the desktop image (16:10, e.g. ${f.cover_size}) as cover and the phone image (3:4, e.g. 900×1200) as portrait. For both, include both available files in the same request. For a single device include only its own image. For websites use cover only. Prefer original artwork over screenshots. Never upload unrelated files. Ask if candidates are ambiguous.
+- Only capture a screenshot for a missing image. If unavailable, omit that file argument and tell me. Keep the supported devices unchanged. Each image must be PNG, JPEG or WebP up to ${f.coverLimit}.
 - Run this single command to upload (on Windows, replace curl with curl.exe):
 
 ${f.command}
 
-Replace each [placeholder], brackets included; if there is no cover, delete the last -F. For a JPEG or WebP cover, change cover.png and the type together to cover.jpg and image/jpeg, or cover.webp and image/webp; the type must match the real format of the image. Text goes in with --form-string, so a value starting with @ or < is never read as a file.
+Replace each [placeholder], brackets included. Use the actual paths for both images. Delete inapplicable arguments. Match each real image format with image/png, image/jpeg or image/webp. Always pass text with --form-string.
 - A large file takes minutes to upload, sometimes longer: give this command enough time to run, wait for it to return, and do not interrupt it.
-- "ok":true means it is uploaded; tell me the result. If it returns an error, fix what its messageEn says and upload again; the same code can be tried again.
+- "ok":true means it is uploaded. Report the supported devices and the exact filenames of the images uploaded. If it returns an error, fix what its messageEn says and upload again; the same code can be tried again.
 - This code is valid for ${f.codeHours} hours and stops working after one successful upload. Do not write it into project files or commit it to a repository.
 
 ${report.en('which assets you embedded, and the result the upload returned')}`,
@@ -389,10 +393,12 @@ export function publishPrompt(source, locale = getLocale()) {
 export function agentPublishPrompt({ code, origin }, locale = getLocale()) {
   const base = new URL(origin), en = locale === 'en';
   // The texts go first: the server checks them before it takes the file, so a wrong one costs no upload.
-  // The cover goes last, so leaving it out is deleting the last -F.
+  // Each optional image has its own field, independent of the chosen input devices.
   const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`,
     ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', '[game or website]']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', '[game 或 website]']])
-      .map(([key, value]) => `--form-string "${key}=${value}"`), '-F "file=@index.html;type=text/html"', '-F "cover=@cover.png;type=image/png"'].join(' ');
+      .map(([key, value]) => `--form-string "${key}=${value}"`),
+    '--form-string "devices=[desktop|mobile|both]"', '-F "file=@index.html;type=text/html"',
+    '-F "cover=@cover.png;type=image/png"', '-F "portrait=@portrait.png;type=image/png"'].join(' ');
   return (prompts.agent[en ? 'en' : 'zh-CN'])({
     ...PROMPT_FACTS, host: base.host, command, nameMax: NAME_MAX, descWords: 40, codeHours: AGENT_HANDOFF.codeHours,
     limit: `${Math.floor(uploadMaxBytes() / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,

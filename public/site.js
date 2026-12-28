@@ -78,7 +78,7 @@ import {setUploadCapabilities,uploadSizeHint,HTML_MAX_BYTES} from './import-stat
 // Keep authoring tools out of the browsing module graph. Load only the route's tools;
 // the route-number check below prevents a late import from mounting a departed page.
 let folderFieldMarkup, mountFolderUpload, createFolderCheck, publishPromptsMarkup, mountPublishPrompts, PROMPT_SOURCES,
-  mountAgentPanel, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia,
+  mountAgentPanel, handoffImages, receiveHandoff, agentNotices, rememberVia, forgetHandoff, draftVia,
   publishAiCoverMarkup, mountPublishAi, fitCoverFile, mountDescSuggestion, SUGGESTED_CLASS, cardFaceStepMarkup, mountCardFaceStep,
   mountAnalytics, renderVersioning, renderWorkEdit;
 let disposeVersioning=()=>{},hasPendingVersionMutation=()=>false,disposeWorkEdit=()=>{},hasPendingWorkEdit=()=>false;
@@ -86,7 +86,7 @@ async function loadRouteTools(path){
   try{
     if(path==='/publish'){
       const modules=await Promise.all([import('./folder-upload.js'),import('./folder-ai-check.js'),import('./publish-prompts.js'),import('./publish-agent.js'),import('./publish-ai.js'),import('./publish-desc.js')]);
-      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
+      [{folderFieldMarkup,mountFolderUpload},{createFolderCheck},{publishPromptsMarkup,mountPublishPrompts,PROMPT_SOURCES},{mountAgentPanel,handoffImages,receiveHandoff,agentNotices,rememberVia,forgetHandoff,draftVia},{publishAiCoverMarkup,mountPublishAi,fitCoverFile},{mountDescSuggestion,SUGGESTED_CLASS}]=modules;
     }else if(path.startsWith('/cards/me'))({cardFaceStepMarkup,mountCardFaceStep}=await import('./card-face-step.js'));
     else if(path==='/studio/data')({mountAnalytics}=await import('./analytics.js'));
     else if(/^\/studio\/works\/[^/]+\/(edit|discovery)$/.test(path))({renderWorkEdit,disposeWorkEdit,hasPendingWorkEdit}=await import('./work-edit.js'));
@@ -290,7 +290,7 @@ async function saveWithPictures(d,game,cover,phone){
 let autosaver;
 function savePublish(){write(storage.publish,publishDraft);autosaver?.schedule();}
 function watchUpload(d,form,owner){
-  let timer,running,dirty=false,closed=false;
+  let timer,running,dirty=false,closed=false,generation=0;
   const current=()=>owner===draftOwner&&me?.id===owner&&d===publishDraft;
   const stamp=()=>JSON.stringify([d.aiCovers,d.name,d.desc,d.category,d.devices,d.source,d.url,d.githubURL,d.step,d.coverOrigin,d.phoneOrigin,d.githubBuild?.id]);
   const snapshot=()=>[stamp(),publishFile,coverFile,phoneFile];
@@ -306,15 +306,15 @@ function watchUpload(d,form,owner){
     const source=publishSource();
     if(!hasUpload(d,source.file)&&!coverFile&&!phoneFile)return;
     dirty=false;
-    const captured=snapshot();
+    const captured=snapshot(),saving=generation;
     note.textContent=t('正在保存草稿…');
     running=saveWithPictures(d,source.file,coverFile,phoneFile).then(saved=>{
-      if(!current())return;
+      if(!current()||saving!==generation)return;
       d.inbox={id:saved.id,revision:saved.revision};
       write(storage.publish,d);last=captured;
       note.textContent=t('草稿已保存');
       if(closed&&route().path==='/studio/works'&&route().params.get('inbox')==='1')renderRoute();
-    }).catch(()=>{if(current()){
+    }).catch(()=>{if(current()&&saving===generation){
       note.textContent=t('草稿未同步，请手动保存');
       if(closed)notify(note.textContent);
     }}).finally(()=>{running=null;if(dirty)void flush();});
@@ -327,7 +327,12 @@ function watchUpload(d,form,owner){
   }
   function hide(){if(document.hidden)void flush();}
   document.addEventListener('visibilitychange',hide);
-  return {schedule,async settle(){clearTimeout(timer);dirty=false;await running;},
+  // A new Agent delivery is a separate work. A late save for the previous
+  // draft must not attach its inbox id to the work we just received.
+  function beginHandoff(){
+    generation++;clearTimeout(timer);dirty=false;delete d.inbox;note.textContent='';
+  }
+  return {schedule,beginHandoff,async settle(){clearTimeout(timer);dirty=false;await running;},
     close(){closed=true;document.removeEventListener('visibilitychange',hide);void flush();}};
 }
 registerMessages({'正在保存草稿…':'Saving draft…','草稿已保存':'Draft saved','草稿未同步，请手动保存':'Draft not synced. Save manually.'});
@@ -1270,7 +1275,18 @@ function renderPublish(number,r){
     const shown=JSON.stringify(coverSlotState());if(shown!==coverSlotShown){coverSlotShown=shown;coverSlot.refresh();}};
   // 交给 Agent (publish-agent.js). What the Agent uploaded is downloaded and claimed before anything here changes, then takes
   // the paths a chosen file, typed text and an uploaded cover take. Its words are the creator's own, so nothing suggests over them.
-  const checkPending=()=>api('/api/agent/handoffs').then(({pending})=>{if($('#publish-form')!==form)return;agentPending=pending||null;refreshPublishState();},()=>{});
+  let pendingRequest=0;
+  const checkPending=async()=>{
+    const request=++pendingRequest;
+    try{
+      const {pending}=await api('/api/agent/handoffs');
+      if(request!==pendingRequest||$('#publish-form')!==form||agentLoading)return;
+      agentPending=pending||null;refreshPublishState();
+    }catch{ /* A notice is optional. */ }
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&agentEnabled&&!agentLoading)void checkPending();
+  },{signal:cropLife.signal});
   // panel: the waiting panel handed it over and already says it is loading; otherwise the page says so.
   const loadAgentWork=async(id,{panel=false}={})=>{
     if(agentLoading||publishPending)return;
@@ -1286,18 +1302,34 @@ function renderPublish(number,r){
       // null: the creator left before the claim. Otherwise claimed, so its code is used up: 交给 Agent must not bring it back in this tab.
       const received=await receiveHandoff({api,download:agentDownload,id,still:here});
       if(!received)return;
-      const {handoff,file,cover}=received;
+      const {handoff,file}=received;
       forgetHandoff(owner,id);
       if(!here())return;
+      ++pendingRequest;agentPending=null;
+      form.autosaver.beginHandoff();
+      const images=handoffImages(received);
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
       await selectGameFile(file);if(!here())return;
+      deviceField.update(images.devices);
+      if(images.devices){d.devices=images.devices;d.splitCovers=true;}
+      else {delete d.devices;delete d.splitCovers;}
       for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category',handoff.category]]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
       delete publishDraft.autoName;delete publishDraft.autoDesc;
-      if(cover)await useCoverFile(cover,null,'upload');else await removeCover();
+      // Replace both slots together, including empty ones. No manual crop prompt for prepared files.
+      coverFile=images.desktop;phoneFile=images.mobile;
+      delete d.coverSourceURL;delete d.coverOrigin;delete d.phoneOrigin;
+      if(coverFile)d.coverOrigin='upload';
+      if(phoneFile)d.phoneOrigin='upload';
+      $('#cover-file',form).value='';d.key=uid();refreshCoverPreview();savePublish();
+      await Promise.all([fileStore(coverFile?'put':'delete','cover',coverFile),
+        fileStore(phoneFile?'put':'delete','phone-cover',phoneFile)]);
       if(!here())return;
       publishDraft.via='self';publishDraft.fromAgent={id};savePublish();refreshPublishState();wizard.goTo(1);
     }catch(error){
       if(!here())return;
+      if(['HANDOFF_CLAIMED','HANDOFF_EXPIRED','HANDOFF_NOT_FOUND','HANDOFF_PUBLISHED'].includes(error.code)){
+        ++pendingRequest;agentPending=null;forgetHandoff(owner,id);
+      }
       // This page loaded it already; a second try only finds it claimed.
       if(error.code==='HANDOFF_CLAIMED'&&publishDraft.fromAgent?.id===id)return;
       publishError=error.message;refreshPublishState();if(agentEnabled)void checkPending();
