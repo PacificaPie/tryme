@@ -1,5 +1,4 @@
 import {getLocale, setLocale} from '../i18n.js';
-import {createOpening} from '../opening.js';
 import {mountCard} from './stage.js';
 import {mountGallery,revealFromCover} from './gallery.js';
 import {mountDiscover} from './discover.js';
@@ -31,18 +30,18 @@ export function loadLandingStyles() {
   });
 }
 
-export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
+export function mountLanding(root,{render,link,signedIn,search}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
   const gallery=new Map();
-  const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
-  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
-  const searchLabel=say('搜索作品或创作者','Search works or creators');
+  const feed=say('发现游戏','Explore games'), publish=say('发布游戏','Publish a game');
+  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="#/feed">${feed}${icon('arrow')}</a><a href="${link('/publish?category=game')}">${publish}${icon('launch')}</a></div>`;
+  const searchLabel=say('搜索游戏或创作者','Search games or creators');
   const idLink=signedIn?'#/feed':link('/feed');
   const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
   const steps=[
     [say('Agent / 手动上传','Agent or manual upload'),say('把提示词发给编程助手，或在发布页自己上传。','Send the prompt to your coding agent or upload the project yourself.')],
-    [say('AI 写介绍','AI description'),say('AI 读完作品，用一句话介绍它。','AI reads your project and writes a one-line description.')],
+    [say('AI 写介绍','AI description'),say('AI 读完游戏，用一句话介绍它。','AI reads your project and writes a one-line description.')],
     [say('AI 画封面','AI cover'),say('用一张截图或一句描述生成封面。','Turn a screenshot or a short description into cover art.')],
   ];
   const metrics=[
@@ -50,7 +49,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     [say('试玩人数','Players'),[23,15,31,54,41,60,72]],
     [say('评论','Comments'),[3,6,3,12,5,9,6]]
   ];
-  const nav=[['studio',say('上传作品','Upload')],['share',say('创作卡片','Creator card')],['insights',say('作品数据','Insights')],['gallery',say('发现作品','Discover')]];
+  const nav=[['studio',say('上传游戏','Upload')],['share',say('创作卡片','Creator card')],['insights',say('游戏数据','Insights')],['gallery',say('发现游戏','Discover')]];
   const gallerySlot=([slot],i)=>`<button class="lp-work" type="button" data-gallery-slot="${slot}" disabled style="--delay:${Math.min(i,3)*80}ms">
     <span class="lp-frame"></span>
     <span class="lp-caption"><span></span>${icon('launch')}</span>
@@ -66,9 +65,9 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       <canvas class="lp-field" aria-hidden="true"></canvas>
       <div class="lp-width lp-layout">
         <div class="lp-copy">
-          <button class="lp-film" data-film>${icon('play')}${say('观看开场','Watch intro')}<small>00:24</small></button>
-          <h1>${say('作品就是<br>你的名片','Your work.<br>Your card')}<i></i></h1>
-          <p>${say('一张创作卡片，分享你的网站和游戏。','Share your websites and games on one creator card.')}</p>
+          <a href="/publish-games" class="lp-film">${say('游戏发布指南','Publishing guide')}</a>
+          <h1>${say('发现游戏<br>即点即玩','Find a game.<br>Press play.')}<i></i></h1>
+          <p>${say('挑一款直接开玩，也可以上传自己的游戏，邀请朋友来试。','Play in your browser or upload a game to share with friends.')}</p>
           ${calls}
         </div>
         <div class="lp-demo">
@@ -100,16 +99,16 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       </div>
     </section>
     <section class="lp-chapter lp-width lp-share" data-part="share">
-      <div class="lp-text"><div class="lp-kicker">02 / CREATOR CARD</div><h2>${say('发布作品后，<br>定制你的创作卡片。','Once you publish,<br>make your creator card.')}</h2>
-      <p>${say('正面是你，背面是作品。','You on the front. Your work on the back.')}</p>
+      <div class="lp-text"><div class="lp-kicker">02 / CREATOR CARD</div><h2>${say('发布游戏后，<br>定制你的创作卡片。','Once you publish,<br>make your creator card.')}</h2>
+      <p>${say('正面是你，背面是游戏。','You on the front. Your game on the back.')}</p>
       <a class="lp-more" href="${link('/cards/me')}">${say('制作我的创作卡片','Make my card')}${icon('launch')}</a></div>
       <div class="lp-picker"><div class="lp-sample"><small>TRYME &nbsp; / &nbsp; CREATOR CARD</small><div></div><strong>阿成 <small>A CHENG</small></strong><span aria-live="polite"></span></div>
-        <p>${say('点封面，换作品','Choose covers for the sample card')}</p>
+        <p>${say('点封面，换游戏','Choose covers for the sample card')}</p>
         <div class="lp-shelf">${works.map((w,i)=>`<button data-slot="${w.id}" data-pick="${w.id}" aria-label="${title(w)}" aria-pressed="${i<3}"><img alt="" loading="lazy" src="${image(w.id)}"></button>`).join('')}</div>
       </div>
     </section>
     <section class="lp-chapter lp-width lp-insights" data-part="insights">
-      <div class="lp-text"><div class="lp-kicker">03 / INSIGHTS</div><h2>${say('分析你的作品数据，<br>了解玩家的喜好。','See what your players enjoy.')}</h2>
+      <div class="lp-text"><div class="lp-kicker">03 / INSIGHTS</div><h2>${say('分析你的游戏数据，<br>了解玩家的喜好。','See what your players enjoy.')}</h2>
       <p>${say('看看有多少人来访、试玩了多久，再读读他们的留言。','Track visits and playtime, then read what players have to say.')}</p>
       <a class="lp-more" href="${link('/studio/data')}">${say('查看我的数据','View my analytics')}${icon('launch')}</a></div>
       <div class="lp-chart"><div class="lp-window-top"><b>${say('霓虹广场','Neon Plaza')}</b><small>${say('7 天 · 示例数据','7 DAYS · SAMPLE DATA')}</small></div>
@@ -117,17 +116,17 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       <div class="lp-plot"></div></div>
     </section>
     <section class="lp-chapter lp-gallery" data-part="gallery">
-      <div class="lp-width"><div><div class="lp-kicker">04 / DISCOVER</div><h2>${say('体验有趣的游戏，<span>发现网站灵感。</span>','Play new games. <span>Find web design inspiration.</span>')}</h2>
-      <p>${say('试玩自己的作品，也看看其他创作者的新点子。','Try your own projects and explore what other creators have built.')}</p>
+      <div class="lp-width"><div><div class="lp-kicker">04 / DISCOVER</div><h2>${say('发现新游戏，<span>挑一款试玩。</span>','Discover games. <span>Pick one to play.</span>')}</h2>
+      <p>${say('试玩自己的游戏，也看看其他创作者的新点子。','Try your own games and explore what other creators have built.')}</p>
       <form class="lp-search" role="search" aria-label="${searchLabel}">${icon('search')}<input type="search" name="q" maxlength="100" placeholder="${searchLabel}" aria-label="${searchLabel}" enterkeyhint="search"><button aria-label="${say('搜索','Search')}">${icon('arrow')}</button></form></div>
       <div class="lp-paging"><button disabled data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button disabled data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
       <div class="lp-rail" aria-busy="true">${landingPicks.map(gallerySlot).join('')}</div>
-      <div class="lp-width"><a class="lp-more" href="#/feed">${say('浏览全部作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
+      <div class="lp-width"><a class="lp-more" href="#/feed?category=game&amp;view=all">${say('浏览全部游戏','Explore all games')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
     </section>
-    <section class="lp-end"><h2>${say('把你的作品分享出去。','Share what you built.')}</h2>${calls}
+    <section class="lp-end"><h2>${say('把你的游戏分享出去。','Share what you built.')}</h2>${calls}
       <div class="feed-city" aria-hidden="true"><canvas></canvas></div>
     </section>
-    <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片作品预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><a class="lp-use" data-open-work hidden>${say('查看作品','View work')}${icon('launch')}</a><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
+    <dialog class="lp-preview" aria-labelledby="lp-name"><button data-close aria-label="${say('关闭','Close')}">${icon('close')}</button><img alt=""><div><small>${say('名片游戏预览','CARD PREVIEW')}</small><h3 id="lp-name"></h3><p></p><a class="lp-use" data-open-work hidden>${say('查看游戏','View work')}${icon('launch')}</a><button class="lp-use" data-use>${say('放进示例名片','See on sample card')}${icon('down')}</button></div></dialog>
   </div>`);
   const el=root.querySelector('.lp'), find=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -141,8 +140,8 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     if(w.cover)openWork.href=link('/work/'+w.id+'?from=%2Fintro');
     else openWork.removeAttribute('href');
     find('dialog small').textContent=w.cover
-      ?[say('精选作品','FEATURED WORK'),w.author].filter(Boolean).join(' · ')
-      :say('名片作品预览','CARD PREVIEW');
+      ?[say('精选游戏','FEATURED GAME'),w.author].filter(Boolean).join(' · ')
+      :say('名片游戏预览','CARD PREVIEW');
     find('dialog img').src=w.cover||image(w.id);
     find('dialog h3').textContent=title(w);
     find('dialog p').textContent=en?(w.cover?w.summary:summaries[works.indexOf(w)]):w.note;
@@ -158,17 +157,6 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   mountDiscover(find('.lp-rail'),{signal,title,register:w=>gallery.set(w.id,w),measure,english:en});
   const field=mountField(find('.lp-field'),motion,signal);
   const stage=mountCard(el,{say,preview,motion,signal,onReveal:field.pulse});
-  function filmVisibility(){find('[data-film]').hidden=motion.matches;}
-  motion.addEventListener('change',filmVisibility,{signal});filmVisibility();
-  const film=createOpening({english:en,onReturn:reason=>{
-    stage.resume();field.refresh();
-    if(['failed','timeout'].includes(reason))find('.lp-status').textContent=say('开场加载失败，可以直接翻开名片。','Film unavailable. You can still flip the card.');
-  }});
-  function playFilm(automatic){
-    find('.lp-status').textContent='';
-    if(film.play({automatic}))stage.pause();
-  }
-  if(autoPlay)playFilm(true);
   function step(i){
     all('[data-step]').forEach((b,n)=>{
       b.setAttribute('aria-expanded',n===i);
@@ -176,7 +164,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     });
     assistant.dataset.show=i;
     const line=find('.lp-typed');
-    line.textContent=i===0?say('项目已上传，预览作品。','Project uploaded. Preview your work.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
+    line.textContent=i===0?say('项目已上传，预览游戏。','Project uploaded. Preview your game.'):say('在霓虹闪烁的街道上，探索一座不眠的城市。','Explore a city that never sleeps, one neon-lit street at a time.');
     find('.lp-agent').setAttribute('aria-hidden',i!==0);
     if(!motion.matches&&i!==2)line.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:850,easing:'steps(26)'});
   }
@@ -189,7 +177,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       img.alt='';img.dataset.id=button.dataset.pick;img.src=button.querySelector('img').src;
       return img;
     }));
-    find('.lp-sample span').textContent=slots.length+say(' 件作品',slots.length===1?' WORK':' WORKS');
+    find('.lp-sample span').textContent=slots.length+say(' 款游戏',slots.length===1?' GAME':' GAMES');
     // Offsets are in the tilted card's own coordinate space.
     if(old.size&&!motion.matches)for(const img of tray.children){
       const from=old.get(img.dataset.id);
@@ -237,7 +225,6 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
     const d=b.dataset;
     if(d.jump)find('[data-part="'+d.jump+'"]').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
     if('language' in d)setLocale(en?'zh-CN':'en');
-    if('film' in d)playFilm(false);
     if(d.step){manualStep=true;stopDemo();step(+d.step);}
     if('use' in d){
       dialog.close();
@@ -285,7 +272,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   },{threshold:.08});
   all('.lp-chapter,.lp-end,.lp-rail').forEach(node=>observer.observe(node));
   return {dispose(){
-    controller.abort();stopCity?.();film.cancel();stopDemo();demoObserver.disconnect();
+    controller.abort();stopCity?.();stopDemo();demoObserver.disconnect();
     observer.disconnect();cancelAnimationFrame(navFrame);field.dispose();stage.dispose();
     if(dialog.open)dialog.close();
   }};

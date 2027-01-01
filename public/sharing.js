@@ -1,4 +1,5 @@
 import { t, registerMessages, getLocale } from './i18n.js';
+import {glyph} from './pc-icons.js';
 import { closeDialog } from './experience.js?v=20261117-creator-actions';
 
 registerMessages({
@@ -24,9 +25,47 @@ registerMessages({
 export const cardShareText = (card, own) => own ? t('看看我在 TryMe 制作的名片吧！') : t('来看看 {name} 在 TryMe 的名片吧！', { name: card.name });
 export const shareMessage = (text, url) => text ? `${text}\n${url}` : url;
 
-export function openShareDialog({ url, title = '', text = '', returnFocus = null }) {
+// The desktop profile shares the normal clipboard, selection fallback and
+// native share paths. Keep its compact panel attached to the invoking control.
+function anchorShare(dialog,anchor){
+  const controller=new AbortController(),{signal}=controller;
+  dialog.classList.add('pc-share');
+  dialog.show();
+  function position(){
+    if(!anchor.isConnected){dialog.close();return;}
+    const rect=anchor.getBoundingClientRect();
+    const {offsetWidth:w,offsetHeight:h}=dialog;
+    const above=rect.top>h+16&&rect.bottom+h+16>innerHeight;
+    dialog.style.left=Math.max(12,Math.min(innerWidth-w-12,rect.left+(rect.width-w)/2))+'px';
+    dialog.style.top=Math.max(12,Math.min(innerHeight-h-12,above?rect.top-h-10:rect.bottom+10))+'px';
+  }
+  position();
+  const observer=new ResizeObserver(position);
+  observer.observe(dialog);
+  dialog.addEventListener('close',()=>{
+    controller.abort();observer.disconnect();anchor.setAttribute('aria-expanded','false');
+  },{once:true});
+  anchor.setAttribute('aria-expanded','true');
+  window.addEventListener('hashchange',()=>dialog.close(),{signal});
+  window.addEventListener('resize',position,{signal});
+  window.addEventListener('scroll',()=>dialog.close(),{signal,passive:true});
+  document.addEventListener('focusin',e=>{
+    if(!dialog.contains(e.target)&&!anchor.contains(e.target))dialog.close();
+  },{signal});
+  document.addEventListener('pointerdown',e=>{
+    if(!dialog.contains(e.target)&&!anchor.contains(e.target))dialog.close();
+  },{signal});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.preventDefault();dialog.close();anchor.focus({preventScroll:true});}
+  },{signal});
+}
+export function openShareDialog({ url, title = '', text = '', returnFocus = null, anchor = null, onCopied = null }) {
   const previousDialog = document.querySelector('#share-link-dialog');
-  if (previousDialog) { previousDialog.close(); previousDialog.remove(); }
+  if (previousDialog) {
+    const toggle=anchor&&previousDialog.open&&previousDialog.classList.contains('pc-share');
+    previousDialog.close(); previousDialog.remove();
+    if(toggle)return;
+  }
   // Safari does not focus a button on pointer activation. Let callers retain
   // the actual trigger instead of restoring focus to the document body.
   const previous = returnFocus || document.activeElement, dialog = document.createElement('dialog');
@@ -50,7 +89,7 @@ export function openShareDialog({ url, title = '', text = '', returnFocus = null
     status.className = state ? 'share-status ' + state : 'share-status';
     status.textContent = t(label);
     if (label) status.scrollIntoView({ block: 'nearest' });
-    if (state === 'success') resetTimer = setTimeout(() => feedback(), 3000);
+    if (state === 'success') resetTimer = anchor ? setTimeout(()=>dialog.close(),1600) : setTimeout(() => feedback(), 3000);
   }
   async function copy(value) {
     if (copying) return;
@@ -72,6 +111,11 @@ export function openShareDialog({ url, title = '', text = '', returnFocus = null
       copying = false;
       actions.forEach(button => button.removeAttribute('aria-disabled'));
     }
+    if(dialog.open&&onCopied){dialog.close();onCopied();return;}
+    if(dialog.open&&anchor){
+      const button=q(value===message?'.share-copy':'.share-link-only');
+      button.innerHTML=glyph.Check+t('已复制');
+    }
     if (dialog.open) feedback(text && value === message ? '文案和链接已复制。' : '链接已复制。', 'success');
   }
   q('.share-copy').onclick = () => copy(message);
@@ -92,9 +136,25 @@ export function openShareDialog({ url, title = '', text = '', returnFocus = null
   dialog.addEventListener('close', () => {
     clearTimeout(resetTimer);
     dialog.remove();
-    if (previous?.isConnected) previous.focus({ preventScroll: true });
+    if (previous?.isConnected&&(!anchor||document.activeElement===document.body)) previous.focus({ preventScroll: true });
   }, { once: true });
-  document.body.appendChild(dialog); dialog.showModal(); q('.share-copy').focus();
+  document.body.appendChild(dialog);
+  if(anchor){
+    dialog.classList.add('profileShare');
+    const preview=document.createElement('div'),link=document.createElement('a');
+    preview.className='sharePreview';link.textContent=url;link.href=url;link.target='_blank';link.rel='noreferrer';
+    preview.append(text,'\n',link);
+    q('textarea').before(preview);
+    q('.share-dialog-actions').classList.add('shareButtons');
+    q('.share-copy').classList.add('copyMessage');
+    q('.share-copy').insertAdjacentHTML('afterbegin',glyph.Copy);
+    q('.share-link-only').insertAdjacentHTML('afterbegin',glyph.LinkSimpleRegular);
+    q('.share-native').classList.add('nativeShare');
+    q('.share-native').setAttribute('aria-label',t('更多分享方式'));
+    q('.share-native').innerHTML=glyph.ShareFat;
+    anchorShare(dialog,anchor);
+  }else dialog.showModal();
+  q('.share-copy').focus({preventScroll:true});
   mountCardExport(dialog, url);
   return dialog;
 }

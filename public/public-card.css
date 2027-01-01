@@ -1,3 +1,4 @@
+@import url('./pc-card.css');
 .public-card-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:1200px;margin:auto;padding:26px 32px}
 .public-card-wordmark{font-size:19px;letter-spacing:-1px;font-weight:700;color:var(--text-tertiary)}
 .public-card-tools{display:flex;align-items:center;gap:10px}

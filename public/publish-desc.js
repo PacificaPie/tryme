@@ -32,7 +32,7 @@ export function descIsOurs(current, filled) {
 // field: the description textarea; status: a line under it. getDraft(): {name, category, autoDesc}.
 // remember(value): keeps our sentence with the draft ('' when there is none). lang(): 'zh' or 'en'.
 // getShot(): a picture (Blob) of the chosen work's first screen, or null; without it no screenshot is used.
-export function mountDescSuggestion(field, status, { api, lang = () => 'zh', getDraft, remember, isCurrent = () => true, getShot = null, shotTimeoutMs = DESC_SHOT_TIMEOUT_MS }) {
+export function mountDescSuggestion(field, status, { api, lang = () => 'zh', getDraft, remember, onGameplay=()=>{}, isCurrent = () => true, getShot = null, shotTimeoutMs = DESC_SHOT_TIMEOUT_MS }) {
   let job = 0, focused = false, writing = false, disposed = false, controller = null;
   const alive = () => !disposed && isCurrent() && field.isConnected;
   const ours = () => descIsOurs(field.value, getDraft().autoDesc);
@@ -53,6 +53,7 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
   const invalidate = () => {
     stop();
     if (!alive()) return;
+    onGameplay(null);
     if (getDraft().autoDesc && field.value === getDraft().autoDesc) put('');
     else { remember(''); paint(); }
   };
@@ -117,7 +118,7 @@ export function mountDescSuggestion(field, status, { api, lang = () => 'zh', get
         if (stale() || !ours()) return;
       }
       const value = Array.from(String(answer?.desc || '').trim()).slice(0, DESC_MAX).join('');
-      if (value) put(value); else throw Error('AI_BAD_OUTPUT');
+      if (value) { put(value); onGameplay(answer?.gameplay); } else throw Error('AI_BAD_OUTPUT');
     } catch {
       // Our sentence from an earlier choice describes another work: it goes. The creator's own text stays.
       if (!stale() && ours() && field.value) put('');

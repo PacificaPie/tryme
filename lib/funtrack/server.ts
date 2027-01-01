@@ -3,6 +3,7 @@ import {handleCardHistory,headSQL,historyToken} from './card-history.mjs';
 import {draftRef,handleCardDrafts} from './card-drafts.mjs';
 import {createHomepageService,selectShelf,deviceCondition} from './homepage-service.mjs';
 import { purgeWork, drainPurge } from './archive-purge.mjs';
+import {publicReach} from './site-reach.mjs';
 import {createOperationsService,OPERATIONS_RECOMMENDABLE} from './operations-service.mjs';
 import {runtimeConfig,approveRuntime,runtimeManifest,parseRuntimeHeader,RUNTIME_HEADER_BYTES} from './game-runtime-policy.mjs';
 import {createStorageBudget} from './storage-budget.mjs';
@@ -33,7 +34,7 @@ import { createVersionService } from './version-service.mjs';
 import { createWorkEditService } from './work-edit-service.mjs';
 import { createDuplicateService } from './duplicate-service.mjs';
 import { createArchiveService, requireActiveWork, archiveConstraint, mineWorkState } from './archive-service.mjs';
-import { createDiscoveryService,discoveryJSON,gameDevices,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
+import { createDiscoveryService,discoveryJSON,gameDevices,gamePlayChoice,GAME_DISCOVERY,initialDiscovery,DISCOVERY_COLUMNS,DISCOVERY_JOIN,DISCOVERY_ELIGIBLE } from './discovery-service.mjs';
 import { createRecommendationService,hotSelection,RECOMMENDATION_VERSION } from './recommendation-service.mjs';
 import { metadataId } from './work-metadata.mjs';
 import { createPublicSharingService } from './public-sharing.mjs';
@@ -67,7 +68,7 @@ const coverReviews=createCoverReviewService({db,bucket,putObject:storageBudget.p
 const coverDrafts=createCoverDraftService({db,bucket,putObject:storageBudget.put,bodyJSON,configured:()=>bindings().FUNTRACK_COVER_REVIEW_ENABLED==='1'&&typeof bindings().BROWSER?.fetch==='function',capture:(url:string,options:{waitMs:number})=>captureExternalCover(bindings().BROWSER,url,options)});
 const first=(query:string,...values:any[])=>sql(query,...values).first<Row>();
 async function rows(query:string,...values:any[]):Promise<Row[]> { return (await sql(query,...values).all<Row>()).results; }
-export function json(value:unknown,status=200) { return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}}); }
+export function json(value:unknown,status=200) { return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff'}}); }
 function errorResponse(error:unknown) { if(error instanceof ApiError){const details=error as ApiError&{current?:unknown;existingWork?:unknown;existingVersion?:unknown};return json({error:{code:error.code,message:error.message,...(details.current?{current:details.current}:{}),...(details.existingWork?{existingWork:details.existingWork}:{}),...(details.existingVersion?{existingVersion:details.existingVersion}:{})}},error.status);} return json({error:{code:'INTERNAL_ERROR',message:'服务暂不可用，请保留内容后重试'}},500); }
 async function hash(value:string|Uint8Array) {const bytes=typeof value==='string'?new TextEncoder().encode(value):value;const result=await crypto.subtle.digest('SHA-256',bytes as BufferSource);return Array.from(new Uint8Array(result),n=>n.toString(16).padStart(2,'0')).join('');}
 async function limitedBody(request:Request,max:number) {
@@ -84,7 +85,7 @@ const notificationAPI=createNotificationService({db,bodyJSON,json});
 const homepage=createHomepageService({db,bodyJSON,json,hash,renderShelves});
 const operations=createOperationsService({homepage,db,bodyJSON,json,hash,env:()=>env,bucket,putObject:storageBudget.put,readForm:readPublicationForm,administrators:()=>String((env as unknown as Record<string,unknown>).FUNTRACK_ADMIN_IDS||'')});
 const WORK_QUERY=`SELECT w.*,v.version,v.game_key,CASE WHEN m.id IS NOT NULL THEN m.cover_key ELSE v.cover_key END cover_key,CASE WHEN m.id IS NOT NULL THEN m.cover_mime ELSE v.cover_mime END cover_mime,v.provenance_json,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.id=w.current_version_id LEFT JOIN ft_work_metadata m ON m.id=w.current_metadata_id AND m.work_id=w.id${DISCOVERY_JOIN}`;
-function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,...(w.devices?{devices:w.devices}:{}),category:w.work_category||'other',versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
+function workJSON(w:Row) { return {id:w.id,authorId:w.author_id,authorName:w.author_name,authorAvatarUrl:w.author_avatar_url||'',name:w.name,desc:w.description,source:w.source,...(w.devices?{devices:w.devices}:{}),category:w.work_category||'other',...(w.work_category==='game'&&w.gameplay?{gameplay:w.gameplay}:{}),versionId:w.current_version_id,version:w.version,metadataId:w.current_metadata_id||null,coverUrl:w.cover_key?`/media/${w.current_metadata_id||w.current_version_id}`:'',...(w.url?{url:w.url}:{}),...(w.provenance_json?{build:JSON.parse(w.provenance_json)}:{}),createdAt:w.created_at,revision:w.revision,updatedAt:w.updated_at||w.created_at,archivedAt:w.archived_at||null,discovery:discoveryJSON(w)}; }
 async function getWork(id:unknown,withProfile=true):Promise<Row> { if(typeof id!=='string'||id.length>128)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');const w=await first(WORK_QUERY+' WHERE w.id=?',id);if(!w)throw new ApiError(404,'WORK_NOT_FOUND','作品不存在');if(!withProfile)return w;const profile=await first('SELECT * FROM ft_profiles WHERE id=?',w.author_id);return {...w,author_name:profile?.name||w.author_name,author_avatar_url:profile?.avatar_url||''}; }
 // Whether an external-link work may be shown inside its page: the other site decides (external-embed.mjs).
 const embedCheck=createEmbedCheck();
@@ -140,7 +141,7 @@ async function worksByIds(ids:string[],user:User) {
 function publicWorks(works:Row[]){
   // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
   // provenance, moderation state or viewer-specific data cross this boundary.
-  return works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
+  return works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,...(w.category==='game'&&w.devices?{devices:w.devices}:{}),...(w.gameplay?{gameplay:w.gameplay}:{}),authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
 }
 // Preview and both public/signed-in shelves use identical selection. Decorate
 // the unique works once even when a banner work also appears in its category.
@@ -170,7 +171,7 @@ async function discover(url:URL,user:User|null,mine=false,traversal:any=null):Pr
     (SELECT COALESCE(MAX(rowid),0) FROM ft_feed_impressions) impressions,
     (SELECT COALESCE(MAX(rowid),0) FROM ft_contribution_credits) credits,
     (SELECT COALESCE(MAX(seq),0) FROM ft_operation_actions) operations`)):null);
-  const conditions=['w.created_at<=?',...mine?(state==='all'?[]:[state==='archived'?'w.archived_at IS NOT NULL':'w.archived_at IS NULL']):[DISCOVERY_ELIGIBLE]],values:any[]=[asOf];
+  const conditions=['w.created_at<=?',...mine?(state==='all'?[]:[state==='archived'?'w.archived_at IS NOT NULL':'w.archived_at IS NULL']):[GAME_DISCOVERY]],values:any[]=[asOf];
   if(snapshot){conditions.push('w.rowid<=?');values.push(snapshot.works);}
   if(query.source!=='all'){conditions.push('w.source=?');values.push(query.source);}
   if(device!==null)conditions.push(deviceCondition(device));
@@ -225,7 +226,7 @@ async function publicFeedAPI(request:Request) {
   const w=await first(WORK_QUERY+' WHERE w.id=? AND '+DISCOVERY_ELIGIBLE,route.workId);
   if(!w?.cover_key||!['image/png','image/jpeg','image/webp'].includes(w.cover_mime))throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');
   const object=await readCoverObject(request,w);if(!object)throw new ApiError(404,'MEDIA_NOT_FOUND','封面不存在');
-  return new Response(request.method==='HEAD'?null:object.body as unknown as BodyInit,{headers:{'Content-Type':w.cover_mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+  return new Response(request.method==='HEAD'?null:object.body as unknown as BodyInit,{headers:{'Content-Type':w.cover_mime,'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
 async function workLike(request:Request,user:User,workId:string) {
   await getWork(workId);
@@ -312,23 +313,25 @@ async function publish(request:Request,user:User) {
   const form=await readPublicationForm(request,PUBLICATION_MAX_BYTES+4*1024*1024);
   const name=requiredText(form.get('name'),'作品名',NAME_MAX),description=requiredText(form.get('desc'),'作品简介',DESC_MAX);
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
-  const category=form.has('category')?workCategory(form.get('category')):'other';
-  const devices=gameDevices(category,form.get('devices'));
+  const category=form.has('category')?workCategory(form.get('category')):'game';
+  const devices=gameDevices(category,form.get('devices')),gameplay=gamePlayChoice(category,form.get('gameplay'));
   const url=source==='url'?safeURL(form.get('url')):null;
   let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
   const inbox=form.has('inboxId')?inboxRef(form.get('inboxId'),Number(form.get('inboxRevision'))):null;
   const portrait=form.get('portrait');
   if(portrait!==null&&((category!=='website'&&devices!=='both')||!coverBytes||typeof portrait==='string'||!portrait.size||portrait.size>4*1024*1024))
-    throw new ApiError(422,'INVALID_PORTRAIT','请为网站或双端游戏同时提供主封面和有效的手机封面');
+    throw new ApiError(422,'INVALID_PORTRAIT','请为双端游戏同时提供主封面和有效的手机封面');
   const portraitBytes=portrait instanceof File?new Uint8Array(await portrait.arrayBuffer()):null;
   const portraitMime=portraitBytes&&portrait instanceof File?coverType(portraitBytes,portrait.type):null;
   const mediaChoices=publicationChoices(form);
   const fingerprint=uploaded.contentHash||(gameBytes?await hash(gameBytes):url!);
-  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(devices?{devices}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(portraitBytes?{portrait:await hash(portraitBytes)}:{}),...(mediaChoices.draftId?{mediaChoices}:{})}));
+  const requestHash=await hash(JSON.stringify({name,description,source,...(inbox?{inbox}:{}),url,...(form.has('category')?{category}:{}),...(devices?{devices}:{}),...(gameplay?{gameplay}:{}),...(buildId?{buildId}:{}),game:source==='html'?fingerprint:null,cover:coverBytes?await hash(coverBytes):null,coverMime,...(portraitBytes?{portrait:await hash(portraitBytes)}:{}),...(mediaChoices.draftId?{mediaChoices}:{})}));
   const initialQuery=`SELECT w.*,v.id initial_version_id,v.version,v.game_key,v.cover_key,v.cover_mime,v.provenance_json,i.name initial_name,i.description initial_description,${DISCOVERY_COLUMNS} FROM ft_works w JOIN ft_work_versions v ON v.work_id=w.id AND v.ordinal=1 LEFT JOIN ft_work_metadata i ON i.id=w.initial_metadata_id AND i.work_id=w.id${DISCOVERY_JOIN}`;
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
   const prior=await replay();if(prior)return prior;
+  // Honor exact pre-cutover replays without ever publishing a legacy draft as a game.
+  if(category!=='game')fail(422,'GAME_ONLY','现在仅支持发布游戏，请保留原稿并刷新。');
   await duplicates.assertNew(user.id,source,fingerprint);
   if(!mediaChoices.draftId&&bindings().FUNTRACK_PREPUBLISH_MEDIA_REQUIRED==='1')fail(422,'MEDIA_REVIEW_REQUIRED','请刷新上传页面，在发布前确认封面和预览');
   const prepared=mediaChoices.draftId?await publishDrafts.prepare(form,user,{source,gameBytes,url,coverBytes,coverMime,contentHash:uploaded.contentHash}):null;
@@ -352,7 +355,7 @@ async function publish(request:Request,user:User) {
       sql('INSERT INTO ft_work_metadata(id,work_id,name,description,cover_key,cover_mime,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)',initialMetadataId,id,name,description,coverKey,coverMime,createdAt,user.id),
       duplicates.claim(user.id,source,fingerprint,id,versionId,createdAt),
       initialDiscovery(sql,id,createdAt,category),
-      ...(devices?[sql('UPDATE ft_works SET devices=? WHERE id=?',devices,id)]:[]),
+      ...(devices||gameplay?[sql('UPDATE ft_works SET devices=?,gameplay=? WHERE id=?',devices,gameplay,id)]:[]),
       ...(uploaded.uploadId?await uploads.publicationStatements(uploaded.uploadId,user.id,versionId):[]),
       ...(previewId?[sql("INSERT INTO ft_video_preview_jobs(id,work_id,version_id,owner_id,content_hash,status,attempts,object_key,byte_size,duration_ms,created_at,updated_at) VALUES(?,?,?,?,?,'ready',1,?,?,?,?,?)",previewId,id,versionId,user.id,fingerprint,previewKey,prepared!.video.bytes.length,prepared!.video.duration_ms,createdAt,createdAt)]:[]),
     ]);
@@ -771,6 +774,7 @@ export async function handleAPI(request:Request) {
     // The independent Worker intercepts this path with its Clerk configuration.
     // Sites keeps its platform-owned sign-in; no secret is exposed here.
     if(request.method==='GET'&&new URL(request.url).pathname==='/api/auth/config')return json({provider:'sites',configured:true,signInPath:'/signin-with-chatgpt',signOutPath:'/signout-with-chatgpt'});
+    const reachResponse=await publicReach(request,{env,db,bodyJSON,json});if(reachResponse)return reachResponse;
     const workerResponse=await handleBuildWorker(request);if(workerResponse)return workerResponse;
     // The one-time code is its own credential, like the build worker's secret: no login or same-site check.
     const agentUploadResponse=await agentHandoffs.upload(request);if(agentUploadResponse)return agentUploadResponse;
@@ -825,7 +829,7 @@ export async function handleAPI(request:Request) {
     if(request.method==='GET') {
       if(parts[0]==='me'&&parts.length===1)return json({user:await userProfile(user),canOperate:operations.permitted(user),canReview:false,onboarding:await onboarding.status(user,request.headers.get('oai-authenticated-user-created-at'))});
       if(parts[0]==='discover'&&parts.length===1)return await discoverFeed(url,user);
-      if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+DISCOVERY_ELIGIBLE+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
+      if(parts[0]==='works'&&parts.length===1){if(url.searchParams.get('mine')==='1')return await discover(url,user,true);return json({works:await withWorkStats((await rows(WORK_QUERY+' WHERE '+GAME_DISCOVERY+' ORDER BY w.created_at DESC LIMIT 200')).map(workJSON),user)});}
       // withWorkStats reads the current profile; avoid fetching it twice here.
       if(parts[0]==='works'&&parts.length===2){
         const row=await getWork(parts[1],false);
@@ -892,5 +896,5 @@ export async function gameResponse(request:Request,id:string) {
     if(visitor){if(!v?.game_key)guestSignIn();await guestVersion(await guestWork(v!.work_id),{id,game_key:v!.game_key});}
     if(!v?.game_key)throw new ApiError(404,'GAME_NOT_FOUND','游戏不存在');const object=await bucket().get(v.game_key);if(!object)throw new ApiError(404,'GAME_NOT_FOUND','游戏文件不存在');
     // The player's own save for this work travels inside the document, so the game can read it as it starts.
-    return new Response(gameDocumentStream(object.body,new URL(request.url).origin,user?await saves.forVersion(user.id,id):null),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
+    return new Response(gameDocumentStream(object.body,new URL(request.url).origin,user?await saves.forVersion(user.id,id):null),{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':GAME_CSP,'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}catch(e){return errorResponse(e);}
 }

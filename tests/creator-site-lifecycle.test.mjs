@@ -33,7 +33,7 @@ function fixture(path='/cards/me/preview'){
     storage:{card:'card:mine',preview:'preview:mine'},write:(key,value)=>writes.push({key,value:structuredClone(value)}),uid:()=>`new-key-${++uid}`,
     api:(url,options)=>{const pending=defer();calls.push({url,options,...pending});return pending.promise;},readMine:()=>{const pending=defer();mine.push(pending);return pending.promise;},
     route:()=>activeRoute,go:value=>navigations.push(value),location:{replace:value=>navigations.push(value)},notify:value=>notices.push(value),renderRoute:()=>renders.push(activeRoute.path),identity(){},clearDiscovery(){},
-    openProfileEditor:options=>{editor=options;},$:selector=>buttons.get(selector)||null,
+    phoneHeader:{matches:false},openProfileEditor:options=>{editor=options;},$:selector=>buttons.get(selector)||null,
     applyHTML:(value,number)=>{if(number!==context.routeNumber)return false;html.push(value);return true;},head:value=>`<h1>${value}</h1>`,
     esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
     safeExternal:value=>{try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return ''; }},

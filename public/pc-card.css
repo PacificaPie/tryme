@@ -1,0 +1,48 @@
+/* The public viewer and account routes use the same card stage. The existing
+   account controls remain reachable below it. Editor routes keep the site bar. */
+@media(min-width:721px){
+  html .public-card-page .public-card-toolbar{padding-block:16px}
+  html .public-card-page #public-card-root{max-width:1040px;padding-top:0}
+  html .public-card-page .public-card-footer{padding:8px 0 28px}
+  html .public-gallery{border:0!important}
+  html .public-card-page:has(.public-gallery),
+  html[data-creator-route=card]:not([data-phone]) body:has(.card-view .gallery-frame[src*="/lit-city/"]){
+    background:#15191e;color-scheme:dark;color:#f0f2fb;--text:#f0f2fb;--text-secondary:#c1c8d7;
+    --text-tertiary:#bec8dc;--surface-raised:#212731;--soft:#252c37;--line:#ffffff24;
+  }
+  html[data-creator-route=card]:not([data-phone]) body:has(#main .card-view .gallery-frame[src*="/lit-city/"]){
+    & #site-shell{position:relative}
+    & #site-shell .site-header{
+      /* As a flex item the header otherwise keeps the sticky bar's z-index
+         and intercepts the management and language links laid over it. */
+      display:flex;position:static;z-index:auto;width:100%;max-width:1200px;margin:0 auto;height:72px;min-height:72px;
+      padding:16px 32px;background:none;box-shadow:none;border:none;isolation:auto;
+      &::before,&::after,& > :not(.pc-return){display:none}
+      & .pc-return{
+        position:static;display:inline-flex;align-items:center;gap:9px;height:40px;aspect-ratio:auto;width:auto;
+        transform:none;margin:0;padding:0;background:none;color:var(--text);font:inherit;font-size:15px;
+        &::after{content:attr(aria-label);position:static;opacity:1;color:inherit;background:none;padding:0;font:inherit}
+        & svg{width:20px;height:20px}
+      }
+    }
+    & #main{padding:0;margin:0;width:100%;max-width:none}
+    & #main .card-view{width:min(100%,1040px);padding:0 32px 36px;margin:0 auto;display:flex;flex-direction:column;gap:0}
+    & .card-view-top{order:2;margin:8px auto 0;display:flex;justify-content:center;align-items:center;gap:18px}
+    & .card-return-works{
+      position:absolute;top:16px;right:max(82px,calc(50% - 518px));z-index:2;display:flex;align-items:center;
+      font-size:15px;min-height:40px;text-decoration:none;color:var(--text);
+      &::after{content:'↗';margin-inline-start:4px}
+    }
+    & .site-information,& .footer-preferences{display:contents}
+    & .site-information nav{display:none}
+    & #locale-toggle{position:absolute;top:16px;right:max(32px,calc(50% - 568px));z-index:2;color:var(--text-secondary);font-size:12px;min-width:40px;height:40px;background:none;border:none}
+    & #site-shell .site-header .pc-return:hover,& .card-return-works:hover,& #locale-toggle:hover{color:#87b9ff}
+    & .card-preview,& .gallery-frame{width:100%;margin:0;padding:0;border:none;border-radius:0;box-shadow:none;background:#15191e}
+    & .card-count-scope,& .account-counts h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    & .card-stats-refresh{margin:12px auto 0}
+    & .card-view-top .button{padding:10px 20px;border:1px solid var(--line);color:var(--text);background:#ffffff08;border-radius:9px}
+    & .card-management{order:3;margin:24px auto 0;border-top:1px solid var(--line);padding:16px 0;display:flex;align-items:center;justify-content:center;gap:12px 24px;flex-wrap:wrap}
+    & .card-management p{flex-basis:100%;text-align:center}
+    & .card-management a{color:var(--text-secondary)}
+  }
+}

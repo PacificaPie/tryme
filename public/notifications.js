@@ -59,11 +59,20 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
   let model=null,owner=null,opened=false,page=null,workName='',from='/notifications',expanded=new Set();
   const date=value=>new Intl.DateTimeFormat(getLocale(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
   const profileLink=(actor,content,className='')=>actor.available?`<a class="${className}" href="#/author/${encodeURIComponent(actor.id)}" aria-label="${esc(actor.name||t('一位用户'))}">${content}</a>`:`<span class="${className}">${content}</span>`;
+  const actorAvatar=actor=>profileLink(actor,actor.name||actor.avatarUrl
+    ? avatarMarkup(actor,{className:'notification-avatar'})
+    : '<span class="profile-avatar notification-avatar" aria-hidden="true"><svg width="58%" height="58%" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 7 0 0 1 16 0"/></svg></span>',
+    'notification-person');
   const returnPath=()=>notificationReturnPath(model?.state,from);
+  const titleMarkup=item=>{
+    const title=notificationTitle(item),name=item.actor.name;
+    if(!name||!title.startsWith(name))return esc(title);
+    return `<span class="notification-actor">${esc(name)}</span>${esc(title.slice(name.length))}`;
+  };
   function rows(state){return state.items.map(item=>{
     const href=notificationHref(item,returnPath()),isLike=['work_like','comment_like'].includes(item.kind),members=state.members.get(item.id),showMembers=expanded.has(item.id);
-    const content=`<span class="notification-title">${esc(notificationTitle(item))}</span>${item.unread?`<span class="notification-unread" aria-label="${t('未读')}"></span>`:''}${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}<span class="notification-context">${esc(item.workName||'')}${item.archived?' · '+t('已归档'):''}${item.commentId?' · '+esc(item.version||t('版本未知')):''}</span>`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}<time datetime="${esc(item.createdAt)}">${esc(date(item.createdAt))}</time>`;
-    return `<article class="notification-row ${item.unread?'is-unread':''}">${profileLink(item.actor,avatarMarkup({name:item.actor.name||t('一位用户'),avatarUrl:item.actor.avatarUrl},{className:'notification-avatar'}),'notification-person')}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}${isLike&&item.actorCount>1?`<button type="button" class="notification-members-toggle" data-notification-members="${item.id}" data-focus-key="members-${item.id}" aria-expanded="${showMembers}">${esc(t(showMembers?'收起点赞者':'查看点赞者（{count}）',{count:item.actorCount}))}</button>`:''}${showMembers?`<div class="notification-members">${(members?.actors||[]).map(actor=>profileLink(actor,avatarMarkup({name:actor.name||t('一位用户'),avatarUrl:actor.avatarUrl},{className:'notification-member-avatar'})+esc(actor.name||t('一位用户')))).join('')}${members?.loading?`<p role="status">${t('正在加载…')}</p>`:''}${members?.error?`<p role="alert">${esc(t(members.error))}</p>`:''}${members?.nextCursor||members?.error?`<button type="button" data-members-more="${item.id}" data-focus-key="more-members-${item.id}" ${members.loading?'disabled':''}>${t(members.error?'重试':'更多点赞者')}</button>`:''}</div>`:''}</div></article>`;
+    const content=`<span class="notification-title">${titleMarkup(item)}</span>${item.unread?`<span class="notification-unread" aria-label="${t('未读')}"></span>`:''}${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}<span class="notification-context">${esc(item.workName||'')}${item.archived?' · '+t('已归档'):''}${item.commentId?' · '+(item.version?`<span class="${/^\d/.test(item.version)?'notification-version':''}">${esc(item.version)}</span>`:t('版本未知')):''}</span>`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}<time datetime="${esc(item.createdAt)}">${esc(date(item.createdAt))}</time>`;
+    return `<article class="notification-row ${item.unread?'is-unread':''}">${actorAvatar(item.actor)}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}${isLike&&item.actorCount>1?`<button type="button" class="notification-members-toggle" data-notification-members="${item.id}" data-focus-key="members-${item.id}" aria-expanded="${showMembers}">${esc(t(showMembers?'收起点赞者':'查看点赞者（{count}）',{count:item.actorCount}))}</button>`:''}${showMembers?`<div class="notification-members">${(members?.actors||[]).map(actor=>profileLink(actor,avatarMarkup({name:actor.name||t('一位用户'),avatarUrl:actor.avatarUrl},{className:'notification-member-avatar'})+esc(actor.name||t('一位用户')))).join('')}${members?.loading?`<p role="status">${t('正在加载…')}</p>`:''}${members?.error?`<p role="alert">${esc(t(members.error))}</p>`:''}${members?.nextCursor||members?.error?`<button type="button" data-members-more="${item.id}" data-focus-key="more-members-${item.id}" ${members.loading?'disabled':''}>${t(members.error?'重试':'更多点赞者')}</button>`:''}</div>`:''}</div></article>`;
   }).join('');}
   const failure=state=>state.error?`<div class="notification-error" role="alert"><p>${esc(t(state.error))}</p><button type="button" data-notification-refresh data-focus-key="retry" ${state.loading||state.pending?'disabled':''}>${t('重试')}</button></div>`:'';
   const further=state=>state.nextCursor?`<button type="button" class="notification-more" data-notification-more data-focus-key="more" ${state.loading||state.pending?'disabled':''}>${t(state.loading?'正在加载…':'查看更多')}</button>`:'';
@@ -77,15 +86,40 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
   // the full page.
   function windowRows(state){return state.items.map(item=>{
     const href=notificationHref(item,returnPath());
-    const content=`<span class="notification-line"><span class="notification-title">${esc(notificationTitle(item))}</span><time datetime="${esc(item.createdAt)}">${esc(notificationAgo(item.createdAt))}</time></span>${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}${item.workName?`<span class="notification-context">${esc(item.workName)}${item.archived?' · '+t('已归档'):''}</span>`:''}`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}`;
-    return `<article class="notification-row">${profileLink(item.actor,avatarMarkup({name:item.actor.name||t('一位用户'),avatarUrl:item.actor.avatarUrl},{className:'notification-avatar'}),'notification-person')}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}</div></article>`;
+    const content=`<span class="notification-line"><span class="notification-title">${titleMarkup(item)}</span><time datetime="${esc(item.createdAt)}">${esc(notificationAgo(item.createdAt))}</time></span>${item.available?`${item.body?`<span class="notification-body">${esc(item.body)}</span>`:''}${item.workName?`<span class="notification-context">${esc(item.workName)}${item.archived?' · '+t('已归档'):''}</span>`:''}`:`<span class="notification-body">${t(item.kind==='follow'?'这位用户已不可用':'这条内容已不可用')}</span>`}`;
+    return `<article class="notification-row">${actorAvatar(item.actor)}<div class="notification-main">${href?`<a class="notification-open" href="${esc(href)}" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</a>`:`<button type="button" class="notification-open" data-notification-open="${item.id}" data-focus-key="item-${item.id}">${content}</button>`}</div></article>`;
   }).join('');}
   // The bell's small window: the three kinds, what is new under the one on screen, and the way to everything.
   // It has no heading, no mark-all, no refresh and no close of its own: what it lists is marked read by being listed.
+  let resizing,resizeKey;
+  function stopResize(){
+    resizing?.cancel();
+    resizing=null;
+  }
   function windowPane(target){
     if(!model||!target)return;const state=model.state,settled=state.loaded&&!state.loading;
+    // Keep the previous height while the next kind loads. 'seen' can trigger
+    // another draw during the resize, so don't restart an unchanged transition.
+    const motion=target.animate&&getComputedStyle(target).getPropertyValue('--notification-motion').trim()==='on';
+    const previous=motion&&target.childElementCount?target.offsetHeight:0;
     const none={comment:'没有新的评论',like:'没有新的点赞',follow:'没有新的关注'}[state.filter];
     fill(target,`<nav class="notification-tabs" aria-label="${t('互动类型')}">${notificationKindTabs(state,{disabled:state.pending})}</nav><div class="notification-records" aria-busy="${state.loading}">${windowRows(state)}${!state.items.length&&!state.error&&settled&&none?`<p class="notification-none" role="status">${t(none)}</p>`:''}</div>${failure(state)}${further(state)}<footer class="notification-footer"><a href="#/notifications">${t('查看全部互动')}</a></footer>`);
+    if(!previous){stopResize();return;}
+    const records=target.querySelector('.notification-records');
+    if(state.loading&&!state.items.length){
+      stopResize();
+      const chrome=target.offsetHeight-records.offsetHeight;
+      records.style.minHeight=Math.max(0,previous-chrome)+'px';
+      return;
+    }
+    const key=[state.filter,state.items.length,state.error,state.nextCursor].join(':');
+    if(resizing?.playState==='running'&&resizeKey===key)return;
+    stopResize();
+    const next=target.offsetHeight;
+    if(Math.abs(previous-next)>1){
+      resizing=target.animate([{height:previous+'px'},{height:next+'px'}],{duration:230,easing:'cubic-bezier(.2,.72,.25,1)'});
+      resizeKey=key;
+    }
   }
   // The full page (查看全部互动): everything, read or not, with 全部 beside the three kinds.
   function pane(target){
@@ -104,7 +138,7 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
     const popover=header.querySelector('.notification-popover');popover.setAttribute('aria-label',t('互动消息'));popover.hidden=!opened;
     if(opened)windowPane(popover);if(page?.isConnected)pane(page);
   }
-  function close(returnFocus=false){opened=false;draw();if(returnFocus)header.querySelector('.notification-bell')?.focus();}
+  function close(returnFocus=false){stopResize();opened=false;draw();if(returnFocus)header.querySelector('.notification-bell')?.focus();}
   async function click(event){
     if(!model||!owner)return;
     const button=event.target.closest('a,button');if(!button)return;
@@ -114,7 +148,7 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
       if(opened){close();return;}
       // Open on the first kind that has something new; 评论 when nothing is.
       const current=model,first=kinds.find(key=>current.state.unread[key])||'comment';
-      const pressed=()=>header.querySelector('.notification-popover [aria-pressed="true"]')?.focus({preventScroll:true});
+      const pressed=()=>event.detail===0&&header.querySelector('.notification-popover [aria-pressed="true"]')?.focus({preventScroll:true});
       opened=true;expanded.clear();draw();
       const loading=current.load({filter:first,work:'',unreadOnly:true,fresh:true});pressed();await loading;
       if(current!==model||!opened)return;
@@ -140,14 +174,27 @@ export function createNotificationCenter({header,api,esc,notify,onSessionChanged
     }
   }
   header.addEventListener('click',click);
-  document.addEventListener('pointerdown',event=>{if(opened&&!header.contains(event.target))close();});
+  header.addEventListener('keydown',event=>{
+    if(!opened||event.altKey||event.ctrlKey||event.metaKey)return;
+    const tab=event.target.closest('[data-notification-filter]');
+    if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const tabs=[...header.querySelectorAll('[data-notification-filter]')];
+    const step=event.key==='ArrowLeft'?-1:1;
+    const index=event.key==='Home'?0:event.key==='End'?tabs.length-1:(tabs.indexOf(tab)+step+tabs.length)%tabs.length;
+    event.preventDefault();
+    tabs[index].focus({preventScroll:true});
+    if(tabs[index]!==tab)tabs[index].click();
+  });
+  const outside=event=>{if(opened&&!header.contains(event.target))close();};
+  document.addEventListener('pointerdown',outside);
+  document.addEventListener('focusin',outside);
   document.addEventListener('keydown',event=>{if(opened&&event.key==='Escape'){event.preventDefault();close(true);}});
   window.addEventListener('focus',()=>model?.refreshSummary());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)model?.refreshSummary();});
   return {
     setUser(user){
       if(user?.id===owner){draw();model?.refreshSummary();return;}
-      model?.dispose();model=null;owner=user?.id||null;opened=false;expanded.clear();header.innerHTML='';header.hidden=!owner;
+      stopResize();model?.dispose();model=null;owner=user?.id||null;opened=false;expanded.clear();header.innerHTML='';header.hidden=!owner;
       if(!owner)return;
       header.innerHTML=`<button type="button" class="notification-bell" aria-label="${t('互动消息')}" aria-expanded="false" aria-controls="notification-popover">${bell}<span class="notification-dot" hidden aria-hidden="true"></span></button><section class="notification-popover" id="notification-popover" aria-label="${t('互动消息')}" hidden></section>`;
       model=createNotificationState({api,owner,onChange:draw,onSessionChanged:()=>{model?.dispose();model=null;owner=null;opened=false;header.innerHTML='';header.hidden=true;if(page?.isConnected)page.innerHTML=`<p role="alert">${t('登录账号已变化，请刷新页面后重试。')}</p>`;onSessionChanged?.();}});

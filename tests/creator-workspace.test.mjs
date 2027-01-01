@@ -60,7 +60,7 @@ test('workspace navigation localizes without a second draft banner',()=>{
 test('workspace return links label the actual source and only point to supported internal routes', () => {
   const workspace = origin => creatorWorkspace('', {route:{path:'/cards'}, user:{id:'a'}, origin});
   for (const [origin,label] of [
-    ['/feed?category=website&view=all','返回网站灵感'], ['/feed?category=game','返回游戏'],
+    ['/feed?category=website&view=all','返回游戏'], ['/feed?category=game','返回游戏'],
     ['/feed?q=sky&category=game','返回搜索结果'], ['/card/abc','返回名片'], ['/work/abc','返回作品'],
     ['/favorites','返回收藏'], ['/following','返回关注列表'], ['/notifications','返回消息'],
   ]) {
@@ -113,5 +113,5 @@ test('horizontal shelf position is restored once for the original Feed and creat
     nav.restoreShelves(main,path,owner);
     nav.restoreShelves(main,path,owner);
   }
-  assert.deepEqual(moves,[110,540]);
+  assert.deepEqual(moves,[110]);
 });

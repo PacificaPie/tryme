@@ -548,7 +548,7 @@ html[data-phone] .work-page .game-shell.play-immersive{
  .play-capsule{
    --edge:max(8px,env(safe-area-inset-top));
    position:absolute;z-index:10;right:max(10px,env(safe-area-inset-right));
-   top:clamp(var(--edge),calc(var(--play-y,0%) - 22px),calc(100% - 48px - env(safe-area-inset-bottom)));
+   top:clamp(var(--edge),calc(var(--play-y,clamp(84px,14%,116px)) - 22px),calc(100% - 48px - env(safe-area-inset-bottom)));
    display:flex;align-items:center;touch-action:none;user-select:none;-webkit-user-select:none;
    color:white;isolation:isolate;transition:opacity .18s;
    &.on-left{left:max(10px,env(safe-area-inset-left));right:auto}

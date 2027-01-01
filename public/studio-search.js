@@ -54,6 +54,9 @@ export function mountStudioSearch(topBar) {
   // A blur with no relatedTarget can precede a click on the toggle. Only dismiss
   // after identifying an actual outside target, never on a transient focus loss.
   function leaveSearch({target}) {
+    // A play confirmation pauses the result click. Keep its link and focus
+    // available until the player decides whether to navigate.
+    if (target.closest?.('.pc-game-confirm[open]')) return;
     if (topBar.classList.contains('search-open') && !topSearch.contains(target) && !searchToggle.contains(target)) {
       showSearch(false);
     }
@@ -64,6 +67,9 @@ export function mountStudioSearch(topBar) {
   for (const type of ['pointerup','pointercancel']) {
     document.addEventListener(type, () => { searchPointer = false; }, true);
   }
+  window.addEventListener('blur', () => {
+    if (topBar.classList.contains('search-open') && document.activeElement?.id === 'game-frame') showSearch(false);
+  });
   document.addEventListener('click', leaveSearch, true);
   document.addEventListener('focusin', event => { if (!searchPointer) leaveSearch(event); });
 

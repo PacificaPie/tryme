@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /publish-games
+Sitemap: https://trymecard.com/sitemap.xml

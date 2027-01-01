@@ -1,0 +1,10 @@
+{
+  "format": "tryme-ga4-v1", "example": true, "warning": false,
+  "host": "trymecard.com", "from": "2026-12-25", "to": "2026-12-31", "zone": "Asia/Shanghai",
+  "totals": {"uv": 120, "pv": 327},
+  "channels": [
+    {"channel": "Direct", "uv": 61, "pv": 147},
+    {"channel": "Organic Search", "uv": 47, "pv": 109},
+    {"channel": "Referral", "uv": 25, "pv": 71}
+  ]
+}

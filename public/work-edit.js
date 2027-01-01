@@ -1,3 +1,4 @@
+import {mountGameplay} from './gameplay-field.js';
 import {gameDevices,mountDevices} from './game-devices.js';
 import { categoryField, mountEditDiscovery } from './publication-controls.js';
 import {mountTargets} from './cover-targets.js';
@@ -54,11 +55,13 @@ async function context(view, work) {
     })();
   }
   await ctx.loading;
+  if (work.category==='game' && ctx.categoryEdit?.value!=='game') ctx.categoryEdit=null;
   if (ctx.categoryEdit?.value === 'game') {
     const edit = ctx.categoryEdit;
+    edit.gameplay??=work.gameplay||'';
     if (gameDevices(edit.devices) !== edit.devices) edit.devices = gameDevices(work.devices);
   }
-  if (ctx.categoryEdit?.value === work.category && (work.category !== 'game' || ctx.categoryEdit.devices === gameDevices(work.devices))) ctx.categoryEdit = null;
+  if (ctx.categoryEdit?.value === work.category && (work.category !== 'game' || (ctx.categoryEdit.devices === gameDevices(work.devices) && ctx.categoryEdit.gameplay === (work.gameplay||'')))) ctx.categoryEdit = null;
   ctx.h = h; ctx.work = work; ctx.archived = isArchived(work);
   if (!workEditChanged(ctx.draft) && !ctx.draft.attempted && !ctx.pending) { ctx.draft = {...newWorkEditDraft(work, uuid()),aiCovers:ctx.draft.aiCovers}; ctx.conflict = false; }
   if (ctx.draft.expectedRevision !== work.revision && !ctx.draft.attempted) ctx.conflict = true;
@@ -70,6 +73,7 @@ function refresh(view) {
   const { ctx } = view, form = query('#work-edit-form'); if (!form) return;
   const d = ctx.draft, busy = ctx.pending || ctx.rebasing, changed = workEditChanged(d) || !!ctx.categoryEdit;
   query('.edit-display').inert = Boolean(busy);
+  if(view.gameplay)view.gameplay.select.disabled=Boolean(busy||view.aiBusy||view.cropping);
   if(view.devices)view.devices.box.disabled=Boolean(busy||view.aiBusy||view.cropping);
   query('#work-category').disabled=Boolean(busy||view.aiBusy||view.cropping);
   form.querySelectorAll('input,textarea,button').forEach(el => {
@@ -78,7 +82,9 @@ function refresh(view) {
   query('#publish-ai-cover').inert = Boolean(busy);
   query('#work-edit-submit').disabled = busy || ctx.archived || ctx.conflict || Boolean(ctx.fileError || d.replacePortrait&&!ctx.portrait || d.replaceCover&&!ctx.cover || view.aiBusy || view.cropping) || !changed && !d.attempted;
   query('#work-edit-submit').textContent = t(ctx.pending ? '正在保存…' : d.attempted ? ctx.error ? '重试保存' : '确认保存结果' : '保存修改');
-  query('#work-edit-status').textContent = t(changed || d.attempted ? '未保存' : '没有修改');
+  const status = query('#work-edit-status');
+  status.dataset.changed = String(Boolean(changed || d.attempted));
+  status.textContent = t(changed || d.attempted ? '未保存' : '没有修改');
   query('#work-edit-error').textContent = (ctx.categorySaved && ctx.error ? t('作品类型已保存，其他修改尚未确认。') + ' ' : '') + t(ctx.conflict && ctx.error === '作品信息已变化，你的修改已保留。' ? '' : ctx.error || '');
   if (ctx.unauthorized) query('#work-edit-error').innerHTML = view.h.esc(t(ctx.error)) + ` <a class="text-link" target="_top" href="${view.h.esc(view.h.signinURL())}">${t('重新登录')}</a>`;
   if (ctx.archived) query('#work-edit-error').innerHTML = view.h.esc(t('这件作品已归档，请先恢复再继续。')) + ` <a class="text-link" href="#${archivedWorkPath(ctx.id)}">${t('前往归档恢复')}</a>`;
@@ -97,7 +103,7 @@ async function rebase(view) {
     ctx.archived = false; ctx.work = work;
     if (ctx.categoryEdit) ctx.categoryEdit.revision = work.discovery.revision;
     wireDisplay(view);
-    query('#work-category').value = ctx.categoryEdit?.value || work.category; view.devices?.update(ctx.categoryEdit?.devices??work.devices); ctx.draft = rebaseWorkEditDraft(ctx.draft, work, uuid()); ctx.conflict = false; ctx.unauthorized = false; saveDraft(ctx);
+    query('#work-category').value = ctx.categoryEdit?.value || work.category; view.devices?.update(ctx.categoryEdit?.devices??work.devices); view.gameplay?.update(ctx.categoryEdit?.gameplay??work.gameplay); ctx.draft = rebaseWorkEditDraft(ctx.draft, work, uuid()); ctx.conflict = false; ctx.unauthorized = false; saveDraft(ctx);
     query('#work-edit-name').value = ctx.draft.name; query('#work-edit-desc').value = ctx.draft.desc;
     view.ai?.refresh();
     view.h.notify(t('已载入最新信息，请检查后保存。'));
@@ -137,9 +143,9 @@ async function submit(view) {
     ctx.pending = true; ctx.error = ''; refresh(view);
     try {
       const {work} = await h.api('/api/works/' + encodeURIComponent(ctx.id) + '/discovery', {
-        method:'PATCH', body:{action:'categorize',category:ctx.categoryEdit.value,devices:ctx.categoryEdit.devices||undefined,expectedRevision:ctx.categoryEdit.revision}
+        method:'PATCH', body:{action:'categorize',category:ctx.categoryEdit.value,devices:ctx.categoryEdit.devices||undefined,gameplay:ctx.categoryEdit.value==='game'?ctx.categoryEdit.gameplay:undefined,expectedRevision:ctx.categoryEdit.revision}
       });
-      ctx.work.category = work.category;ctx.work.devices=work.devices;
+      ctx.work.category = work.category;ctx.work.devices=work.devices;ctx.work.gameplay=work.gameplay;
       ctx.work.discovery = work.discovery;
       ctx.categoryEdit = null;
       ctx.categorySaved = true;
@@ -203,9 +209,11 @@ export async function renderWorkEdit(route, h) {
   wireDisplay(view);
   const category=query('#work-category');
   view.devices=mountDevices(category,ctx.categoryEdit?.devices??work.devices,()=>category.onchange());
+  view.gameplay=mountGameplay(category,ctx.categoryEdit?.gameplay??work.gameplay,()=>category.onchange());
   category.onchange=()=>{
+    const gameplay=view.gameplay.select.value;
     const devices=category.value==='game'?view.devices.value:'';
-    ctx.categoryEdit=category.value===ctx.work.category&&(category.value!=='game'||devices===gameDevices(ctx.work.devices))?null:{value:category.value,devices,revision:ctx.work.discovery.revision};
+    ctx.categoryEdit=category.value===ctx.work.category&&(category.value!=='game'||(devices===gameDevices(ctx.work.devices)&&gameplay===(ctx.work.gameplay||'')))?null:{value:category.value,devices,gameplay,revision:ctx.work.discovery.revision};
     ctx.error=''; saveDraft(ctx); refresh(view); view.ai?.refresh();
   };
   if(match[2]==='discovery')requestAnimationFrame(()=>{if(visible(view))category.focus();});

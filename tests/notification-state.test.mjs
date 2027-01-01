@@ -241,7 +241,7 @@ test('the window tells time the short way: just now, minutes, hours, days, then 
 test('a row in the window is compact: title and time on one line, no unread dot, no version, no list of likers',()=>{
   const source=readFileSync(new URL('../public/notifications.js',import.meta.url),'utf8'),styles=readFileSync(new URL('../public/notifications.css',import.meta.url),'utf8');
   const rows=source.slice(source.indexOf('function windowRows('),source.indexOf('function windowPane('));
-  assert.match(rows,/<span class="notification-line"><span class="notification-title">\$\{esc\(notificationTitle\(item\)\)\}<\/span><time datetime="\$\{esc\(item\.createdAt\)\}">\$\{esc\(notificationAgo\(item\.createdAt\)\)\}<\/time><\/span>/);
+  assert.match(rows,/<span class="notification-line"><span class="notification-title">\$\{titleMarkup\(item\)\}<\/span><time datetime="\$\{esc\(item\.createdAt\)\}">\$\{esc\(notificationAgo\(item\.createdAt\)\)\}<\/time><\/span>/);
   assert.doesNotMatch(rows,/notification-unread|item\.version|版本未知|notification-members/,'What the window lists is new by definition, and it is too small for the rest');
   assert.match(rows,/data-notification-open="\$\{item\.id\}" data-focus-key="item-\$\{item\.id\}"/,'A row still opens what it is about');
   // The window itself: narrower and shorter than it was, with the tabs and the way to everything kept in view.

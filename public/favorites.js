@@ -37,6 +37,8 @@ export function createFavoriteControls({api,notify,owner,signedOut,root=globalTh
     const on=state.get(id)?.favorite===true;
     for(const node of root?.querySelectorAll?.('[data-favorite]')||[]){
       if(node.dataset.favorite!==id)continue;
+      const caption=node.querySelector?.('.pc-favorite-caption');
+      if(caption)caption.textContent=t(on?'已收藏':'收藏');
       node.classList.toggle('favorited',on);node.setAttribute('aria-pressed',String(on));
       node.setAttribute('aria-label',label(on)+' '+node.dataset.workName);node.setAttribute('title',label(on));
     }
@@ -45,7 +47,7 @@ export function createFavoriteControls({api,notify,owner,signedOut,root=globalTh
     if(response?.workId!==id||typeof response.favorite!=='boolean')throw new Error('Missing favourite result');
     state.set(id,{favorite:response.favorite,confirmedAt:performance.now()});visit=null;listener?.(id,response.favorite);
   }
-  async function toggle(id){
+  async function toggle(id,undo=false){
     const mine=current();if(!mine){if(id)signedOut?.();return;}
     if(!id||pending.has(id))return;
     const previous=state.get(id),favorite=previous?.favorite!==true,path='/api/works/'+encodeURIComponent(id)+'/favorite';
@@ -54,7 +56,13 @@ export function createFavoriteControls({api,notify,owner,signedOut,root=globalTh
     pending.add(id);state.set(id,{favorite});visit=null;refresh(id);
     try{
       const response=await api(path,{method:'POST',body:{favorite}});if(owner()!==mine)return;
-      accept(id,response);notify(favorite?'已收藏，可在头像菜单的“我的收藏”里找到。':'已取消收藏。');
+      accept(id,response);
+      if(undo)notify('已撤销');
+      else if(root?.querySelector?.('.hall .pc-nav')){
+        notify(favorite?'已加入收藏':'已取消收藏',()=>{
+          if(owner()===mine&&state.get(id)?.favorite===favorite)void toggle(id,true);
+        });
+      }else notify(favorite?(root?.querySelector?.('.pc-nav')?'已收藏':'已收藏，可在头像菜单的“我的收藏”里找到。'):'已取消收藏。');
     }catch(error){
       if(owner()!==mine)return;
       // The write may have committed before its response was lost: read the
@@ -70,7 +78,7 @@ export function createFavoriteControls({api,notify,owner,signedOut,root=globalTh
 }
 
 // The 我的收藏 page: existing work tiles, newest favourite first, page by page.
-export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layout:mountLayout=mountFeedLayout,now=Date.now}){
+export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layout:mountLayout=mountFeedLayout,now=Date.now,onList}){
   let disposed=false,controller=null,request=0,pending=false,loaded=false,error='',works=[],cursor=null,total=0,unavailable=0,grid=null,gridLayout=null,drawn=0;
   root.innerHTML=`<div class="page-head"><div><h1>${t('我的收藏')}</h1><p class="favorites-count" hidden></p></div></div><div class="favorites-results"></div><p class="feed-status skip-label" role="status" aria-live="polite"></p><div class="feed-pagination"><button type="button" class="button" data-more hidden>${t('加载更多')}</button></div><p class="favorites-note" hidden></p>`;
   const results=root.querySelector('.favorites-results'),status=root.querySelector('.feed-status'),count=root.querySelector('.favorites-count'),note=root.querySelector('.favorites-note'),more=root.querySelector('[data-more]');
@@ -94,7 +102,7 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
     note.hidden=!works.length||!withheld;note.textContent=note.hidden?'':withheld;
     if(!works.length){
       resetGrid();
-      const feed=`<a class="button primary" href="#/feed">${t('去发现作品')}</a>`;
+      const feed=`<a class="button primary" href="#/feed">${t('去发现游戏')}</a>`;
       results.innerHTML=error?emptyState({kind:'works',title:t('暂时没能加载收藏'),description:error,action:`<button type="button" class="button" data-retry>${t('重试')}</button>`})
         :!loaded?`<div class="feed-loading-caption">${loadingMark()}<span>${t('正在加载收藏…')}</span></div>`
         :withheld?emptyState({kind:'works',title:t('收藏的作品暂时无法查看'),description:withheld,action:feed})
@@ -107,6 +115,7 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
       if(!gridLayout)gridLayout=mountLayout(grid,{host:root});else if(added)gridLayout.refresh();
       const alert=results.querySelector('.favorites-error');alert.hidden=!error;alert.textContent=error;
     }
+    onList?.(works,grid,{total,empty:loaded&&!works.length&&!error&&!withheld});
     more.hidden=!cursor;more.disabled=pending;more.textContent=t(pending?'正在加载…':error?'重试加载':'加载更多');
   }
   async function load(append=false){

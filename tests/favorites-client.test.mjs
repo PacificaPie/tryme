@@ -167,7 +167,7 @@ test('我的收藏 loads the first page, renders the shared work tiles in server
 test('an empty list explains favourites and leads to the Feed; one favourite counts as singular',async t=>{
   clearFavorites();const empty=listing(t);empty.mount();empty.calls[0].resolve(page());await settle();
   const html=empty.results().innerHTML;
-  assert.match(html,/<h2>还没有收藏的作品<\/h2>/);assert.match(html,/在作品页点一下收藏，以后就能在这里找到它。/);assert.match(html,/<a class="button primary" href="#\/feed">去发现作品<\/a>/);
+  assert.match(html,/<h2>还没有收藏的作品<\/h2>/);assert.match(html,/在作品页点一下收藏，以后就能在这里找到它。/);assert.match(html,/<a class="button primary" href="#\/feed">去发现游戏<\/a>/);
   assert.doesNotMatch(html,/href="#\/publish"|data-retry/);assert.equal(empty.more().hidden,true);assert.equal(empty.count().hidden,true);assert.equal(empty.note().hidden,true);assert.equal(empty.layouts.length,0);
   clearFavorites();const single=listing(t);single.mount();single.calls[0].resolve(page([work('only')]));await settle();
   assert.equal(single.count().textContent,'1 件作品');assert.equal(single.previews.length,0,'No preview controller without a preview');
@@ -278,7 +278,7 @@ test('every Chinese interface string of the module has an English entry',context
   context.after(()=>setLocale('zh-CN'));
   const source=readFileSync(new URL('../public/favorites.js',import.meta.url),'utf8').split('\n').filter(line=>!line.trimStart().startsWith('//')).join('\n');
   const keys=new Set([...source.matchAll(/'((?:[^'\\\n]|\\.)*[一-鿿](?:[^'\\\n]|\\.)*)'/g)].map(match=>match[1]));
-  for(const expected of ['收藏','取消收藏','我的收藏','加载更多','还没有收藏的作品','去发现作品','收藏太频繁，请稍后重试'])assert(keys.has(expected),expected);
+  for(const expected of ['收藏','取消收藏','我的收藏','加载更多','还没有收藏的作品','去发现游戏','收藏太频繁，请稍后重试'])assert(keys.has(expected),expected);
   // Server messages this page can display are translated too.
   for(const server of ['收藏分页游标无效，请重新加载','收藏太频繁，请稍后重试'])keys.add(server);
   setLocale('en');

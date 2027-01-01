@@ -1224,3 +1224,15 @@ test('phone game art uses the same vertical brief for both configured image prov
   }
   assert.equal(prompts[0],prompts[1]);
 });
+
+test('one description call also suggests an optional allowlisted gameplay, ignoring malformed extra fields',async t=>{
+  const h=harness(t,WITH_DEEPSEEK);
+  for(const gameplay of ['action','invalid',null,['action'],'__proto__']){
+    h.state.respond=()=>chat(JSON.stringify({desc:'躲开方块',gameplay}));
+    const before=h.calls.length;
+    const result=await h.describe({name:'游戏',category:'game',material:{text:'使用方向键躲开不断落下的方块，开局有三次机会。'}});
+    assert.deepEqual(result,{status:200,desc:'躲开方块',...(gameplay==='action'?{gameplay}:{})});
+    assert.equal(h.calls.length,before+1);
+    assert.match(JSON.parse(h.calls.at(-1).init.body).messages[0].content,/gameplay.*action/);
+  }
+});

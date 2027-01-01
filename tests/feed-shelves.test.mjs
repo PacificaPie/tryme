@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mountFeedShelves,isShelfView,clearFeedShelves} from '../public/feed-shelves.js';
 
 const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
-const works=(prefix,count)=>Array.from({length:count},(_,i)=>({id:`${prefix}-${i}`,name:`${prefix} ${i}`}));
+const works=(prefix,count)=>Array.from({length:count},(_,i)=>({category:'game',id:`${prefix}-${i}`,name:`${prefix} ${i}`}));
 function host(){
   const listeners=[];
   return {html:'',hidden:false,listeners,grids:[],
@@ -32,17 +32,17 @@ test('a ready banner is usable while a slow row waits, and a failed row does not
   assert.deepEqual(f.states.at(-1),{ready:false,pending:true});
   f.calls[0].resolve(works('hot',5));await settle();
   assert.deepEqual(f.states.at(-1),{ready:true,pending:true});assert.match(f.target.innerHTML,/data-hero="hot-0"/);assert.match(f.target.innerHTML,/feed-shelf-placeholder/);
-  f.calls[1].resolve(works('game',3));f.calls[2].reject(new Error('Offline'));await settle();
-  assert.deepEqual(f.states.at(-1),{ready:true,pending:false});assert.match(f.target.innerHTML,/data-hero="hot-0"/);assert.match(f.target.innerHTML,/data-work="game-0"/);assert.doesNotMatch(f.target.innerHTML,/feed-shelf-placeholder/);
+  f.calls[1].reject(new Error('Offline'));await settle();
+  assert.deepEqual(f.states.at(-1),{ready:true,pending:false});assert.match(f.target.innerHTML,/data-hero="hot-0"/);assert.doesNotMatch(f.target.innerHTML,/data-work="game-0"/);assert.doesNotMatch(f.target.innerHTML,/feed-shelf-placeholder/);
 });
 
 test('retry retains completed sections, aborts the old reads, and ignores a late response',async t=>{
   const f=delayedShelves(t);
   f.calls[0].resolve(works('hot',5));await settle();
   f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelves-retry]'?{}:null}});
-  assert(f.calls[1].signal.aborted);assert.equal(f.calls.length,6);assert.match(f.target.innerHTML,/data-hero="hot-0"/);
+  assert(f.calls[1].signal.aborted);assert.equal(f.calls.length,4);assert.match(f.target.innerHTML,/data-hero="hot-0"/);
   f.calls[1].resolve(works('obsolete',5));await settle();assert.doesNotMatch(f.target.innerHTML,/obsolete/);
-  f.calls[3].resolve(works('hot',5));f.calls[4].resolve(works('game',3));f.calls[5].resolve(works('web',3));await settle();
+  f.calls[2].resolve(works('hot',5));f.calls[3].resolve(works('game',3));await settle();
   assert.deepEqual(f.states.at(-1),{ready:true,pending:false});
 });
 
@@ -51,8 +51,8 @@ test('a stalled shelf reaches a deadline and navigation cancels it without a lat
   const f=delayedShelves(t);t.mock.timers.tick(15000);await settle();
   assert(f.calls.every(call=>call.signal.aborted));assert.deepEqual(f.states.at(-1),{ready:false,pending:false});
   f.panel.update(base);const state=f.target.innerHTML;f.panel.update({...base,category:'game'});const count=f.states.length;
-  f.calls.slice(3).forEach(call=>call.resolve(works('obsolete',5)));await settle();
-  assert(f.calls.slice(3).every(call=>call.signal.aborted));assert.equal(f.states.length,count);assert.equal(f.target.innerHTML,state);
+  f.calls.slice(2).forEach(call=>call.resolve(works('obsolete',5)));await settle();
+  assert(f.calls.slice(2).every(call=>call.signal.aborted));assert.equal(f.states.length,count);assert.equal(f.target.innerHTML,state);
 });
 
 test('shelves are the Feed front page only: any category, search, order, following or 看全部 hides them',()=>{
@@ -63,17 +63,17 @@ test('shelves are the Feed front page only: any category, search, order, followi
 test('本周精选 turns through the five most liked, then one row per category with 看全部',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',2),website:works('web',8),other:works('fun',8)});
   f.panel.update(base);await settle();
-  assert.equal(f.calls.length,3,'Most liked, 游戏 and 网站灵感');assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
+  assert.equal(f.calls.length,2,'Most liked and games');assert(f.calls.every(url=>url.startsWith('/api/public/discover?')),'Guests read the public endpoint');
   assert(f.calls.some(url=>/sort=likes/.test(url)&&/limit=5/.test(url)));
   const html=f.target.innerHTML;
   assert.match(html,/本周精选/);assert.equal((html.match(/data-hero="hot-/g)||[]).length,5);assert.equal((html.match(/data-hero-dot=/g)||[]).length,5);
   assert.match(html,/class="feed-hero-track" data-feed-sort="likes"/,'Slides are counted under their own ranking');
-  assert.match(html,/data-shelf-category="website"/);assert.doesNotMatch(html,/data-shelf-category="game"/,'A category with fewer than three works gets no row');
+  assert.doesNotMatch(html,/data-shelf-category="website"/);assert(!f.calls.some(url=>url.includes("website")));assert.doesNotMatch(html,/data-shelf-category="game"/,'A category with fewer than three works gets no row');
   assert.doesNotMatch(html,/data-shelf-category="other"/,'趣味互动 has no row');assert(!f.calls.some(url=>/category=other/.test(url)));
-  assert.doesNotMatch(html,/feed-shelf-all|全部作品/,'The front page ends with the rows; everything else is under 看全部');assert.match(html,/"feed":true/);assert.deepEqual(f.ready,[false,true]);
-  assert.equal(f.observed.length,0,'Anonymous readers do not submit impressions');
-  f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'website'}}:null}});
-  assert.deepEqual(f.picked,['website']);
+  assert.doesNotMatch(html,/feed-shelf-all|全部作品/,'The front page ends with the rows; everything else is under 看全部');assert.doesNotMatch(html,/"feed":true/);assert.deepEqual(f.ready,[false,true]);
+  assert(f.observed.every(({options})=>!options.userId),'Anonymous readers have no creator analytics ledger');
+  f.target.listeners[0]({target:{closest:selector=>selector==='[data-shelf-category]'?{dataset:{shelfCategory:'game'}}:null}});
+  assert.deepEqual(f.picked,['game']);
   f.panel.dispose();
 });
 
@@ -96,14 +96,14 @@ test('too little content renders nothing rather than half-empty shelves',async()
 test('shelf impressions use their actual ranking and stop on hide, replacement and disposal',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)},{guest:false});
   f.panel.update(base);await settle();
-  assert.deepEqual(f.observed.map(observer=>observer.options.sort),['likes','recommended','recommended']);
+  assert.deepEqual(f.observed.map(observer=>observer.options.sort),['likes','recommended']);
   assert(f.observed.every(observer=>observer.options.userId==='viewer-a'&&observer.options.host===f.target&&!observer.disposed));
   f.panel.update({...base,q:'filtered'});
   assert(f.observed.every(observer=>observer.disposed),'A hidden shelf cannot finish a visibility timer');
   f.panel.update(base);await settle();
-  assert.equal(f.observed.filter(observer=>!observer.disposed).length,3,'Cached shelves are observed again');
+  assert.equal(f.observed.filter(observer=>!observer.disposed).length,2,'Cached shelves are observed again');
   f.panel.update(base);await settle();
-  assert.equal(f.observed.filter(observer=>!observer.disposed).length,3,'Replacing tiles disposes the previous observers');
+  assert.equal(f.observed.filter(observer=>!observer.disposed).length,2,'Replacing tiles disposes the previous observers');
   f.panel.dispose();assert(f.observed.every(observer=>observer.disposed));assert.equal(f.target.listeners.length,0);
 });
 
@@ -114,11 +114,11 @@ test('本周精选 needs three works; with fewer it is left out and the rows sti
   f.panel.dispose();
 });
 
-test('rows follow the Feed tabs: 游戏, then 网站灵感',async()=>{
+test('only the game shelf is served',async()=>{
   const f=mount({featured:works('hot',5),game:works('game',3),website:works('web',3)});
   f.panel.update(base);await settle();
   const html=f.target.innerHTML;
-  assert(html.indexOf('data-shelf-category="game"')<html.indexOf('data-shelf-category="website"'));
+  assert.match(html,/"feed":true/);assert(html.includes('data-shelf-category="game"'));assert(!html.includes('website'));
   f.panel.dispose();
 });
 
@@ -129,13 +129,13 @@ test('the banner names itself, tells each slide its place, and a row\'s title (w
   clearFeedShelves();
   const places=[],target=host(),picked=[];
   const panel=mountFeedShelves(target,{api:url=>{const params=new URLSearchParams(url.split('?')[1]);return Promise.resolve({works:params.get('sort')==='likes'?works('hot',5):works(params.get('category'),8)});},guest:true,userId:null,esc:String,
-    workTile:work=>`<article data-work="${work.id}"></article>`,workHero:(work,index)=>{places.push([work.id,index]);return `<article data-hero="${work.id}"></article>`;},syncSocial(){},onCategory:id=>picked.push(id),impressions(){throw new Error('guests are not observed');}});
+    workTile:work=>`<article data-work="${work.id}"></article>`,workHero:(work,index)=>{places.push([work.id,index]);return `<article data-hero="${work.id}"></article>`;},syncSocial(){},onCategory:id=>picked.push(id),impressions(_grid,options){assert(!options.userId);return {dispose(){}};}});
   panel.update(base);await settle();
   const html=target.innerHTML;
   assert.deepEqual(places,[['hot-0',0],['hot-1',1],['hot-2',2],['hot-3',3],['hot-4',4]]);
   assert.match(html,/<section class="feed-hero" aria-labelledby="feed-hero-title"><div class="feed-hero-frame"><h2 id="feed-hero-title" class="feed-hero-label"><span>本周精选<\/span><\/h2>/);
-  assert.equal((html.match(/<h2/g)||[]).length,3,'One heading for the banner and one per row');
-  for(const id of ['game','website']){
+  assert.equal((html.match(/<h2/g)||[]).length,2,'One heading for the banner and one per row');
+  for(const id of ['game']){
     const row=html.slice(html.indexOf(`<section class="feed-shelf feed-shelf--${id}"`));
     const action=id==='game'?'查看全部游戏':'查看全部网站';
     const hint=`<span class="feed-shelf-hint" aria-hidden="true">${action}</span>`;
@@ -242,16 +242,16 @@ test('the banner\'s dots are laid on once the page is in place, taken off before
   const empty=mount({featured:works('hot',2),game:works('game',1)},{dotMatrix:()=>{throw new Error('not called');}});
   empty.panel.update(base);await settle();assert.equal(empty.target.innerHTML,'');assert.deepEqual(empty.ready,[false,false]);empty.panel.dispose();
   // If it cannot be drawn, the page is the same page without it: the rows are in place and the plain grid is put away.
-  const broken=mount({featured:works('hot',5),website:works('web',3)},{dotMatrix:()=>{throw new Error('no canvas');}});
+  const broken=mount({featured:works('hot',5),game:works('game',3)},{dotMatrix:()=>{throw new Error('no canvas');}});
   assert.doesNotThrow(()=>broken.panel.update(base));await settle();
-  assert.match(broken.target.innerHTML,/data-shelf-category="website"/);assert.deepEqual(broken.ready,[false,true]);
+  assert.match(broken.target.innerHTML,/data-shelf-category="game"/);assert.deepEqual(broken.ready,[false,true]);
   assert.doesNotThrow(()=>{broken.panel.update(base);broken.panel.dispose();},'Not on a second showing from the cache either');
   // By default it is feed-dots.js, which does nothing where there is no document (as here).
-  const plain=mount({featured:works('hot',5),website:works('web',3)});
+  const plain=mount({featured:works('hot',5),game:works('game',3)});
   plain.panel.update(base);await settle();assert.deepEqual(plain.ready,[false,true]);plain.panel.dispose();
 });
 
-test('game shelf navigation follows the final work, shares the title action and supports website rows',async()=>{
+test('game shelf navigation follows the final work, shares the title action and omits website rows',async()=>{
   const {setLocale}=await import('../public/i18n.js');
   try{
     for(const [locale,count,action] of [['zh-CN',8,'查看全部游戏'],['en',3,'See all games']]){
@@ -259,9 +259,7 @@ test('game shelf navigation follows the final work, shares the title action and 
       const f=mount({game:works('game',count),website:works('web',4)});
       f.panel.update(base);await settle();
       const [games,sites]=f.target.innerHTML.split('<section class="feed-shelf feed-shelf--website"');
-      assert.match(sites,/feed-shelf-hint/);
-      assert.equal(sites.split('data-shelf-category="website"').length,3);
-      assert(sites.split('</article>').at(-1).includes(locale==='en'?'See all websites':'查看全部网站'));
+      assert.equal(sites,undefined);
       assert(games.includes('--game-count:'+count+'"'));
       assert(games.includes('class="feed-shelf-hint" aria-hidden="true">'+action+'</span>'));
       assert.equal((games.match(/<article /g)||[]).length,count);

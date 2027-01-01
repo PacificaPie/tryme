@@ -81,3 +81,27 @@ test('directory disposal aborts an in-flight load and prevents late completion f
   f.calls[0].resolve(page([person('too-late')]));await settle();assert.equal(f.results().innerHTML,html);
   f.more().fire('click');f.root.fire('click',new Element('button','data-retry'));assert.equal(f.calls.length,1);
 });
+
+test('in-list follow action ignores repeated clicks, protects own row and keeps failed changes reversible',async t=>{
+  const attempts=[];
+  const f=fixture(t,{changeFollow:(id,following)=>new Promise((resolve,reject)=>attempts.push({id,following,resolve,reject}))});
+  f.calls[0].resolve(page([person('mine'),person('artist',{followedByMe:true})]));
+  await settle();
+  const result=f.results(),buttons=result.querySelectorAll('[data-follow-id]');
+  assert.equal(buttons.length,1);
+  const button=buttons[0];
+  assert.equal(button.dataset.followId,'artist');
+  const request=f.root.fire('click',button);
+  await f.root.fire('click',button);
+  assert.equal(attempts.length,1);
+  assert.equal(attempts[0].following,false);
+  attempts[0].reject(new Error('Please try again'));
+  await request;
+  assert.match(button.outerHTML,/已关注/);
+  assert.equal(f.root.querySelector('[data-follow-error]').textContent,'Please try again');
+  const retry=f.root.fire('click',button);
+  attempts[1].resolve({following:false});
+  await retry;
+  assert.match(button.outerHTML,/primary/);
+  assert.equal(f.root.querySelector('[data-follow-error]').textContent,'');
+});

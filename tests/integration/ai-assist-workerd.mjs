@@ -78,7 +78,7 @@ async function outbound(request){
   if(upstream.mode==='blocked')return Response.json({error:{code:url.hostname.startsWith('ark')?'InputImageSensitiveContentDetected':'moderation_blocked',message:'not shown'}},{status:400});
   if(url.pathname.endsWith('/chat/completions')){
     record.body=await request.json();
-    return Response.json({choices:[{message:{role:'assistant',content:JSON.stringify({desc:'runtime description',questions:['one?']})},finish_reason:'stop'}]});
+    return Response.json({choices:[{message:{role:'assistant',content:JSON.stringify({desc:'runtime description',questions:['one?'],...(url.hostname==='deepseek.upstream.test'?{gameplay:'puzzle'}:{})})},finish_reason:'stop'}]});
   }
   if(url.pathname.endsWith('/images/edits')){
     const form=await request.formData(),file=form.get('image[]');
@@ -124,7 +124,7 @@ try{
   show('cover, US: 3 MiB in, 6 MiB out',{status:cover.status,mime:cover.data.image?.mime,base64Chars:cover.data.image?.base64.length,ms:cover.ms,crash:cover.data.crash});
   assert.equal(cover.status,200);assert.equal(cover.data.image.mime,'image/jpeg');assert.equal(Buffer.from(cover.data.image.base64,'base64').length,bigOutput.length);
   const edit=upstream.seen.at(-1);
-  assert.deepEqual(edit.fields,{model:'gpt-image-2.6-sunburst',prompt:'Create a cover illustration for a small ',size:'1280x800',quality:'medium',output_format:'jpeg'});
+  assert.deepEqual(edit.fields,{model:'gpt-image-2.6-sunburst',prompt:'Make a cover for a small web work that s',size:'1280x800',quality:'medium',output_format:'jpeg'});
   assert.deepEqual(edit.file,{name:'input.png',type:'image/png',size:shot.length,head:[137,80,78,71,13,10,26,10]});
   assert.equal(edit.key,'Bearer made-up-openai-key');assert(edit.type.startsWith('multipart/form-data; boundary='));
 
@@ -175,9 +175,12 @@ try{
   assert.equal(upstream.seen.length,seen+1);show('text cover and duplicate fence','one generation; four duplicate requests refused');
   upstream.mode='ok';
   const describePath='/api/ai/describe?describe=1',describeUser={user:'describe-worker'};
+  const beforeDescribe=upstream.seen.length;
   const urlResult=await call(describePath,{...json({url:'https://game.example.org/'}),...describeUser});
-  assert.deepEqual(urlResult.data,{desc:'runtime description'});assert.equal(urlResult.status,200);
+  assert.equal(upstream.seen.length,beforeDescribe+1);
+  assert.deepEqual(urlResult.data,{desc:'runtime description',gameplay:'puzzle'});assert.equal(urlResult.status,200);
   const model=upstream.seen.at(-1);assert.equal(model.host,'deepseek.upstream.test');
+  assert.match(model.body.messages[0].content,/gameplay/);
   assert(model.body.messages[1].content.includes('点击两颗星星连成星座'));
   assert.deepEqual(model.body.thinking,{type:'disabled'});
   const beforeUnsafe=upstream.seen.length;

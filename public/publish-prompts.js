@@ -12,7 +12,6 @@ import { NAME_MAX } from './publication-fields.js';
 import { AGENT_HANDOFF } from './agent-handoff-rules.js';
 import { COVER_MAX_BYTES } from './cover-limits.js';
 import { CAPTURE_SIZE } from './cover-capture-agent.js';
-import { PICKABLE_CATEGORIES } from './work-categories.js';
 
 const MiB = 1024 * 1024;
 export const PROMPT_SOURCES = Object.freeze(['html', 'folder', 'github']);
@@ -69,13 +68,13 @@ const sandbox = {
 // Asked before any change: what the creator decides is not the AI's to guess.
 const check = {
   'zh-CN': f => `一、先检查，问完我再动手
-- 联网和多人：检查作品是否要连服务器才能玩，比如联网对战、多人游戏、登录、在线排行榜、调用接口或 AI、从网上加载数据。用单个 HTML 文件、文件夹或 GitHub 上传的作品在 TryMe 里不能联网，这些功能都会失效。如果有，先停下来告诉我是哪些功能、去掉后还能不能玩。这类作品要先部署到自己的网站，再在 TryMe 选「已有网站」发布。不要为了能上传就删掉这些功能，也不要用假数据冒充。
+- 联网和多人：检查作品是否要连服务器才能玩，比如联网对战、多人游戏、登录、在线排行榜、调用接口或 AI、从网上加载数据。用单个 HTML 文件、文件夹或 GitHub 上传的作品在 TryMe 里不能联网，这些功能都会失效。如果有，先停下来告诉我是哪些功能、去掉后还能不能玩。这类作品要先部署到自己的服务器，再在 TryMe 选「游戏链接」发布。不要为了能上传就删掉这些功能，也不要用假数据冒充。
 - 存档：检查作品有没有存档（保存进度、分数或设置）。
   - 有：确认它用 localStorage 存。用了 IndexedDB 或 cookie 的，改成 localStorage。改完这一项就算通过。
   - 没有：问我要不要加存档。我说要再加，我说不要就不加。
   - 存档用 localStorage：TryMe 会让它跟着玩家的账号保存，下次打开、换一台设备都还在。整份存档不能超过 ${f.saveKB} KB，所以只存必要的进度（关卡、分数、设置），并在过关这样的节点保存，不要每一帧都写。读写要用 try/catch 包住。`,
   en: f => `1. Check first, and ask me before you change anything
-- Network and multiplayer: check whether the work needs a server to play, for example online matches, multiplayer, sign-in, online leaderboards, calls to an API or an AI, or data loaded from the web. Works uploaded as one HTML file, a folder or from GitHub have no network access on TryMe, so all of these stop working. If the work has any, stop and tell me which features they are and whether it is still playable without them. Such a work has to be deployed on its own site first and published on TryMe with the "Live website" source. Do not remove these features just to make the upload work, and do not fake them with made-up data.
+- Network and multiplayer: check whether the work needs a server to play, for example online matches, multiplayer, sign-in, online leaderboards, calls to an API or an AI, or data loaded from the web. Works uploaded as one HTML file, a folder or from GitHub have no network access on TryMe, so all of these stop working. If the work has any, stop and tell me which features they are and whether it is still playable without them. Such a work has to be deployed on its own site first and published on TryMe with the "Game link" source. Do not remove these features just to make the upload work, and do not fake them with made-up data.
 - Saves: check whether the work saves anything (progress, scores or settings).
   - If it does: make sure it saves with localStorage. If it uses IndexedDB or cookies, switch to localStorage. Once that holds, this check passes.
   - If it does not: ask me whether to add saving. Add it only if I say yes; if I say no, leave it out.
@@ -193,9 +192,9 @@ ${experience['zh-CN']({...f,cover:'封面按第六步处理。'})}
 ${selfCheck['zh-CN']({...f,open:'在浏览器里直接双击打开这个 HTML 文件。',measure:'看文件的实际字节数，'})}
 
 六、上传到 TryMe
-- 准备三项文字：作品名（不超过 ${f.nameMax} 字）、一句话介绍（一句话，${f.descWords} 字以内，说清楚这是什么、怎么玩）、分类（${f.categories.map(id=>`${id === 'game' ? '游戏' : '网站'}填 ${id}`).join('，')}）。
-- 游戏要检查实际操作方式。结合我的说明和项目实现，分别验证键鼠和触屏能否完成主要玩法。两端都可玩就传 devices=both，仅电脑传 desktop，仅手机传 mobile。不能只看封面或页面能缩放就判断支持手机。不确定时先问我。网站省略 devices 和 portrait。
-- 先在本游戏项目和我指定的目录找作者已有的封面，核对文件名、内容和宽高比。电脑横图（16:10，例如 ${f.cover_size}）用 cover，手机竖图（3:4，例如 900×1200）用 portrait。双端游戏有两张就必须在同一次请求中都传，单端只传对应的图片，网站只传 cover。优先原图，不要用截图替换现成封面，不要上传无关文件。有多个候选无法确定时先问我。
+- 准备三项文字：作品名（不超过 ${f.nameMax} 字）、一句话介绍（一句话，${f.descWords} 字以内，说清楚这是什么、怎么玩）、分类固定为 game。
+- 游戏要检查实际操作方式。结合我的说明和项目实现，分别验证键鼠和触屏能否完成主要玩法。两端都可玩就传 devices=both，仅电脑传 desktop，仅手机传 mobile。不能只看封面或页面能缩放就判断支持手机。不确定时先问我。
+- 先在本游戏项目和我指定的目录找作者已有的封面，核对文件名、内容和宽高比。电脑横图（16:10，例如 ${f.cover_size}）用 cover，手机竖图（3:4，例如 900×1200）用 portrait。双端游戏有两张就必须在同一次请求中都传，单端只传对应的图片。优先原图，不要用截图替换现成封面，不要上传无关文件。有多个候选无法确定时先问我。
 - 缺图时才尝试为对应端截图，无法截图就省略该文件参数并告诉我，不要因此改掉设备选择。每张用 PNG、JPEG 或 WebP，不超过 ${f.coverLimit}。
 - 运行下面这一行命令上传（Windows 请把 curl 换成 curl.exe）：
 
@@ -228,9 +227,9 @@ ${experience.en({...f,cover:'Handle the cover as step 6 says.'})}
 ${selfCheck.en({...f,open:'Open the HTML file directly in a browser.',measure:'Read the file\'s actual size in bytes.'})}
 
 6. Upload to TryMe
-- Prepare three texts: the work's name (at most ${f.nameMax} characters), a one-sentence description (one sentence, within ${f.descWords} characters, saying what it is and how to play), and the category (${f.categories.map(id=>`${id === 'game' ? 'a game' : 'a website'}: ${id}`).join('; ')}).
-- For games, use my instructions and the implementation to verify the core controls with mouse/keyboard and touch. Send devices=both when both work, desktop for computer only or mobile for phone only. Never infer phone support from a cover or a resizable layout. Ask me if unclear. For websites omit devices and portrait.
-- Look for existing artwork in this project and any folder I specify first. Check filenames, content and dimensions. Send the desktop image (16:10, e.g. ${f.cover_size}) as cover and the phone image (3:4, e.g. 900×1200) as portrait. For both, include both available files in the same request. For a single device include only its own image. For websites use cover only. Prefer original artwork over screenshots. Never upload unrelated files. Ask if candidates are ambiguous.
+- Prepare three texts: the work's name (at most ${f.nameMax} characters), a one-sentence description (one sentence, within ${f.descWords} characters, saying what it is and how to play), and the fixed category game.
+- For games, use my instructions and the implementation to verify the core controls with mouse/keyboard and touch. Send devices=both when both work, desktop for computer only or mobile for phone only. Never infer phone support from a cover or a resizable layout. Ask me if unclear.
+- Look for existing artwork in this project and any folder I specify first. Check filenames, content and dimensions. Send the desktop image (16:10, e.g. ${f.cover_size}) as cover and the phone image (3:4, e.g. 900×1200) as portrait. For both, include both available files in the same request. For a single device include only its own image. Prefer original artwork over screenshots. Never upload unrelated files. Ask if candidates are ambiguous.
 - Only capture a screenshot for a missing image. If unavailable, omit that file argument and tell me. Keep the supported devices unchanged. Each image must be PNG, JPEG or WebP up to ${f.coverLimit}.
 - Run this single command to upload (on Windows, replace curl with curl.exe):
 
@@ -395,14 +394,14 @@ export function agentPublishPrompt({ code, origin }, locale = getLocale()) {
   // The texts go first: the server checks them before it takes the file, so a wrong one costs no upload.
   // Each optional image has its own field, independent of the chosen input devices.
   const command = [`curl -sS ${base.origin}/api/agent/upload`, `-H "Authorization: Bearer ${code}"`,
-    ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', '[game or website]']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', '[game 或 website]']])
+    ...(en ? [['name', '[work name]'], ['desc', '[one-sentence description]'], ['category', 'game']] : [['name', '[作品名]'], ['desc', '[一句话介绍]'], ['category', 'game']])
       .map(([key, value]) => `--form-string "${key}=${value}"`),
     '--form-string "devices=[desktop|mobile|both]"', '-F "file=@index.html;type=text/html"',
     '-F "cover=@cover.png;type=image/png"', '-F "portrait=@portrait.png;type=image/png"'].join(' ');
   return (prompts.agent[en ? 'en' : 'zh-CN'])({
     ...PROMPT_FACTS, host: base.host, command, nameMax: NAME_MAX, descWords: 40, codeHours: AGENT_HANDOFF.codeHours,
     limit: `${Math.floor(uploadMaxBytes() / 1000000)} MB`, coverLimit: `${Math.floor(COVER_MAX_BYTES / 1e6)} MB`,
-    cover_size: `${CAPTURE_SIZE.width}×${CAPTURE_SIZE.height}`, categories: PICKABLE_CATEGORIES.map(category => category.id),
+    cover_size: `${CAPTURE_SIZE.width}×${CAPTURE_SIZE.height}`,
     units: en ? '1 MB is 1,000,000 bytes.' : '1 MB 按 1,000,000 字节算。',
   });
 }

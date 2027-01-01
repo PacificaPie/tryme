@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {fixture,OWNER,OTHER,REVIEWER,html,digest,gameResponse} from './helpers/router-fixture.mjs';
 
-test('additive migration preserves duplicate legacy works, all old versions/cards/events, and original Feed membership',async t=>{
+test('additive migration preserves duplicate legacy works, all old versions/cards/events, without promoting unclassified works',async t=>{
   const f=fixture(t,{legacy:true}),a=f.seed(),b=f.seed({at:'2026-01-02T00:00:00.000Z'}),other=f.seed({owner:OTHER});
   const card=randomUUID(),snapshot=JSON.stringify({id:card,authorId:OWNER,name:'Creator',template:'fold',workIds:[a.id],works:[{id:a.id,versionId:a.versionId,name:'Original snapshot'}]});
   f.database.prepare('INSERT INTO ft_cards(id,author_id,snapshot_json,created_at) VALUES(?,?,?,?)').run(card,OWNER,snapshot,'2026-01-03T00:00:00.000Z');
   f.database.prepare('INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,card_id,event_type,received_at) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),randomUUID(),OTHER,a.id,a.versionId,card,'card_view','2026-01-03T00:00:00.000Z');
   const tables=['ft_works','ft_work_versions','ft_cards','ft_events'];
   const before=tables.map(table=>f.database.prepare('SELECT * FROM '+table+' ORDER BY id').all());f.migrate();
-  tables.forEach((table,i)=>{const after=f.database.prepare('SELECT * FROM '+table+' ORDER BY id').all();if(table==='ft_works')for(const row of after){assert.equal(row.archived_at,null);delete row.archived_at;assert.equal(row.devices,null);delete row.devices;}if(table==='ft_work_discovery')for(const row of after){assert.equal(row.category,'other');delete row.category;}if(table==='ft_cards')for(const row of after){assert.equal(row.deleted_at,null);delete row.deleted_at;}assert.deepEqual(after,before[i]);});
-  assert.deepEqual(new Set(await f.feed()),new Set([a.id,b.id,other.id]));
+  tables.forEach((table,i)=>{const after=f.database.prepare('SELECT * FROM '+table+' ORDER BY id').all();if(table==='ft_works')for(const row of after){assert.equal(row.archived_at,null);delete row.archived_at;assert.equal(row.devices,null);delete row.devices;assert.equal(row.gameplay,null);delete row.gameplay;}if(table==='ft_work_discovery')for(const row of after){assert.equal(row.category,'other');delete row.category;}if(table==='ft_cards')for(const row of after){assert.equal(row.deleted_at,null);delete row.deleted_at;}assert.deepEqual(after,before[i]);});
+  assert.deepEqual(await f.feed(),[]);assert.equal((await f.get(a.id)).work.category,'other');
   const duplicate=await f.publish({bytes:html('legacy')});assert.equal(duplicate.status,409);assert.equal(duplicate.error.code,'DUPLICATE_WORK');assert.equal(duplicate.error.existingWork.id,a.id);
   assert.equal(f.count('ft_works'),3);assert.equal(f.objects.size,3);
 });
@@ -25,10 +25,10 @@ test('fresh publication immediately enters Feed; exact duplicates do not create 
   const foreign=await f.publish({owner:OTHER});assert.equal(foreign.status,201);assert.notEqual(foreign.work.id,first.work.id);assert.equal(f.count('ft_works'),2);
 });
 
-test('grandfathered works remain in Feed after an update without a review or gameplay declaration',async t=>{
-  const f=fixture(t,{legacy:true}),legacy=f.seed();f.migrate();assert.deepEqual(await f.feed(),[legacy.id]);
+test('grandfathered works can update without silently becoming games',async t=>{
+  const f=fixture(t,{legacy:true}),legacy=f.seed();f.migrate();assert.deepEqual(await f.feed(),[]);
   const before=(await f.get(legacy.id)).work.discovery;
-  const updated=await f.version(legacy.id);assert.equal(updated.status,201);assert.deepEqual(await f.feed(),[legacy.id]);
+  const updated=await f.version(legacy.id);assert.equal(updated.status,201);assert.deepEqual(await f.feed(),[]);
   const current=(await f.get(legacy.id)).work;assert.equal(current.versionId,updated.version.id);assert.deepEqual(current.discovery,before);
 });
 
@@ -175,9 +175,9 @@ test('removing review preserves every existing pending, rejected and hidden row 
   f.database.prepare('INSERT INTO ft_events(id,client_event_id,actor_id,work_id,version_id,event_type,received_at) VALUES(?,?,?,?,?,?,?)').run(randomUUID(),randomUUID(),OTHER,pending.id,pending.versionId,'work_view','2026-01-04T00:00:00.000Z');
   const tables=['ft_works','ft_work_versions','ft_work_metadata','ft_work_discovery','ft_work_fingerprints','ft_cards','ft_events'];
   const before=tables.map(table=>f.database.prepare('SELECT * FROM '+table+' ORDER BY rowid').all());f.migrate();
-  tables.forEach((table,i)=>{const after=f.database.prepare('SELECT * FROM '+table+' ORDER BY rowid').all();if(table==='ft_works')for(const row of after){assert.equal(row.archived_at,null);delete row.archived_at;assert.equal(row.devices,null);delete row.devices;}if(table==='ft_work_discovery')for(const row of after){assert.equal(row.category,'other');delete row.category;}if(table==='ft_cards')for(const row of after){assert.equal(row.deleted_at,null);delete row.deleted_at;}assert.deepEqual(after,before[i]);});
-  assert.deepEqual(new Set(await f.feed()),new Set([pending.id,rejected.id]));assert.equal((await f.get(hidden.id)).work.discovery.reviewRequired,false);
-  assert.equal((await f.discovery(hidden.id,'restore')).status,200);assert.deepEqual(new Set(await f.feed()),new Set([pending.id,hidden.id,rejected.id]));
+  tables.forEach((table,i)=>{const after=f.database.prepare('SELECT * FROM '+table+' ORDER BY rowid').all();if(table==='ft_works')for(const row of after){assert.equal(row.archived_at,null);delete row.archived_at;assert.equal(row.devices,null);delete row.devices;assert.equal(row.gameplay,null);delete row.gameplay;}if(table==='ft_work_discovery')for(const row of after){assert.equal(row.category,'other');delete row.category;}if(table==='ft_cards')for(const row of after){assert.equal(row.deleted_at,null);delete row.deleted_at;}assert.deepEqual(after,before[i]);});
+  assert.deepEqual(await f.feed(),[]);assert.equal((await f.get(hidden.id)).work.discovery.reviewRequired,false);
+  assert.equal((await f.discovery(hidden.id,'restore')).status,200);assert.deepEqual(await f.feed(),[]);assert.equal((await f.get(hidden.id)).work.discovery.visibility,'listed');
   const fresh=await f.publish({bytes:html('post migration')});assert.equal(fresh.status,201);assert.equal(fresh.work.discovery.visibility,'listed');assert.equal(fresh.work.discovery.eligible,true);
   assert.deepEqual(f.database.prepare('PRAGMA foreign_key_check').all(),[]);
 });

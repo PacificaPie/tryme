@@ -280,7 +280,7 @@ function installPhone(mountSaved) {
                 hero.prepend(nav);
                 const tabs = document.createElement('div');
                 tabs.className = 'mine-tabs';
-                tabs.innerHTML = '<button aria-pressed="true">' + label('作品', 'Works') + '</button><button aria-pressed="false">' + label('收藏', 'Saved') + '</button>';
+                tabs.innerHTML = '<button aria-pressed="true">' + label('游戏', 'Games') + '</button><button aria-pressed="false">' + label('收藏', 'Saved') + '</button>';
                 const saved = document.createElement('section');
                 saved.className = 'mine-saved';
                 saved.hidden = true;

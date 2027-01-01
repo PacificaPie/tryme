@@ -16,12 +16,39 @@ export function mountCardFacePreview(root, card) {
     const origin = location.origin;
     let author = { ...card, ...cleanCardFace(card, origin) };
     let portrait = initialPortrait(card.name);
+    const desktop = canvas.dataset.fullFace !== undefined;
+    const face = desktop ? document.createElement('canvas') : canvas;
+    const layout = desktop ? (await import('./card-export.js')).FACE_POSTER : null;
+    if (!alive()) return;
+    if (desktop) {
+      face.width = layout.width - layout.margin * 2;
+      face.height = layout.height - layout.margin * 2;
+    }
     const paint = () => {
       frame = 0;
       if (!alive()) return;
-      drawPortraitFace(canvas, faceProfile(author, getLocale() === 'en'), {
-        portrait, qr: qrRows(author.profileUrl), compact: canvas.getBoundingClientRect().width < 480,
+      drawPortraitFace(face, faceProfile(author, getLocale() === 'en'), {
+        portrait, qr: qrRows(author.profileUrl), compact: canvas.dataset.fullFace===undefined && canvas.getBoundingClientRect().width < 480,
       });
+      if (desktop) {
+        // Match the desktop export's margin. Prefilter the dot matrix before
+        // downscaling to a small hover preview to avoid moiré bands.
+        const width = Math.round(canvas.clientWidth * window.devicePixelRatio);
+        if (!width) return;
+        let source = document.createElement('canvas');
+        source.width = layout.width; source.height = layout.height;
+        const ctx = source.getContext('2d');
+        ctx.fillStyle = '#0e0f12'; ctx.fillRect(0, 0, source.width, source.height);
+        ctx.drawImage(face, layout.margin, layout.margin);
+        canvas.width = width; canvas.height = Math.round(width * source.height / source.width);
+        while (source.width > width * 2) {
+          const next = document.createElement('canvas');
+          next.width = Math.round(source.width/2); next.height = Math.round(source.height/2);
+          next.getContext('2d').drawImage(source, 0, 0, next.width, next.height);
+          source = next;
+        }
+        canvas.getContext('2d').drawImage(source, 0, 0, width, canvas.height);
+      }
       canvas.dataset.ready = 'true';
     };
     const repaint = () => { if (!frame && alive()) frame = requestAnimationFrame(paint); };

@@ -1,7 +1,7 @@
 import {t,registerMessages} from './i18n.js';
 registerMessages({
  '发布前选好封面':'Choose your cover before publishing','输入网址后自动截图，可继续填写作品信息。':'Capture starts after you enter a URL. Keep filling in your work details.',
- '正在加载网站并等待开屏完成…':'Loading the website and waiting for its introduction…','正在等待截图位置…':'Waiting for a capture slot…',
+ '正在加载游戏并等待开屏完成…':'Loading the game and waiting for its introduction…','正在等待截图位置…':'Waiting for a capture slot…',
  '这张封面怎么样？':'How does this cover look?','使用这张封面':'Use this cover','已选用，发布时会一起保存。':'Selected. Your cover will be saved with your work.',
  '重新截图':'Retake screenshot','再等几秒截图':'Wait longer and retake','先不设置封面':'Continue without a cover','你已选择暂不设置封面。':'You chose to continue without a cover.',
  '截图未完成，可以重试或上传自己的封面。':'Capture did not complete. Retry or upload your own cover.',
@@ -51,7 +51,7 @@ export function mountCoverDraft(root,{api,saved,onPersist,onChange,fetchImage,on
  let controller,selecting=false;
  const render=()=>{
   const s=controller?.state||{status:'empty'},button=(action,label,primary=false)=>`<button type="button" class="button ${primary?'primary':'quiet'} small" data-draft-action="${action}" ${selecting?'disabled':''}>${t(label)}</button>`;
-  const labels={empty:'输入网址后自动截图，可继续填写作品信息。',waiting:'正在等待截图位置…',running:'正在加载网站并等待开屏完成…',candidate:'这张封面怎么样？',selected:'已选用，发布时会一起保存。',skipped:'你已选择暂不设置封面。',failed:'截图未完成，可以重试或上传自己的封面。'};
+  const labels={empty:'输入网址后自动截图，可继续填写作品信息。',waiting:'正在等待截图位置…',running:'正在加载游戏并等待开屏完成…',candidate:'这张封面怎么样？',selected:'已选用，发布时会一起保存。',skipped:'你已选择暂不设置封面。',failed:'截图未完成，可以重试或上传自己的封面。'};
   root.dataset.state=s.status;
   root.innerHTML=`<div class="external-cover-heading"><strong>${t('发布前选好封面')}</strong><span role="status" aria-live="polite">${t(selecting?'正在保存封面…':s.error||labels[s.status])}</span></div>${s.status==='candidate'?`<img class="external-cover-image" src="${s.imageUrl}" alt="${t('发布前候选封面')}" width="1200" height="750">`:''}<div class="external-cover-actions">${s.status==='candidate'?button('select','使用这张封面',true):''}${['candidate','failed','skipped','selected'].includes(s.status)?button('retake','重新截图')+button('later','再等几秒截图'):''}${!['selected','skipped','empty'].includes(s.status)?button('skip','先不设置封面'):''}</div>`;
   onChange?.(s);

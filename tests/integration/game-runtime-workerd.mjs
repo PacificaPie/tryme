@@ -1,12 +1,15 @@
 // Run after the runtime Worker dry-run build. Local workerd + R2 + actual RPC.
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
+import {existsSync} from 'node:fs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {makeRuntimePackage} from '../../public/runtime-package.js';
 const out=process.env.GAME_RUNTIME_EVIDENCE||'.preview/game-runtime';
+// Wrangler can emit a flat bundle or preserve the worker/ prefix.
+const bundle=existsSync(out+'/game-runtime.js')?out+'/game-runtime.js':out+'/worker/game-runtime.js';
 const env={APP_ORIGIN:'https://site.test',FUNTRACK_GAME_RUNTIME_ENABLED:'1',GAME_CONTENT_DOMAIN:'tryme-content.test',GAME_CONTENT_DOMAIN_APPROVED:'1',GAME_NETWORK_ORIGINS:'{}',GAME_TICKET_SECRET:'synthetic-runtime-key-not-a-platform-secret-12345'};
 const mf=new Miniflare({workers:[
- {name:'runtime',modules:true,scriptPath:out+'/worker/game-runtime.js',compatibilityDate:'2026-05-15',bindings:env,r2Buckets:['BUCKET'],ratelimits:{GAME_ASSET_RATE_LIMIT:{simple:{limit:600,period:60}}}},
+ {name:'runtime',modules:true,scriptPath:bundle,compatibilityDate:'2026-05-15',bindings:env,r2Buckets:['BUCKET'],ratelimits:{GAME_ASSET_RATE_LIMIT:{simple:{limit:600,period:60}}}},
  {name:'launcher',modules:true,compatibilityDate:'2026-05-15',serviceBindings:{RUNTIME:'runtime'},script:`export default {async fetch(request,env){return Response.json(await env.RUNTIME.launch(await request.json()));}};`},
 ]});
 try{

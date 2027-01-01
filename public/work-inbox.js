@@ -17,7 +17,7 @@ registerMessages({
  '保存草稿并返回':'Save draft and return',
 });
 const path='/api/work-inbox';
-const fields=['suggestions','splitCovers','source','name','desc','url','githubURL','category','devices','coverOrigin','phoneOrigin','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
+const fields=['suggestions','splitCovers','source','name','desc','url','githubURL','category','confirmGame','devices','gameplay','gameplayAI','gameplayManual','coverOrigin','phoneOrigin','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
 const pick=draft=>Object.fromEntries(fields.filter(k=>draft[k]!=null).map(k=>[k,draft[k]]));
 export function hasUpload(d,file){
   return Boolean(file||d.name?.trim()||d.desc?.trim()||d.githubURL?.trim()||d.url?.trim()||(typeof d.html==='string'&&d.html.trim())||d.inbox);
@@ -90,7 +90,7 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
         <path d="M15 53q0-4 4-4h30l9 9h20l9-9h30q4 0 4 4l-6 32q-1 6-8 6H29q-7 0-8-6Z" fill="url(#tray-face)" stroke="#86827b"/>
         <path d="M60 70h16" stroke="#1d1c1b" stroke-width="4"/>
       </svg><h2>${t('还没有草稿')}</h2>
-      <a class="button small" href="#/publish?from=inbox"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>${t('发布作品')}</a>
+      <a class="button small" href="#/publish?from=inbox"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg>${t('发布游戏')}</a>
     </div>`:''}
     <div class="work-inbox">${items.map(({draft,id,updatedAt,saved,paired},i)=>{
       const newer=id && id===local?.inbox?.id;

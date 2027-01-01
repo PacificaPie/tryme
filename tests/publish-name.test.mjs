@@ -39,8 +39,9 @@ test('the name follows each choice until the creator writes their own',()=>{
 
 test('the publish page fills the name from a file, a folder, a GitHub link and a live link',()=>{
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);/,'A chosen HTML file');
-  assert.match(site,/onPacked:async\(file,summary\)=>\{await selectGameFile\(file,summary\);suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/,'A packed folder');
+  assert.match(site,/await acceptLocalFile\(file\);/,'A chosen HTML file');
+  assert.match(site,/onPacked:acceptLocalFile/,'A packed folder');
+  assert.match(site,/suggestName\(pack\?nameFromFolder\(pack.folder\):nameFromFile\(file.name\)\);/);
   assert.match(site,/repositoryImportBlocked\(publishAvailability\?\.state,url\)\)\{refreshPublishState\(\);return;\}\n  publishDesc\?\.invalidate\(\);suggestName\(nameFromGithub\(url\)\);/,'Reading a GitHub link');
   assert(site.includes("input.addEventListener('change',inspect)"));
   assert(site.includes('current!==revision||chosenLink()!==url'));

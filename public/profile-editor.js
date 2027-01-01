@@ -6,7 +6,7 @@ registerMessages({
   '登录账号已变化，请刷新页面后重试。':'Your account has changed. Reload the page and retry.',
   '编辑个人资料':'Edit profile', '头像':'Avatar', '上传图片':'Upload image', '移除头像':'Remove avatar',
   '默认插画':'Illustrations', 'PNG、JPG 或 WebP，最大 4 MiB。':'PNG, JPG or WebP, up to 4 MiB.',
-  '名字':'Name', '英文名或拼音':'Latin name', '简介':'Bio', '身份 / 角色':'Role', '个人网址':'Website',
+  '名字':'Name', '英文名或拼音':'Latin name', '简介':'Bio', '身份 / 角色':'Role', '个人链接':'Website',
   '取消':'Cancel', '保存资料':'Save profile', '正在保存…':'Saving…', '个人资料已更新':'Profile updated',
   '调整头像':'Adjust avatar', '放大头像':'Zoom in avatar', '缩小头像':'Zoom out avatar',
   '头像裁切预览，缩放 {percent}%':'Avatar crop preview, zoom {percent}%',
@@ -102,13 +102,13 @@ export async function saveProfileEdits({ user, fields, avatarChoice = {type:'kee
   } catch (error) { throw new ProfileSaveError(error, stage, confirmed); }
 }
 
-export function openProfileEditor({ user, api, onSaved = () => {}, notify = () => {} }) {
+export function openProfileEditor({ user, api, onSaved = () => {}, notify = () => {}, avatarEditor }) {
   const existing = document.querySelector('#profile-editor-dialog');
   if (existing) return existing;
   const previous = document.activeElement, dialog = document.createElement('dialog');
   dialog.id = 'profile-editor-dialog'; dialog.className = 'share-dialog profile-editor';
   dialog.setAttribute('aria-labelledby','profile-editor-title');
-  dialog.innerHTML = `<form class="profile-editor-form"><header class="profile-editor-head"><h2 id="profile-editor-title">${t('编辑个人资料')}</h2><button type="button" class="share-close" data-cancel aria-label="${t('关闭')}">×</button></header><section class="profile-avatar-section" aria-label="${t('头像')}"><div class="profile-avatar-current">${avatarMarkup(user,{className:'profile-avatar-large'})}</div><div class="profile-avatar-options"><div class="profile-avatar-buttons"><button type="button" class="button small" data-upload>${t('上传图片')}</button><button type="button" class="button quiet small" data-remove-avatar hidden>${t('移除头像')}</button><input id="profile-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><p class="profile-editor-hint">${t('PNG、JPG 或 WebP，最大 4 MiB。')}</p><fieldset class="avatar-presets"><legend>${t('默认插画')}</legend><div>${AVATAR_PRESETS.map(preset=>`<button type="button" class="avatar-preset" data-preset="${preset.id}" aria-label="${t(preset.label)}" aria-pressed="false"><img src="/avatars/${preset.id}.svg" alt=""></button>`).join('')}</div></fieldset></div></section><section class="avatar-crop" aria-label="${t('调整头像')}" hidden><div class="avatar-crop-preview"><canvas width="512" height="512" role="img" tabindex="0" aria-describedby="avatar-crop-help" aria-label="${t('裁剪头像预览')}"></canvas></div><div class="avatar-crop-tools"><button type="button" class="button quiet" data-zoom-out aria-label="${t('缩小头像')}">−</button><output data-crop-zoom aria-live="polite">100%</output><button type="button" class="button quiet" data-zoom-in aria-label="${t('放大头像')}">＋</button></div><p id="avatar-crop-help" class="avatar-crop-help">${t('拖动调整位置，滚轮或双指缩放。')}<span>${t('也可用方向键移动，+ / − 缩放，Home 重置。')}</span></p></section><p class="profile-image-status" role="status" aria-live="polite"></p><div class="profile-editor-fields"><div class="field"><label for="profile-name">${t('名字')}</label><input id="profile-name" name="name" maxlength="80" required value="${escape(user.name)}" autocomplete="name"></div><div class="field"><label for="profile-latin">${t('英文名或拼音')}</label><input id="profile-latin" name="latinName" maxlength="24" value="${escape(user.latinName||'')}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><div class="field"><label for="profile-headline">${t('身份 / 角色')}</label><input id="profile-headline" name="headline" maxlength="120" value="${escape(user.headline)}"></div><div class="field profile-bio-field"><label for="profile-bio">${t('简介')}</label><textarea id="profile-bio" name="bio" maxlength="500" rows="2">${escape(user.bio)}</textarea></div><div class="field profile-website-field"><label for="profile-website">${t('个人网址')}</label><input id="profile-website" name="website" type="url" maxlength="2000" value="${escape(user.website)}" placeholder="https://" autocomplete="url"></div></div><p class="profile-editor-hint">${t('个人资料会同步到主页、名片、Feed 和评论。')}</p><p class="profile-editor-error error" role="alert"></p><footer class="profile-editor-footer"><button type="button" class="button quiet" data-cancel>${t('取消')}</button><button type="submit" class="button primary">${t('保存资料')}</button></footer></form>`;
+  dialog.innerHTML = `<form class="profile-editor-form"><header class="profile-editor-head"><h2 id="profile-editor-title">${t('编辑个人资料')}</h2><button type="button" class="share-close" data-cancel aria-label="${t('关闭')}">×</button></header><section class="profile-avatar-section" aria-label="${t('头像')}"><div class="profile-avatar-current">${avatarMarkup(user,{className:'profile-avatar-large'})}</div><div class="profile-avatar-options"><div class="profile-avatar-buttons"><button type="button" class="button small" data-upload>${t('上传图片')}</button><button type="button" class="button quiet small" data-remove-avatar hidden>${t('移除头像')}</button><input id="profile-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><p class="profile-editor-hint">${t('PNG、JPG 或 WebP，最大 4 MiB。')}</p><fieldset class="avatar-presets"><legend>${t('默认插画')}</legend><div>${AVATAR_PRESETS.map(preset=>`<button type="button" class="avatar-preset" data-preset="${preset.id}" aria-label="${t(preset.label)}" aria-pressed="false"><img src="/avatars/${preset.id}.svg" alt=""></button>`).join('')}</div></fieldset></div></section><section class="avatar-crop" aria-label="${t('调整头像')}" hidden><div class="avatar-crop-preview"><canvas width="512" height="512" role="img" tabindex="0" aria-describedby="avatar-crop-help" aria-label="${t('裁剪头像预览')}"></canvas></div><div class="avatar-crop-tools"><button type="button" class="button quiet" data-zoom-out aria-label="${t('缩小头像')}">−</button><output data-crop-zoom aria-live="polite">100%</output><button type="button" class="button quiet" data-zoom-in aria-label="${t('放大头像')}">＋</button></div><p id="avatar-crop-help" class="avatar-crop-help">${t('拖动调整位置，滚轮或双指缩放。')}<span>${t('也可用方向键移动，+ / − 缩放，Home 重置。')}</span></p></section><p class="profile-image-status" role="status" aria-live="polite"></p><div class="profile-editor-fields"><div class="field"><label for="profile-name">${t('名字')}</label><input id="profile-name" name="name" maxlength="80" required value="${escape(user.name)}" autocomplete="name"></div><div class="field"><label for="profile-latin">${t('英文名或拼音')}</label><input id="profile-latin" name="latinName" maxlength="24" value="${escape(user.latinName||'')}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><div class="field"><label for="profile-headline">${t('身份 / 角色')}</label><input id="profile-headline" name="headline" maxlength="120" value="${escape(user.headline)}"></div><div class="field profile-bio-field"><label for="profile-bio">${t('简介')}</label><textarea id="profile-bio" name="bio" maxlength="500" rows="2">${escape(user.bio)}</textarea></div><div class="field profile-website-field"><label for="profile-website">${t('个人链接')}</label><input id="profile-website" name="website" type="url" maxlength="2000" value="${escape(user.website)}" placeholder="https://" autocomplete="url"></div></div><p class="profile-editor-hint">${t('个人资料会同步到主页、名片、Feed 和评论。')}</p><p class="profile-editor-error error" role="alert"></p><footer class="profile-editor-footer"><button type="button" class="button quiet" data-cancel>${t('取消')}</button><button type="submit" class="button primary">${t('保存资料')}</button></footer></form>`;
   const q = selector => dialog.querySelector(selector), form = q('form'), fileInput = q('#profile-avatar-file');
   const submit = q('[type=submit]'), error = q('.profile-editor-error'), imageStatus = q('.profile-image-status');
   const canvas = q('canvas'), context = canvas.getContext('2d'), cropPanel = q('.avatar-crop');
@@ -136,6 +136,7 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
     context.clearRect(0,0,512,512); context.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,512,512);
     q('[data-zoom-out]').disabled = busy || crop.zoom<=1.001;
     q('[data-zoom-in]').disabled = busy || crop.zoom>=2.999;
+    avatarEditor?.onZoom?.(crop.zoom);
     const zoomLabel=`${Math.round(crop.zoom*100)}%`;
     if(q('[data-crop-zoom]').textContent!==zoomLabel)q('[data-crop-zoom]').textContent=zoomLabel;
     canvas.setAttribute('aria-label',t('头像裁切预览，缩放 {percent}%',{percent:Math.round(crop.zoom*100)}));
@@ -173,6 +174,7 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
   fileInput.addEventListener('change',async()=>{
     const file=fileInput.files?.[0]; if(!file||busy||closing)return;
     const validation=avatarFileError(file); if(validation){if(reading){releaseImage();reading=false;avatarChoice={type:'keep'};submit.disabled=false;imageStatus.textContent='';renderAvatar();}error.textContent=validation;fileInput.value='';return;}
+    const previous=avatarEditor?.snapshot();
     releaseImage();const generation=imageGeneration;
     reading=true;submit.disabled=true;imageStatus.textContent=t('正在读取图片…');error.textContent='';
     cropPanel.hidden=true;q('.profile-avatar-current').hidden=false;
@@ -183,10 +185,11 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
       if(candidate.naturalWidth>8192||candidate.naturalHeight>8192||candidate.naturalWidth*candidate.naturalHeight>32000000)throw new RangeError('Image dimensions too large');
       if(!candidate.naturalWidth||!candidate.naturalHeight||!context)throw new Error('Image unavailable');
       image=candidate;avatarChoice={type:'upload'};crop={zoom:1,x:50,y:50};
-      imageStatus.textContent='';renderAvatar();
+      imageStatus.textContent='';renderAvatar();avatarEditor?.onReady?.(previous);
     } catch(cause) {
       if(!alive()||generation!==imageGeneration)return;
       releaseImage();reading=false;submit.disabled=busy;avatarChoice={type:'keep'};fileInput.value='';renderAvatar();
+      if(previous)avatarEditor.restore(previous);
       error.textContent=t(cause instanceof RangeError?'图片尺寸过大，请换用较小的图片。':'这张图片无法读取，请换一张。');imageStatus.textContent='';
     } finally {if(alive()&&generation===imageGeneration){reading=false;submit.disabled=busy;}}
   });
@@ -227,6 +230,17 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
     if(!canCrop())return;const step=event.shiftKey?40:12,moves={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]};
     if(moves[event.key]){event.preventDefault();clearPointers();crop=avatarDragCrop(image.naturalWidth,image.naturalHeight,crop,...moves[event.key],previewSize());drawCrop();}
     else if(['+','=','-','_','Home'].includes(event.key)){event.preventDefault();clearPointers();if(event.key==='Home'){crop={zoom:1,x:50,y:50};drawCrop();}else zoomTo(crop.zoom*(['+','='].includes(event.key)?1.2:1/1.2));}
+  });
+  // Desktop steps edit a temporary crop. The same canvas and save path are
+  // used on both layouts, including keyboard, pointer and pinch handling.
+  if(avatarEditor)Object.assign(avatarEditor,{
+    snapshot:()=>({image,choice:avatarChoice,crop:{...crop}}),
+    restore(saved){
+      if(image!==saved.image)releaseImage();
+      image=saved.image;avatarChoice=saved.choice;crop={...saved.crop};renderAvatar();
+    },
+    zoomTo,
+    reset(){if(canCrop()){crop={zoom:1,x:50,y:50};drawCrop();}}
   });
   const cropBlob = () => new Promise((resolve,reject)=>{
     if(!image)return reject(new Error(t('暂时无法生成头像，请换一张图片。')));

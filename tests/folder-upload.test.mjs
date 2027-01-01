@@ -235,7 +235,7 @@ test('when a folder fails or will not run, the AI check explains it under the fi
   settle[0]({summary:'浏览器读不到 js/a.js <script>',steps:['确认文件已下载到本机','重新选择文件夹'],liveSite:false});await tick(5);
   const html=field.output.innerHTML;
   assert.match(html,/<p class="folder-ai-title">AI 分析<span class="folder-ai-note">仅供参考<\/span><\/p><p>浏览器读不到 js\/a\.js &lt;script&gt;<\/p><ol><li>确认文件已下载到本机<\/li><li>重新选择文件夹<\/li><\/ol>/);
-  assert.doesNotMatch(html,/「已有网站」/);assert(html.indexOf('本次文件夹处理未完成')<html.indexOf('AI 分析'),'Under the findings');
+  assert.doesNotMatch(html,/「游戏链接」/);assert(html.indexOf('本次文件夹处理未完成')<html.indexOf('AI 分析'),'Under the findings');
   // A folder that packs but needs WebAssembly: the summary shows, the check follows it.
   field.choose(picked('wasm',{'index.html':'<!doctype html><html><body><script>WebAssembly.instantiate(b)</script></body></html>'}));await tick(120);
   assert(state.file?.name==='wasm.html');mounted.refresh();
@@ -250,7 +250,7 @@ test('when a folder fails or will not run, the AI check explains it under the fi
   // A work that needs the network gets the live-site route spelled out.
   field.choose(picked('net',{'index.html':'<!doctype html><html><body><script>fetch(api)</script></body></html>'}));await tick(120);mounted.refresh();
   settle[3]({summary:'作品要连服务器',steps:[],liveSite:true});await tick(5);
-  assert.match(field.output.innerHTML,/这类作品要联网才能玩：请部署到自己的网站，再选「已有网站」发布。/);
+  assert.match(field.output.innerHTML,/这类作品要联网才能玩：请先自行部署游戏，再选「游戏链接」发布。/);
   // A language switch remounts the field: the answer stays and is not asked for again.
   mounted.dispose();const again=fakeField(),remounted=mountFolderUpload(again.root,{getState:()=>state,onPacked:async()=>{},onRemove:()=>{state.file=null;state.pack=null;remounted.refresh();},check});
   assert.match(again.output.innerHTML,/已打包为 net\.html.*AI 分析.*作品要连服务器/s);assert.equal(asked.length,4);

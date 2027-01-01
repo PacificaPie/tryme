@@ -11,7 +11,7 @@ test('English work copy is field-specific and an edit cannot reuse the previous 
   assert.equal(await reviewedText('name','末班检票 2'),null);
   assert.equal(await reviewedText('name','隔窗有雨'),'Rain at the Window');
   const id='670d7657-72f4-47f4-816b-32e09f821234';
-  const [pick]=galleryFeatures([{id,name:'末班检票',coverUrl:'/api/public/works/'+id+'/cover',desc:'Test'}]);
+  const [pick]=galleryFeatures([{id,category:'game',name:'末班检票',coverUrl:'/api/public/works/'+id+'/cover',desc:'Test'}]);
   assert.equal(await reviewedText('name',pick.zh),pick.en);
 });
 

@@ -126,8 +126,10 @@ test('typing before capabilities return avoids the paid request, even if the cre
 
 test('the publish page asks for files, live links and the selected GitHub build',()=>{
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  assert.match(site,/await selectGameFile\(file\);suggestName\(nameFromFile\(file\.name\)\);suggestDesc\(file\);/);
-  assert.match(site,/suggestName\(nameFromFolder\(summary\?\.folder\)\);suggestDesc\(file\);\}/);
+  const local=site.slice(site.indexOf('const acceptLocalFile='),site.indexOf('const folder=mountFolderUpload'));
+  assert.match(local,/await selectGameFile\(file,pack\);[\s\S]*publishFile!==file[\s\S]*suggestDesc\(file\);/);
+  assert.match(site,/onPacked:acceptLocalFile/);
+  assert.match(site,/await acceptLocalFile\(file\);/);
   assert.match(site,/await fileStore\('put','game',publishFile\);suggestDesc\(publishFile\);\n    \}else\{\n      const \{build\}/,'Only the single-file GitHub import');
   assert.match(site,/\$\('#publish-url'\)\.addEventListener\('change',suggestDescFromLink\);/);
   assert.match(site,/suggestDescFromBuild\(build.id\)/);

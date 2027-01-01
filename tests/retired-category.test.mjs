@@ -6,41 +6,40 @@ import {WORK_CATEGORIES,PICKABLE_CATEGORIES,isPickableCategory,isWorkCategory,wo
 import {normalizePublishDraft,publishStepIssue} from '../public/publish-wizard.js';
 import {fixture} from './helpers/router-fixture.mjs';
 
-// PM 组会 2026-12-05: only websites and games are offered. 可交互趣味作品 (`other`) is retired, not removed.
-test('creators choose between websites and games; the retired category still names the works filed under it',()=>{
-  assert.deepEqual(PICKABLE_CATEGORIES.map(category=>category.id),['website','game']);
-  assert.equal(isPickableCategory('other'),false);assert.equal(isPickableCategory('game'),true);assert.equal(isPickableCategory(''),false);
-  assert.equal(isWorkCategory('other'),true,'Still a valid stored category');
-  assert.equal(workCategoryLabel('other'),'可交互趣味作品');
-  assert.deepEqual(WORK_CATEGORIES.map(category=>category.id),['website','game','other'],'Ids stay: they are in D1 and card snapshots');
+test('games are the only new choice, while both retired ids keep their labels',()=>{
+  assert.deepEqual(PICKABLE_CATEGORIES.map(category=>category.id),['game']);
+  assert.deepEqual(WORK_CATEGORIES.map(category=>category.id),['website','game','other']);
+  for(const category of ['website','other']){
+    assert(!isPickableCategory(category));assert(isWorkCategory(category));
+    assert(workCategoryLabel(category));assert.notEqual(workCategoryLabel(category),'游戏');
+    const legacy=categoryField({category},category);
+    assert(legacy.includes('value="'+category+'" selected'));
+    assert.match(legacy,/value="game"/);
+    assert.doesNotMatch(legacy,category==='other'?/value="website"/:/value="other"/);
+  }
+  assert.doesNotMatch(categoryField({category:'game'},'game'),/select|website|other/);
 });
 
-test('a saved draft with the retired category asks for a new choice, and step two will not pass with it',()=>{
-  assert.equal(normalizePublishDraft({source:'html',category:'other',name:'x'}).category,'');
-  assert.equal(normalizePublishDraft({source:'url',category:'game'}).category,'game');
-  assert.equal(normalizePublishDraft({source:'unknown',category:'other'}).category,'');
-  assert.equal(publishStepIssue(1,{name:'作品',desc:'介绍',category:'other'}).field,'publish-category');
-});
-
-test('the publish form and the edit page list only the two categories',()=>{
+test('saved retired drafts require explicit confirmation, including after restoring twice',()=>{
+  for(const category of ['website','other']){
+    const draft=normalizePublishDraft({source:'url',category,name:'x'});
+    assert.equal(draft.confirmGame,true);assert.equal(normalizePublishDraft(draft).confirmGame,true);
+    assert.equal(publishStepIssue(1,{name:'x',desc:'y',category}).field,'publish-category');
+  }
   const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  assert.match(site,/<select id="publish-category" name="category" required>.*\$\{PICKABLE_CATEGORIES\.map\(/);
-  const legacy=categoryField({category:'other'},'other');
-  assert.match(legacy,/<option value="" disabled selected>/);
-  assert.doesNotMatch(legacy,/value="other"/);
-  assert.match(categoryField({category:'game'},'website'),/<option value="website" selected>/);
-  assert.match(categoryField({category:'game'},'game'),/<option value="game" selected>/);
+  assert.match(site,/type="hidden" id="publish-category" name="category" value="game"/);
+  assert.match(site,/d\.confirmGame&&!\$\('#confirm-game',form\)\.checked/);
+  assert.doesNotMatch(site,/category-hint|mountCategoryHint|categoryKept|<select id="publish-category"/);
 });
 
-test('the server still accepts the retired category, so older works and clients keep working',async t=>{
+test('a missing category defaults to game, explicit stale requests fail, legacy owners may opt into game',async t=>{
   const f=fixture(t);
-  const legacy=await f.publish({category:'other'});assert.equal(legacy.status,201);assert.equal(legacy.work.category,'other');
-  const moved=await f.api('/api/works/'+legacy.work.id+'/discovery',{method:'PATCH',body:{action:'categorize',category:'game',expectedRevision:legacy.work.discovery.revision}});
-  assert.equal(moved.status,200);assert.equal(moved.work.category,'game');
-});
-
-test('the publish page no longer guesses the category from the file',()=>{
-  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
-  assert.doesNotMatch(site,/category-hint|mountCategoryHint|categoryKept/,'No hint under the category field, and nothing new kept with the draft');
-  assert.match(site,/<small>\$\{t\('按作品内容选择，与上传方式无关。之后可在“编辑作品信息”中修改。'\)\}<\/small><\/div>/,'The short guidance under the field stays');
+  assert.equal((await f.publish({category:null})).work.category,'game');
+  for(const category of ['website','other']){
+    assert.equal((await f.publish({category})).error.code,'GAME_ONLY');
+    const {id}=f.seed({category});
+    assert.equal((await f.get(id)).work.category,category);
+    assert.equal((await f.discovery(id,'categorize',{category})).work.category,category);
+    assert.equal((await f.discovery(id,'categorize',{category:'game'})).work.category,'game');
+  }
 });

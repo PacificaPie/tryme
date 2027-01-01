@@ -58,7 +58,7 @@ test('the frame toolbar shows the title only; a website has no exit control and 
 
 test('a website that arrives while another start is settling is opened afterwards, if its page is still showing',()=>{
   const start=site.slice(site.indexOf('async function startGame('),site.indexOf('function restoreGameCover('));
-  assert.match(start,/if\(startPending\)\{if\(auto\)queuedStart=\{work,route:routeNumber\};return;\}/,'A manual start is still simply ignored while one is pending');
-  assert.match(start,/finally\{startPending=false;const next=queuedStart;queuedStart=null;if\(next&&next\.route===routeNumber\)void startGame\(next\.work,\{auto:true\}\);\}/);
+  assert.match(start,/if\(startPending\)\{\s*if\(auto\|\|\(!phoneHeader\.matches&&startPending\.route!==routeNumber\)\)queuedStart=\{work,route:routeNumber,auto\};\s*return;\s*\}/,'Repeated clicks in the same game are ignored while another desktop visit can queue its own start');
+  assert.match(start,/finally\{startPending=false;const next=queuedStart;queuedStart=null;if\(next&&next\.route===routeNumber\)void startGame\(next\.work,\{auto:next\.auto\}\);\}/);
   assert.match(start,/queuedStart=null;const previousCover=/,'Starting anything clears an older queued start');
 });

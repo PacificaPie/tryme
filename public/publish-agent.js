@@ -33,6 +33,15 @@ registerMessages({
   '已发布过这个文件，无需再次确认。': 'This file has already been published. No further confirmation is needed.',
 });
 
+registerMessages({
+  '复制一次性提示词':'Copy the one-time prompt',
+  '含一次性上传码，{hours} 小时内有效。':'Includes a single-use upload code valid for {hours} hours.',
+  '发给项目里的 Agent':'Send it to your coding agent',
+  '在 Codex、Cursor 或 Claude Code 中打开游戏项目，粘贴提示词并发送。':'Open your game in Codex, Cursor or Claude Code. Paste the prompt and send it.',
+  '回来确认发布':'Review before publishing',
+  '上传完成后，这里会自动打开作品资料。只有你能确认发布。':'This page will open your game details after upload. Only you can publish.',
+});
+
 const VIA_KEY = 'tryme.publish.via', HANDOFF_KEY = 'tryme.agent.handoff:';
 const LIMIT = '今天生成的码太多了，明天再试，或者自己上传。';
 // What the panel says for each status that ends a code, and whether a new code can follow.
@@ -69,8 +78,12 @@ function timeLeft(expiresAt, at) {
 function panelMarkup() {
   return `<div class="publish-agent" data-agent-panel><p class="publish-agent-intro" data-agent-intro hidden>${t('把下面这段话复制给你电脑上的 Agent（Claude Code、Cursor、Codex 等）。它会把作品打包成一个网页文件，传到这里等你确认。')}</p>`
     + `<p class="publish-agent-intro" data-agent-elsewhere hidden>${t('已经有一个码在等 Agent 上传，是在之前打开的页面里生成的。Agent 传上来后，这里会自动载入。想重新复制提示词，就点「换一个码」，旧码会作废。')}</p>`
-    + `<div class="publish-agent-code" data-agent-code hidden><details class="publish-prompts-text"><summary>${t('查看提示词')}</summary><textarea data-agent-prompt readonly rows="12" spellcheck="false" aria-label="${t('给 AI 的提示词')}"></textarea></details>`
+    + `<div class="publish-agent-code" data-agent-code hidden>
+       <section class="pc-handoff pc-handoff-copy"><strong>${t('复制一次性提示词')}</strong><small>${t('含一次性上传码，{hours} 小时内有效。',{hours:AGENT_HANDOFF.codeHours})}</small></section>
+       <details class="publish-prompts-text"><summary>${t('查看提示词')}</summary><textarea data-agent-prompt readonly rows="12" spellcheck="false" aria-label="${t('给 AI 的提示词')}"></textarea></details>`
     + `<div class="publish-agent-actions"><button type="button" class="button small" data-agent-copy-prompt>${t('复制提示词')}</button></div>`
+    + `<section class="pc-handoff pc-handoff-send"><strong>${t('发给项目里的 Agent')}</strong><small>${t('在 Codex、Cursor 或 Claude Code 中打开游戏项目，粘贴提示词并发送。')}</small></section>
+       <section class="pc-handoff pc-handoff-review"><strong>${t('回来确认发布')}</strong><small>${t('上传完成后，这里会自动打开作品资料。只有你能确认发布。')}</small></section>`
     + `<p class="publish-agent-note">${t('这段话里的码 {hours} 小时内有效，只能用一次，只能把作品传到这里等你确认，不能直接发布。', { hours: AGENT_HANDOFF.codeHours })}</p>`
     + `<div class="publish-agent-renewal" data-agent-renewal hidden><textarea data-agent-renewal-text readonly rows="3" spellcheck="false" aria-label="${t('给 Agent 的新码')}"></textarea><button type="button" class="button small" data-agent-copy-renewal>${t('复制')}</button></div></div>`
     + `<p class="publish-prompts-status" data-agent-copy-status role="status" aria-live="polite"></p>`
@@ -152,7 +165,7 @@ export function mountAgentPanel(root, {
       // panel shows its prompt when it opens again instead of picking up a code the creator never saw.
       remember(made);
       if (mine !== epoch) return;
-      current = made; intro.hidden = false;
+      current = made; delete panel.dataset.copied; intro.hidden = false;
       // Whatever was copied before carried the old code.
       labels(); q('[data-agent-copy-status]').textContent = '';
       q('[data-agent-code]').hidden = false; copies.prompt.area.value = copies.prompt.text();
@@ -192,6 +205,7 @@ export function mountAgentPanel(root, {
       if (typeof board?.writeText !== 'function') throw new Error('Clipboard unavailable');
       await board.writeText(copy.area.value);
       labels(); status.textContent = ''; copy.button.textContent = t('已复制');
+      if(kind==='prompt')panel.dataset.copied='true';
       copyTimer = timers.setTimeout(labels, 2500);
     } catch {
       labels();
