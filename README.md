@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2027-01-01 | 游戏首发：游戏库、站内托管发布、可选主玩法和运营数据 | [#209](https://github.com/PacificaPie/tryme/pull/209) |
 | 2026-12-28 | Agent 上传保留游戏适配设备和双端封面，过滤已发布的重复提醒 | [#208](https://github.com/PacificaPie/tryme/pull/208) |
 | 2026-12-28 | 手机试玩菜单默认放到左上角，保留拖动和全屏 | [#207](https://github.com/PacificaPie/tryme/pull/207) |
 | 2026-12-28 | 限制编辑页封面缩略图尺寸，避免大图撑破布局 | [#206](https://github.com/PacificaPie/tryme/pull/206) |
 | 2026-12-28 | 游戏发布和编辑至少保留一种支持设备 | [#205](https://github.com/PacificaPie/tryme/pull/205) |
 | 2026-12-28 | 统一国内站和国际站外链试玩检测，修复《千面局》内嵌误拦截 | [#204](https://github.com/PacificaPie/tryme/pull/204) |
 | 2026-12-27 | 支持手机安装 TryMe 并修复短简介下个人主页布局收缩 | [#203](https://github.com/PacificaPie/tryme/pull/203) |
-| 2026-12-27 | 保持手机横屏推荐和详情布局，试玩改用可收起的悬浮菜单 | [#202](https://github.com/PacificaPie/tryme/pull/202) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0044_agent_game_covers.sql](drizzle/0044_agent_game_covers.sql) |
+| 最新 D1 迁移文件 | [0046_site_reach.sql](drizzle/0046_site_reach.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
