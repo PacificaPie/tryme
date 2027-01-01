@@ -1,5 +1,13 @@
 @import url('/opening/fonts/fonts.css');
 
+/* Guest home also carries the desktop Feed theme. Drop its gradient only
+   while the intro is mounted, including the space below the last section. */
+html:root.intro-route {
+  --bg:#121211;
+  --header-bg:var(--bg);
+}
+html:root.intro-route body{background:var(--bg)}
+
 .lp {
   --red:#e23a2e;
   --mono:'JetBrains Mono',ui-monospace,monospace;
@@ -44,7 +52,7 @@
 .lp-film svg{width:22px;height:22px;padding:4px;fill:currentColor;stroke:none;border-radius:50%;color:var(--text);background:#ffffff12;border:1px solid #ffffff2c}
 .lp-film:hover svg{background:var(--red)}
 .lp-copy h1{font-size:clamp(68px,6.7vw,111px);line-height:1.1;letter-spacing:-.035em;font-weight:700;animation-delay:.08s;margin:16px 0 26px}
-.lp[lang=en] h1{font-size:clamp(64px,6.55vw,108px);letter-spacing:-.065em;line-height:1.01}
+.lp[lang=en] h1{font-size:clamp(64px,6.55vw,96px);letter-spacing:-.065em;line-height:1.01}
 .lp h1 i{display:inline-block;width:.17em;height:.17em;background:var(--red);border-radius:50%;margin-left:.08em;vertical-align:baseline}
 .lp-copy p,.lp-chapter p{color:var(--text-secondary);font-size:clamp(15px,1.25vw,18px);line-height:1.75;animation-delay:.16s;letter-spacing:.012em}
 .lp-copy p{max-width:26em}
