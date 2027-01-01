@@ -66,7 +66,7 @@ export function mountLanding(root,{render,link,signedIn,search}){
       <div class="lp-width lp-layout">
         <div class="lp-copy">
           <a href="/publish-games" class="lp-film">${say('游戏发布指南','Publishing guide')}</a>
-          <h1>${say('发现游戏<br>即点即玩','Find a game.<br>Press play.')}<i></i></h1>
+          <h1>${say('进入我的<br>游戏世界','Enter my<br>game world')}<i></i></h1>
           <p>${say('挑一款直接开玩，也可以上传自己的游戏，邀请朋友来试。','Play in your browser or upload a game to share with friends.')}</p>
           ${calls}
         </div>
