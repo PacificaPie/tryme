@@ -101,6 +101,13 @@ try{
   assert.equal((await get('/api/works/'+id)).work.gameplay,undefined);
   console.log('mobile-width clear passed');
   await page.context().addCookies([{name:'workspace-account',value:'guest',url:origin}]);
+  for(const path of ['publish','studio/works']){
+    await page.goto(origin+'/site.html?guest=1#/'+path);
+    await el('.sign-in-state .sign-in-action a').waitFor();
+    assert.equal(await el('#sign-in-title').innerText(),'登录 TryMe');
+    assert(!await page.locator('.error-state').count());
+  }
+  console.log('signed-out publishing and studio routes show the login action');
   const oldReports=reports.length;
   await page.goto(origin+'/site.html?utm_source=xhs#/feed');
   const guestTile=el('[data-work-id] a[href*="/work/"]');

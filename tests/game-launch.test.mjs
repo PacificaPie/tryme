@@ -192,3 +192,16 @@ test('indexable guide is static and canonical, no user, draft, secret or game UR
   assert.deepEqual([...sitemap.matchAll(/<loc>([^<]*)/g)].map(m=>m[1]),[schema.url]);
   assert.match(readFileSync('public/robots.txt','utf8'),/Sitemap: https:\/\/trymecard.com\/sitemap.xml/);
 });
+
+test('anonymous sites and Clerk visitors can sign in even without a route, and a failed SDK keeps the publish link',()=>{
+  const site=readFileSync(new URL('../public/site.js',import.meta.url),'utf8');
+  const render=provider=>vm.runInNewContext(
+    site.slice(site.indexOf('function pageError('),site.indexOf('function head('))+';pageError',
+    {me:null,identity(){},getAuthConfig:()=>({provider}),signInState:action=>action,signinLink:label=>label,t:s=>s}
+  );
+  assert.equal(render('sites')({status:401}),'使用 ChatGPT 登录');
+  const clerk=render('clerk');
+  assert.equal(clerk({status:401}),'登录 / 注册');
+  assert.equal(clerk({status:401},{path:'/studio/works'}),'登录 / 注册');
+  assert.equal(clerk({status:503,code:'AUTH_LOAD_FAILED'},{path:'/publish'}),'登录 / 注册');
+});
