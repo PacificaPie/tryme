@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2027-01-01 | 修复未登录访客直达发布页和创作中心时的登录提示 | [#210](https://github.com/PacificaPie/tryme/pull/210) |
 | 2027-01-01 | 游戏首发：游戏库、站内托管发布、可选主玩法和运营数据 | [#209](https://github.com/PacificaPie/tryme/pull/209) |
 | 2026-12-28 | Agent 上传保留游戏适配设备和双端封面，过滤已发布的重复提醒 | [#208](https://github.com/PacificaPie/tryme/pull/208) |
 | 2026-12-28 | 手机试玩菜单默认放到左上角，保留拖动和全屏 | [#207](https://github.com/PacificaPie/tryme/pull/207) |
 | 2026-12-28 | 限制编辑页封面缩略图尺寸，避免大图撑破布局 | [#206](https://github.com/PacificaPie/tryme/pull/206) |
 | 2026-12-28 | 游戏发布和编辑至少保留一种支持设备 | [#205](https://github.com/PacificaPie/tryme/pull/205) |
 | 2026-12-28 | 统一国内站和国际站外链试玩检测，修复《千面局》内嵌误拦截 | [#204](https://github.com/PacificaPie/tryme/pull/204) |
-| 2026-12-27 | 支持手机安装 TryMe 并修复短简介下个人主页布局收缩 | [#203](https://github.com/PacificaPie/tryme/pull/203) |
 
 ## 仓库配置
 
