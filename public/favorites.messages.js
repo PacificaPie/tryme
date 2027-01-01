@@ -2,8 +2,9 @@ import {registerMessages} from './i18n.js';
 // Shared list wording (加载更多, 重试, {count} 件作品, 去发现作品…) stays owned by
 // discovery-messages.js and creator-social.messages.js; only new keys live here.
 registerMessages({
+  '已加入收藏':'Added to favorites','已取消收藏':'Removed from favorites','撤销':'Undo','已撤销':'Undone',
   '收藏':'Favorite','取消收藏':'Unfavorite','我的收藏':'My favorites',
-  '已收藏，可在头像菜单的“我的收藏”里找到。':'Saved. Find it under My favorites in the account menu.','已取消收藏。':'Removed from favorites.',
+  '已收藏，可在头像菜单的“我的收藏”里找到。':'Saved. Find it under My favorites in the account menu.','已取消收藏。':'Removed from favorites.','已收藏':'Saved',
   '暂时没能保存收藏，请重试。':'Couldn’t update your favorites. Please retry.','收藏太频繁，请稍后重试':'Too many new favorites. Try again shortly.',
   '登录已失效，请重新登录后再收藏。':'Your session has expired. Sign in again to favorite this work.',
   '登录账号已变化，请刷新页面后再收藏。':'Your account has changed. Reload the page before changing favorites.',

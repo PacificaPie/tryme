@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {pcSurface} from '../public/pc-gallery.js';
+import {creatorRoute} from '../public/pc-creator.js';
+import {workspaceSection} from '../public/creator-workspace.js';
 import {isIntroRoute} from '../public/landing/route.js';
 import {safeAuthReturnTo} from '../public/auth-client.js';
 import {createPublishedCardPrompt} from '../public/published-card-prompt.js';
@@ -34,9 +37,9 @@ function routeFixture(path,{authFailure=false,wasSignedIn=false}={}){
   const context=vm.createContext({
     me:null,authChecked:false,routeNumber:0,location:{hash:'#'+path,replace(){throw Error('Unexpected redirect');}},legacyPublicCardPath:()=>null,visitRecorded:false,
     route:()=>r,siteFrame:null,discussionPanel:null,publishUploadDraft:null,publishWizard:null,publishDesc:null,publishedExternalCover:null,publishedAutoCover:null,publishedAutoPreview:null,publishedVideos:null,publishAvailability:null,analyticsPanel:null,discoveryPanel:null,creatorPanel:null,templateExperiencePanel:null,
-    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,cardFacePreview:null,cardActionMenus:null,intro:null,isIntroRoute,document:{documentElement:{classList:{remove(){},add(){}}}},
-    publishedCardPrompt:createPublishedCardPrompt(),
-    currentRoute:'',currentGallery:null,scrolls:new Map(),finishRouteLoading:null,main:{},
+    notificationPage:null,notificationCenter:{onRoute(){}},onboardingPanel:null,onboardingState:null,cardStatsPanel:null,cardFaceStep:null,cardFacePreview:null,cardActionMenus:null,intro:null,isIntroRoute,document:{documentElement:{dataset:{},classList:{remove(){},add(){}}}},
+    desktopPage:null,disposeHall:null,pcSurface,creatorRoute,workspaceSection,syncHeaderFade(){},syncCreatorBack(){},publishedCardPrompt:createPublishedCardPrompt(),
+    currentRoute:'',currentGallery:null,activeVisit:null,visitScroll:new Map(),scrolls:new Map(),finishRouteLoading:null,main:{},
     stopBuildPolling(){},disposeVersioning(){},disposeWorkEdit(){},disposePublicationControls(){},endSession(){},$$:()=>[],syncNavigation(){},identity(){},
     beginRouteLoading:()=>()=>{},pageSkeleton:()=>'',t:x=>x,ApiError:class extends Error{constructor(message,status){super(message);this.status=status;}},
     loadMe:async()=>{if(authFailure)throw Object.assign(Error('Auth service unavailable'),{status:503});context.authChecked=true;},

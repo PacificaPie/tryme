@@ -106,6 +106,7 @@ export function mountCreatorHome(root, options) {
   const profileURL = options.profileURL || (origin ? origin + (publicPath || creatorProfilePath(creator.id)) : '');
   root.classList.add('creator-home-page');
   root.innerHTML = creatorHomeMarkup({ ...options, profileURL });
+  if(options.fullFace)root.querySelector('[data-card-face-preview]')?.setAttribute('data-full-face','');
   const facePreview = mountLiveCardFace(root, options.card, {
     read: async () => (await api('/api/cards/' + encodeURIComponent(options.card.id), { cache: 'no-store' })).card,
   });
@@ -123,7 +124,7 @@ export function mountCreatorHome(root, options) {
     button.innerHTML = (following ? check : plus) + '<span>' + t(pending ? following ? '正在取消…' : '正在关注…' : following ? '已关注' : '关注') + '</span>';
   }
   const click = async event => {
-    if (event.target.closest('[data-edit-profile]')) { onEditProfile?.(); return; }
+    if (event.target.closest('[data-edit-profile]')) { onEditProfile?.(!!event.target.closest('.creator-home-avatar-edit')); return; }
     if (!event.target.closest('[data-creator-follow]') || pending || !alive()) return;
     const desired = !following; pending = true; status.hidden = true; paint();
     let confirmed;

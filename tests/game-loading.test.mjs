@@ -17,7 +17,7 @@ class Element extends EventTarget {
 }
 function fixture(){
   let now=0,next=0;const timers=new Map(),events=[],actions=[],displays=[],page=new Element();
-  const scope={activeSession:null,retiringGames:new Set(),saveClosures:new Set(),sessionQueues:new Set(),t:value=>value,esc:value=>value,playWording,
+  const scope={phoneHeader:{matches:false},activeSession:null,retiringGames:new Set(),saveClosures:new Set(),sessionQueues:new Set(),t:value=>value,esc:value=>value,playWording,
     $:(selector,root)=>(root||page).querySelector(selector),
     setTimeout(callback,delay){const id=++next;timers.set(id,{callback,at:now+delay});return id;},
     clearTimeout:id=>timers.delete(id),

@@ -84,6 +84,7 @@ export function mountPublishDraft(root,{api,saved,onPersist,onChange,signinURL})
   const state=controller?.state||{status:'empty'};
   root.replaceChildren();
   const status=document.createElement('p');status.setAttribute('role','status');
+  if(state.status==='ready'&&!state.progress)status.className='upload-ready';
   status.textContent=t(state.progress||({ready:'作品已准备好。',empty:'请选择作品来源。',failed:'上传准备失败，请重试。',expired:'上传草稿已失效，请重试。'})[state.status]||'正在准备上传…');root.append(status);
   if(state.errorCode==='AUTH_REQUIRED'&&signinURL){const link=document.createElement('a');link.href=signinURL();link.target='_top';link.className='text-link';link.textContent=t('重新登录');root.append(link);}
   if(['failed','expired'].includes(state.status)){

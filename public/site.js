@@ -1,5 +1,14 @@
+import {glyph} from './pc-icons.js';
+import {mountQuickSearch} from './pc-search.js';
+import {mountHall,pcSurface,galleryUI,library,mountGalleryImages,recordPlay,recordLike} from './pc-gallery.js';
+import {browseMode,mountBrowse,savedTools} from './pc-browse.js';
+import {profileHeader,profileImages,accountCover} from './pc-profile.js';
+import {mountDetail,playTools,restorePoster,linkGameTools,gameDiscussion} from './pc-detail.js';
+import {enhancePcAccount,pcNavigation,pcPublish} from './pc-header.js';
+import {workPublicationDate,mountPublicationDates,mountPublishChoice,needsUploadChoice,syncPublishProgress,canSkipSourceReview,mountCreatorBack,mountHeaderFade,creatorRoute,gameEntry,mountHtmlDrop} from './pc-creator.js';
 import {cropImage} from './cover-crop-dialog.js';
 import {mountTargets} from './cover-targets.js';
+import {phoneViewport} from './phone-viewport.js';
 import {mountPhone} from './phone-ui.js';
 import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
@@ -48,7 +57,7 @@ import { cardShareText, openShareDialog } from './sharing.js';
 import { confirmCardDeletion, hasPendingCardDeletion } from './card-actions.js';
 import { avatarMarkup } from './avatars.js';
 import { openProfileEditor } from './profile-editor.js';
-import { mountCreatorHome } from './creator-home.js';
+import { mountCreatorHome, updateCreatorFollow } from './creator-home.js';
 import { mountCreatorDirectory } from './creator-directory.js';
 import { mountLiveCardFace } from './card-face-preview.js';
 import {readHistory,mountHistory} from './card-history.js';
@@ -101,6 +110,8 @@ const main = $('#main');
 const workspaceNavigation = createWorkspaceNavigation();
 const returns = createReturnNavigation();
 const updateStudioSearch = mountStudioSearch($('.site-header'));
+const syncHeaderFade = mountHeaderFade($('.site-header'));
+const syncCreatorBack = mountCreatorBack($('.site-header'),main);
 let intro = null;
 let onboardingState=null, onboardingPanel=null;
 const onboardingInvitation=createOnboardingInvitation();
@@ -120,6 +131,20 @@ let startPending=false, queuedStart=null, analyticsPanel=null, discoveryPanel=nu
 let publishFailure=null,publishRelatedWorks=[];
 let me=null, authChecked=false, routeNumber=0, currentRoute='', noticeTimer, currentGallery=null, activeSession=null, siteFrame=null;
 const scrolls=new Map();
+// Two visits to the same route can have different filters and scroll positions.
+// Capture before disposing the grid. A scroll listener can see the next entry
+// while the outgoing page is collapsing and overwrite its saved position.
+const visitScroll=new Map();
+let activeVisit,historyTraversal=false;
+// Reopening the identical hash creates a new entry without a hashchange.
+// Keep the visible page associated with that entry until it is disposed.
+globalThis.navigation?.addEventListener?.('currententrychange',({from,navigationType})=>{
+  if(navigationType&&navigationType!=='replace')historyTraversal=navigationType==='traverse';
+  if(from?.key===activeVisit&&from?.url===location.href)activeVisit=navigation.currentEntry.key;
+});
+function desktopScroll(raw){
+  return activeVisit ? visitScroll.get(activeVisit)??0 : scrolls.get(raw)||0;
+}
 const galleryViews=new Map(Object.entries(read(storage.views,{})));
 const feedbackDrafts=read(storage.feedback,{});
 let publishDraft=normalizePublishDraft({name:'',desc:'',source:'html',url:'',key:uid(),...read(storage.publish,{})}),publishFile=null,coverFile=null,phoneFile=null,phonePreview='',coverPreview='',publishPending=false,publishError='',githubPending=false,githubJob=0,buildPollTimer,buildPollRevision=0,buildCancelPending=false,buildPollError='',publishDesc=null;
@@ -193,9 +218,28 @@ function signinURL(){return authURL('sign-in','/site.html'+(location.hash||'#/')
 // Where a visitor goes to sign in so that they come back to `path`. It works before, and without, the sign-in service's settings.
 function signInTo(path){const back='/site.html#'+path;return getAuthConfig().provider==='unknown'?'/auth/sign-in.html?return_to='+encodeURIComponent(back):authURL('sign-in',back);}
 function signinLink(label=t("登录")){return `<a class="button primary" href="${esc(signinURL())}" target="_top">${esc(label)}</a>`;}
+const phoneHeader=phoneViewport();
+let detachAccount;
+function syncDesktopAccount(previousTrigger){
+  const root=$('#identity');
+  detachAccount?.();
+  detachAccount=null;
+  if(me&&!phoneHeader.matches){
+    const owner=me.id;
+    detachAccount=enhancePcAccount(root,me.name,previousTrigger,(art,signal)=>accountCover(art,owner,api,signal));
+  }
+}
+phoneHeader.addEventListener('change',()=>{
+  identity();
+  if(pcSurface(route().path)&&!activeSession&&!siteFrame&&!startPending){
+    void renderRoute({localeOnly:true});return;
+  }
+  if(!document.documentElement.dataset.creatorRoute)return;
+  updateStudioSearch(Boolean(me?.id&&workspaceSection(route()))||!phoneHeader.matches);
+});
 function identity(){
   notificationCenter.setUser(me);
-  const previousTrigger=$('.account-trigger');
+  const previousTrigger=$('#identity .avatar, .account-trigger');
   const hadFocus=previousTrigger&&previousTrigger===document.activeElement;
   $('#identity').innerHTML=me?`<details class="account-menu">
     <summary class="account-trigger" data-account-id="${esc(me.id)}" aria-label="${esc(t('账号菜单：{name}',{name:me.name}))}">
@@ -222,24 +266,48 @@ function identity(){
   </details>`:getAuthConfig().provider==='unknown'?'':`<a class="button quiet" href="${esc(signinURL())}" target="_top">${t('登录')}</a>`;
   // The profile dialog keeps this node as its return-focus target. Keep it
   // connected through same-account profile/locale refreshes, with fresh content.
-  if(me&&previousTrigger?.dataset.accountId===me.id){
+  if(me&&previousTrigger?.tagName==='SUMMARY'&&previousTrigger.dataset.accountId===me.id){
     const nextTrigger=$('.account-trigger');
     previousTrigger.innerHTML=nextTrigger.innerHTML;
     previousTrigger.setAttribute('aria-label',nextTrigger.getAttribute('aria-label'));
     nextTrigger.replaceWith(previousTrigger);
-    if(hadFocus)previousTrigger.focus({preventScroll:true});
+  }
+  if($('#identity')?.querySelector){
+    syncDesktopAccount(previousTrigger);
+    if(hadFocus)$('#identity .avatar, .account-trigger')?.focus({preventScroll:true});
   }
 }
-function editProfile(){
+function editProfile(avatarFirst=false){
   if(!me)return;const owner=me.id;
   const profileAPI=(path,options)=>{if(me?.id!==owner||draftOwner!==owner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');return api(path,options);};
-  openProfileEditor({user:me,api:profileAPI,notify,onSaved:user=>{
+  let background;
+  const avatarEditor=phoneHeader.matches?null:{};
+  const editor=openProfileEditor({user:me,api:profileAPI,notify,avatarEditor,onSaved:user=>{
     if(me?.id!==owner||user?.id!==owner)return;
-    me={...me,...user};identity();clearDiscovery();syncCardPreview(me);
+    background?.save();me={...me,...user};identity();clearDiscovery();syncCardPreview(me);
     const r=route();if(r.path==='/feed'||r.path==='/cards'||r.path==='/following'||r.path.startsWith('/card/')||r.path.startsWith('/cards/')||r.path==='/author/'+encodeURIComponent(me.id)||r.path==='/author/'+me.id)renderRoute();
   }});
+  if(editor&&!phoneHeader.matches)background=profileImages(editor,owner,desktopPage?.works||[],notify,avatarFirst===true,avatarEditor);
 }
-function notify(message){message=t(message);clearTimeout(noticeTimer);$('#notice').textContent=message;$('#notice').hidden=false;noticeTimer=setTimeout(()=>$('#notice').hidden=true,3500);}
+function notify(message,undo){
+  const notice=$('#notice'),desktop=notice.closest('.hall');
+  const pause=()=>clearTimeout(noticeTimer);
+  const hide=()=>{pause();notice.hidden=true;notice.replaceChildren();};
+  const resume=()=>{pause();noticeTimer=setTimeout(hide,2300);};
+  pause();
+  notice.textContent=t(message);
+  notice.onfocusin=notice.onmouseenter=desktop?pause:null;
+  notice.onfocusout=notice.onmouseleave=desktop?resume:null;
+  if(desktop&&typeof undo==='function'){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=t('撤销');
+    button.onclick=()=>{hide();undo();};
+    notice.insertAdjacentHTML('afterbegin',message==='已加入收藏'?glyph.BookmarkSimpleFill:glyph.BookmarkSimple);
+    notice.append(button);
+  }
+  notice.hidden=false;
+  noticeTimer=setTimeout(hide,desktop?(undo?4400:2100):3500);
+}
 function urlFor(path){return '#'+path;}
 function go(path){if(location.hash==='#'+path)renderRoute();else location.hash=path;}
 function canonicalPath(path){if(path==='/'||path==='/discover')return '/feed';if(path==='/creators')return '/cards';if(path==='/studio/review')return '/studio/works';if(path==='/studio/card/templates'||path==='/cards/me/templates')return '/cards/me/template';if(path==='/studio/card'||path.startsWith('/studio/card/'))return '/cards/me'+path.slice('/studio/card'.length);return path;}
@@ -251,6 +319,27 @@ function n(value){return typeof value==='number'&&Number.isFinite(value)?value.t
 function backLabel(from){const [path,search='']=from.split('?');if(path!=='/feed'&&path!=='/')return t('← 返回');const category=new URLSearchParams(search).get('category'),found=WORK_CATEGORIES.find(item=>item.id===category);return found?t('← 返回{category}',{category:t(found.short)}):t('← 返回发现');}
 function cover(work, href, label=true){const src=safeCover(work.coverUrl);return `<a class="cover${src?'':' empty-cover'}" href="${esc(href)}" aria-label="${t("查看")} ${esc(work.name)}">${src?`<img src="${esc(src)}" alt="${esc(work.name)}" loading="lazy">`:`<span aria-hidden="true">${esc(work.name)}</span>`}${label?`<span class="tag">${t(workCategoryLabel(work.category))}</span>`:''}</a>`;}
 const {workTile,workHero,workHref}=createWorkTiles({route,socialControls});
+const gallery=galleryUI({route,likesOf:w=>socialState.get(w.id)?.likesCount??w.likesCount??0,favorite:work=>favorites.button(work),socialControls,workHref,esc});
+const restoreSearch=mountQuickSearch($('.site-header'),{api,ui:gallery,currentUser:()=>me?.id,isPhone:()=>phoneHeader.matches,route});
+let desktopPage,disposeHall;
+function pcGrid(grid){
+  grid.classList.add('pc-grid');
+  return {refresh(){},dispose(){}};
+}
+function browseOptions(r){
+  return {r,user:me?.id,api,syncSocial,ui:gallery,
+    replaceRoute(current){
+      current.raw=current.path+(current.params.size?'?'+current.params:'');
+      currentRoute=current.raw;
+      history.replaceState(history.state,'','#'+currentRoute);
+    },
+    liked:w=>socialState.get(w.id)?.liked??w.likedByMe,
+    restore:()=>{
+      const top=activeVisit?visitScroll.get(activeVisit):scrolls.get(r.raw);
+      if(top==null)return;
+      requestAnimationFrame(()=>{if(route().raw===r.raw)window.scrollTo({top,behavior:'instant'});});
+    }};
+}
 function workImage(work,className=''){const src=safeCover(work.coverUrl);return src?`<img class="${className}" src="${esc(src)}" alt="${esc(work.name)}">`:`<div class="image-placeholder ${className}">${esc(work.name)}</div>`;}
 function commentIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H4l1.7-4.1A8 8 0 1 1 20 11.5Z"/></svg>';}
 
@@ -297,8 +386,14 @@ function watchUpload(d,form,owner){
   let last=snapshot();
   const changed=()=>snapshot().some((v,i)=>v!==last[i]);
   const note=document.createElement('small');
-  note.className='tiny muted';note.setAttribute('role','status');
-  form.querySelector('[data-save-upload]').parentElement.before(note);
+  note.className='tiny muted draft-note';note.setAttribute('role','status');
+  const save=form.querySelector('[data-save-upload]');
+  if(phoneHeader.matches)save.parentElement.before(note);
+  else save.before(note);
+  function report(state,text){
+    note.dataset.state=state;
+    note.textContent=t(text);
+  }
   async function flush(){
     clearTimeout(timer);
     if(running)return running;
@@ -307,15 +402,15 @@ function watchUpload(d,form,owner){
     if(!hasUpload(d,source.file)&&!coverFile&&!phoneFile)return;
     dirty=false;
     const captured=snapshot(),saving=generation;
-    note.textContent=t('正在保存草稿…');
+    report('saving','正在保存草稿…');
     running=saveWithPictures(d,source.file,coverFile,phoneFile).then(saved=>{
       if(!current()||saving!==generation)return;
       d.inbox={id:saved.id,revision:saved.revision};
       write(storage.publish,d);last=captured;
-      note.textContent=t('草稿已保存');
+      report('saved','草稿已保存');
       if(closed&&route().path==='/studio/works'&&route().params.get('inbox')==='1')renderRoute();
     }).catch(()=>{if(current()&&saving===generation){
-      note.textContent=t('草稿未同步，请手动保存');
+      report('failed','草稿未同步，请手动保存');
       if(closed)notify(note.textContent);
     }}).finally(()=>{running=null;if(dirty)void flush();});
     return running;
@@ -434,12 +529,16 @@ function applyHTML(html,number){
   if(number!==routeNumber)return false;
   finishRouteLoading?.();finishRouteLoading=null;
   const current=route(),inside=Boolean(me?.id && workspaceSection(current));
-  updateStudioSearch(inside);
+  updateStudioSearch(inside||Boolean(document.documentElement.dataset.creatorRoute&&!phoneHeader.matches));
   const origin=inside ? workspaceNavigation.origin(me.id,history) : undefined;
   main.innerHTML=creatorWorkspace(html,{route:current,user:me,origin});
+  if(!inside&&['discover','favorites','profile','detail'].includes(document.documentElement.dataset.creatorRoute)&&!phoneHeader.matches)
+    window.scrollTo({top:desktopScroll(current.raw),behavior:'instant'});
   returns.decorate(main,current,me);
   syncNavigation();
-  requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(current.raw)||0);});
+  // Let the route initialize its search field before restoring a returned visit.
+  if(history.state?.pcFinder)queueMicrotask(()=>{if(number===routeNumber)restoreSearch();});
+  requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,main.closest?.('.hall')?desktopScroll(current.raw):scrolls.get(current.raw)||0);});
   return true;
 }
 // Publication starts a temporary editor. The previous tab draft stays intact
@@ -548,15 +647,56 @@ async function renderRoute(options={}){
   cardFacePreview?.dispose();cardFacePreview=null;
   cardActionMenus?.abort();cardActionMenus=null;
   const previousRoute=currentRoute;
+  if(activeVisit){
+    visitScroll.set(activeVisit,window.scrollY);
+    if(visitScroll.size>100)visitScroll.delete(visitScroll.keys().next().value);
+  }
+  activeVisit=globalThis.navigation?.currentEntry?.key;
   const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;
   if(me?.id)workspaceNavigation.beforeRoute(currentRoute,r,me.id,main);
   discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
+  desktopPage?.dispose();desktopPage=null;
+  const hall=main.closest?.('#site-shell.hall');
+  if(hall){
+    const has=name=>hall.classList.contains(name);
+    const title=document.title.replace(/ · TryMe$/,'');
+    hall.dataset.previousTitle=hall.dataset.viaSearch||has('results')?t('搜索结果'):
+      has('home')?t('发现'):has('games')?t('游戏库'):has('recent')?t('最近玩过'):has('saved')?t('收藏'):
+      has('me')?t('我的主页'):has('artist')?t('{name} 的主页',{name:title}):title;
+    delete hall.dataset.viaSearch;
+  }
+  const fromHall=hall&&!historyTraversal?(hall.classList.contains('home')?'home':hall.classList.contains('games')?'games':''):'';
+  const surface=creatorRoute(r.path,workspaceSection(r))||pcSurface(r.path);
+  finishRouteLoading?.();
+  const leave=disposeHall;
+  disposeHall=null;
+  const galleryRoute=['discover','favorites','profile','detail'].includes(surface);
+  const hold=leave&&galleryRoute&&!phoneHeader.matches;
+  let release;
+  // Remove the outgoing page's theme only when its markup is replaced.
+  function enter(){
+    release=undefined;
+    leave?.();
+    if(surface){document.documentElement.dataset.creatorRoute=surface;syncHeaderFade();syncCreatorBack(surface);}
+    else delete document.documentElement.dataset.creatorRoute;
+  }
+  if(!hold)enter();
   publishedCardPrompt.onRoute(r.path);
   if(currentRoute&&currentRoute!==r.raw)scrolls.set(currentRoute,window.scrollY);
   endSession('exit');currentGallery?.dispose?.();currentGallery=null;currentRoute=r.raw;
   const activeNav=r.path.startsWith('/cards')||r.path.startsWith('/card/')?'cards':r.path.startsWith('/studio')||r.path==='/publish'?'studio':r.path.startsWith('/author/')||r.path==='/following'?null:'feed';
   $$('.site-header nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===activeNav));
-  syncNavigation();finishRouteLoading?.();finishRouteLoading=beginRouteLoading(main,{html:pageSkeleton(t("正在加载…"),r.path),slowText:t('还在加载，请稍候或重试。'),retryText:t('重试')});
+  const tab=r.path==='/favorites'?3:r.path!=='/feed'?-1:r.params.get('view')==='recent'?2:r.params.get('category')==='game'?1:0;
+  $$('.pc-nav a').forEach((a,i)=>a.classList.toggle('active',i===tab));
+  syncNavigation();
+  const initial=galleryRoute&&main.querySelector?.(':scope > .loading .hall-boot')&&!phoneHeader.matches;
+  const delay=hold||initial?1200:160;
+  if(hold)release=setTimeout(enter,delay);
+  const finish=beginRouteLoading(main,{delay,html:pageSkeleton(t("正在加载…"),r.path),slowText:t('还在加载，请稍候或重试。'),retryText:t('重试')});
+  finishRouteLoading=()=>{
+    if(release!==undefined){clearTimeout(release);enter();}
+    finish();
+  };
   try{
     // The Feed and the intro only read, so they survive the sign-in service being unreachable for anyone. A work's
     // page does too, for a browser that was not last seen signed in: an account must not be played as a visitor.
@@ -603,7 +743,7 @@ async function renderRoute(options={}){
     await loadRouteTools(r.path);
     if(number!==routeNumber)return;
     if(r.path==='/welcome')onboardingPanel=mountOnboarding(main,{route:r,user:me,state:onboardingState,api,render:html=>applyHTML(html,number),esc,current:()=>number===routeNumber&&me?.id===draftOwner,onSaved:result=>{me=result.user;onboardingState=result.onboarding;identity();syncCardPreview(me);},onBrowse:()=>onboardingInvitation.dismiss(me),go});
-    else if(r.path==='/feed')await renderDiscover(r,number);
+    else if(r.path==='/feed')await renderDiscover(r,number,fromHall);
     else if(r.path.startsWith('/author/'))await renderCreator(r,number);
     else if(r.path==='/cards'&&r.params.get('following')==='1')location.replace('#/following');
     else if(r.path==='/following'||r.path==='/favorites'){
@@ -652,7 +792,7 @@ async function renderRoute(options={}){
     else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
   }catch(error){if(number===routeNumber){document.documentElement.classList.remove('home-pending','intro-route');applyHTML(pageError(error,r),number);}}
 }
-async function renderDiscover(r,number){
+async function renderDiscover(r,number,fromHall){
   const authorId='',authorCard=null;
   const owner=me?.id,showInvitation=onboardingInvitation.visible(me,onboardingState);
   if(!applyHTML(`<div class="page discovery-page">${showInvitation?onboardingInvitationMarkup():''}<div class="discovery-content"></div></div>`,number))return;
@@ -662,13 +802,41 @@ async function renderDiscover(r,number){
     $('.onboarding-invitation')?.remove();
     $('#work-search')?.focus();
   });
-  const panel=await mountDiscovery($('.discovery-content'),{api,esc,workTile,workHero,syncSocial,mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view'),page:r.params.get('page')},onQuery:query=>{
+  const mode=!phoneHeader.matches&&browseMode(r.params);
+  if(mode){
+    const root=$('.discovery-content');
+    root.parentElement.classList.add('pc-page');
+    if(mode==='home'){
+      root.parentElement.classList.add('pc-home');
+      const invite=$('.onboarding-invitation');if(invite)root.after(invite);
+    }
+    $('#work-search').value='';
+    disposeHall=mountHall(mode,fromHall);
+    discoveryPanel=mountBrowse(root,{...browseOptions(r),mode});
+    return;
+  }
+  const content=$('.discovery-content'),pc=!phoneHeader.matches;
+  if(pc)disposeHall=mountHall('results');
+  if(pc){
+    content.parentElement.classList.add('pc-search-page','pc-page');
+    desktopPage={dispose:mountGalleryImages(content)};
+  }
+  const panel=await mountDiscovery(content,{api,esc,workTile:pc?gallery.tile:workTile,workHero,syncSocial,
+    ...(pc?{layout:pcGrid,dots:()=>()=>{}}:{}),mixed:!authorId,userId:me?.id||null,authorId,authorCard,onSignIn:()=>go('/following'),search:authorId?null:$('#work-search'),shelves:!authorId,initial:{type:r.params.get('type'),q:r.params.get('q'),category:r.params.get('category'),sort:r.params.get('sort'),following:r.params.get('following'),view:r.params.get('view'),page:r.params.get('page')},onQuery:query=>{
     if(number!==routeNumber)return;
     const params=new URLSearchParams();if(FEED_CARDS_ENABLED&&query.type==='cards')params.set('type','cards');if(query.q)params.set('q',query.q);if(query.category!=='all')params.set('category',query.category);if(query.sort!==(authorId?'newest':'recommended'))params.set('sort',query.sort);if(query.following==='1')params.set('following','1');if(query.view==='all'&&!query.q){params.set('view','all');if(query.page)params.set('page',query.page);}
-    const next=r.path+(params.size?'?'+params:'');history.replaceState(null,'','#'+next);currentRoute=next;identity();
+    const next=r.path+(params.size?'?'+params:'');
+    if(pc&&browseMode(params)&&next!==route().raw){go(next);return;}
+    history.replaceState(null,'','#'+next);currentRoute=next;identity();
   },restoreScroll:()=>window.scrollTo(0,scrolls.get(route().raw)||0)});
   if(number!==routeNumber){panel?.dispose();return;}
   discoveryPanel=panel;
+  if(pc){
+    const back=content.querySelector('[data-feed-home]');
+    if(back){
+      const a=document.createElement('a');a.href='#/feed';a.className='back';a.textContent=t('返回');back.replaceWith(a);
+    }
+  }
   returns.decorate(main,r,me);
   requestAnimationFrame(()=>{
     if(number===routeNumber)workspaceNavigation.restoreShelves(main,r.raw,me?.id);
@@ -780,19 +948,38 @@ function renderTemplateExperience(r,number){
 
 async function renderFollowing(r,number){
   if(!applyHTML('<div class="page creator-directory-page"></div>',number))return;
-  creatorPanel=mountCreatorDirectory($('.creator-directory-page'),{api,esc,me});
+  creatorPanel=mountCreatorDirectory($('.creator-directory-page'),{api,esc,me,
+    changeFollow:async(id,following)=>{
+      const result=await updateCreatorFollow(api,id,following);
+      clearDiscovery();
+      return result;
+    },
+  });
 }
 function renderFavorites(number){
   if(!applyHTML('<div class="page favorites-page"></div>',number))return;
+  if(!phoneHeader.matches){
+    const root=$('.favorites-page');root.classList.add('pc-saved');
+    disposeHall=mountHall('saved');
+    desktopPage=savedTools(root,gallery,me.id);
+    discoveryPanel=mountFavorites(root,{api,workTile:gallery.tile,syncSocial,userId:me.id,layout:pcGrid,onList:desktopPage.update});
+    return;
+  }
   discoveryPanel=mountFavorites($('.favorites-page'),{api,workTile,syncSocial,userId:me.id});
 }
 async function renderCreator(r,number){
   const id=decodeURIComponent(r.path.split('/')[2]);
   const {creator,card}=await api('/api/creators/'+encodeURIComponent(id));
   if(!applyHTML('<div class="page creator-home-page"></div>',number))return;
-  const home=mountCreatorHome($('.creator-home-page'),{creator,card,me,api,esc,notify,backHref:r.params.get('from')==='/following'?'#/following':'#/feed',onEditProfile:editProfile,onFollowChange:()=>clearDiscovery()});
+  const home=mountCreatorHome($('.creator-home-page'),{creator,card,me,fullFace:!phoneHeader.matches,api,esc,notify,backHref:r.params.get('from')==='/following'?'#/following':'#/feed',onEditProfile:editProfile,onFollowChange:()=>clearDiscovery()});
   creatorPanel=home;
   returns.decorate(main,r,me);
+  if(!phoneHeader.matches){
+    disposeHall=mountHall(creator.id===me?.id?'me':'artist');
+    desktopPage=profileHeader($('.creator-home-page'),{creator,me,card,api,likesOf:gallery.likesOf});
+    discoveryPanel=mountBrowse(home.worksRoot,{...browseOptions(r),mode:'profile',creator,onWorks:desktopPage.setWorks});
+    return;
+  }
   const panel=await mountDiscovery(home.worksRoot,{api,esc,workTile:(work,options)=>workTile(work,{...options,creator:false,from:r.raw}),syncSocial,userId:me.id,authorId:id,authorCard:card,worksOnly:true,initial:{sort:'newest'},onQuery(){},restoreScroll:()=>window.scrollTo(0,scrolls.get(r.raw)||0)});
   if(number===routeNumber)discoveryPanel=panel;else {panel.dispose();home.dispose();}
 }
@@ -845,29 +1032,34 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   // The fifth work a visitor opens suggests signing in once more (guest-visits.js). Whatever opens by itself waits for their answer.
   const suggestion=!me&&countView&&guestVisits.opened()?openGuestPrompt('fifth',{signInHref:signInTo(r.raw)}):null;
   $$('[data-action="start-game"]').forEach(b=>b.addEventListener('click',()=>startGame(work,{auto:inline})));
-  $('[data-action="discussion"]').addEventListener('click',()=>{$('#discussion').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#comment-input')?.focus({preventScroll:true});});
+  $('[data-action="discussion"]').addEventListener('click',()=>{if(!$('.pc-detail'))$('#discussion').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#comment-input')?.focus({preventScroll:true});});
   // Reading and joining the discussion, and the author's other works, belong to an account.
   if(!me)$('#discussion').innerHTML=guestDiscussionMarkup({count:work.commentsCount,signInHref:signInTo(withParam(r.raw,'discussion','1')),esc,n});
   else{const discussionOwner=me.id;
-  discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});}
+  discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,compact:!phoneHeader.matches&&work.category==='game'?gameDiscussion:null,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});}
   if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
+  if(!phoneHeader.matches)disposeHall=mountHall(work.category==='game'?'player':'website');
+  if(!phoneHeader.matches)desktopPage=mountDetail($('.work-page'),{...browseOptions(r),work,inline});
   const open=()=>{if(number!==routeNumber)return;
   if(inline)startGame(work,{auto:true});
   else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);};
   if(suggestion)suggestion.then(open);else open();
-  // Desktop checks on entry; phones check on tap. Neither frames a link
+  // Desktop games start from the poster, websites on entry. Neither frames a link
   // without the same address policy and an explicit approval from the server.
   if(work.source==='url'){
     const outside=frameableAddress(href,location.origin);
     const owner=me?.id,phone=globalThis.document?.documentElement?.hasAttribute?.('data-phone');
     const launch=$('.work-launch .play-launch');
+    const gamePoster=!phone&&work.category==='game'&&launch?.closest?.('.console');
+    const poster=gamePoster?[...gamePoster.childNodes]:null;
+    let outbound=false;
     let busy=false;
     const check=async()=>{
       if(busy)return;
       busy=true;
       const retry=$('.embed-retry');
       if(retry)retry.disabled=true;
-      if(phone)launch.setAttribute('aria-busy','true');
+      if(phone||gamePoster)launch.setAttribute('aria-busy','true');
       let embed;
       try{
         embed=outside
@@ -877,13 +1069,18 @@ async function renderWork(r,number,countView=true,autoPlay=true){
       finally{
         busy=false;
         if(retry)retry.disabled=false;
-        if(phone)launch.removeAttribute('aria-busy');
+        if(phone||gamePoster)launch.removeAttribute('aria-busy');
       }
       const area=$('#play-area');
       if(number!==routeNumber||me?.id!==owner||!area)return;
       const status=$('.embed-feedback');
       if(!embed?.allowed){
         const feedback=embedFeedback(embed?.reason);
+        if(gamePoster){
+          outbound=true;
+          launch.dataset.outbound=id;
+          launch.textContent=t("打开作品 ↗");
+        }
         if(phone)notify(feedback.message);
         else if(status){
           $('.embed-message').textContent=feedback.message;
@@ -893,9 +1090,23 @@ async function renderWork(r,number,countView=true,autoPlay=true){
         return;
       }
       if(status)status.hidden=true;
-      siteFrame?.dispose();
-      siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(phone?work.category:'website').loading),
-        labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:!!phone});
+      const showSite=()=>{
+        siteFrame?.dispose();
+        siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(phone?work.category:'website').loading),
+          labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:!!phone});
+        if(gamePoster)linkGameTools(area,poster,()=>{siteFrame?.dispose();siteFrame=null;},showSite);
+      };
+      if(gamePoster){
+        outbound=false;
+        launch.removeAttribute('data-outbound');
+        if(r.params.has('play')){
+          r.params.delete('play');
+          currentRoute=r.path+(r.params.size?'?'+r.params:'');
+          history.replaceState(history.state,'','#'+currentRoute);
+        }
+      }
+      showSite();
+      if(!phone&&work.category==='game')recordPlay(owner||'guest',work);
       $$('.work-launch').forEach(node=>{node.hidden=true;});
       if(phone){
         if(work.category==='game')$('.work-page').scrollIntoView({block:'start'});
@@ -913,6 +1124,20 @@ async function renderWork(r,number,countView=true,autoPlay=true){
       return;
     }
     $('.embed-retry')?.addEventListener('click',check);
+    if(gamePoster){
+      launch.removeAttribute('data-outbound');
+      launch.addEventListener('click',event=>{
+        if(outbound){recordPlay(owner||'guest',work);return;}
+        event.preventDefault();
+        void check();
+      });
+      if(autoPlay&&r.params.get('play')==='1'){
+        if(suggestion)suggestion.then(()=>{if(number===routeNumber)void check();});
+        else void check();
+      }
+      return;
+    }
+    if(work.category==='game')launch?.addEventListener('click',()=>recordPlay(owner||'guest',work));
     void check();
   }
   if(r.params.get('discussion')==='1')requestAnimationFrame(()=>{if(number===routeNumber)$('#discussion')?.scrollIntoView({block:'start'});});
@@ -964,16 +1189,29 @@ async function renderMyWorks(r,number){
       </a>
     </div>
   </div>`;
+  function publicationTime(value){
+    const stamp=workPublicationDate(value);
+    if(!stamp)return '';
+    return `<span class="pc-work-date">
+      <button type="button" aria-label="${esc(stamp.label)}" aria-expanded="false">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <time datetime="${stamp.iso}">${esc(stamp.short)}</time>
+      </button>
+      <span class="pc-date-detail" hidden>${esc(stamp.label)}</span>
+    </span>`;
+  }
   const renderRow=w=>{
     const d=discoveryState(w),id=encodeURIComponent(w.id),archivedWork=isArchived(w);
+    const shortcuts=archivedWork?'':`<div class="pc-work-shortcuts"><a href="#/studio/works/${id}/edit">${t('编辑信息')}</a><a href="#/studio/data?work=${id}&amp;via=works">${t('数据')}</a></div>`;
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
       : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("上传新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
-    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span><span class="discovery-status work-discovery-status">${esc(t(d.label))}</span></div><div class="row-actions">${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel">${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
+    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(d.label))}</span></div><div class="row-actions">${shortcuts}${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   };
   const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
   if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
+  if(works.length)mountPublicationDates($('.studio-main'));
   const list=$('.works-list');
   if(list)mountWorkList(list,{
     owner:me.id,works,focusId:r.params.get('work'),renderRow,
@@ -1084,11 +1322,14 @@ async function cancelGithubBuild(){
 }
 function renderPublish(number,r){
   const d=publishDraft;
+  const fresh=needsUploadChoice(d,publishFile||coverFile||phoneFile,r?.params);
+  const isGameEntry=r&&gameEntry(r,d)&&!publishFile&&!document.documentElement.hasAttribute('data-phone');
+  if(isGameEntry)d.category='game';
   const fromInbox=r?.params.get('from')==='inbox';
   if(d.media&&!d.upload)d.key=uid(); // Media choices changed; keep the upload ID, renew the publication request.
   // Retire source-bound automatic cover files from old drafts; keep manually chosen files.
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
-  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works${fromInbox?'?inbox=1':''}">← ${t(fromInbox?'作品草稿箱':'我的作品')}</a>${head(t("发布作品"))}
+  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works${fromInbox?'?inbox=1':''}">← ${t(fromInbox?'作品草稿箱':'我的作品')}</a>${head(t(isGameEntry?"发布游戏":"发布作品"))}
     <form id="publish-form" class="form">
       <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
       <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
@@ -1111,6 +1352,9 @@ function renderPublish(number,r){
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
+  if(isGameEntry)$('#publish-category',form).addEventListener('change',event=>{
+    form.closest('.page').querySelector('h1').textContent=t(event.target.value==='game'?'发布游戏':'发布作品');
+  });
   const saveButton=form.querySelector('[data-save-upload]');
   autosaver=form.autosaver=watchUpload(d,form,draftOwner);
   saveButton.onclick=async()=>{
@@ -1138,12 +1382,26 @@ function renderPublish(number,r){
   // `pack` is the folder summary shown beside the file it describes.
   const selectGameFile=async(file,pack=null)=>{publishDesc?.invalidate();githubJob++;githubPending=false;publishFile=file;dropWorkCover();publishDraft.githubImport=null;publishDraft.folderPack=pack;delete publishDraft.fromAgent;publishDraft.key=uid();publishError='';savePublish();refreshPublishState();await fileStore('put','game',file);};
   const runtimeUpload=mountRuntimeUpload($('#runtime-field'),{api,getFile:()=>publishFile,getDraftId:()=>publishUploadDraft?.canPublish?publishUploadDraft.state.id:null,canPreview:()=>publishUploadDraft?.canPublish,isBusy:()=>publishPending,onPrepared:selectGameFile,onInvalidate:()=>{if(publishDraft.source==='runtime')void selectGameFile(null);},onAvailable:enabled=>{$('[data-runtime-option]').hidden=!enabled;}});
-  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:async(file,summary)=>{await selectGameFile(file,summary);suggestName(nameFromFolder(summary?.folder));suggestDesc(file);},onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
+  // Preserve the native validations, suggestions and autosave for both local sources.
+  const acceptLocalFile=async(file,pack=null)=>{
+    const source=pack?'folder':'html';
+    if(d!==publishDraft||number!==routeNumber||d.source!==source)return;
+    await selectGameFile(file,pack);
+    if(number!==routeNumber||d!==publishDraft||publishFile!==file||d.source!==source)return;
+    suggestName(pack?nameFromFolder(pack.folder):nameFromFile(file.name));
+    suggestDesc(file);
+    if(entry && !form.dataset.entry && (!agentEnabled||d.via!=='agent') && !publishPending && !githubPending &&
+      !publishError && canSkipSourceReview(d,source))wizard.goTo(1);
+  };
+  const folder=mountFolderUpload($('#folder-field'),{getState:()=>({file:publishFile,pack:publishDraft.folderPack,busy:publishPending||githubPending}),onPacked:acceptLocalFile,onRemove:()=>$('#game-file-remove').click(),check:createFolderCheck({api})});
   const prompts=mountPublishPrompts($('#publish-prompts'),{form});
 
   const deviceField=mountDevices($('#publish-category',form),d.devices,value=>{
     d.splitCovers=true;d.devices=value;d.key=uid();publishError='';savePublish();refreshPublishState();
   });
+  // Preselecting the game category bypasses the category input event.
+  // Persist the device that the native control actually shows on first load.
+  if(isGameEntry)d.devices=deviceField.value;
   deviceField.box.querySelector('button').id='publish-devices';
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);agentPanel?.refresh();if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
@@ -1161,8 +1419,9 @@ function renderPublish(number,r){
   $('#game-file').addEventListener('change',async event=>{
     const file=event.target.files[0];if(!file)return;
     const error=htmlFileError(file);if(error){publishError=error;event.target.value='';refreshPublishState();return;}
-    await selectGameFile(file);suggestName(nameFromFile(file.name));suggestDesc(file);
+    await acceptLocalFile(file);
   });
+  mountHtmlDrop($('#html-field'),message=>{publishError=message;refreshPublishState();});
   watchLink(form);
   $('#publish-url').addEventListener('change',suggestDescFromLink);
   $('#game-file-remove').addEventListener('click',async()=>{
@@ -1233,7 +1492,13 @@ function renderPublish(number,r){
     persistCovers:async(value,candidate)=>{if(d!==publishDraft)return;d.aiCovers=value;savePublish();if(candidate){const key=Object.keys(value).find(key=>value[key].id===candidate.id);if(key)await fileStore('put','ai-cover:'+key,candidate);}},
     restoreCover:async id=>{const key=Object.keys(d.aiCovers||{}).find(key=>d.aiCovers[key].id===id);if(!key)return null;const candidate=await fileStore('get','ai-cover:'+key);return candidate?.id===id?candidate.file:null;},
     getCoverSource:shootWork});
-  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,devices:publishDraft.devices||'',via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{publishDraft.step=step;savePublish();publishAi.refresh();},onError:message=>{publishError=message;refreshPublishState();}});
+  const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,devices:publishDraft.devices||'',via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{
+    publishDraft.step=step;savePublish();publishAi.refresh();
+    syncPublishProgress(form,['html','folder'].includes(d.source)?publishFile?.name:null);
+  },onError:message=>{publishError=message;refreshPublishState();}});
+  const entry=mountPublishChoice(form,fresh,()=>{
+    if(d===publishDraft && d.source==='url' && !githubPending && !publishPending)wizard.goTo(1);
+  });
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);
   target=mountTargets(slotRoot,d,()=>{publishAi.refresh();refreshCoverSlot();});
@@ -1337,7 +1602,8 @@ function renderPublish(number,r){
   };
   // The panel stands in for everything that picks a source; leaving 交给 Agent gives them back.
   const syncAgent=()=>{
-    const agent=agentEnabled&&publishDraft.via==='agent',panelRoot=$('#agent-panel',form),pendingRoot=$('#agent-pending',form);
+    entry?.refresh(publishPending||githubPending,agentPending||agentLoading);
+    const agent=agentEnabled&&!form.dataset.entry&&publishDraft.via==='agent',panelRoot=$('#agent-panel',form),pendingRoot=$('#agent-pending',form);
     $('#publish-via',form).hidden=!agentEnabled;
     for(const input of $$('input[name="via"]',form))input.checked=input.value===(agent?'agent':'self');
     if(agent)for(const selector of ['.source-picker','#publish-import-availability','#html-field','#folder-field','#runtime-field','#github-field','#url-field','#publish-size-notice','#publish-prompts','#publish-related'])$(selector,form).hidden=true;
@@ -1363,7 +1629,7 @@ function renderPublish(number,r){
   returns.decorate(form,r,me);
   publishWizard={refresh(){runtimeUpload.refresh();syncAgent();folder.refresh();wizard.refresh();refreshCoverSlot();publishAi.refresh();},dispose(){autosaver?.close();autosaver=null;cropLife.abort();portrait.dispose();agentPanel?.dispose();agentPanel=null;wizard.dispose();folder.dispose();runtimeUpload.dispose();prompts.dispose();publishAi.dispose();if(captureWindow&&!captureWindow.closed)captureWindow.close();}};
   publishAi.refresh();
-  api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>{});
+  api('/api/agent/capabilities').then(({enabled})=>{if($('#publish-form')!==form)return;agentEnabled=enabled===true;entry?.available(agentEnabled);refreshPublishState();if(agentEnabled)void checkPending();}).catch(()=>entry?.available(false));
   // The link the Agent was given (confirmUrl) opens this page with its handoff.
   const agentId=r?.params.get('agent');
   if(agentId){void loadAgentWork(agentId);history.replaceState(null,'','#/publish');currentRoute='/publish';}
@@ -1434,6 +1700,7 @@ async function renderPublished(r,number){
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(number!==routeNumber||owner!==draftOwner||me?.id!==owner)return;
   if(!applyHTML(`<div class="page narrow published-result"><a class="back" href="#/studio/works?work=${encodeURIComponent(work.id)}">← ${t("我的作品")}</a>${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{published:true,publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
+  syncPublishProgress($('.published-result'));
   const root=$('#published-card-choice'),current=()=>number===routeNumber&&owner===draftOwner&&me?.id===owner;
   mountPublishedCardChoice(root,{prompt:publishedCardPrompt,owner,work,current,go});
   void explainFirstCard(root,{api,current,work,go});
@@ -1673,7 +1940,7 @@ async function renderCard(r,number,countView=true,clickedCard=false){
     : t('历史版本');
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
   const choice=own&&!historyView&&r.params.has('sourceWork')?additionBack(r.params.get('sourceWork'),r.params,true):null;
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/studio/works">${t("管理作品")} ↗</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，公开作品可以直接试玩。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/cards">${t("管理名片")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，公开作品可以直接试玩。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');
@@ -1701,19 +1968,25 @@ function syncSocial(work,requestedAt=performance.now()){
   if(typeof work.likesCount==='number'&&typeof work.likedByMe==='boolean'){socialState.set(work.id,{liked:work.likedByMe,likesCount:work.likesCount});likeRetry.delete(work.id);}
 }
 function shareIcon(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg>';}
-function socialControls(work,{share=true,comments=false,favorite=share,views=false}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);return `<div class="work-actions"><button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>${views?viewCount(work):''}${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${favorite?favorites.button(work):''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
-function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':'';});}
+function socialControls(work,{share=true,comments=false,favorite=share,views=false,likeOnly=false}={}){const state=socialState.get(work.id),liked=state?.liked===true,pending=likePending.has(work.id),retry=likeRetry.has(work.id);const like=`<button class="${liked?'liked':''}" data-like="${esc(work.id)}" data-work-name="${esc(work.name)}" aria-pressed="${liked}" aria-label="${retry?t("重试"):liked?t("取消点赞"):t("点赞")} ${esc(work.name)}" ${pending?'disabled':''}>${heartIcon()}<span class="${retry?'retry':''}">${pending?'…':retry?t("重试"):state?n(state.likesCount):''}</span></button>`;
+  if(likeOnly)return like;
+  return `<div class="work-actions">${like}${views?viewCount(work):''}${comments?`<a class="work-comment-count" href="${esc(workHref(work))}&discussion=1" aria-label="${esc(t("查看 {name} 的讨论",{name:work.name}))}">${commentIcon()}<span>${n(work.commentsCount||0)}</span></a>`:''}${favorite?favorites.button(work):''}${share?`<button data-share-url="${esc(location.origin+'/site.html#/work/'+encodeURIComponent(work.id))}" data-share-title="${esc(work.name)}" aria-label="${t("分享")} ${esc(work.name)}">${shareIcon()}</button>`:''}</div>`;}
+function refreshSocial(id){const state=socialState.get(id),liked=state?.liked===true,pending=likePending.has(id),retry=likeRetry.has(id);$$('[data-like]').filter(button=>button.dataset.like===id).forEach(button=>{button.disabled=pending;button.classList.toggle('liked',liked);button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',(retry?t("重试"):liked?t("取消点赞"):t("点赞"))+' '+button.dataset.workName);const count=$('span',button);count.textContent=pending?'…':retry?t("重试"):state?n(state.likesCount):'';count.className=retry?'retry':count.textContent==='0'?'zero':'';});}
 function acceptLike(id,response){if(response.workId!==id||typeof response.liked!=='boolean'||!Number.isInteger(response.likesCount)||response.likesCount<0)throw new Error(t("暂时没有收到点赞结果。"));socialState.set(id,{liked:response.liked,likesCount:response.likesCount,confirmedAt:performance.now()});}
 async function toggleLike(id){
   if(!me){void openGuestPrompt('like',{signInHref:signInTo(route().raw)});return;}
   if(likePending.has(id))return;
   const account=draftOwner,desired=likeRetry.has(id)?likeRetry.get(id):!socialState.get(id)?.liked;likePending.add(id);refreshSocial(id);
-  try{if(desired)await waitForPendingPlayStart(sessionQueues,{workId:id,ownerId:account,flush:flushSession});if(account!==draftOwner)return;const response=await api('/api/works/'+encodeURIComponent(id)+'/like',{method:'POST',body:{liked:desired}});if(account!==draftOwner)return;acceptLike(id,response);likeRetry.delete(id);}
+  try{if(desired)await waitForPendingPlayStart(sessionQueues,{workId:id,ownerId:account,flush:flushSession});if(account!==draftOwner)return;const response=await api('/api/works/'+encodeURIComponent(id)+'/like',{method:'POST',body:{liked:desired}});if(account!==draftOwner)return;acceptLike(id,response);likeRetry.delete(id);if(!phoneHeader.matches)recordLike(account,id,response.liked);}
   catch(error){
     if(account!==draftOwner)return;let confirmed=false;
     try{const actual=await api('/api/works/'+encodeURIComponent(id)+'/like');if(account!==draftOwner)return;acceptLike(id,actual);confirmed=actual.liked===desired;}catch{}
-    if(confirmed)likeRetry.delete(id);else{likeRetry.set(id,desired);notify(error.status===401?t("请重新登录后重试。"):t("暂时没能保存点赞，点击重试。"));}
-  }finally{if(account===draftOwner){likePending.delete(id);refreshSocial(id);}}
+    if(confirmed){likeRetry.delete(id);if(!phoneHeader.matches)recordLike(account,id,desired);}else{likeRetry.set(id,desired);notify(error.status===401?t("请重新登录后重试。"):t("暂时没能保存点赞，点击重试。"));}
+  }finally{if(account===draftOwner){
+    likePending.delete(id);refreshSocial(id);
+    desktopPage?.refreshLikes?.();
+    if(route().params.get('tab')==='likes')discoveryPanel?.refresh?.();
+  }}
 }
 function manualShare(url,title='',text=''){return openShareDialog({url,title,text});}
 async function copyLink(url){try{await navigator.clipboard.writeText(url);notify(t("链接已复制。"));return true;}catch{manualShare(url);return false;}}
@@ -1768,6 +2041,17 @@ function gameLoadReady(session){
   session.shell.dataset.gameStatus='ready';session.shell.setAttribute('aria-busy','false');session.loadState.hidden=true;
   session.frame.removeAttribute('aria-hidden');session.frame.removeAttribute('tabindex');
   const button=$('#expand-game',session.shell);button.hidden=false;
+  if(!phoneHeader.matches&&session.shell.closest?.('.pc-detail')){
+    // Play is an entry action. A later Back or refresh must not silently relaunch.
+    const here=route();
+    if(here.params.get('play')==='1'){
+      here.params.delete('play');
+      currentRoute=here.path+(here.params.size?'?'+here.params:'');
+      history.replaceState(history.state,'','#'+currentRoute);
+    }
+    recordPlay(me?.id||'guest',session.work);
+    playTools(session.shell,()=>startGame(session.work,{auto:session.auto}));
+  }
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }
 // A visitor's play was answered "sign in" although the page offered it. Either the work changed after the page was
@@ -1783,16 +2067,19 @@ async function guestRefused(work){
 // auto: the page opened the work by itself (a hosted website). Nothing is scrolled, there is no way back to the
 // cover, and a failure brings out the start control instead of leaving an empty frame.
 async function startGame(work,{auto=false}={}){
-  // One start at a time. A page that opens by itself has no button to press again, so when it arrives while
-  // an earlier start is still settling (the visitor moved from one website to another), it waits its turn.
-  if(startPending){if(auto)queuedStart={work,route:routeNumber};return;}
+  // One session request at a time. Ignore double clicks, but retain a new
+  // desktop game's play request if the previous page hasn't finished starting.
+  if(startPending){
+    if(auto||(!phoneHeader.matches&&startPending.route!==routeNumber))queuedStart={work,route:routeNumber,auto};
+    return;
+  }
   // A visitor's first game: suggest signing in before it starts, saying there is no save without it. Declining goes straight on.
   if(!me&&!auto&&work.source==='html'&&guestVisits.beforePlay()){
     const asked=routeNumber;
     await openGuestPrompt('play',{signInHref:signInTo(withParam(route().raw,'play','1')),category:work.category});
     if(asked!==routeNumber||startPending)return;
   }
-  queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending=true;const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
+  queuedStart=null;const previousCover=activeSession?.coverHTML;endSession('exit');startPending={route:routeNumber};const originRoute=routeNumber,ownerId=draftOwner,wording=playWording(work.category);
   const buttons=$$('[data-action="start-game"]');buttons.forEach(b=>{b.disabled=true;b.textContent=t("正在打开…");});
   try{
     await Promise.all([...saveClosures]);
@@ -1812,9 +2099,9 @@ async function startGame(work,{auto=false}={}){
     if(auto)$$('.work-launch').forEach(launch=>{launch.hidden=true;});
     else area.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
   }catch(error){if(originRoute===routeNumber){if(activeSession?.work.id===work.id)restoreGameCover(work,activeSession.coverHTML);if(!me&&error.status===401)void guestRefused(work);else notify(error.message);buttons.filter(b=>b.isConnected).forEach(b=>{b.disabled=false;b.hidden=false;b.textContent=t("重试打开");});$$('.work-launch').forEach(launch=>{launch.hidden=false;});}}
-  finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:true});}
+  finally{startPending=false;const next=queuedStart;queuedStart=null;if(next&&next.route===routeNumber)void startGame(next.work,{auto:next.auto});}
 }
-function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));}
+function restoreGameCover(work,html){endSession('exit');const area=$('#play-area');if(!area)return;area.innerHTML=html;$$('[data-action="start-game"]').forEach(b=>{b.hidden=false;b.disabled=false;b.innerHTML=playIcon()+t(area.closest?.('.pc-detail')&&work.category==='game'?'立即玩':playWording(work.category).start);});$$('[data-action="start-game"]',area).forEach(b=>b.addEventListener('click',()=>startGame(work)));restorePoster(area);}
 // What the work keeps in its localStorage follows the player's account (see game-saves.js). The toolbar speaks
 // only when there is something to say, and offers a way to start over once a save exists.
 async function mountSaveSync(session){
@@ -1887,7 +2174,13 @@ document.addEventListener('click',async event=>{
   if(event.target.closest('[data-action="reload-document"]')){location.reload();return;}
   const button=event.target.closest('[data-action="reload"]');if(button){authChecked=false;clearDiscovery();renderRoute();}
   const like=event.target.closest('[data-like]');if(like)toggleLike(like.dataset.like);
-  const share=event.target.closest('[data-share-url]');if(share)shareLink(share.dataset.shareTitle,share.dataset.shareUrl,share.dataset.shareText);
+  const share=event.target.closest('[data-share-url]');if(share){
+    if(share.matches('.pc-profile .creator-home-actions > [data-share-url]')){
+      openShareDialog({url:share.dataset.shareUrl,title:share.dataset.shareTitle,text:share.dataset.shareText,returnFocus:share,anchor:share});
+    }else if(share.closest('.pc-detail.room')&&desktopPage?.share){
+      desktopPage.share(share,notify);
+    }else shareLink(share.dataset.shareTitle,share.dataset.shareUrl,share.dataset.shareText);
+  }
   const remove=event.target.closest('[data-delete-card]');if(remove){const originRoute=routeNumber;confirmCardDeletion({id:remove.dataset.deleteCard,name:remove.dataset.cardName},{api,notify,onDeleted:()=>{if(preview){preview={...preview,saveKey:uid()};write(storage.preview,preview);}cardError='';if(originRoute===routeNumber){if(remove.hasAttribute('data-history-delete'))go('/cards?history=1');else if(route().path.startsWith('/author/'))renderRoute();else go('/cards');}}});}
   const copy=event.target.closest('[data-copy-url]');if(copy)copyLink(copy.dataset.copyUrl);
 });
@@ -1896,6 +2189,17 @@ function renderChrome(){
   $('.skip').textContent=t('跳至内容');
   $('.brand').setAttribute('aria-label',t('TryMe 首页'));
   $('#creation-menu').innerHTML=creationMenuMarkup();
+  const nav=$('.site-header .pc-nav')||document.createElement('nav');
+  if(!nav.isConnected)$('.brand').after(nav);
+  if(!nav.hasAttribute('data-host-nav'))pcNavigation(nav,[
+    {href:'#/feed',label:t('发现')},
+    {href:'#'+library,label:t('游戏库')},
+    {href:'#/feed?view=recent',label:t('最近玩过')},
+    {href:'#/favorites',label:t('收藏')}
+  ]);
+  const publish=document.createElement('a');
+  pcPublish(publish,'#/publish?category=game',t('发布游戏'));
+  $('#creation-menu').append(publish);
   const button=$('#locale-toggle');button.textContent=getLocale()==='en'?'中':'EN';
   button.setAttribute('aria-label',getLocale()==='en'?'切换为中文':'Switch to English');
   button.title=getLocale()==='en'?'中文':'English';
@@ -1911,7 +2215,7 @@ function searchFeed(value){
 $('.header-search').addEventListener('submit',event=>{
   if(event.defaultPrevented)return;
   event.preventDefault();
-  if(route().path==='/feed')return;
+  if(route().path==='/feed'&&(phoneHeader.matches||$('.pc-search-page')))return;
   searchFeed($('#work-search').value);
 });
 $('#locale-toggle').addEventListener('click',()=>{
@@ -1921,7 +2225,7 @@ $('#locale-toggle').addEventListener('click',()=>{
 });
 window.addEventListener('funtrack:localechange',()=>{
   scrolls.set(currentRoute,window.scrollY);renderChrome();
-  $('#share-link-dialog')?.remove();renderRoute({localeOnly:true});
+  $('#share-link-dialog')?.close();renderRoute({localeOnly:true});
 });
 for(const draft of Object.values(feedbackDrafts))draft.pending=false;
 renderChrome();

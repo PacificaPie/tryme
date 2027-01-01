@@ -40,7 +40,7 @@ function appendReplies(root,replies){
   root.localReplies=(root.localReplies||[]).filter(reply=>!seen.has(reply.id));
 }
 
-export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify=()=>{},beforeRootSubmit=()=>{},focusId='',timers=globalThis}){
+export function mountDiscussion(element,{work,user,api,esc,compact,onCount=()=>{},notify=()=>{},beforeRootSubmit=()=>{},focusId='',timers=globalThis}){
   // Capture the page's version once. A later publication cannot relabel a
   // pending submission, a saved-card view, or an idempotent retry.
   const expectedAuthorId=user.id,versionId=discussionVersionId(work),key=discussionDraftKey(user,work),draft=draftFor(key),state=discussionFor(key);
@@ -49,11 +49,20 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
   // Comments this view has already drawn: only new ones arrive with a fade, so a redraw does not blink the list.
   const drawnIds=new Set(),drawn=['',''];
   let inflight=null,replying=false,held='';
-  element.innerHTML=`<div class="discussion-head"><h2>${t('讨论')} <span id="discussion-count"></span></h2></div><form class="comment-composer">${avatarMarkup(user,{className:'comment-avatar'})}<div class="composer-main"><label class="skip-label" for="comment-input">${t('写评论')}</label><textarea id="comment-input" rows="1" maxlength="1000" placeholder="${t('说点什么…')}" required>${esc(draft.text)}</textarea></div><button type="submit" class="button primary small composer-send">${t('发布')}</button></form><p class="comment-status" role="status" aria-live="polite"></p><div class="comment-list"><div class="comment-before"></div><form class="reply-box" hidden><div class="composer-main"><label class="skip-label" for="reply-input"></label><textarea id="reply-input" rows="1" maxlength="1000"></textarea></div><div class="reply-actions"><p class="comment-status" role="status" aria-live="polite"></p><button type="button" class="button quiet small" data-reply-cancel>${t('取消')}</button><button type="submit" class="button primary small">${t('发送')}</button></div></form><div class="comment-after"></div></div><button type="button" class="comments-more" hidden>${t('查看更多评论')}</button>`;
+  element.innerHTML=`<div class="discussion-head"><h2>${t('讨论')} <span id="discussion-count"></span></h2></div><form class="comment-composer">${avatarMarkup(user,{className:'comment-avatar'})}<div class="composer-main"><label class="skip-label" for="comment-input">${t('写评论')}</label><textarea id="comment-input" rows="1" maxlength="1000" placeholder="${t(compact?'说说你的玩法…':'说点什么…')}" required>${esc(draft.text)}</textarea></div><button type="submit" class="button primary small composer-send">${t('发布')}</button></form><p class="comment-status" role="status" aria-live="polite"></p><div class="comment-list"><div class="comment-before"></div><form class="reply-box" hidden><div class="composer-main"><label class="skip-label" for="reply-input"></label><textarea id="reply-input" rows="1" maxlength="1000"></textarea></div><div class="reply-actions"><p class="comment-status" role="status" aria-live="polite"></p><button type="button" class="button quiet small" data-reply-cancel>${t('取消')}</button><button type="submit" class="button primary small">${t('发送')}</button></div></form><div class="comment-after"></div></div><button type="button" class="comments-more" hidden>${t('查看更多评论')}</button>`;
   const form=element.querySelector('form'),input=element.querySelector('textarea'),submit=form.querySelector('[type=submit]'),list=element.querySelector('.comment-list'),more=element.querySelector('.comments-more'),status=element.querySelector('.comment-status');
   // The list is drawn in two parts around one reply box that stays in the page, so a redraw never takes the keyboard away from it.
   const before=list.querySelector('.comment-before'),after=list.querySelector('.comment-after'),replyForm=list.querySelector('.reply-box'),replyInput=replyForm.querySelector('textarea'),replyLabel=replyForm.querySelector('label'),replySend=replyForm.querySelector('[type=submit]'),replyCancel=replyForm.querySelector('[data-reply-cancel]'),replyStatus=replyForm.querySelector('.comment-status');
   state.cancelLoad?.();state.loading=false;
+  if(compact){
+    element.classList.add('talk');
+    submit.innerHTML=compact.send;
+    input.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+      event.preventDefault();
+      if(!submit.disabled)form.requestSubmit();
+    });
+  }
   const view={alive:()=>state.view===view&&element.isConnected,refresh:()=>{render();composer();replyBox();reveal();},notify};state.view=view;
   const alive=view.alive;
   const refresh=()=>{if(state.view?.alive())state.view.refresh();};
@@ -66,7 +75,10 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
   function composer(){
     if(!alive())return;
     if(input.value!==draft.text)input.value=draft.text;
-    input.disabled=state.pending;submit.disabled=state.pending||!state.loaded||!input.value.trim();submit.textContent=t(state.pending&&!replying?'发布中…':'发布');
+    input.disabled=state.pending;submit.disabled=state.pending||!state.loaded||!input.value.trim();
+    const label=t(state.pending&&!replying?'发布中…':'发布');
+    if(compact)submit.setAttribute('aria-label',label);
+    else submit.textContent=label;
     input.style.height='auto';input.style.height=Math.min(180,input.scrollHeight)+'px';form.classList.toggle('expanded',!!input.value||document.activeElement===input);
   }
   function replyBox(){
@@ -129,7 +141,7 @@ export function mountDiscussion(element,{work,user,api,esc,onCount=()=>{},notify
     if(!state.loaded){draw(state.error?`<button type="button" class="comments-retry">${t('重新加载评论')}</button>`:`<div class="comment-loading" role="status">${t('加载讨论…')}</div>`,'');more.hidden=true;return;}
     const reply=answering(),open=reply?state.roots.indexOf(find(reply.targetId).root):-1;let head='',tail='';
     state.roots.forEach((root,index)=>{const [first,rest]=thread(root,index===open?reply.targetId:'');if(open<0||index<=open)head+=first;else tail+=first;tail+=rest;});
-    draw(state.roots.length?head:`<p class="discussion-empty">${t('还没有评论，来聊聊这件作品。')}</p>`,tail);
+    draw(state.roots.length?head:compact?`<div class="noTalk">${compact.empty}${t('还没有留言，来聊聊吧')}</div>`:`<p class="discussion-empty">${t('还没有评论，来聊聊这件作品。')}</p>`,tail);
     for(const c of all())drawnIds.add(c.id);
     more.hidden=!state.cursor;more.disabled=state.loading;more.textContent=t(state.loading?'加载中…':'查看更多评论');
   }

@@ -1,0 +1,238 @@
+/* Keyframes and registered properties must be outside nested selectors. */
+@keyframes accountOpen{from{opacity:0;transform:translateY(-5px) scale(.98)}}
+
+/* PC account and navigation, shared by discovery and the creator workspace. */
+.pc-account.account {
+ position:relative;display:flex;align-items:center;flex:none;transform:none;background:none;text-shadow:none;font:400 clamp(14px,1.04vw,18px)/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ & a,& button{border:0;cursor:pointer;color:inherit;text-decoration:none;letter-spacing:normal;line-height:inherit;font-size:inherit;font-family:inherit;align-items:center;transition:background-color .18s,color .18s}
+ & svg{display:block;width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+ & button.avatar{
+  display:inline-flex;width:auto;justify-content:center;position:relative;align-items:center;flex:none;margin:0;
+  height:clamp(40px,3.25vw,54px);padding:4px .84em 4px 4px;gap:.57em;
+  border-radius:40px;color:white;font-weight:560;background:#061f5438;backdrop-filter:blur(14px);
+  box-shadow:inset 0 0 0 1px #ecf5ff36;
+ }
+ & button.avatar .pc-portrait{height:100%;width:auto;flex:none;aspect-ratio:1;display:grid;place-items:center;object-fit:cover;border-radius:50%;border:0;background:white;color:#18438a;box-shadow:0 0 0 1px #fff3}
+ & .pc-nickname{max-width:6em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ & .avatar svg{font-size:.88em;color:#e3edff;stroke-width:2.5}
+ & button.avatar:hover{background:#193e7c75;box-shadow:inset 0 0 0 1px #ffffff6b}
+ & button.avatar[aria-expanded=true]{background:#0e2b5ed9;box-shadow:inset 0 0 0 1px #dceeff80}
+ & .avatar[aria-expanded=true] svg{transform:rotate(180deg)}
+ & button.avatar:focus-visible{outline:2px solid #e2f2ff;outline-offset:3px}
+ & .accountLinks{z-index:40;text-align:left}
+ & .accountName strong{font-weight:700}
+ & .accountArt:empty{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 68% 160% at 100% 0%,#3273d477,transparent)}
+ @media(max-width:1279px){& .pc-nickname{max-width:4.35em}}
+ @media(max-width:1120px){& .avatar .pc-nickname{display:none} & button.avatar{padding-right:11px;gap:6px}}
+ .accountLinks{
+  position:absolute;right:0;top:calc(100% + 8px);width:min(92vw,clamp(234px,18vw,288px));
+  max-height:calc(100dvh - clamp(64px,6.25vw,112px) - 18px);overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#a3c5f566 transparent;
+  color:#f5f9ff;background:#102b58f7;backdrop-filter:blur(24px);border-radius:18px;
+  box-shadow:0 16px 42px #010f313d,0 3px 10px #03133326,inset 0 0 0 1px #c7e2ff38;
+  transform-origin:top right;padding:1px;
+ }
+ .accountLinks .accountIdentity{
+  display:flex;align-items:center;justify-content:flex-start;gap:.82em;isolation:isolate;position:relative;overflow:hidden;
+  padding:1em 1.3em;min-height:5.15em;background:linear-gradient(160deg,#19458b,transparent 93%);border-radius:17px 17px 0 0
+ }
+ .accountIdentity .profileScene{position:absolute;width:64%;height:auto;aspect-ratio:2;right:0;top:50%;transform:translateY(-50%);z-index:-1;opacity:.68;mask-image:linear-gradient(90deg,transparent 9%,black 88%),linear-gradient(black 46%,transparent 98%);mask-composite:intersect}
+ .accountIdentity .profileTint{display:none}
+ .accountIdentity .identityPhoto{display:grid;place-items:center;overflow:hidden;color:#18438a;height:2.94em;flex:none;width:2.94em;aspect-ratio:1;border-radius:50%;object-fit:cover;background:white;box-shadow:0 0 0 1px #fff5}
+ .accountName{min-width:0;max-width:calc(100% - 6.3em);text-shadow:0 1px 4px #08205680}
+ .accountName small{display:flex;align-items:center;gap:.28em;font-size:.88em;color:#d0e1ff;margin-top:.18em}
+ .accountName small svg{font-size:.88em}
+ .accountLinks .accountIdentity:is(:hover,:focus-visible){background-color:#2355a359}
+ .accountIdentity:is(:hover,:focus-visible) small{color:white}
+ @media(min-width:761px){.accountGroup a.accountSaved{display:none}}
+ .accountName strong{display:block;font-size:1.16em;line-height:1.32;overflow-wrap:anywhere}
+ .accountGroup{padding:.42em .52em;position:relative}
+ .accountGroup:before{content:'';height:1px;position:absolute;top:0;left:1.32em;right:1.32em;background:#daebff24}
+ .accountGroup a{display:flex;justify-content:flex-start;gap:.8em;min-height:max(44px,2.98em);padding:.5em .8em;border-radius:10px;font-weight:500}
+ .accountGroup a svg{font-size:1.32em;color:#c6daff}
+ .accountLinks a .externalLink{margin-left:auto;font-size:1em;color:#acc6ed}
+ .accountGroup a:is(:hover,:focus-visible){background:#b1d4ff22;color:white}
+ .accountLinks a:is(:hover,:focus-visible) svg{color:white}
+ .accountLinks a:focus-visible{outline:2px solid #b3d6ff;outline-offset:-2px}
+ .accountLinks a:active{background:#bbd9ff33}
+ .accountExit{color:#c3d5ee}
+ @media(prefers-reduced-motion:no-preference){
+  & .avatar svg{transition:transform .18s}
+  .accountLinks{animation:accountOpen .18s cubic-bezier(.2,.75,.28,1)}
+ }
+}
+
+header .pc-publish svg{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round}
+.site-header :is(.pc-nav,.pc-publish){display:none}
+@media(min-width:721px){
+ html[data-creator-route]:not([data-phone]) .site-header {
+   --header-inset:5.35vw;
+   --tool-gap:clamp(12px,1.6vw,26px);
+   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+   gap:var(--tool-gap);height:clamp(64px,5.4vw,98px);
+   & .brand{font:900 clamp(24px,2.13vw,46px)/1 system-ui;letter-spacing:-.05em;gap:.43vw;margin-right:calc(3.68vw - var(--tool-gap))}
+   & .brand img{width:clamp(28px,2.45vw,54px);height:auto}
+   & .pc-nav{display:flex;gap:2.8vw;align-items:center;font-size:clamp(15px,1.21vw,26px);font-weight:560;flex:none;height:auto}
+   & .pc-nav a{display:block;font:inherit;line-height:1.6;color:#e1ecff;padding:0;margin:0;text-decoration:none;height:auto}
+   & .pc-nav a:hover{color:white;text-shadow:0 1px 9px #fff5}
+   & .header-actions{gap:var(--tool-gap);margin-left:0;flex:none}
+   & #creation-menu .creation-menu{display:none}
+   & .pc-publish{
+     display:inline-flex;align-items:center;white-space:nowrap;color:white;font-weight:640;gap:.45em;
+     font-size:clamp(13px,1.01vw,22px);padding:.64em 1.15em;border:1px solid #fffa;border-radius:40px;
+     line-height:1.4;text-decoration:none;background:#06225b3d;transition:background-color .18s
+   }
+   & .pc-publish:hover{background:#fff2}
+   & .pc-publish svg{width:1.2em;height:1.2em}
+   & .studio-find{width:clamp(40px,3.2vw,58px);height:clamp(40px,3.2vw,58px);color:white}
+   & .studio-find svg{width:clamp(21px,1.7vw,36px);height:auto;stroke-width:2}
+   &.in-studio .header-search{
+     flex:1;min-width:0;max-width:440px;position:relative;top:auto;left:auto;
+     padding:0 3px;gap:0;background:#061e4e88;border:1px solid #d3e7ff70;border-radius:30px;
+   }
+   &.in-studio .header-search #work-search{
+     flex:1;min-width:0;cursor:text;background:none;width:100%;padding:0 12px 0 0;
+     height:38px;color:white;outline:0;border:0;box-shadow:none;font-size:14px
+   }
+   & .header-search #work-search::placeholder{color:#ccddff}
+   & .studio-submit-search svg{height:20px;width:20px;color:white}
+   & #identity.pc-account{font-size:clamp(14px,1.04vw,18px);color:white;margin:0}
+   @media(max-width:965px){
+     &.search-open .pc-nav{display:none}
+   }
+   @media(max-width:760px){& .pc-nav{display:none} & .pc-account .accountSaved{display:flex}}
+ }
+}
+
+/* Public pages without the blue navigation still need Favorites in the account menu. */
+html:not([data-creator-route]) .site-header #identity.pc-account{
+  font-size:14px;
+  & .accountGroup a.accountSaved{display:flex}
+}
+html:not([data-creator-route]) .site-header .personal-tools:has(.pc-account){
+  --personal-surface:#102b58;
+}
+/* A single visual group, independent tab stops and popovers. */
+:is(.hall header .tools,html:not([data-phone]) .site-header:has(.pc-account)) .personal-tools:has(#notification-entry:not([hidden])){
+ position:relative;flex:none;display:flex;reading-flow:flex-visual;align-items:center;gap:3px;padding-left:2px;
+ background:var(--personal-surface,#061f5442);box-shadow:inset 0 0 0 1px #ecf5ff45;backdrop-filter:blur(14px);
+ border-radius:40px;transform:none;
+ & #identity{order:1}
+ & #notification-entry{position:static}
+ & .notification-popover{right:0;max-width:min(368px,90vw);text-shadow:none}
+ & #notification-entry .notification-bell{
+   height:clamp(38px,3.15vw,50px);width:clamp(38px,3.15vw,50px);min-width:0;color:white
+ }
+ & #notification-entry .notification-bell svg{width:clamp(19px,1.52vw,25px);height:auto}
+ & #notification-entry .notification-bell{border-radius:50%;transition:background-color .16s ease}
+ & #notification-entry .notification-bell::after{content:none}
+ & :is(.notification-bell,button.avatar):focus:not(:focus-visible){outline:none}
+ & :is(.notification-bell,button.avatar):focus-visible{outline:2px solid #c8e3ff;outline-offset:-2px}
+ & .notification-dot{width:7px;height:7px;right:6px;top:6px;box-shadow:0 0 0 1.5px #10204488}
+ & .pc-account button.avatar{backdrop-filter:none;box-shadow:none;background:transparent}
+ & .pc-account button.avatar:is(:hover,[aria-expanded=true]),& #notification-entry .notification-bell:is(:hover,[aria-expanded=true]){background:#ffffff1c}
+}
+
+/* The account menu and the bell use the same anchored surface on both hosts.
+   The position belongs to the persistent popover, not the rows replaced on read. */
+@property --notice-tab-x{syntax:"<percentage>";inherits:true;initial-value:16.6667%}
+@keyframes open-notices{
+ from{opacity:0;clip-path:inset(0 0 72% round 18px);transform:translateY(-5px)}
+ to{opacity:1;clip-path:inset(0 0 0 round 18px);transform:none}
+}
+:is(.hall header .tools,html:not([data-phone]) .site-header:has(.pc-account)) #notification-entry{
+ --text:#f5f9ff;--text-secondary:#d8e6ff;--text-tertiary:#b8cff3;--line:#daebff24;
+ --surface-hover:#ffffff12;--surface-raised:#133060;--border:#c2dfff30;--surface:#142e5d;--bg:#112b58;
+ letter-spacing:normal;
+ & .notification-bell{border:0;transform:none}
+ & .notification-bell svg{stroke-width:1.85}
+ & .notification-popover{
+   right:0;top:calc(100% + 10px);transform-origin:calc(100% - 132px) top;font:400 14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+   background:#102b58fa;color:var(--text);text-align:left;text-shadow:none;letter-spacing:normal;
+   border:1px solid #c7e2ff38;border-radius:18px;backdrop-filter:blur(24px);
+   box-shadow:0 16px 42px #010f313d,0 3px 10px #03133326;
+   scrollbar-color:#a3c5f566 transparent;box-sizing:border-box;
+   &:has([data-notification-filter=comment][aria-pressed=true]){--notice-icon:url("data:image/svg+xml,%3Csvg xmlns%3D%22http://www.w3.org/2000/svg%22 viewBox%3D%220 0 24 24%22%3E%3Cpath fill%3D%22none%22 stroke%3D%22black%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22 stroke-width%3D%221.6%22 d%3D%22M22 11.5C22 17 17.3 21 12 21c-1.6 0-3.2-.3-4.5-.9L2 22l1.7-5.2A8.7 8.7 0 0 1 2 11.5C2 6.2 6.5 2 12 2s10 4.2 10 9.5ZM7 12h.5m4.3 0h.5m4.2 0h.5%22/%3E%3C/svg%3E")}
+   &:has([data-notification-filter=like][aria-pressed=true]){--notice-icon:url("data:image/svg+xml,%3Csvg xmlns%3D%22http://www.w3.org/2000/svg%22 viewBox%3D%220 0 24 24%22%3E%3Cpath fill%3D%22none%22 stroke%3D%22black%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22 stroke-width%3D%221.6%22 d%3D%22M12 21C10 19 2 14 2 8.5A5.5 5.5 0 0 1 12 5.4 5.5 5.5 0 0 1 22 8.5C22 14 14 19 12 21Z%22/%3E%3C/svg%3E")}
+   &:has([data-notification-filter=follow][aria-pressed=true]){--notice-icon:url("data:image/svg+xml,%3Csvg xmlns%3D%22http://www.w3.org/2000/svg%22 viewBox%3D%220 0 24 24%22%3E%3Cpath fill%3D%22none%22 stroke%3D%22black%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22 stroke-width%3D%221.6%22 d%3D%22M5 7.5a4.5 4.5 0 1 0 9 0 4.5 4.5 0 1 0-9 0ZM2 21c.5-8.5 14-8.5 15 0m2-14v6m-3-3h6%22/%3E%3C/svg%3E")}
+
+   &:has([data-notification-filter=like][aria-pressed=true]){--notice-tab-x:50%}
+   &:has([data-notification-filter=follow][aria-pressed=true]){--notice-tab-x:83.3333%}
+   @media(prefers-reduced-motion:no-preference){
+     --notification-motion:on;animation:open-notices .235s cubic-bezier(.2,.75,.28,1);
+     transition:--notice-tab-x .22s cubic-bezier(.2,.75,.28,1)
+   }
+   @media(prefers-reduced-motion:reduce){animation:none}
+ }
+ & .notification-tabs{
+   position:sticky;top:0;display:flex;visibility:visible;align-items:center;gap:0;margin:0 12px;
+   padding:0;height:49px;isolation:isolate;background:#102b58;border-bottom:1px solid var(--line);
+   font-size:14px;
+   &::after{
+     position:absolute;content:"";left:var(--notice-tab-x);bottom:-1px;
+     width:24px;height:3px;border-radius:3px;background:#ffde39;transform:translateX(-50%)
+   }
+   & button{
+     display:flex;align-items:center;justify-content:center;flex:1;min-width:0;min-height:44px;
+     padding:0;border:0;transform:none;border-radius:12px;background:none;
+     font-family:inherit;font-weight:550;font-size:14px;line-height:1.4;
+     color:var(--text-tertiary);text-shadow:none;cursor:pointer
+   }
+   & button:is(:hover,[aria-pressed=true],.is-lit){color:white}
+   & button[aria-pressed=true]{font-weight:650}
+   & button[aria-pressed=true]::after{content:none}
+   & .notification-tab-dot{top:1px;left:100%;width:5px;height:5px;margin-left:4px;background:#ff8076}
+ }
+ & .notification-records{padding:6px 8px;min-height:74px}
+ & .notification-records:has(>.notification-row:only-child){display:grid;align-content:center}
+ & .notification-records[aria-busy=true]:empty{display:grid;place-items:center}
+ & .notification-records[aria-busy=true]:empty::after{
+   content:"";width:6px;height:6px;border-radius:50%;background:#c2daff;
+   box-shadow:-11px 0 #c2daff77,11px 0 #c2daff77
+ }
+ & .notification-none{
+   display:grid;place-items:center;gap:10px;padding:22px 8px;line-height:1.45;
+   margin:0;font-size:13px;color:var(--text-tertiary)
+ }
+ & .notification-none::before{
+   content:"";display:block;width:30px;height:30px;background:#a6c8ff;
+   mask:var(--notice-icon) center/contain no-repeat
+ }
+ & .notification-row{
+   display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:12px 10px;
+   border:0;border-radius:12px;align-items:start
+ }
+ & .notification-row:is(:hover,:focus-within){background:var(--surface-hover)}
+ & .notification-row :is(a,button){display:block;transform:none;background:none;padding:0;border:0;text-decoration:none;border-radius:8px}
+ & .notification-person,& .notification-avatar,& .notification-avatar img{
+   display:grid;place-items:center;object-fit:cover;width:34px;height:34px;border-radius:50%
+ }
+ & .notification-avatar{overflow:hidden;background:#325486}
+ & .notification-row:not(:has(.notification-body,.notification-context)){align-items:center}
+ & .notification-context:empty{display:none}
+ & .notification-line{display:flex;align-items:baseline;gap:10px}
+ & .notification-title{font:inherit;font-weight:450;line-height:1.5;color:var(--text-secondary)}
+ & .notification-actor{color:var(--text);font-weight:650;margin-inline-end:.24em}
+ & .notification-body{color:var(--text);overflow-wrap:anywhere}
+ & .notification-open{width:100%;font:inherit;text-align:left;color:var(--text-secondary);cursor:pointer}
+ & .notification-open time{font-size:12px;color:var(--text-tertiary)}
+ & .notification-context{font-size:12px;color:var(--text-tertiary)}
+ & .notification-footer{
+   display:flex;align-items:center;justify-content:center;position:sticky;bottom:0;
+   background:#102b58;width:auto;min-height:0;height:45px;margin:0 12px;
+   padding:0;border-top:1px solid var(--line);text-shadow:none
+ }
+ & .notification-footer a{
+   width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:7px;
+   transform:none;border:0;border-radius:10px;color:#cee0ff;background:none;text-decoration:none;
+   font-size:13px;line-height:1.4;font-weight:550;padding:0;white-space:nowrap
+ }
+ & .notification-footer a::after{
+   content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;
+   transform:rotate(45deg);transition:translate .16s
+ }
+ & .notification-footer a:hover{color:white}
+ & .notification-footer a:hover::after{translate:2px 0}
+ & :is(button,a):focus-visible{outline:2px solid #b3d6ff;outline-offset:-4px}
+ & .notification-bell:focus-visible{outline-offset:2px}
+}

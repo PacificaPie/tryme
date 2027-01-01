@@ -23,7 +23,7 @@ function page(work,{me=null,path='/work/'+work.id+'?from=%2Ffeed',fifth=false,an
   const [route,query='']=path.split('?'),r={path:route,raw:path,params:new URLSearchParams(query)};
   let release;const prompt=new Promise(resolve=>{release=()=>resolve(answer);});
   const context=vm.createContext({
-    me,routeNumber:1,visitRecorded:false,updateSnapshot:null,preview:null,draftOwner:me?.id||null,siteFrame:null,discussionPanel:null,sessionQueues:new Set(),
+    phoneHeader:{matches:false},desktopPage:null,disposeHall:null,mountHall(){},recordPlay(){},mountDetail(){},gameDiscussion:{},browseOptions(){return {};},me,routeNumber:1,visitRecorded:false,updateSnapshot:null,preview:null,draftOwner:me?.id||null,siteFrame:null,discussionPanel:null,sessionQueues:new Set(),
     URLSearchParams,decodeURIComponent,encodeURIComponent,location:{origin:'https://site.test'},matchMedia:()=>({matches:true}),requestAnimationFrame:callback=>callback(),
     ApiError:class extends Error{constructor(message,status,code){super(message);this.status=status;this.code=code;}},
     api:async(target,options)=>{calls.push(target);
@@ -110,7 +110,7 @@ test('a signed-in visit is as it was: the private read, the discussion, the auth
 const body=name=>declaration(name);
 test('starting a game as a visitor: the suggestion first, then a play that needs no account and keeps no save',()=>{
   const start=body('startGame');
-  assert.match(start,/if\(startPending\)\{if\(auto\)queuedStart=\{work,route:routeNumber\};return;\}\n\s*\/\/[^\n]*\n\s*if\(!me&&!auto&&work\.source==='html'&&guestVisits\.beforePlay\(\)\)\{/,'asked before anything is started, and never for a page that opens by itself');
+  assert.match(start,/if\(startPending\)\{\s*if\(auto\|\|\(!phoneHeader\.matches&&startPending\.route!==routeNumber\)\)queuedStart=\{work,route:routeNumber,auto\};\s*return;\s*\}\n\s*\/\/[^\n]*\n\s*if\(!me&&!auto&&work\.source==='html'&&guestVisits\.beforePlay\(\)\)\{/,'asked before anything is started, and never for a page that opens by itself');
   assert.match(start,/await openGuestPrompt\('play',\{signInHref:signInTo\(withParam\(route\(\)\.raw,'play','1'\)\),category:work\.category\}\);\n\s*if\(asked!==routeNumber\|\|startPending\)return;/,'signing in comes back to this work and starts it; a visitor who moved on meanwhile starts nothing');
   assert.match(start,/const session=me\?await api\('\/api\/sessions',\{method:'POST',body:\{workId:work\.id,versionId:work\.versionId\}\}\):await guestSession\(api,work\),queue=makeQueue\(session,work\.id,ownerId,!me\);/);
   assert.match(start,/if\(!me&&error\.status===401\)void guestRefused\(work\);else notify\(error\.message\);/);
@@ -247,7 +247,8 @@ test('a tile says what opening the work does, for a visitor as for anyone, and n
 test('mobile taps and desktop auto-open use the same embed decision for guests and members',async()=>{
   for(const phone of [true,false])for(const me of [null,{id:'reader'}]){
     const f=page({...link,category:'game'},{me,frameable:true});
-    const notices=[],button=f.node('.work-launch .play-launch');
+    const notices=[],button=f.node('.work-launch .play-launch'),recent=[];
+    f.context.recordPlay=(account,work)=>recent.push([account,work.id]);
     f.context.notify=text=>notices.push(text);
     f.context.document={documentElement:{hasAttribute:()=>phone}};
     Object.assign(button,{setAttribute(){},removeAttribute(){}});
@@ -260,10 +261,12 @@ test('mobile taps and desktop auto-open use the same embed decision for guests a
     if(phone)await click(button);
     const feedback=()=>phone?notices.at(-1):f.node('.embed-message').textContent;
     assert.match(feedback(),/重试/);
+    assert.deepEqual(recent,[]);
     assert.deepEqual(f.framed,[]);
     embed={allowed:true};
     await click(phone?button:f.node('.embed-retry'));
     assert.deepEqual(f.framed,[link.url]);
+    assert.deepEqual(recent,phone?[]:[[me?.id||'guest',link.id]]);
     assert.equal(f.node('all:.work-launch').hidden,true);
   }
 });

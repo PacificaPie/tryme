@@ -102,7 +102,7 @@ export async function saveProfileEdits({ user, fields, avatarChoice = {type:'kee
   } catch (error) { throw new ProfileSaveError(error, stage, confirmed); }
 }
 
-export function openProfileEditor({ user, api, onSaved = () => {}, notify = () => {} }) {
+export function openProfileEditor({ user, api, onSaved = () => {}, notify = () => {}, avatarEditor }) {
   const existing = document.querySelector('#profile-editor-dialog');
   if (existing) return existing;
   const previous = document.activeElement, dialog = document.createElement('dialog');
@@ -136,6 +136,7 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
     context.clearRect(0,0,512,512); context.drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,512,512);
     q('[data-zoom-out]').disabled = busy || crop.zoom<=1.001;
     q('[data-zoom-in]').disabled = busy || crop.zoom>=2.999;
+    avatarEditor?.onZoom?.(crop.zoom);
     const zoomLabel=`${Math.round(crop.zoom*100)}%`;
     if(q('[data-crop-zoom]').textContent!==zoomLabel)q('[data-crop-zoom]').textContent=zoomLabel;
     canvas.setAttribute('aria-label',t('头像裁切预览，缩放 {percent}%',{percent:Math.round(crop.zoom*100)}));
@@ -173,6 +174,7 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
   fileInput.addEventListener('change',async()=>{
     const file=fileInput.files?.[0]; if(!file||busy||closing)return;
     const validation=avatarFileError(file); if(validation){if(reading){releaseImage();reading=false;avatarChoice={type:'keep'};submit.disabled=false;imageStatus.textContent='';renderAvatar();}error.textContent=validation;fileInput.value='';return;}
+    const previous=avatarEditor?.snapshot();
     releaseImage();const generation=imageGeneration;
     reading=true;submit.disabled=true;imageStatus.textContent=t('正在读取图片…');error.textContent='';
     cropPanel.hidden=true;q('.profile-avatar-current').hidden=false;
@@ -183,10 +185,11 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
       if(candidate.naturalWidth>8192||candidate.naturalHeight>8192||candidate.naturalWidth*candidate.naturalHeight>32000000)throw new RangeError('Image dimensions too large');
       if(!candidate.naturalWidth||!candidate.naturalHeight||!context)throw new Error('Image unavailable');
       image=candidate;avatarChoice={type:'upload'};crop={zoom:1,x:50,y:50};
-      imageStatus.textContent='';renderAvatar();
+      imageStatus.textContent='';renderAvatar();avatarEditor?.onReady?.(previous);
     } catch(cause) {
       if(!alive()||generation!==imageGeneration)return;
       releaseImage();reading=false;submit.disabled=busy;avatarChoice={type:'keep'};fileInput.value='';renderAvatar();
+      if(previous)avatarEditor.restore(previous);
       error.textContent=t(cause instanceof RangeError?'图片尺寸过大，请换用较小的图片。':'这张图片无法读取，请换一张。');imageStatus.textContent='';
     } finally {if(alive()&&generation===imageGeneration){reading=false;submit.disabled=busy;}}
   });
@@ -227,6 +230,17 @@ export function openProfileEditor({ user, api, onSaved = () => {}, notify = () =
     if(!canCrop())return;const step=event.shiftKey?40:12,moves={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]};
     if(moves[event.key]){event.preventDefault();clearPointers();crop=avatarDragCrop(image.naturalWidth,image.naturalHeight,crop,...moves[event.key],previewSize());drawCrop();}
     else if(['+','=','-','_','Home'].includes(event.key)){event.preventDefault();clearPointers();if(event.key==='Home'){crop={zoom:1,x:50,y:50};drawCrop();}else zoomTo(crop.zoom*(['+','='].includes(event.key)?1.2:1/1.2));}
+  });
+  // Desktop steps edit a temporary crop. The same canvas and save path are
+  // used on both layouts, including keyboard, pointer and pinch handling.
+  if(avatarEditor)Object.assign(avatarEditor,{
+    snapshot:()=>({image,choice:avatarChoice,crop:{...crop}}),
+    restore(saved){
+      if(image!==saved.image)releaseImage();
+      image=saved.image;avatarChoice=saved.choice;crop={...saved.crop};renderAvatar();
+    },
+    zoomTo,
+    reset(){if(canCrop()){crop={zoom:1,x:50,y:50};drawCrop();}}
   });
   const cropBlob = () => new Promise((resolve,reject)=>{
     if(!image)return reject(new Error(t('暂时无法生成头像，请换一张图片。')));

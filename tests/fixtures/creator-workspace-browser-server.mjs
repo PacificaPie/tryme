@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {buildCapabilities} from '../../lib/funtrack/build-rules.mjs';
 import {readAnalytics} from '../../lib/funtrack/analytics-query.mjs';
-import {fixture,OWNER,handleAPI} from '../helpers/router-fixture.mjs';
+import {fixture,OWNER,handleAPI,gameResponse,publicCardPageResponse,publicProfileResponse} from '../helpers/router-fixture.mjs';
 
 // Explicitly opt in to a stand-in provider. Even the disabled case carries a
 // fake key, to check that the kill switch prevents provider calls.
@@ -65,6 +65,18 @@ const server=http.createServer(async(req,res)=>{
       return send(res,{readmeCalls,describeCalls,portraitCalls,portraitAttempts:f.database.prepare('SELECT status FROM ft_ai_attempts').all(),works:works.map(w=>w.id),card:card.id,writes,cards:f.database.prepare('SELECT id,snapshot_json FROM ft_cards ORDER BY rowid').all(),versions:f.database.prepare('SELECT * FROM ft_work_versions ORDER BY rowid').all()});
     }
     if(url.pathname==='/api/auth/config')return send(res,{provider:'sites',configured:true});
+    const share=/^\/(c|u)\/([\w-]+)$/.exec(url.pathname);
+    if(share){
+      const render=share[1]==='u'?publicProfileResponse:publicCardPageResponse;
+      const response=await render(new Request(url),share[2]);
+      res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
+    }
+    if(url.pathname.startsWith('/game/')){
+      const id=url.pathname.slice(6),account=/workspace-account=(\w+)/.exec(req.headers.cookie||'')?.[1];
+      const {headers}=f.request(url.pathname+url.search,{owner:users[account]||OWNER});
+      const response=await gameResponse(new Request(url,{headers}),id);
+      res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
+    }
     if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/media/')){
       const account=/workspace-account=(\w+)/.exec(req.headers.cookie||'')?.[1]||'existing',owner=users[account]||OWNER;
       if(url.pathname==='/api/analytics')return send(res,await readAnalytics(url,{id:owner},f.db));
@@ -90,7 +102,7 @@ const server=http.createServer(async(req,res)=>{
     // Cards saved from the builder are now the 3D city card, whose frame is a directory URL (/lit-city/).
     let pathname=['/','/site'].includes(url.pathname)?'/site.html':url.pathname;if(pathname.endsWith('/'))pathname+='index.html';
     const file=path.resolve(root,'.'+decodeURIComponent(pathname));if(!file.startsWith(root))return send(res,'Not found','text/plain',404);
-    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
+    const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.webp':'image/webp','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
     send(res,await readFile(file),types[path.extname(file)]||'application/octet-stream');
   }catch(error){send(res,{error:{message:error.message}},'application/json',500);}
 });

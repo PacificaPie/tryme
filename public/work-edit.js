@@ -78,7 +78,9 @@ function refresh(view) {
   query('#publish-ai-cover').inert = Boolean(busy);
   query('#work-edit-submit').disabled = busy || ctx.archived || ctx.conflict || Boolean(ctx.fileError || d.replacePortrait&&!ctx.portrait || d.replaceCover&&!ctx.cover || view.aiBusy || view.cropping) || !changed && !d.attempted;
   query('#work-edit-submit').textContent = t(ctx.pending ? '正在保存…' : d.attempted ? ctx.error ? '重试保存' : '确认保存结果' : '保存修改');
-  query('#work-edit-status').textContent = t(changed || d.attempted ? '未保存' : '没有修改');
+  const status = query('#work-edit-status');
+  status.dataset.changed = String(Boolean(changed || d.attempted));
+  status.textContent = t(changed || d.attempted ? '未保存' : '没有修改');
   query('#work-edit-error').textContent = (ctx.categorySaved && ctx.error ? t('作品类型已保存，其他修改尚未确认。') + ' ' : '') + t(ctx.conflict && ctx.error === '作品信息已变化，你的修改已保留。' ? '' : ctx.error || '');
   if (ctx.unauthorized) query('#work-edit-error').innerHTML = view.h.esc(t(ctx.error)) + ` <a class="text-link" target="_top" href="${view.h.esc(view.h.signinURL())}">${t('重新登录')}</a>`;
   if (ctx.archived) query('#work-edit-error').innerHTML = view.h.esc(t('这件作品已归档，请先恢复再继续。')) + ` <a class="text-link" href="#${archivedWorkPath(ctx.id)}">${t('前往归档恢复')}</a>`;

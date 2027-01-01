@@ -89,8 +89,9 @@ test('the publish page drops a shot of the old work wherever the work itself cha
   assert.match(site,/function dropWorkCover\(\)\{\s*if\(phoneFile&&coverShowsWork\(publishDraft\.phoneOrigin\)\)\{[^}]+\}\s*if\(!coverFile\|\|!coverShowsWork\(publishDraft\.coverOrigin\)\)return;/);
   // Replacing the HTML file or packing a different folder: both go through selectGameFile.
   assert.match(site,/const selectGameFile=async\(file,pack=null\)=>\{[^\n]*?dropWorkCover\(\);[^\n]*?savePublish\(\)/);
-  assert.match(site,/\$\('#game-file'\)\.addEventListener\('change',[\s\S]{0,300}?await selectGameFile\(file\);/);
-  assert.match(site,/onPacked:async\(file,summary\)=>\{await selectGameFile\(file,summary\);/);
+  assert.match(site,/\$\('#game-file'\)\.addEventListener\('change',[\s\S]{0,300}?await acceptLocalFile\(file\);/);
+  assert.match(site,/mountFolderUpload\([^\n]*onPacked:acceptLocalFile/);
+  assert.match(site,/const acceptLocalFile=async\(file,pack=null\)=>\{[\s\S]{0,240}?await selectGameFile\(file,pack\);/);
   // Removing the work.
   assert.match(site,/\$\('#game-file-remove'\)\.addEventListener\('click',async\(\)=>\{\s*[^\n]*?dropWorkCover\(\);[^\n]*?savePublish\(\)/);
   // Reading a file from GitHub.

@@ -131,7 +131,7 @@ export async function mountDiscovery(root, options) {
       tile.setAttribute('aria-posinset',String(offset()+index+1));tile.setAttribute('aria-setsize',String(total));
       if(grid.children[index]!==tile){grid.insertBefore(tile,grid.children[index]||null);changed=true;}
     });
-    if(!layout)layout=mountFeedLayout(grid,{host:root});else if(changed)layout.refresh();
+    if(!layout)layout=(options.layout||mountFeedLayout)(grid,{host:root});else if(changed)layout.refresh();
     if(!guest&&!authorId&&query.following!=='1'){if(!impressions)impressions=mountFeedImpressions(grid,{api,userId,sort:query.sort,host:root});else impressions.refresh();}
     more.hidden=paged()||!cursor;more.disabled=pending;more.textContent=t(pending?'正在加载…':error?'重试加载':'加载更多');
     const pages=Math.min(Math.ceil(total/PAGE_SIZE),MAX_PAGE);pager.hidden=!paged()||pages<=1;
