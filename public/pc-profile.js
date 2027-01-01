@@ -9,11 +9,11 @@ registerMessages({'昵称':'Nickname','个人简介':'About me','更换背景':'
   '背景仅保存在当前浏览器':'The cover is saved in this browser only','缩放背景':'Cover zoom',
   '未能保存背景，请检查浏览器存储空间。':'Could not save the cover. Check browser storage.',
   '请选择不超过 12 MB 的 PNG、JPG 或 WebP 图片。':'Choose a PNG, JPG or WebP up to 12 MB.',
-  '调整背景':'Adjust cover','完成调整':'Done','更多资料':'More details','个人网站（选填）':'Website (optional)','图片读取失败，请重试。':'Could not load image. Try again.'});
+  '调整背景':'Adjust cover','完成调整':'Done','更多资料':'More details','个人链接（选填）':'Profile link (optional)','图片读取失败，请重试。':'Could not load image. Try again.'});
 
 registerMessages({
   '调整位置和大小':'Adjust position and size','恢复自动':'Restore automatic cover','恢复默认':'Restore default',
-  '添加背景':'Add cover','移除背景':'Remove cover','添加个人网站':'Add website','上传的背景':'Uploaded image',
+  '添加背景':'Add cover','移除背景':'Remove cover','添加个人链接':'Add profile link','上传的背景':'Uploaded image',
   '拖动图片或使用方向键调整位置':'Drag or use arrow keys to reposition','背景缩放':'Cover zoom','头像缩放':'Avatar zoom',
   '选择作品背景':'Choose a game cover','裁切头像':'Crop avatar','重新裁切':'Crop again','以内':'max',
   '放弃修改？':'Discard changes?','这次修改还没保存，放弃后将恢复之前的资料。':'Your changes have not been saved. Discard them to restore the previous profile.',
@@ -201,7 +201,7 @@ export function profileHeader(root,{creator,card,me,api,likesOf}){
   if(crop.src)page.setWorks([]);
   if(own&&new URLSearchParams(location.hash.split('?')[1]).get('tab')==='likes'){
     api('/api/discover?limit=48&author='+encodeURIComponent(creator.id),{signal:abort.signal}).then(d=>{
-      if(!abort.signal.aborted)page.setWorks(d.works);
+      if(!abort.signal.aborted)page.setWorks(d.works.filter(w=>w.category==='game'));
     }).catch(()=>{});
   }
   return page;
@@ -215,7 +215,7 @@ export function profileImages(dialog,owner,works,notify,avatarFirst,avatarEditor
   extra.className='pc-more-fields';extra.innerHTML=`<summary>${t('更多资料')}</summary>`;
   q('.profile-editor-fields').append(extra);
   extra.append(q('#profile-latin').parentElement,q('#profile-headline').parentElement);
-  q('[for=profile-website]').textContent=t('个人网站（选填）');
+  q('[for=profile-website]').textContent=t('个人链接（选填）');
   extra.addEventListener('invalid',()=>extra.open=true,true);
   const section=document.createElement('section');
   section.className='pc-photo';
@@ -329,7 +329,7 @@ export function profileImages(dialog,owner,works,notify,avatarFirst,avatarEditor
   extra.addEventListener('invalid',showMore,true);
   const site=q('#profile-website');
   if(!site.value){
-    const add=menuItem(make('button','siteSwitch'),glyph.LinkSimpleRegular,'添加个人网站',()=>{
+    const add=menuItem(make('button','siteSwitch'),glyph.LinkSimpleRegular,'添加个人链接',()=>{
       site.parentElement.hidden=false;add.remove();site.focus();
     });
     site.parentElement.hidden=true;site.parentElement.before(add);

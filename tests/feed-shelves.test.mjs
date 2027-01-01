@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mountFeedShelves,isShelfView,clearFeedShelves} from '../public/feed-shelves.js';
 
 const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
-const works=(prefix,count)=>Array.from({length:count},(_,i)=>({id:`${prefix}-${i}`,name:`${prefix} ${i}`}));
+const works=(prefix,count)=>Array.from({length:count},(_,i)=>({category:'game',id:`${prefix}-${i}`,name:`${prefix} ${i}`}));
 function host(){
   const listeners=[];
   return {html:'',hidden:false,listeners,grids:[],

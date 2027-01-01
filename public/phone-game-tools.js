@@ -28,7 +28,7 @@ export function mountPhoneGameTools(shell, label) {
   shell.append(capsule, menu);
   shell.classList.add('play-immersive');
 
-  for (const [selector, text] of [['.discussion-jump', label('查看讨论','Discussion')], ['[data-share-url]', label('分享作品','Share')]]) {
+  for (const [selector, text] of [['.discussion-jump', label('查看讨论','Discussion')], ['[data-share-url]', label('分享游戏','Share game')]]) {
     const source = shell.closest('.work-page').querySelector('.detail-social ' + selector);
     if (!source) continue;
     const action = document.createElement('button');

@@ -32,12 +32,10 @@ try{
   await choice.waitFor();
   await page.waitForFunction(()=>document.querySelector('#main-gameplay')?.value==='puzzle');
   assert.equal((await get('/__workspace')).describeCalls.length,1);
-  await el('#publish-category').selectOption('website');
-  assert(await el('.website-scope').isVisible());
-  assert(await choice.isHidden());
-  await page.screenshot({path:out+'/website-scope.png'});
-  await el('#publish-category').selectOption('game');
-  assert(await el('.website-scope').isHidden());
+  assert.equal(await el('#publish-category').getAttribute('type'),'hidden');
+  assert.equal(await el('#publish-category').inputValue(),'game');
+  assert.equal(await page.locator('select option[value=website]').count(),0);
+  assert(!/网站灵感|已有网站|作品类型/.test(await page.locator('body').innerText()));
   await choice.selectOption('action');
   await el('#publish-name').fill('连星测试');
   await el('#publish-upload-status .upload-ready').waitFor({state:'attached'});
@@ -115,9 +113,11 @@ try{
   await start.click();
   await page.getByText('不登录，直接玩',{exact:true}).click();
   await el('[data-game-status=ready]').waitFor();
-  // The mobile exit capsule floats over the top left of a game. Use the exposed end of the fixture button.
-  const buttonSize=await game.boundingBox();
-  await game.click({position:{x:buttonSize.width-8,y:buttonSize.height/2}});await page.waitForTimeout(900);
+  // The floating menu leaves the original top-left game control completely exposed.
+  const gameBox=await game.boundingBox(),menuBox=await el('.play-capsule').boundingBox();
+  assert(menuBox.y>=gameBox.y+gameBox.height);
+  await page.screenshot({path:out+'/mobile-play.png'});
+  await game.click();await page.waitForTimeout(900);
   assert(reports.slice(oldReports).some(r=>r.stage===4));
   assert(!(await get('/__workspace')).writes.some(w=>w.path.includes('impressions')&&w.status===401));
   console.log('signed-out mobile-width discovery → input passed, no unauthenticated creator ledger POST');

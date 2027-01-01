@@ -120,10 +120,10 @@ registerMessages({
   '由 Agent 打包上传，你来确认发布':'Your agent packages and uploads. You review and publish.',
   '从草稿箱继续':'Continue from drafts',
   '切换上传方式':'Change upload method',
-  '粘贴作品网址或 GitHub 仓库链接':'Paste the live site URL or a GitHub repository link',
+  '粘贴游戏网址或 GitHub 仓库链接':'Paste the live game URL or a GitHub repository link',
   '继续':'Continue',
   '查看导入选项':'Import options',
-  '游戏已经上线':'Already online',
+  '已有游戏链接':'Already online',
   '粘贴玩家能直接打开的网址':'Use the live link that players can open',
   '代码在 GitHub':'Code on GitHub',
   '导入公开仓库或其中的 HTML 文件':'Import a public repo or an HTML file in it',
@@ -132,11 +132,11 @@ registerMessages({
   '让 Agent 打包':'Package with an Agent',
   '用 Codex、Cursor 等工具打开项目，打包后回到这里确认。':'Open your project in Codex or Cursor. Return here to review the upload.',
   '从 GitHub 导入':'Import from GitHub',
-  '作品网址':'Live URL',
+  '游戏网址':'Game URL',
   '填写公开仓库的链接，或直接导入仓库里的 HTML 文件。':'Enter a public repository URL or import an HTML file from it.',
-  '填写玩家能直接打开的作品网址，无需再上传文件。':'Enter the live URL players can open. No files are needed.',
-  '使用作品网址':'Use site URL',
-  '请输入完整的作品网址或 GitHub 链接。':'Enter a valid site URL or GitHub link.',
+  '填写玩家能直接打开的游戏网址，无需再上传文件。':'Enter the live URL players can open. No files are needed.',
+  '使用游戏网址':'Use game URL',
+  '请输入完整的游戏网址或 GitHub 链接。':'Enter a valid game URL or GitHub link.',
   '请使用公开仓库的首页链接或 HTML 文件链接。':'Use a public repository URL or a link to an HTML file.',
   '如何打包？':'Packaging help',
   '上传需要联网的作品':'Upload a work that needs network access',
@@ -282,7 +282,7 @@ export function mountPublishChoice(form, fresh, reviewLink) {
     <div class="pc-link-sources">
       <button type="button" data-link-kind="url" aria-controls="pc-link-area" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
-        <span><strong>${t('游戏已经上线')}</strong>${t('粘贴玩家能直接打开的网址')}</span>
+        <span><strong>${t('已有游戏链接')}</strong>${t('粘贴玩家能直接打开的网址')}</span>
       </button>
       <button type="button" data-link-kind="github" aria-controls="pc-link-area" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8v8M18 8c0 6-6 3-9 7"/><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/></svg>
@@ -294,7 +294,7 @@ export function mountPublishChoice(form, fresh, reviewLink) {
         <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
           <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>
         </svg>
-        <input id="pc-publish-link" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="${t('粘贴作品网址或 GitHub 仓库链接')}" placeholder="${t('粘贴作品网址或 GitHub 仓库链接')}" aria-describedby="pc-link-error">
+        <input id="pc-publish-link" type="url" inputmode="url" autocomplete="url" spellcheck="false" aria-label="${t('粘贴游戏网址或 GitHub 仓库链接')}" placeholder="${t('粘贴游戏网址或 GitHub 仓库链接')}" aria-describedby="pc-link-error">
         <button type="button" data-use-link disabled><span>${t('继续')}</span><span aria-hidden="true">→</span></button>
       </div>
       <p id="pc-link-error" role="alert"></p>
@@ -353,7 +353,7 @@ export function mountPublishChoice(form, fresh, reviewLink) {
     linkArea.dataset.kind=open?kind:'';
     if(!open)return;
     link.placeholder=kind==='github'?'https://github.com/owner/project':'https://example.com/game';
-    link.setAttribute('aria-label',t(kind==='github'?'从 GitHub 导入':'作品网址'));
+    link.setAttribute('aria-label',t(kind==='github'?'从 GitHub 导入':'游戏网址'));
     link.value=entered[kind];
     updateLink();
     link.focus();
@@ -363,14 +363,14 @@ export function mountPublishChoice(form, fresh, reviewLink) {
   function updateLink(){
     const parsed=publishLink(link.value);
     useLink.disabled=!link.value.trim();
-    useLink.firstElementChild.textContent=t(parsed?.source==='github'?'查看导入选项':parsed?.source==='url'?'使用作品网址':'继续');
+    useLink.firstElementChild.textContent=t(parsed?.source==='github'?'查看导入选项':parsed?.source==='url'?'使用游戏网址':'继续');
     link.removeAttribute('aria-invalid');
     error.textContent='';
   }
   function continueLink(){
     const parsed=publishLink(link.value);
     if(!parsed?.source){
-      error.textContent=t(parsed?.error==='github'?'请使用公开仓库的首页链接或 HTML 文件链接。':'请输入完整的作品网址或 GitHub 链接。');
+      error.textContent=t(parsed?.error==='github'?'请使用公开仓库的首页链接或 HTML 文件链接。':'请输入完整的游戏网址或 GitHub 链接。');
       link.setAttribute('aria-invalid','true');
       link.focus();
       return;
@@ -447,10 +447,10 @@ export function mountPublishChoice(form, fresh, reviewLink) {
   const localHint=hint.textContent;
   const hints={
     github:t('填写公开仓库的链接，或直接导入仓库里的 HTML 文件。'),
-    url:t('填写玩家能直接打开的作品网址，无需再上传文件。'),
+    url:t('填写玩家能直接打开的游戏网址，无需再上传文件。'),
     runtime:t('需要调用 API、连接 WebSocket 或加载外部资源时使用。'),
   };
-  for(const [source,label] of [['github','从 GitHub 导入'],['url','作品网址']]){
+  for(const [source,label] of [['github','从 GitHub 导入'],['url','游戏网址']]){
     const text=picker.querySelector(`input[value="${source}"]`).nextSibling;
     if(text?.nodeType===Node.TEXT_NODE)text.nodeValue=t(label);
   }

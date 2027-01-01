@@ -108,7 +108,7 @@ test('zero-upload studio pages execute real renderers with one publish CTA, illu
   const pages=[['works','renderMyWorks','/studio/works'],['analytics','renderData','/studio/data'],['card','renderBuilder','/cards/me']];
   for(const locale of ['zh-CN','en'])for(const [name,renderer,path] of pages){
     const f=fixture({path,locale});try{
-      const main=await f.render(renderer),actions=primary(main);assert.equal(actions.length,1,name+' '+locale);assert.equal(actions[0].getAttribute('href'),'#/publish');assert.equal(actions[0].textContent,t('发布作品'));
+      const main=await f.render(renderer),actions=primary(main);assert.equal(actions.length,1,name+' '+locale);assert.equal(actions[0].getAttribute('href'),'#/publish');assert.equal(actions[0].textContent,t('发布游戏'));
       assert(main.querySelector('svg[aria-hidden="true"]'),name+' illustration');noInventedData(main);assert(f.calls.every(call=>call.method==='GET'));assert(!f.calls.some(call=>call.url.startsWith('/api/analytics')));
       const mine=f.calls.find(call=>call.url.startsWith('/api/works?'));assert.equal(new URL(mine.url,'https://fixture.test').searchParams.get('state'),name==='analytics'?'all':'active');
       artifact(name+'-'+locale,main);

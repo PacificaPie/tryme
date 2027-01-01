@@ -102,7 +102,7 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
     note.hidden=!works.length||!withheld;note.textContent=note.hidden?'':withheld;
     if(!works.length){
       resetGrid();
-      const feed=`<a class="button primary" href="#/feed">${t('去发现作品')}</a>`;
+      const feed=`<a class="button primary" href="#/feed">${t('去发现游戏')}</a>`;
       results.innerHTML=error?emptyState({kind:'works',title:t('暂时没能加载收藏'),description:error,action:`<button type="button" class="button" data-retry>${t('重试')}</button>`})
         :!loaded?`<div class="feed-loading-caption">${loadingMark()}<span>${t('正在加载收藏…')}</span></div>`
         :withheld?emptyState({kind:'works',title:t('收藏的作品暂时无法查看'),description:withheld,action:feed})

@@ -183,7 +183,7 @@ test('fields are checked like publication', async t => {
   const f=on(t),{code,handoff}=await create(f);
   const cases=[
     [{desc:null},422,'INVALID_FIELD'],
-    [{category:'other'},422,'INVALID_CATEGORY','分类只能是 game 或 website。'],
+    [{category:'other'},422,'INVALID_CATEGORY','现在仅支持游戏，请填写 game。'],
     [{file:new File([new Uint8Array(16*1024*1024+1)],'game.html',{type:'text/html'})},413,'HTML_TOO_LARGE'],
     [{file:new File([html('plain')],'game.html',{type:'text/plain'})},415,'INVALID_HTML'],
     [{cover:new File([png],'cover.webp',{type:'image/webp'})},415,'INVALID_COVER'],
@@ -432,7 +432,7 @@ test('phone-only handoffs validate device declarations and each image before spe
   const f=on(t),{code,handoff}=await create(f),portrait=new File([png],'p.png',{type:'image/png'});
   for(const [category,extra,error] of [
     ['game',{devices:'tv'},'INVALID_DEVICES'],
-    ['website',{devices:'mobile',portrait},'INVALID_DEVICES'],
+    ['website',{devices:'mobile',portrait},'INVALID_CATEGORY'],
     ['game',{devices:'desktop',portrait},'INVALID_DEVICES'],
     ['game',{devices:'both',portrait:new File([png],'bad.jpg',{type:'image/jpeg'})},'INVALID_COVER'],
     ['game',{devices:'mobile',portrait:new File([new Uint8Array(4*1024*1024+1)],'p.png',{type:'image/png'})},'COVER_TOO_LARGE']

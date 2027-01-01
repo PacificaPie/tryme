@@ -6,7 +6,7 @@ import { mountFeedImpressions } from './feed-impressions.js';
 import { mountBannerDots } from './feed-dots.js';
 import { loadingMark } from './empty-state.js';
 
-registerMessages({ '查看全部游戏':'See all games', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
+registerMessages({ '查看全部游戏':'See all games', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载游戏…':'Loading games…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
 
 // The Feed's front page: published picks turn one at a time under the configured title, then one
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
@@ -93,7 +93,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     const status=host.querySelector?.('.feed-home-loading');
     if(status){
       const focused=status.contains?.(globalThis.document?.activeElement);
-      status.hidden=!pending&&!failures;status.innerHTML=`${pending?loadingMark():''}<span>${t(failures?'部分作品暂时无法加载。':slow?'还在加载，请稍候或重试。':'正在加载作品…')}</span>${slow||failures?`<button type="button" class="button quiet small" data-shelves-retry>${t('重试')}</button>`:''}`;
+      status.hidden=!pending&&!failures;status.innerHTML=`${pending?loadingMark():''}<span>${t(failures?'部分作品暂时无法加载。':slow?'还在加载，请稍候或重试。':'正在加载游戏…')}</span>${slow||failures?`<button type="button" class="button quiet small" data-shelves-retry>${t('重试')}</button>`:''}`;
       if(focused){const target=status.hidden?host.querySelector('.feed-hero-play,.work-entry'):status.querySelector('button')||status;if(target===status)status.setAttribute('tabindex','-1');target?.focus({preventScroll:true});}
     }
     host.setAttribute?.('aria-busy',String(pending));
@@ -228,7 +228,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       let works;
       try{
         const response=await api(base+new URLSearchParams({...params,type:'works',shelf:id,device:'desktop'}),{signal:controller.signal});
-        works=(response.items||response.works||[]).filter(work=>work.type!=='card');
+        works=(response.items||response.works||[]).filter(work=>work.type!=='card'&&work.category==='game');
         if(id==='featured'){data.title=response.title;data.bannerSort=response.sort;}
       }
       catch{if(!active())return;failures=true;works=id==='featured'?(prior?.featured||[]):(prior?.rows[id]||[]);}

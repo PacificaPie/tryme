@@ -9,12 +9,13 @@ import {mountFeedImpressions} from './feed-impressions.js';
 import {safePreviewURL} from './video-preview.js';
 
 registerMessages({
+  '支持电脑和手机':'Desktop & mobile','仅电脑':'Desktop','仅手机':'Mobile','设备未标注':'Devices unspecified','在站内玩':'Hosted game','外链游戏':'External game',
   '重新加载封面':'Reload cover','我的主页':'My profile','{name} 的主页':"{name}'s profile",
   '收藏游戏':'Save game','仅自己可见':'Only you','我的游戏':'My games','公开游戏':'Public games','获赞':'Likes received','更多操作':'More actions','游戏详情':'Game details','查看原封面':'Original cover','查看精选横幅':'Featured artwork','最近玩过':'Recently played','游戏库':'Games','探索游戏':'Explore games','全部玩法':'All games',
   '轻松解压':'Relax','挑战手速':'Reflexes','动动脑筋':'Puzzles','和朋友玩':'Multiplayer','模拟经营':'Simulation','沉浸剧情':'Story',
   '猜你喜欢':'For you','立即玩':'Play now','试试这款':'Try this game','换一款':'Try another','随机挑一款':'Surprise me',
   '最近收藏':'Recently saved','推荐顺序':'Recommended','默认顺序':'Default','点赞最多':'Most liked','最新发布':'Newest','喜欢':'Likes',
-  '筛选与搜索':'Browse all','还没有玩过游戏':'No recently played games','还没有喜欢的作品':'No likes yet',
+  '筛选与搜索':'Browse all','还没有玩过游戏':'No recently played games','还没有喜欢的游戏':'No likes yet',
   '上一款':'Previous game','下一款':'Next game','没有匹配的游戏':'No matching games','游戏排序':'Game order',
   '查看全部游戏':'View all games','查看全部「{genre}」游戏':'View all {genre} games','浏览游戏库':'Browse games','选择玩法':'Genre','上一组':'Previous','下一组':'Next','浏览更多作品':'Explore more',
   '更多筛选':'More filters','清空记录':'Clear history','移除记录':'Remove from history','撤销':'Undo','共 {count} 款':'{count} games',
@@ -178,6 +179,9 @@ export function spotlight(root,list,ui,context){
           ${mark?`<a class="brandArt" title="${t('游戏详情')}" href="${esc(href)}" aria-label="${esc(work.name)}"><div class="gameLogo${art.mark===-1?' minerMark':''}" style="${mark}"></div></a>`:''}
           <h1 class="${work.name.length>10?'long':''}"><a href="${esc(href)}" tabindex="${split?0:-1}">${workText('name',work.name,esc)}</a></h1>
           <p>${workText('desc',line||'',esc)}</p>
+          <div class="spot-facts">${[isGameplay(work.gameplay)?gameplayLabels[work.gameplay]:genreLabels[art?.tags?.[0]],
+            work.devices==='both'?'支持电脑和手机':work.devices==='mobile'?'仅手机':work.devices==='desktop'?'仅电脑':'设备未标注',
+            work.source==='html'?'在站内玩':'外链游戏'].filter(Boolean).map(item=>'<span>'+esc(t(item))+'</span>').join('')}</div>
         </div>
         <div class="actions"><a class="play pc-play" href="${esc(href+(game?'&play=1':''))}">${glyph.PlayFill}${t(game?'立即玩':'查看作品')}</a>
           <div class="heroMeta">${author(work,from)}${ui.stats(work)}</div>

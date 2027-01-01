@@ -12,9 +12,9 @@ import { describeIssue } from './folder-pack.messages.js';
 import { needsCheck, checkFacts } from './folder-ai-check.js';
 
 registerMessages({
-  '固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请使用自托管网站及「网站链接」。': 'Folder packing embeds JSON, TXT, CSV and TSV loaded by fixed-path fetch("levels.json") without extra options; no runtime network request is made. For remote APIs, AI services or online games, use a self-hosted website and publish its link.',
+  '固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请先自行部署，再选「游戏链接」。': 'Folder packing embeds JSON, TXT, CSV and TSV loaded by fixed-path fetch("levels.json") without extra options; no runtime network request is made. For remote APIs, AI services or online games, use a self-hosted website and publish its link.',
   '作品文件夹': 'Work folder',
-  '选择已经构建好的网站文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。': 'Choose a built website folder, or drop it here, then choose its HTML entry. Your browser packs it into one HTML file before uploading; the packed file can be up to {limit} MiB.',
+  '选择已经构建好的游戏文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。': 'Choose a built game folder, or drop it here, then choose its HTML entry. Your browser packs it into one HTML file before uploading; the packed file can be up to {limit} MiB.',
   '这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。': 'This browser cannot choose a whole folder. Select all the files inside it at once, or use a computer.',
   '正在读取并打包…': 'Reading and packing…',
   '已打包为 {name}': 'Packed as {name}',
@@ -31,7 +31,7 @@ registerMessages({
   '当前文件：{name}（{size} MiB）。选择文件夹并打包后会替换它。': 'Current file: {name} ({size} MiB). Choosing and packing a folder replaces it.',
   'AI 分析': 'AI analysis', '仅供参考': 'for reference only',
   'AI 正在看是什么问题…': 'AI is looking into what went wrong…',
-  '这类作品要联网才能玩：请部署到自己的网站，再选「已有网站」发布。': 'This kind of work needs the internet to play: deploy it to your own website, then publish it as a "Live website".',
+  '这类作品要联网才能玩：请先自行部署游戏，再选「游戏链接」发布。': 'This kind of work needs the internet to play: deploy it to your own server, then publish it as a "Game link".',
 });
 
 const fresh = new WeakSet();
@@ -46,10 +46,10 @@ let note = null;
 let active = null;
 function dropNote() { note?.controller.abort(); note = null; }
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hint = () => t('选择已经构建好的网站文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(uploadMaxBytes()) });
+const hint = () => t('选择已经构建好的游戏文件夹，也可以拖到这里，再选择 HTML 入口。浏览器会把它打包成一个 HTML 再上传，打包后最大 {limit} MiB。', { limit: sizeMiB(uploadMaxBytes()) });
 
 export function folderFieldMarkup() {
-  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><small>${esc(t('固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请使用自托管网站及「网站链接」。'))}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
+  return `<div class="field" id="folder-field"><label for="folder-input">${t('作品文件夹')}</label><input id="folder-input" type="file" webkitdirectory multiple><small data-folder-hint>${esc(hint())}</small><small>${esc(t('固定路径的 fetch("levels.json") 可在文件夹打包时内嵌 JSON、TXT、CSV、TSV（不带额外选项）；运行时不联网。远程 API、AI 服务和联机游戏请先自行部署，再选「游戏链接」。'))}</small><p class="folder-unsupported tiny muted" hidden>${t('这台设备的浏览器不能选择整个文件夹。可以一次选中文件夹里的所有文件，或在电脑上操作。')}</p><div id="folder-result" class="folder-result" aria-live="polite"></div></div>`;
 }
 
 // The saved description of a packed folder, only while it still describes the
@@ -94,7 +94,7 @@ function summaryMarkup(pack, restored) {
 }
 function noteMarkup({ answer }) {
   if (!answer) return `<div class="folder-panel folder-ai" role="status"><p class="folder-ai-wait">${t('AI 正在看是什么问题…')}</p></div>`;
-  return `<div class="folder-panel folder-ai" role="status"><p class="folder-ai-title">${t('AI 分析')}<span class="folder-ai-note">${t('仅供参考')}</span></p><p>${esc(answer.summary)}</p>${answer.steps.length ? `<ol>${answer.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>` : ''}${answer.liveSite ? `<p class="folder-ai-live">${t('这类作品要联网才能玩：请部署到自己的网站，再选「已有网站」发布。')}</p>` : ''}</div>`;
+  return `<div class="folder-panel folder-ai" role="status"><p class="folder-ai-title">${t('AI 分析')}<span class="folder-ai-note">${t('仅供参考')}</span></p><p>${esc(answer.summary)}</p>${answer.steps.length ? `<ol>${answer.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>` : ''}${answer.liveSite ? `<p class="folder-ai-live">${t('这类作品要联网才能玩：请先自行部署游戏，再选「游戏链接」发布。')}</p>` : ''}</div>`;
 }
 function failureMarkup(result, diagnostic) {
   const errors = result.errors || [], warnings = result.warnings || [];

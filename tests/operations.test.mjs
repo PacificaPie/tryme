@@ -111,7 +111,7 @@ test('concurrent admins and stale author/version edits cannot silently overwrite
   const f=setup(t),w=(await f.publish()).work,expected=(await inspect(f,w.id)).work.revisions;
   const requests=['hide','recommend'].map(action=>f.api('/api/operations/works/'+w.id,{owner:REVIEWER,method:'POST',body:{action,reason:'Concurrent request',expected,...action==='recommend'?{boost:100,excluded:false}:{}}}));
   assert.deepEqual((await Promise.all(requests)).map(r=>r.status).sort(),[200,409]);assert.equal(audit(f).length,1);
-  const stale=(await inspect(f,w.id)).work.revisions;await f.discovery(w.id,'categorize',{category:'website'});
+  const stale=(await inspect(f,w.id)).work.revisions;assert.equal((await f.discovery(w.id,'categorize',{category:'game',devices:'both'})).status,200);
   assert.equal((await change(f,w.id,'categorize',{category:'game',expected:stale})).status,409);
   const current=(await inspect(f,w.id)).work.revisions;await f.version(w.id,{bytes:html('edited')});
   assert.equal((await change(f,w.id,'hide',{expected:current})).status,409);assert.equal(audit(f).length,1);

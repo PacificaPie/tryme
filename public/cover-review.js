@@ -10,7 +10,7 @@ registerMessages({
  '自动截图暂不可用，可以上传封面。':'Automatic capture is unavailable. You can upload a cover.',
  '本版本截图次数已用完，可以上传封面。':'This version has used its captures. You can upload a cover.',
  '截图额度暂时用完，请稍后刷新或上传封面。':'Capture limit reached. Check later or upload a cover.',
- '刷新截图状态':'Refresh screenshot status','候选封面预览':'Suggested website cover',
+ '刷新截图状态':'Refresh screenshot status','候选封面预览':'Suggested game cover',
  '仍在处理，可稍后刷新查看。':'Still processing. Check again later.',
  '先保存或撤销当前修改，再选择截图。':'Save or discard your edits before choosing a screenshot.',
 });

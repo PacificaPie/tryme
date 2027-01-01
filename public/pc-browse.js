@@ -173,7 +173,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
     const state={key,order,genre,shown,spot,serverOrder};
     history.replaceState({...history.state,pcBrowse:state},'');
   }
-  const label=profile?'全部作品':personal?'最近玩过':home?'探索游戏':'游戏库';
+  const label=profile?'全部游戏':personal?'最近玩过':home?'探索游戏':'游戏库';
   const link=(tab)=>{
     const query=new URLSearchParams(r.params);query.delete('sort');
     if(tab)query.set('tab',tab);else query.delete('tab');
@@ -301,7 +301,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
       else exposure.refresh();
     }
     const more=available.length>shown||cursor;
-    const empty=likes?'还没有喜欢的作品':personal?'还没有玩过游戏':profile?'还没有发布作品':'没有匹配的游戏';
+    const empty=likes?'还没有喜欢的游戏':personal?'还没有玩过游戏':profile?'还没有发布游戏':'没有匹配的游戏';
     feedback.innerHTML=loading?t('正在加载…'):failed?`${t('加载失败，请重试。')} <button data-next>${t('重试')}</button>`:
       !available.length&&!cursor&&personal?emptyShelf(false):
       !available.length&&!cursor?`<p>${t(empty)}</p>${likes?`<a href="#${library}">${t('浏览游戏库')}</a>`:''}`:
@@ -369,6 +369,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
           catch(error){if([403,404,410].includes(error.status))return null;throw error;}
         }))).filter(Boolean),nextCursor:Number(cursor)+8<ids.length?String(Number(cursor)+8):''}:await api(url,{signal});
         if(signal.aborted||run!==turn)return;
+        data.works=data.works.filter(w=>w.category==='game');
         data.works.forEach(work=>syncSocial(work,requestedAt));
         const batch=mode==='games'&&serverOrder==='recommended'?arrangeArt(data.works,'games'):data.works;
         works=dedupe([...works,...batch]);cursor=data.nextCursor||'';total=Number(data.total)||0;
@@ -378,9 +379,9 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
       if(first&&home&&!stopHero){
         const [featured,shelf]=await Promise.all([featuredRequest,gamesRequest]);
         if(signal.aborted)return;
-        const picks=pickSlides(featured.works||[],works);
+        const picks=pickSlides((featured.works||[]).filter(w=>w.category==='game'),works);
         if(picks.length){
-          const curated=shelf.works||[];
+          const curated=(shelf.works||[]).filter(w=>w.category==='game');
           curated.forEach(w=>syncSocial(w,requestedAt));
           works=arrangeArt(dedupe([...curated,...works]),'home',curated);
           const promoted=new Set(picks.map(w=>w.id));

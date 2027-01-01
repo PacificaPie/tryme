@@ -5,6 +5,7 @@ import './publication.messages.js';
 import { isArchived, archivedWorkPath, hasPendingArchiveControl, disposeArchiveControls } from './archive-controls.js';
 
 registerMessages({
+  '保留原类型':'Keep original type',
   '仅通过链接或名片分享，不进入游戏发现页':'Shared by link or card only. Not listed in game discovery.',
   '该类型不进入游戏发现页，链接和名片仍可分享。':'This type stays out of game discovery. Links and cards still work.',
   '展示设置已恢复':'Listing preference restored',
@@ -89,7 +90,8 @@ export function mountEditDiscovery(root,work,h){
 }
 
 export function categoryField(work,selected){
+  if(work.category==='game')return '<div class="field" hidden><input id="work-category" type="hidden" value="game"></div>';
   const options=PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${selected===id?'selected':''}>${t(label)}</option>`).join('');
   return `<div class="field"><label for="work-category">${t('作品类型')}</label>
-    <select id="work-category">${isPickableCategory(work.category)?'':`<option value="" disabled ${!isPickableCategory(selected)?'selected':''}>${t('选择作品类型')}</option>`}${options}</select></div>`;
+    <select id="work-category">${isPickableCategory(work.category)?'':`<option value="${work.category==='website'?'website':'other'}" ${!isPickableCategory(selected)?'selected':''}>${t('保留原类型')}</option>`}${options}</select></div>`;
 }

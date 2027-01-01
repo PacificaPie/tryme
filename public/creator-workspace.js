@@ -2,7 +2,7 @@ import {t, registerMessages} from './i18n.js';
 
 registerMessages({
   '创作中心':'Studio', '工作台导航':'Workspace navigation',
-  '返回网站灵感':'Back to websites', '返回游戏':'Back to games', '返回搜索结果':'Back to results',
+  '返回游戏':'Back to games', '返回搜索结果':'Back to results',
   '返回个人主页':'Back to profile', '返回名片':'Back to card', '返回 Feed':'Back to Feed',
   '返回作品':'Back to work', '返回关注列表':'Back to following', '返回收藏':'Back to favorites',
   '返回消息':'Back to notifications',
@@ -36,7 +36,7 @@ function returnLabel(raw) {
   if (['/', '/feed', '/discover'].includes(path)) {
     const params = new URLSearchParams(query);
     if (params.get('q')) return '返回搜索结果';
-    if (params.get('category') === 'website') return '返回网站灵感';
+    if (params.get('category') === 'website') return '返回游戏';
     if (params.get('category') === 'game') return '返回游戏';
     return '返回 Feed';
   }
@@ -65,7 +65,7 @@ export function createWorkspaceNavigation() {
       // local to the live page, independent of the normal vertical scroll map.
       if (entry !== from) return;
       const offsets = [];
-      for (const kind of ['game', 'website']) {
+      for (const kind of ['game']) {
         const selector = '.feed-shelf--' + kind + ' .feed-shelf-row';
         const left = main.querySelector(selector)?.scrollLeft;
         if (left > 0) offsets.push([selector, left]);

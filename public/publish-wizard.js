@@ -2,26 +2,27 @@ import {gameDevices} from './game-devices.js';
 import {t,registerMessages} from './i18n.js';
 import {isPickableCategory} from './work-categories.js';
 registerMessages({
- '上传步骤':'Publishing steps','选择作品':'Choose work','填写介绍':'Add details','预览结果':'Preview result',
- '选择作品的来源':'Choose where your work comes from',
- '介绍你的作品':'Introduce your work','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
+ '上传步骤':'Publishing steps','选择游戏':'Choose game','填写介绍':'Add details','预览结果':'Preview result',
+ '选择游戏的来源':'Choose where your game comes from',
+ '介绍你的游戏':'Introduce your game','让大家一眼知道这是什么、有什么值得体验。':'Help people understand what it is and why they should try it.',
  '封面':'Cover',
  '上一步':'Back','下一步':'Next','确认并发布':'Confirm and publish',
- '作品已发布，可以在这里完善封面。':'Your work is published. Finish choosing its cover here.',
- '外链封面已保存，可以查看作品的展示效果。':'Your website cover is saved. Review how your work appears.',
- '请先选择作品文件。':'Choose your work file first.','请先完成仓库导入。':'Finish importing the repository first.',
- '请先选择作品文件夹。':'Choose your work folder first.','等 Agent 传上来，或者改成自己上传。':'Wait for your Agent to upload it, or switch to uploading it yourself.','请填写完整的作品网址。':'Enter a complete work URL.','请填写作品名称。':'Enter a work name.','请填写一句介绍。':'Add a short description.','请选择作品类型。':'Choose a work type.',
+ '游戏已发布，可以在这里完善封面。':'Your game is published. Finish choosing its cover here.',
+ '外链封面已保存，可以查看游戏的展示效果。':'Your cover is saved. Review how your game appears.',
+ '请先选择游戏文件。':'Choose your game file first.','请先完成仓库导入。':'Finish importing the repository first.',
+ '请先选择游戏文件夹。':'Choose your game folder first.','等 Agent 传上来，或者改成自己上传。':'Wait for your Agent to upload it, or switch to uploading it yourself.','请填写完整的游戏网址。':'Enter a complete game URL.','请填写游戏名称。':'Enter a game name.','请填写一句介绍。':'Add a short description.','请选择游戏类型。':'Choose a game type.',
 });
 // A work comes from a file, a folder packed into one file, a GitHub project, or
 // a link to a site that is already live somewhere else.
 export const PUBLISH_SOURCES=Object.freeze(['html','folder','github','url','runtime']);
 // A stored draft with a source this page does not know becomes a file upload
 // from the first step. Its text is kept; media prepared for it is not reused.
-// A category that is no longer offered is cleared, so the creator picks one of the current ones.
+// Never silently reclassify an old non-game draft. Ask before publishing it as a game.
 export function normalizePublishDraft(draft){
  const rest={...draft};
- if(rest.category&&!isPickableCategory(rest.category))rest.category='';
- if(rest.category==='game')rest.devices=gameDevices(rest.devices);
+ if(rest.category&&!isPickableCategory(rest.category))rest.confirmGame=true;
+ rest.category='game';
+ rest.devices=gameDevices(rest.devices);
  if(PUBLISH_SOURCES.includes(rest.source))return rest;
  const {media,upload,...kept}=rest;
  return {...kept,source:'html',step:0};
@@ -34,14 +35,14 @@ export function publishStepIssue(step,{via,source,file,ready,url,name,desc,categ
  if(step===0){
   if(via==='agent')return {field:'agent-panel',message:'等 Agent 传上来，或者改成自己上传。'};
   if(source==='github'){if(!ready)return {field:'github-url',message:'请先完成仓库导入。'};}
-  else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的作品网址。'};}}
-  else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择作品文件夹。'}:{field:'game-file',message:'请先选择作品文件。'};
+  else if(source==='url'){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||!u.hostname)throw Error();if(u.hostname==='github.com')return {field:'publish-url',message:'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。'};}catch{return {field:'publish-url',message:'请填写完整的游戏网址。'};}}
+  else if(!file)return source==='folder'?{field:'folder-input',message:'请先选择游戏文件夹。'}:{field:'game-file',message:'请先选择游戏文件。'};
  }
- if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写作品名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择作品类型。'};if(category==='game'&&gameDevices(devices)!==devices)return {field:'publish-devices',message:'请选择至少一种支持设备。'};}
+ if(step===1){if(!name?.trim())return {field:'publish-name',message:'请填写游戏名称。'};if(!desc?.trim())return {field:'publish-desc',message:'请填写一句介绍。'};if(!isPickableCategory(category))return {field:'publish-category',message:'请选择游戏类型。'};if(category==='game'&&gameDevices(devices)!==devices)return {field:'publish-devices',message:'请选择至少一种支持设备。'};}
  return null;
 }
 // The cover is chosen on the details step, which also publishes; the last label is the published result page.
-const labels=['选择作品','填写介绍','预览结果'];
+const labels=['选择游戏','填写介绍','预览结果'];
 export const PUBLISH_LAST_FORM_STEP=1;
 export function publishProgress(current){
  const steps=labels.map((label,i)=>{
@@ -65,7 +66,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
  move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),form.querySelector('#runtime-field'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
  move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category'),field('main-gameplay'),form.querySelector('.game-devices')]);
- const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
+ const titles=['选择游戏的来源','介绍你的游戏'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
  // The cover slot itself is mounted by the page into the body of this section; the upload input,
  // its limits and the hidden AI helper follow it. The work's upload status sits just above publishing.

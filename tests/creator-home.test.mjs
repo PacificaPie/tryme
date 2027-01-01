@@ -155,7 +155,7 @@ test('leaving the creator page prevents stale DOM updates but still reports a co
 
 test('only the owner gets a way to publish under an empty portfolio, and the no-card prompt stays a short row', () => {
   const mine=creatorHomeMarkup({creator,card:null,me:{id:creator.id}}),visitor=creatorHomeMarkup({creator,card:null,me:{id:'visitor'}}),signedOut=creatorHomeMarkup({creator,card:null,me:null});
-  assert.match(mine,/<section class="creator-home-works discovery-page"[^>]*data-creator-works><\/section><div class="creator-home-publish"><p>发布后的作品会出现在这里。<\/p><a class="button primary" href="#\/publish">发布作品<\/a><\/div>$/,'The hint follows the works region, which the works list is free to rewrite');
+  assert.match(mine,/<section class="creator-home-works discovery-page"[^>]*data-creator-works><\/section><div class="creator-home-publish"><p>发布后的游戏会出现在这里。<\/p><a class="button primary" href="#\/publish">发布游戏<\/a><\/div>$/,'The hint follows the works region, which the works list is free to rewrite');
   for(const html of [visitor,signedOut]){assert(!html.includes('creator-home-publish'));assert(!html.includes('href="#/publish"'));}
   assert.match(mine,/<span class="creator-card-empty-paper" aria-hidden="true">.*?<\/span><div class="creator-card-empty-copy"><h2>制作我的名片<\/h2><p>[^<]+<\/p><a class="button" href="#\/cards\/me">制作名片<\/a><\/div><\/section>/);
   const withCard=creatorHomeMarkup({creator,card,me:{id:creator.id}});assert(withCard.includes('creator-home-publish'),'Owning a card does not remove the publish hint');assert(!withCard.includes('creator-card-empty-copy'));

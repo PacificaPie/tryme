@@ -229,7 +229,7 @@ export function mountDetail(root,{r,work,inline,ui,api,syncSocial,user,restore})
   const time=performance.now();
   api(discoverURL(user)+'type=works&device=desktop&category=game&sort=recommended&limit=48',{signal}).then(({works})=>{
     if(signal.aborted)return;
-    const rows=suggestionsFor(work,works);
+    const rows=suggestionsFor(work,works.filter(w=>w.category==='game'));
     if(!rows.length)return;
     const section=document.createElement('section');section.className='pc-recommend suggest';
     section.innerHTML=`<div class="cue"><h2><svg class="pickHeart" aria-hidden="true" viewBox="0 0 28 26" fill="currentColor">

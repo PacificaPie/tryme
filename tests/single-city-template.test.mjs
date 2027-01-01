@@ -232,10 +232,10 @@ test('the public page, profile and workspace keep each saved layout’s own rend
     assert.match(shared,ownRenderer[template],template);
     for(const other of Object.keys(ownRenderer))if(other!==template)assert.doesNotMatch(shared,ownRenderer[other],template+' must not use '+other);
     const creator={id:'author',name:'A creator',worksCount:2,followersCount:0,followingCount:0},home=creatorHomeMarkup({creator,card,me:{id:'visitor'}});
-    assert(home.includes(`data-card-template="${template}"`));assert(home.includes('名片中有 2 件作品'),template);
+    assert(home.includes(`data-card-template="${template}"`));assert(home.includes('名片中有 2 款游戏'),template);
     assert(home.includes(`>${'制作我的名片'}</a>`),template);
     const workspace=renderCardWorkspace({card,user:{id:'author'}});
-    assert(workspace.includes(`data-card-template="${template}"`));assert(workspace.includes('<p class="card-workspace-card-meta">名片中有 2 件作品'),template);
+    assert(workspace.includes(`data-card-template="${template}"`));assert(workspace.includes('<p class="card-workspace-card-meta">名片中有 2 款游戏'),template);
     assert(workspace.includes(`aria-label="编辑名片" href="#/cards/me?editCard=${cardId}">`));assert.match(workspace,/<\/svg>编辑<\/a>/);assert.doesNotMatch(workspace, /更新名片封面|#\/cards\/covers\//);
   }
 });

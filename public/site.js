@@ -5,7 +5,7 @@ import {browseMode,mountBrowse,savedTools} from './pc-browse.js';
 import {profileHeader,profileImages,accountCover} from './pc-profile.js';
 import {mountDetail,playTools,restorePoster,linkGameTools,gameDiscussion} from './pc-detail.js';
 import {enhancePcAccount,pcNavigation,pcPublish} from './pc-header.js';
-import {workPublicationDate,mountPublicationDates,mountPublishChoice,needsUploadChoice,syncPublishProgress,canSkipSourceReview,mountCreatorBack,mountHeaderFade,creatorRoute,gameEntry,mountHtmlDrop} from './pc-creator.js';
+import {workPublicationDate,mountPublicationDates,mountPublishChoice,needsUploadChoice,syncPublishProgress,canSkipSourceReview,mountCreatorBack,mountHeaderFade,creatorRoute,mountHtmlDrop} from './pc-creator.js';
 import {cropImage} from './cover-crop-dialog.js';
 import {mountTargets} from './cover-targets.js';
 import {phoneViewport} from './phone-viewport.js';
@@ -42,7 +42,7 @@ import { shootInFrame, shootOnServer } from './work-shot.js';
 import { transportError,withRequestDeadline,UPLOAD_REQUEST_TIMEOUT_MS } from './request-recovery.js';
 import {COVER_UPLOAD_HINT,coverFileError} from './cover-rules.js';
 import { nameFromFile, nameFromFolder, nameFromGithub, nextName } from './publish-name.js';
-import {WORK_CATEGORIES,PICKABLE_CATEGORIES,workCategoryLabel} from './work-categories.js';
+import {WORK_CATEGORIES,workCategoryLabel} from './work-categories.js';
 import { createWorkTiles, authorHref, safeCover, playIcon, heartIcon, viewCount } from './work-tiles.js';
 import {playWording,opensInline} from './play-wording.js';
 import { creationMenuMarkup } from './creation-menu.js';
@@ -82,7 +82,7 @@ import {guestSession,guestSaves,sessionEventsPath,answerIsFinal,guestDiscussionM
 import { waitForPendingPlayStart } from './play-start-order.js';
 import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress, embedFeedback } from './site-frame.js';
-import { authHeaders, assertAuthAccount, authURL, getAuthConfig, getClerk } from './auth-client.js';
+import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
 import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
@@ -352,7 +352,7 @@ function studio(content){return `<div class="page studio-page"><div class="studi
 function cardsPage(content,tab='mine'){return `<div class="page cards-page ${tab==='mine'?'card-builder-page':''}">${content}</div>`;}
 function cardBuilderTop(saved=null,back=null){return `<div class="card-builder-top"><a class="back" href="${back?esc(back.href):'#/cards'}">← ${t(back?back.label:"返回名片管理")}</a>${saved?`<a class="text-link" href="#/card/${encodeURIComponent(saved.id)}">${t("我的已保存名片")} ↗</a>`:''}${cardDraft.previousDraft?`<button type="button" class="text-link" data-restore-draft>${t("恢复之前的草稿")}</button>`:''}</div>`;}
 function cardProfile(card){return {signature:typeof card.signature==='string'?card.signature:'',headline:typeof card.headline==='string'?card.headline:'',website:safeExternal(card.website),backStyle:['ink','ivory','cobalt'].includes(card.backStyle)?card.backStyle:'ink'};}
-function pageError(error,r){if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow">${r?.path==='/cards/me'&&r.params.has('addWork')?`<a class="back" href="#/studio/works">← ${t('返回我的作品')}</a>`:''}<section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="${error.reloadDocument?'reload-document':'reload'}">${t("重试")}</button></section></div>`;}
+function pageError(error,r){if(r.path==='/publish'&&error.code==='AUTH_LOAD_FAILED'&&getAuthConfig().provider==='clerk')return signInState(signinLink(t('登录 / 注册')));if(error.status===401){me=null;identity();const standalone=getAuthConfig().provider==='clerk';return signInState(signinLink(t(standalone?"登录 / 注册":"使用 ChatGPT 登录")));}return `<div class="page narrow">${r?.path==='/cards/me'&&r.params.has('addWork')?`<a class="back" href="#/studio/works">← ${t('返回我的作品')}</a>`:''}<section class="error-state"><h2>${t("暂时没能加载")}</h2><p>${esc(t(error.message))}</p><button class="button" data-action="${error.reloadDocument?'reload-document':'reload'}">${t("重试")}</button></section></div>`;}
 function head(title,subtitle='',action=''){return `<div class="page-head"><div><h1>${esc(title)}</h1>${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>${action}</div>`;}
 function saveCardDraft(){for(const key of ['name','bio','headline','website','avatarUrl'])delete cardDraft[key];write(storage.card,cardDraft);}
 function syncCardPreview(user){
@@ -740,7 +740,7 @@ async function renderRoute(options={}){
       // The public intro can still play if Clerk or /api/me is unavailable.
       // Keep authChecked unchanged so protected routes must retry authentication.
       intro=tour.mountLanding(main,{render:html=>applyHTML(html,number),link,signedIn:Boolean(me),
-        autoPlay:number===1&&!me&&!getClerk()?.session,search:searchFeed});
+        search:searchFeed});
       if(phoneIntro)markPhoneIntroSeen();
       document.documentElement.classList.remove('home-pending');
       return;
@@ -798,7 +798,7 @@ async function renderRoute(options={}){
     }
     // The private chooser must survive reload. Legacy #/card/ links still open public shares.
     else if(r.path.startsWith('/card/') || (r.path.startsWith('/cards/') && publicCardPath(r.path.slice(7))))await renderCard(r,number,!visitRecorded,options.clickedCard);
-    else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现作品")}</a>`)}</div>`,number);
+    else applyHTML(`<div class="page narrow">${empty(t("页面不存在"),t("可以回到发现页继续看看。"),`<a class="button" href="#/">${t("发现游戏")}</a>`)}</div>`,number);
   }catch(error){if(number===routeNumber){document.documentElement.classList.remove('home-pending','intro-route');applyHTML(pageError(error,r),number);}}
 }
 async function renderDiscover(r,number,fromHall){
@@ -1009,7 +1009,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   const from=r.params.get('from')||'/feed',href=work.source==='url'?safeExternal(work.url):'';
   if(!me)syncSocial({...work,likedByMe:false});
   else if(typeof work.likedByMe!=='boolean'){try{const live=(await api('/api/works/'+encodeURIComponent(id))).work;syncSocial(live);}catch{}}else syncSocial(work);
-  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t("打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t(playWording(work.category).start)}</button>`;
+  const action=work.source==='url'?`<a class="button primary play-launch" href="${esc(href)}" target="_blank" rel="noopener noreferrer" data-outbound="${esc(id)}" data-version="${esc(work.versionId)}">${t(work.category==="game"?"打开游戏 ↗":"打开作品 ↗")}</a>`:`<button class="button primary play-launch" data-action="start-game" data-work="${esc(id)}">${playIcon()}${t(playWording(work.category).start)}</button>`;
   // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
   const inline=opensInline(work);
   const pinned=!me?'':r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
@@ -1047,7 +1047,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   if(!me)$('#discussion').innerHTML=guestDiscussionMarkup({count:work.commentsCount,signInHref:signInTo(withParam(r.raw,'discussion','1')),esc,n});
   else{const discussionOwner=me.id;
   discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,compact:!phoneHeader.matches&&work.category==='game'?gameDiscussion:null,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});}
-  if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他作品")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
+  if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.category==='game'&&w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他游戏")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
   if(!phoneHeader.matches)disposeHall=mountHall(work.category==='game'?'player':'website');
   if(!phoneHeader.matches)desktopPage=mountDetail($('.work-page'),{...browseOptions(r),work,inline});
   const open=()=>{if(number!==routeNumber)return;
@@ -1089,7 +1089,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
         if(gamePoster){
           outbound=true;
           launch.dataset.outbound=id;
-          launch.textContent=t("打开作品 ↗");
+          launch.textContent=t(work.category==="game"?"打开游戏 ↗":"打开作品 ↗");
         }
         if(phone)notify(feedback.message);
         else if(status){
@@ -1102,7 +1102,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
       if(status)status.hidden=true;
       const showSite=()=>{
         siteFrame?.dispose();
-        siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(phone?work.category:'website').loading),
+        siteFrame=mountSiteFrame(area,{work,url:outside,esc,loading:t(playWording(work.category).loading),
           labels:{enter:t('全屏'),exitNative:t('退出全屏'),exitExpanded:t('退出大屏')},embeddedOnly:!!phone});
         if(gamePoster)linkGameTools(area,poster,()=>{siteFrame?.dispose();siteFrame=null;},showSite);
       };
@@ -1187,7 +1187,7 @@ async function renderMyWorks(r,number){
   }
   const archived=r.params.get('state')==='archived',works=await readMine(archived?'archived':'active');
   const actions=archived?'':`<div class="works-page-actions">
-    ${works.length?`<a class="button primary" href="#/publish">${t("＋ 发布作品")}</a>`:''}
+    ${works.length?`<a class="button primary" href="#/publish">${t("＋ 发布游戏")}</a>`:''}
     <div class="works-collections">
       <a class="draft-nav" href="#/studio/works?inbox=1">
         <svg class="draft-tray" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><rect x="5" y="3" width="14" height="11" rx="2"/><path d="M8 7h5M8 10h8"/></g><path fill="var(--surface)" d="M3 12h5l2 3h4l2-3h5v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -1219,8 +1219,8 @@ async function renderMyWorks(r,number){
     return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(d.label))}</span></div><div class="row-actions">${shortcuts}${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   };
   const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
-  const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一件作品"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的作品链接。"),`<a class="button primary" href="#/publish">${t("发布作品")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
-  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'件已发布作品')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
+  const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一款游戏"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的游戏链接。"),`<a class="button primary" href="#/publish">${t("发布游戏")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
+  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'款已发布游戏')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
   if(works.length)mountPublicationDates($('.studio-main'));
   const list=$('.works-list');
   if(list)mountWorkList(list,{
@@ -1306,7 +1306,7 @@ function refreshPublishState(){
   $('#cover-upload-hint').textContent=t(COVER_UPLOAD_HINT);
   const draftRoot=$('#publish-upload-status');draftRoot.hidden=false;draftRoot.inert=publishPending;
   publishUploadDraft?.sync(publishSource());
-  const submit=$('[type="submit"]',form);submit.disabled=!publishUploadDraft?.canPublish||publishPending||githubPending||(d.source==='github'&&!ready);submit.classList.toggle('primary',d.source!=='github'||ready);submit.textContent=publishPending?t("正在发布…"):t("发布作品");
+  const submit=$('[type="submit"]',form);submit.disabled=!publishUploadDraft?.canPublish||publishPending||githubPending||(d.source==='github'&&!ready);submit.classList.toggle('primary',d.source!=='github'||ready);submit.textContent=publishPending?t("正在发布…"):t("发布游戏");
   $('#publish-error').textContent=t(publishError||(d.source==='github'&&build?.status==='failed'?importErrorText(build):''));
   const related=$('#publish-related');if(related){let repository='';try{const u=new URL(d.githubURL);if(u.hostname==='github.com')repository=u.pathname.replace(/^\/|\/$/g,'').replace(/\.git$/i,'').toLowerCase();}catch{}const matches=d.source==='github'&&repository?publishRelatedWorks.filter(w=>w.source==='html'&&w.build?.repository?.toLowerCase()===repository):[];related.hidden=!matches.length;related.innerHTML=matches.length?`<summary>${t('已有同源作品')}</summary><div>${matches.slice(0,5).map(w=>`<a class="text-link" href="#/studio/works/${encodeURIComponent(w.id)}/update">${esc(t('更新 {name}',{name:w.name}))}</a>`).join('')}</div>`:'';}
   const actions=$('#publish-recovery');if(actions){actions.innerHTML=publishFailure&&publishError===publicationFailureMessage(publishFailure)?publicationFailureActions(publishFailure,{esc}):'';actions.hidden=!actions.innerHTML;}
@@ -1333,38 +1333,35 @@ async function cancelGithubBuild(){
 function renderPublish(number,r){
   const d=publishDraft;
   const fresh=needsUploadChoice(d,publishFile||coverFile||phoneFile,r?.params);
-  const isGameEntry=r&&gameEntry(r,d)&&!publishFile&&!document.documentElement.hasAttribute('data-phone');
-  if(isGameEntry)d.category='game';
+  d.category='game';
   const fromInbox=r?.params.get('from')==='inbox';
   if(d.media&&!d.upload)d.key=uid(); // Media choices changed; keep the upload ID, renew the publication request.
   // Retire source-bound automatic cover files from old drafts; keep manually chosen files.
   if(d.coverSourceURL){coverFile=null;delete d.coverSourceURL;refreshCoverPreview();void fileStore('delete','cover');savePublish();}
-  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works${fromInbox?'?inbox=1':''}">← ${t(fromInbox?'作品草稿箱':'我的作品')}</a>${head(t(isGameEntry?"发布游戏":"发布作品"))}
+  if(!applyHTML(`<div class="page narrow"><a class="back" href="#/studio/works${fromInbox?'?inbox=1':''}">← ${t(fromInbox?'作品草稿箱':'我的作品')}</a>${head(t("发布游戏"))}
     <form id="publish-form" class="form">
       <div id="agent-ready" class="publish-agent-ready" hidden><p role="status">${t('Agent 已经填好了，检查一下，没问题就点确认并发布。')}</p><button type="button" class="button small" data-agent-play>${t('先玩一下')}</button></div>
-      <div class="field"><label for="publish-name">${t("作品名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
+      <div class="field"><label for="publish-name">${t("游戏名称")}</label><input id="publish-name" name="name" value="${esc(d.name)}" maxlength="80" required></div>
       <div class="field"><label for="publish-desc">${t("一句介绍")}</label><textarea id="publish-desc" name="desc" maxlength="500" required${d.autoDesc&&d.desc===d.autoDesc?` class="${SUGGESTED_CLASS}"`:''}>${esc(d.desc)}</textarea><p id="publish-desc-status" class="publish-desc-status" role="status" aria-live="polite"></p></div>
-      <div class="field"><label for="publish-category">${t('作品类型')}</label><select id="publish-category" name="category" required><option value="" disabled ${!d.category?'selected':''}>${t('选择作品类型')}</option>${PICKABLE_CATEGORIES.map(({id,label})=>`<option value="${id}" ${d.category===id?'selected':''}>${t(label)}</option>`).join('')}</select><small>${t('按作品内容选择，与上传方式无关。之后可在“编辑作品信息”中修改。')}</small></div>
+      <div class="field" ${d.confirmGame?'':'hidden'}><input type="hidden" id="publish-category" name="category" value="game"><label><input type="checkbox" id="confirm-game"> ${t('这份旧草稿确实是游戏，按游戏发布。')}</label></div>
       <div id="agent-pending" hidden></div>
       <fieldset id="publish-via" class="field publish-via" hidden><legend>${t('上传方式')}</legend><div class="segmented">${[['self',t('自己上传')],['agent',t('交给 Agent')]].map(([value,label])=>`<label><input type="radio" name="via" value="${value}">${label}</label>`).join('')}</div></fieldset>
       <section id="agent-panel" tabindex="-1" hidden></section>
-      <fieldset class="field source-picker"><legend>${t("作品来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("已有网站")],['runtime',t('联网作品')]].map(([value,label])=>`<label${value==='runtime'?' data-runtime-option hidden':''}><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}${value==='html'||value==='folder'?`<span class="source-recommended">${t('推荐')}</span>`:''}</label>`).join('')}</div><p class="tiny muted">${t('单个 HTML 和文件夹由 TryMe 托管，玩家无需跳转到外部网站。')}</p></fieldset>
+      <fieldset class="field source-picker"><legend>${t("游戏来源")}</legend><div class="segmented">${[['html',t("单个 HTML 文件")],['folder',t("文件夹")],['github',t("GitHub 项目")],['url',t("游戏链接")],['runtime',t('联网作品')]].map(([value,label])=>`<label${value==='runtime'?' data-runtime-option hidden':''}><input type="radio" name="source" value="${value}" ${d.source===value?'checked':''}>${label}${value==='html'||value==='folder'?`<span class="source-recommended">${t('推荐')}</span>`:''}</label>`).join('')}</div><p class="tiny muted">${t('单个 HTML 和文件夹由 TryMe 托管，玩家无需跳转到外部网站。')}</p></fieldset>
       <div id="publish-import-availability" class="import-availability" aria-live="polite"></div>
       <div class="field" id="html-field"><label for="game-file">${t("文件")}</label><input id="game-file" type="file" accept=".html,.htm,text/html"><small data-upload-size-hint>${uploadSizeHint()}</small><div class="publish-file-selection"><span id="game-file-name" class="file-selected"></span><button id="game-file-remove" type="button" class="button quiet small" aria-label="${t("移除文件")}" hidden>${t("移除")}</button></div></div>
       ${folderFieldMarkup()}${runtimeUploadMarkup()}
       <div class="field" id="github-field"><label for="github-url">${t("GitHub 链接")}</label><div class="github-input"><input id="github-url" name="githubURL" type="url" placeholder="${t("https://github.com/作者/仓库")}" value="${esc(d.githubURL||'')}"><button id="github-read" class="button" type="button">${t("导入并构建")}</button></div><p id="github-status" class="file-selected" role="status"></p><section id="github-build-panel" class="build-panel" hidden><progress id="build-progress" max="5" aria-label="${t("构建进度")}"></progress><div class="build-actions"><a id="build-preview" class="button small" target="_blank" rel="noopener">${t("预览试玩 ↗")}</a><button id="build-cancel" class="button quiet small" type="button">${t("取消构建")}</button></div><details class="build-details"><summary>${t("构建记录")}</summary><p id="build-source"></p><pre id="build-logs"></pre></details><p id="build-poll-error" class="error" role="status"></p></section></div>
-      <div class="field" id="url-field"><label for="publish-url">${t("作品链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small id="embed-status" role="status" aria-live="polite"></small></div>
+      <div class="field" id="url-field"><label for="publish-url">${t("游戏链接")}</label><input id="publish-url" name="url" type="url" placeholder="https://" value="${esc(d.url||'')}"><small id="embed-status" role="status" aria-live="polite"></small></div>
       <section id="publish-upload-status" class="publish-upload-status" hidden></section>
       <p id="publish-size-notice" class="tiny muted" role="status" hidden></p>
       ${publishPromptsMarkup(d.source)}
       <div id="publish-cover-extras"><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><small id="cover-upload-hint" class="cover-upload-hint">${t(COVER_UPLOAD_HINT)}</small>${publishAiCoverMarkup()}</div>
-      <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布作品")}</button><button type="button" style="margin-left:auto" class="button quiet" data-save-upload>${t("存为草稿")}</button></div>
+      <p id="publish-error" class="error" role="alert"></p><div id="publish-recovery" class="publication-recovery" hidden></div><details id="publish-related" class="sample-links" hidden></details><div class="form-footer"><button class="button primary" type="submit">${t("发布游戏")}</button><button type="button" style="margin-left:auto" class="button quiet" data-save-upload>${t("存为草稿")}</button></div>
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
-  if(isGameEntry)$('#publish-category',form).addEventListener('change',event=>{
-    form.closest('.page').querySelector('h1').textContent=t(event.target.value==='game'?'发布游戏':'发布作品');
-  });
+
   const saveButton=form.querySelector('[data-save-upload]');
   autosaver=form.autosaver=watchUpload(d,form,draftOwner);
   saveButton.onclick=async()=>{
@@ -1414,7 +1411,8 @@ function renderPublish(number,r){
   },d.gameplayAI);
   // Preselecting the game category bypasses the category input event.
   // Persist the device that the native control actually shows on first load.
-  if(isGameEntry)d.devices=deviceField.value;
+
+  d.devices=deviceField.value;
   deviceField.box.querySelector('button').id='publish-devices';
   publishAvailability=createBuildAvailability(api,refreshPublishState);refreshPublishState();publishAvailability.refresh();
   api('/api/uploads/capabilities').then(({uploads})=>{setUploadCapabilities(uploads);agentPanel?.refresh();if($('#publish-form')===form){$('[data-upload-size-hint]',form).textContent=uploadSizeHint();folder.refresh();prompts.refresh();refreshPublishState();}}).catch(()=>{});
@@ -1591,13 +1589,15 @@ function renderPublish(number,r){
       form.autosaver.beginHandoff();
       const images=handoffImages(received);
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
+      d.confirmGame=Boolean(handoff.category&&handoff.category!=='game');
+      const confirmGame=$('#confirm-game',form);confirmGame.checked=false;confirmGame.closest('.field').hidden=!d.confirmGame;
       delete d.gameplay;delete d.gameplayAI;delete d.gameplayManual;
       gameplayField.update('',false);
       await selectGameFile(file);if(!here())return;
       deviceField.update(images.devices);
       if(images.devices){d.devices=images.devices;d.splitCovers=true;}
       else {delete d.devices;delete d.splitCovers;}
-      for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category',handoff.category]]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
+      for(const [field,value] of [['publish-name',handoff.name],['publish-desc',handoff.desc],['publish-category','game']]){const input=$('#'+field,form);input.value=value||'';input.dispatchEvent(new Event('input',{bubbles:true}));}
       delete publishDraft.autoName;delete publishDraft.autoDesc;
       // Replace both slots together, including empty ones. No manual crop prompt for prepared files.
       coverFile=images.desktop;phoneFile=images.mobile;
@@ -1682,10 +1682,11 @@ async function importGithub(){
 async function submitPublish(form){
   if(publishPending||githubPending)return;
   const d=publishDraft,owner=draftOwner;publishError='';publishFailure=null;
+  if(d.confirmGame&&!$('#confirm-game',form).checked){publishError=t('请先确认旧草稿确实是游戏，或将它保留在草稿箱。');refreshPublishState();$('#confirm-game',form).focus();return;}
   if(d.category==='game'&&!['desktop','mobile','both'].includes(d.devices)){publishError='请选择至少一种支持设备。';refreshPublishState();return;}
   // A link publishes its address, a GitHub import its build, every other source the selected file.
   const local=d.source!=='github'&&d.source!=='url';
-  if(local&&!publishFile){publishError=d.source==='folder'?"请先选择作品文件夹。":"请先选择 HTML 文件。";refreshPublishState();return;}
+  if(local&&!publishFile){publishError=d.source==='folder'?"请先选择游戏文件夹。":"请先选择 HTML 文件。";refreshPublishState();return;}
   if(local&&htmlFileError(publishFile)){publishError=htmlFileError(publishFile);refreshPublishState();return;}
   if(d.source==='github'&&!githubReady()){publishError="请先完成当前 GitHub 项目的导入。";refreshPublishState();return;}
   if(d.source==='url'&&!safeExternal(d.url)){publishError="请输入完整的 http:// 或 https:// 链接。";refreshPublishState();return;}
@@ -1693,7 +1694,7 @@ async function submitPublish(form){
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
   if(form?.autosaver)await form.autosaver.settle();
   if(publishPending||d!==publishDraft||owner!==draftOwner||form?.isConnected===false)return;
-  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.gameplay&&isGameplay(d.gameplay))body.set('gameplay',d.gameplay);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
+  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category','game');if(d.category==='game'&&d.gameplay&&isGameplay(d.gameplay))body.set('gameplay',d.gameplay);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   const mobile=d.category==='game'&&d.devices==='mobile',both=d.category==='game'&&d.devices==='both';
   let primary=mobile?phoneFile:coverFile;
@@ -1813,9 +1814,9 @@ async function renderBuilder(r,number){
   if(!works.length){
     const archived=(await api('/api/works?mine=1&state=archived&limit=1')).total>0;
     if(!current())return;
-    const primary=published?`<a class="button primary" href="#/card/${encodeURIComponent(published.id)}">${t('我的已保存名片')}</a>`:archived?`<a class="button primary" href="#${archivedWorksPath}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#/publish">${t('发布作品')}</a>`;
-    const more=published||archived?`<details class="version-secondary"><summary>${t('更多')}</summary>${published&&archived?`<a class="text-link" href="#${archivedWorksPath}">${t('前往归档恢复')}</a>`:''}<a class="text-link" href="#/publish">${t('发布作品')}</a></details>`:'';
-    applyHTML(cardsPage(`${cardBuilderTop()}${head(t('你的名片'))}${empty(t(published||archived?'没有可选作品':'先放进一件作品'),'',primary+more)}`,'mine'),number);return;
+    const primary=published?`<a class="button primary" href="#/card/${encodeURIComponent(published.id)}">${t('我的已保存名片')}</a>`:archived?`<a class="button primary" href="#${archivedWorksPath}">${t('前往归档恢复')}</a>`:`<a class="button primary" href="#/publish">${t('发布游戏')}</a>`;
+    const more=published||archived?`<details class="version-secondary"><summary>${t('更多')}</summary>${published&&archived?`<a class="text-link" href="#${archivedWorksPath}">${t('前往归档恢复')}</a>`:''}<a class="text-link" href="#/publish">${t('发布游戏')}</a></details>`:'';
+    applyHTML(cardsPage(`${cardBuilderTop()}${head(t('你的名片'))}${empty(t(published||archived?'没有可选作品':'先放进一款游戏'),'',primary+more)}`,'mine'),number);return;
   }
   if(step>0&&!cardDraft.ids.length){go('/cards/me');return;}
   // A preview generated with an earlier layout or back is made again, never shown for saving.
@@ -1877,9 +1878,9 @@ function normalizeGalleryView(card,view={}){
 }
 
 registerMessages({
-  '没有可选作品':'No works available to select',
+  '没有可选作品':'No games available to select',
   '已保存的名片仍可访问。':'Your saved card is still available.',
-  '本卡收录 {count} 件 · 正面作品数为账号公开作品总数':'{count} on this card · The front counts all public works on your account',
+  '本卡收录 {count} 件 · 正面作品数为账号公开游戏总数':'{count} on this card · The front counts all public games on your account',
   '账号统计':'Account totals',
   '正在加载 3D 名片…':'Loading 3D card…',
   '3D 名片加载超时，请重试。':'The 3D card took too long to load. Try again.',
@@ -1959,7 +1960,7 @@ async function renderCard(r,number,countView=true,clickedCard=false){
     : t('历史版本');
   const historyBack='#/cards?history=1'+(r.params.get('before')?'&amp;before='+encodeURIComponent(r.params.get('before')):'');
   const choice=own&&!historyView&&r.params.has('sourceWork')?additionBack(r.params.get('sourceWork'),r.params,true):null;
-  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/cards">${t("管理名片")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开作品总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，公开作品可以直接试玩。")}</p></div></div>`,number))return;
+  if(!applyHTML(`<div class="page card-view"><div class="card-view-top"><a class="back" href="${choice?esc(choice.href):historyView?historyBack:'#/cards'}">← ${t(choice?choice.label:historyView?'返回历史版本':own?"返回名片管理":"名片")}</a>${own?`<a class="text-link card-return-works rt-secondary" href="#/cards">${t("管理名片")}</a>`:''}${r.params.has('saved')?`<span class="saved-label" role="status">${t("已保存")}</span>`:''}${historyView?`<span class="history-version-label">${esc(versionLabel)}</span>`:''}<button class="button small" data-share-url="${esc(shared)}" data-share-title="${esc(card.name)}" data-share-text="${esc(cardShareText(card,own))}">${t("分享名片")}</button></div>${own&&!historyView&&FEED_CARDS_ENABLED?'<section class="card-feed-settings" data-card-feed-settings></section>':''}${own&&card.template==='city'&&card.stats?`<p class="tiny muted card-count-scope">${t('本卡收录 {count} 件 · 正面作品数为账号公开游戏总数',{count:card.works.length})}</p>`:''}${cardMarkup(card,r.raw,card.id)}${card.template==='city'?(own?`<section class="account-counts"><h2 class="tiny muted">${t('账号统计')}</h2>${cardStatsMarkup()}</section>`:cardStatsMarkup()):''}<div class="card-management"><a class="text-link" href="#/author/${encodeURIComponent(card.authorId)}">${t('查看作者主页')}</a>${own&&!historyView?`<a class="text-link" href="#/cards/me?editCard=${encodeURIComponent(card.id)}">${t("更新名片")}</a>`:''}<button class="button quiet small" data-copy-url="${esc(shared)}">${t("复制名片链接")}</button>${own?`<button type="button" class="button quiet small danger-text" ${historyView?'data-history-delete':''} data-delete-card="${esc(card.id)}" data-card-name="${esc(historyView?card.name+' · '+versionLabel:card.name)}">${t('删除名片')}</button>`:''}<p class="tiny muted">${t("朋友无需登录即可查看名片，公开游戏可以直接试玩。")}</p></div></div>`,number))return;
   if(own&&!historyView&&FEED_CARDS_ENABLED)discoveryPanel=mountCardDiscovery($('[data-card-feed-settings]'),{api,cardId:card.id,onChange:clearDiscovery});
   // A link from the add-work chooser opens the saved snapshot without entering the editor.
   const focus = own && r.params.get('focusWork');
@@ -2223,8 +2224,8 @@ function renderChrome(){
   const button=$('#locale-toggle');button.textContent=getLocale()==='en'?'中':'EN';
   button.setAttribute('aria-label',getLocale()==='en'?'切换为中文':'Switch to English');
   button.title=getLocale()==='en'?'中文':'English';
-  const headerSearch=$('#work-search');headerSearch.placeholder=t('搜索作品或创作者');headerSearch.setAttribute('aria-label',t('搜索作品或创作者'));
-  $('.header-search').setAttribute('aria-label',t('搜索作品或创作者'));
+  const headerSearch=$('#work-search');headerSearch.placeholder=t('搜索游戏或创作者');headerSearch.setAttribute('aria-label',t('搜索游戏或创作者'));
+  $('.header-search').setAttribute('aria-label',t('搜索游戏或创作者'));
   $('.site-information nav').setAttribute('aria-label',t('网站信息'));
   $$('[data-footer-label]').forEach(link=>{link.textContent=t(link.dataset.footerLabel);});
   identity();

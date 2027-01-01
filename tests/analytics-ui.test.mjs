@@ -69,7 +69,7 @@ test('the data page shows the card\'s three numbers as the card prints them: sam
   assert.match(page,/\$\{cardTotals\(\)\}<div class="an-metrics">/,'Above the period\'s own numbers');
   // How they are counted is written where the page explains its numbers, in both languages.
   const method=page.slice(page.indexOf("function methodology()"),page.indexOf("async function load()"));
-  for(const words of ['当前公开作品数','登录账号去重','打开试玩','外链点击','包含自己的活动','不受日期和筛选影响'])assert(method.slice(0,900).includes(words),words);
+  for(const words of ['当前公开游戏数','登录账号去重','打开试玩','外链点击','包含自己的活动','不受日期和筛选影响'])assert(method.slice(0,900).includes(words),words);
   for(const key of ['账号概览','件作品','人看过','次试玩','累计 · 含本人 · 不受筛选影响'])assert(messages.includes(`'${key}': '`),key);
   assert(messages.includes("'On your card'")&&messages.includes("'viewers'")&&messages.includes("'All time · includes you'"));
 });

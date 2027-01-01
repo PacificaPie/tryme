@@ -20,8 +20,8 @@ test('game recommendation eligibility before pagination',async t=>{
 test('guest mobile recommendations exclude sites, and search ignores device gating',async t=>{
  const f=fixture(t);
  for(const [i,device] of ['desktop','mobile','both',null,'website'].entries()){
-   const site=device==='website';
-   const res=await f.publish({name:'Example '+i,category:site?'website':'game',bytes:html('sample'+i),extra:!site&&device?{devices:device}:{}});
+   if(device==='website'){f.seed({category:'website'});continue;}
+   const res=await f.publish({name:'Example '+i,category:'game',bytes:html('sample'+i),extra:device?{devices:device}:{}});
    assert.equal(res.status,201);
  }
  const feed=async query=>(await f.api('/api/public/discover?sort=recommended&device=mobile'+query)).works.map(x=>x.name).sort();

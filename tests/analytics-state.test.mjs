@@ -37,7 +37,7 @@ test('an author with no works sees one publish action without empty statistics o
     assert.match(html,/<svg[^>]+aria-hidden="true"/);
     assert.equal((html.match(/href="#\/publish"/g)||[]).length,1);
     assert.doesNotMatch(html,/an-metrics|an-chart-host/);
-    assert.match(html,locale==='en'?/No works yet/:/还没有作品/);
+    assert.match(html,locale==='en'?/No games yet/:/还没有游戏/);
     assert.equal(node('.an-content').attributes['aria-busy'],'false');
     panel.dispose();
   }

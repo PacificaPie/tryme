@@ -1,17 +1,17 @@
 # TryMe 游戏首发执行手册
 
-2027-01-01 · 负责人按产品、运营、工程分工执行。代码与验收均在本地。没有推送、迁移线上库、部署或启用任何外部采集。
+2027-01-01 · 工程负责发布和回滚，运营核对首屏和每日样本，产品在首周复盘。生产实际版本以 GitHub Actions 的发布记录及两个域名的 /deployment.json 为准。
 
-**首发建议**　12 月 30 日计划优先建议 B（暂停新网站），本轮按兼容范围采用 A。公开发现只露出游戏，保留网站等历史内容、发布与分享能力。先靠人工精选、现有热门排序、一个可选主玩法和小规模可关的试玩统计判断是否值得继续投入。发布指南可随代码上线，指标采集单独放行。
+**首发范围**　采用 12 月 30 日计划的 B 方案。新投稿仅游戏，保留历史其他类型的数据、作者管理和分享。首屏无需看完短片即可去游戏库或发布游戏。沿用 PC 游戏封面与精选交互，展示游戏玩法、设备标注和是否站内托管，手机优先可触控库存。首发用现有排序和人工精选，不启用视频管线、第三方跟踪或联网游戏运行时。
 
 ## 一、基线与本次差异
 
 | 证据 | 核对结果 |
 | --- | --- |
 | 既有《TryMe 游戏方向开工计划与前端文案》 | 12 月 30 日的盘点为 49 件公开作品、41 款桌面游戏、27 款手机游戏、8 件网站，精选 5 位与游戏 8 位仅 10 款不同游戏。手机和桌面可能重叠。这是历史快照。 |
-| 本次读取的远端 `main` | `94d300c` 只同步 README，前一提交是 #208 `ae1c230`。仍支持混合分类和网站推荐位。未核验当前线上部署。 |
-| 未合并的 `origin/Xubin-pc-creator-ui` | `e6be30d`，比该主线多 1 个提交。PC 已有游戏库、偏游戏的导航及本地关键词和精选图映射，首页仍请求网站，后端及部分移动列表仍混合。 |
-| 本次隔离分支 | `feat/game-launch-20270101` 以 `e6be30d` 为基线，保留它的 PC 交互。另一个目录 `funtrack-prototype` 在独立创作者头像分支，原有未跟踪交接文档未改。集成时先协调 PC 提交，避免重复合入或只取本次差异漏掉依赖。 |
+| 发布前远端 main | 94d300c 只同步 README，前一提交为 #208 ae1c230。2027-01-01 08:53 UTC 只读抽查两个正式域名均运行 ae1c230，发现共 49 件，其中游戏 41 款（托管 36、外链 5），网站 8 件，other 0 件。桌面推荐 41 款含 14 款设备未标注，手机 27 款含 26 款托管。D1 至 0044，库存核验 ready=1。 |
+| 协作者 PC 基线 | Xubin-pc-creator-ui 的 e6be30d，领先上述主线 1 个提交。游戏库、个人页和发布页交互纳入这次集成，原混合查询和网站选项在本分支收口。 |
+| 集成分支 | feat/game-launch-20270101 基于上述提交，不带其他开放草案。部署前比较远端 main 与本分支，尤其留意 0045、0046 是否被其他提交占用。 |
 
 ### 发现与库存
 
@@ -35,6 +35,9 @@ node node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config wrangl
 ### 主玩法与发布
 
 [稳定键](../public/gameplay.js) 依次为 `casual` 轻松解压、`action` 挑战手速、`puzzle` 动动脑筋、`party` 和朋友玩、`simulation` 模拟经营、`story` 沉浸剧情。沿用 PC 已有六个序号和中英文文案。只有游戏显示可选单选框。类型 `category`、来源 `source`、设备 `devices` 各自独立。
+发布入口默认 game。旧客户端显式提交 website 或 other 会返回 422，已成功请求的相同幂等重放保留。Agent 只接受游戏，凭证仅用于本人接收本次交接。旧草稿需要确认其确为游戏才可新发。已发布的旧类型可保留或由作者明确改为游戏，不能把游戏改成非游戏绕过。线上不批量重分类。
+
+**站内托管边界**　上传单个 HTML、打包静态文件夹或导入公开 GitHub 仓库，构建产物经校验后放入对象存储。Agent 是交接入口，需本人检查后发布。草稿预览和正式版本隔离，游客打开当前可用版本，账号存档沿用原权限。两站共用正式 Worker、D1 和对象存储，国内站经原有网关转发。这里的“内网部署”指站内托管，未提供企业私有网络、VPN、任意后端进程或访问内网的能力。托管页保持 sandbox 和 CSP，联网服务需自行部署为 HTTPS 游戏链接，受目标站嵌入策略限制。禁止为联机功能放宽跨域策略。生产大文件上限取上传能力接口，当前配置 100,000,000 字节，8 MiB 分片。库存标记异常、维护或预算不足时拒绝相应上传，不手改生产库存。
 
 1. [0045](../drizzle/0045_gameplay.sql) 增加可空的 `ft_works.gameplay` 和 CHECK。存量保持 NULL。只读展示时 PC 优先用已保存选择，历史关键词和精选标签只在本地兜底，不能当人工标注或训练真值。
 2. 上传沿用原 AI 简介的文本、仓库材料或截图，在同一响应可附带一个允许的键。自定义提示也追加格式约束。无模型、失败、缺字段、无效建议均不要求重试，正常简介仍能使用。人工修改和主动清空优先，换来源撤销旧猜测。没有为主玩法新增模型请求、补跑或独立配额。
@@ -95,9 +98,9 @@ unset GA4_READ_TOKEN
 | 优先级 | 上线前动作及降级 |
 | --- | --- |
 | P0　数据与权限 | 先核对 D1 绑定与回滚书签，在预发顺序执行 0045、0046。缺 0045 时发布或编辑可能失败，必须先迁移。确认白名单管理员可读，未登录和普通账号不可读。管理页面无可复用凭据。 |
-| P0　匿名接口滥用 | 开启前对 `/api/public/reach` 单独配[边缘限流](https://developers.cloudflare.com/waf/rate-limiting-rules/)，按方法、来源地址和实际套餐限制。建议先观测，再以每来源每分钟 60 次 POST、120 次 GET 为试点，留意校园 NAT。超量仅对该路径返回 429。边缘拦截降低到达 Worker/D1 的请求量，不能保护全部分布式流量。Origin、CSRF、枚举与 UUID 校验不能证明真人。 |
-| P0　写预算与偏差 | `FUNTRACK_SITE_REACH` 默认关闭，只有字符串 `1` 启用。`FUNTRACK_REACH_PER_MINUTE` 接受 1–999，默认 120，填 0 会回退默认值。所有访客和登录用户共享同一个库内分钟预算。每次真实进阶修改访问行，并用同一 SQL 触发器更新当天预算行。重放不花进阶额度。未通过预算和重复都不会进阶。触顶仍有 Worker 调用、数据库判断和读成本。 |
-| P1　代表性与成本 | 先到先记，可能漏掉高峰渠道及同批用户后续操作，不能按固定比例放大。后台展示窗口内单分钟最高进阶次数和当前上限。变更上限需记时间，峰值不能反推出漏记数。若触顶先查异常来源与边缘拦截，暂停渠道结论。按[实际 D1 读写计费口径](https://developers.cloudflare.com/d1/platform/pricing/)复核，120 次进阶并非只写 120 行。默认满载一天 172,800 次进阶，含预算行约 345,600 次行修改，另有清理和其他业务。按实际额度预留发布与试玩空间，低套餐先降到 10 或保持关闭。 |
+| P0　匿名接口滥用 | 正式配置的 [Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) 对该路径 POST 在每个边缘位置用共享键近似限制 90 次/60 秒，包含格式错误请求。超量 429，绑定故障 503。GET 仅读开关。该限制已进入 Worker，不能抵扣 Worker 请求或作为全局精确限流。热点或洪泛要另配上游 WAF，国内代理避免一刀切封出口，保留正常游戏路由。Origin、CSRF、枚举和 UUID 无法证明真人。 |
+| P0　写预算与偏差 | 正式站 FUNTRACK_SITE_REACH=1、FUNTRACK_REACH_PER_MINUTE=18。其他环境缺开关默认关闭。分钟预算允许 1–999，非法值回退 120，停采用开关 0。全站共用库内 UTC 分钟预算，访问进阶与当日计数在同一 SQL 事务中完成。重放不花进阶额度，触顶仍有请求和读取成本。 |
+| P1　代表性与成本 | 先到先记，高峰渠道和后续输入可能漏记。后台显示单分钟最高进阶次数与上限，不能反推漏记量。触顶、边缘拒绝或中途调额时暂停渠道结论。按 [D1 读写计费口径](https://developers.cloudflare.com/d1/platform/pricing/) 监测。当前上限每 UTC 日 25,920 次进阶，访问和预算两表合计约 51,840 行修改，另计清理与原业务。实际余量不足立即降额或关停。 |
 | P1　读取、留存与负载 | 仅管理员手动拉取固定 UTC 窗口。按主键日期前缀先限 20,001 条再聚合，超过 20,000 直接提示缩短窗口。峰值最多读 7 行。独立 Worker 的分钟 cron 每 5 分钟删除最多 1,000 条访问和 32 条到期预算记录，保留今天及此前 7 天，故障时可能积压。未接 cron 的环境禁止先开后补。持续超过 200 次新增访问/分钟可能超过清理吞吐，先降预算或停采。 |
 | P1　发现查询与上传 | 现有热门排序仍有候选逐项计数。关注 D1 rows read、p95、429、5xx、R2、队列和大文件并发。新统计不参与排名或权限。异常时先停采，缩减首页槽位和预览，不在列表请求中执行模型或新增分析聚合。 |
 | P2　扩量 | 持续接近读上限后，先用受控离线日汇总。验证真实需求后再考虑专用统计服务、预计算候选或队列。 |
@@ -108,7 +111,7 @@ unset GA4_READ_TOKEN
 
 ## 五、GEO 与创作者入口
 
-计划上线的公开地址为 [游戏发布指南](https://trymecard.com/publish-games)。静态正文由 [发布指南模板](../lib/funtrack/publish-guide.mjs) 生成。站点页脚与关于页有常规链接，无登录也可阅读。正文写明单文件、文件夹、公开 GitHub 仓库、外链、触控和访客试玩的限制。用户自愿复制可见的发布前检查提示词，自己核对、自己确认发布。禁止嵌入隐藏指令、伪造推荐、植入外站或在公开资料中提供 Agent 一次性码。
+公开入口为 [游戏发布指南](https://trymecard.com/publish-games)。静态正文由 [发布指南模板](../lib/funtrack/publish-guide.mjs) 生成。首页、站点页脚与关于页有常规链接，无登录也可阅读。正文写明单文件、文件夹、公开 GitHub 仓库、外链、触控和访客试玩的限制。用户自愿复制可见的发布前检查提示词，自己核对、自己确认发布。禁止嵌入隐藏指令、伪造推荐、植入外站或在公开资料中提供 Agent 一次性码。
 
 - canonical、标题、摘要、OG 和 WebPage JSON-LD 与正文一致。`robots.txt` 指向 `/sitemap.xml`，只收录正式域名的固定指南。镜像统一 canonical。预发使用访问限制或边缘 noindex，不提交站点地图。没有动态作品列举、草稿参数或分享凭证。主应用哈希壳、分享页、游戏文档和相关 API 采用保守 noindex，管理页原有 noindex。权限控制独立于爬虫规则。[站点地图](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)和 [noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing) 都不能保证搜索结果立即发生变化。
 - 发布后由域名持有人核实现有 Search Console 资源和权限，必要时验证域名、提交站点地图并检查 URL。核对 200、原始 HTML、 canonical 和移动端可用性。按[搜索效果报告](https://support.google.com/webmasters/answer/7576553?hl=en)逐周跟踪该页曝光、点击、CTR、品牌与非品牌查询。它只能描述 Google 搜索的一部分。
@@ -131,12 +134,12 @@ unset GA4_READ_TOKEN
 
 ### 放行前
 
-- [ ] 产品与运营认可 A 范围、旧作品文案、各端库存和不重复的首屏名单。确认主玩法样例、目标阈值和渠道链接。历史未分类优先复核，保留每次人工纠错原因。
-- [ ] 工程协调未合并 PC 分支，复核新主线、数据库迁移编号、站点域名和回滚版本。`.github/workflows/ci.yml` 可能在推入 main 后自动执行生产迁移及部署。只在完成评审和授权后集成。本次未操作云环境。
-- [ ] 先用非生产备份在预发验证老数据、旧客户端、列约束、权限、限流与回退。生产按既有流程保留恢复书签，先执行 [0045](../drizzle/0045_gameplay.sql) 与 [0046](../drizzle/0046_site_reach.sql)，再发布 Worker 与静态资源。不要单独重跑 ALTER TABLE。站内统计初始保持关闭。
+- [ ] 运营核对各端库存和首屏名单，确认主玩法样例、目标阈值和渠道链接。未标注设备先实玩再补，保留每次人工纠错原因。
+- [ ] 复核主线、协作者和迁移差异，确认站点域名、CI 和回滚版本。通过 PR 合入后由 .github/workflows/ci.yml 在 main 自动复检，只有最新主线才能触发发布。发布前已运营版本 ae1c230，具体回退版本使用本次 preflight 保存的 previousSiteVersions 和发布记录。
+- [ ] 用本机旧数据验证迁移、权限和限流。生产 preflight 保留前一 Worker 版本，先记录恢复书签，按序执行 [0045](../drizzle/0045_gameplay.sql) 和 [0046](../drizzle/0046_site_reach.sql)，再发 Worker 和静态资源。不要重跑 ALTER TABLE 或回滚删表。国际站与国内站均核对 /deployment.json、发现、上传入口、既有游戏和权限，国内沿用香港网关，无新增环境或 DNS 变更。
 - [ ] 运营核对未登录、普通作者、管理员三种身份。测试旧链接、旧名片和游戏搜索，检查隐藏、归档、下架、不推荐、非游戏、来源未知和设备不匹配。分别试 HTML、文件夹、导入、批量、Agent、外链、缺模型、旧草稿、人工覆盖和清空。
 - [ ] 在真实 iPhone Safari、Android 浏览器及桌面实玩，检查慢网、切后台、横竖屏、左上退出控件遮挡、音频、失败重试与返回。核对 SDK 是否支持该游戏输入方式。验证实际发布指南、CSP 和来源跳转。
-- [ ] 隐私、边缘限流、清理 cron、D1 预算、监控通过后，先在 `wrangler.standalone.staging.jsonc` 的 vars 按需设置开关和预算。核对匿名同源请求、拒绝同意、禁用与浏览器拦截。再单独批准生产对应配置。GA4、Search Console 各自核验，各自开通，不作为游戏上线的硬依赖。
+- [ ] 检查隐私说明、DNT/GPC、清理 cron、绑定及 D1 预算。分别核对两站匿名 GET /api/public/reach 为 true、带 DNT 为 false，未授权访问 /api/operations/reach 拒绝。结合限量聚合检查首批记录和峰值。不要用测试作品或虚构流量填充生产。GA4 与 Search Console 单独授权配置。
 - [ ] 工程首小时观察发布、开玩、错误率、预算与 D1 延迟。建议 5 分钟内关键 API 持续 5xx 超过 1% 或 p95 达基线两倍即暂停放量。权限泄露、错放下架作品、发布或开玩主链路中断立即回退。运营首日排查样本，首周按渠道和分母复盘。
 
 ### 本机复验
@@ -163,17 +166,31 @@ node scripts/standalone.mjs migrate-local
 node node_modules/wrangler/bin/wrangler.js dev --local --config dist-standalone/server/wrangler.json --persist-to .preview/standalone-state --port 18741 --ip 127.0.0.1 --inspector-port 0 --var FUNTRACK_SITE_REACH:1
 ```
 
+### 本地真实托管链路
+
+在全新临时目录持久化本机模拟数据。下列命令只针对上面 npm run build 的托管构建，本机 Worker 使用测试身份。先核对 DB 标识为 00000000-0000-4000-8000-000000000000，严禁对现有或远端库执行测试初始化。
+
+~~~sh
+node --input-type=module -e "import fs from 'node:fs'; const cfg=JSON.parse(fs.readFileSync('dist/server/wrangler.json')); if(cfg.d1_databases[0].database_id!=='00000000-0000-4000-8000-000000000000') throw Error('local only'); cfg.d1_databases[0].migrations_dir='../../drizzle'; fs.writeFileSync('dist/server/release.json',JSON.stringify(cfg))"
+STATE=$(mktemp -d)
+node --import ./scripts/sites-env.mjs node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --local --config dist/server/release.json --persist-to "$STATE"
+node --import ./scripts/sites-env.mjs node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/release.json --persist-to "$STATE" --command "UPDATE ft_upload_guard_inventory SET ready=1 WHERE owner_id='*'"
+node --import ./scripts/sites-env.mjs node_modules/wrangler/bin/wrangler.js dev --config dist/server/release.json --local --persist-to "$STATE" --ip 127.0.0.1 --port 18751 --inspector-port 0 --var FUNTRACK_GUEST_PLAY_ENABLED:1 --var FUNTRACK_PREPUBLISH_MEDIA_REQUIRED:1 --var FUNTRACK_UPLOAD_GUARDRAILS_ENABLED:1 --var FUNTRACK_SITE_REACH:1 --var FUNTRACK_ADMIN_IDS:qa-owner --var FUNTRACK_AGENT_PUBLISH_ENABLED:1 --var FUNTRACK_LARGE_UPLOAD_ENABLED:1
+~~~
+
+另一终端运行 node tests/integration/release-hosting.mjs。只用合成输入，检查单文件、静态文件夹、Agent、外链元数据、17 MiB 分片、版本、旧版本游客拒绝、名片、桌面和触屏。另跑 tests/integration/ 下的 upload-guardrails-workerd.mjs、github-artifact-workerd.mjs 和 game-stream-workerd.mjs，覆盖并发、模拟仓库产物和流式读取。复验时不要提交 .preview、浏览器日志、令牌或本地数据库。
+
 ### 本次实际验收记录
 
 | 项目 | 本地结果 |
 | --- | --- |
-| 自动化 | 基线 1,712 项。最终 npm test 共 1,727 项，零失败、零跳过。脚本检查、TypeScript、独立 Worker 和托管构建通过，构建仍有 Vinext 动态导入与路由识别提示。 |
+| 自动化 | 基线 1,712 项。最终 npm test 共 1,726 项，零失败、零跳过。脚本检查、TypeScript、独立 Worker 和托管构建通过，构建仍有 Vinext 动态导入与路由识别提示。 |
 | 大文件并发 | 一次全量回归中第三条请求曾返回 201，单文件复跑 17/17。原测试仅等到一份分片便创建会替换前一个等待码的新凭证。已改为分别等到两个不同的流都收到分片，再验证第三条 429、释放后 201。修正后单文件 17/17，完整回归也通过。未修改上传限额或生产逻辑。 |
 | 本地 D1 | 空库顺序迁移至 0046，盘点 SQL 执行成功。另用含旧数据的 SQLite 验证迁移前后计数、设备分组与分享。Miniflare D1 复核触发器和统计，预算 3 次已用 2 次时，8 个并发请求仅 1 个新增。过期删除通过。 |
-| 浏览器 | 本机合成账号、SQLite、内存对象存储和模拟 AI。一次简介返回建议，切到网站隐藏玩法并展示范围，切回手动覆盖、发布、编辑、清空。桌面连续操作、同页另一款、后台汇总、GA4 样例预览与清除均通过。390px 未登录访客可曝光、进入托管游戏并首次操作。左上浮层可能遮挡靠边控件。 |
+| 浏览器 | 合成账号与模拟 AI，单次简介建议、人工覆盖、发布、编辑、清空、连续操作、另一款及 GA4 汇总预览通过。实际本地 Worker + D1 + R2 测试单文件、文件夹、Agent、外链、17 MiB 乱序和重试、版本、名片、匿名 401 和非管理员 403。390px 触控模拟与桌面均可连续三次点中左上按钮并在同一页试玩第二款。 |
 | Worker 与运行时 | 本机实际 Worker 返回公开指南、站点地图、根路由来源白名单和 D1 接收，1280px 与 390px 均可复制，剪贴板由测试替身接收。独立登录未配置时后台返回 503，模拟已验证身份检查非管理员 403 和管理员汇总。workerd 模拟 AI、隔离运行时本地绑定、云构建器 7 项回归通过。另修正旧测试的封面提示词快照和 Wrangler 打包路径适配。 |
-| 真实环境未验证 | 未访问线上数据库、统计账号或真实模型。GA4 脚本用模拟 API 验证请求与文件权限。尚未完成真机、真实登录和第三方服务联调、真实资产容量压测、爬虫收录与渠道效果验证。 |
+| 边界 | 生产基线只读汇总。未在生产创建测试作品，未主动调用真实模型或外部统计。GitHub 以合成产物验证 100,000,000 字节和 12 分片，未发起真实云端仓库构建。真机、真实账号发布、第三方服务联调、真实流量压测、爬虫收录与渠道效果需单独核验。 |
 
 ### 后续决策
 
-是否转 B 暂停新网站发布、手机与桌面实际首发名单、内容数量不足时投放顺序、合法同意范围和 Google 属性负责人、统计预算及保留周期、视频可接受的单位成本和是否需要跨访问留存。先以本手册的首发边界运行，再用真实样本定二期优先级。
+手机与桌面实际首发名单、内容数量不足时投放顺序、合法同意范围和 Google 属性负责人、统计预算及保留周期、视频可接受的单位成本和是否需要跨访问留存。先以本手册的首发边界运行，再用真实样本定二期优先级。

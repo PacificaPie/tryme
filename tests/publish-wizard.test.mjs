@@ -34,15 +34,15 @@ test('a stored draft keeps its link; only a source this page does not know is re
  const link={name:'我的网站',desc:'一句介绍',category:'website',source:'url',url:'https://my-site.vercel.app/',key:'request-key',step:2,media:{key:'url:https://my-site.vercel.app/',id:'draft-id',coverChoice:'candidate'},githubURL:''};
  const before=structuredClone(link),draft=normalizePublishDraft(link);
  assert.deepEqual(link,before,'the stored object is not edited in place');
- assert.deepEqual(draft,link);
+ assert.deepEqual(draft,{...link,category:'game',confirmGame:true,devices:'desktop'});
  // Every source the form offers passes through with its own fields.
  for(const source of PUBLISH_SOURCES){
   const current={name:'x',source,url:'https://old.example/',step:1,media:{key:'html:abc'},folderPack:{name:'site.html'}};
-  assert.deepEqual(normalizePublishDraft(current),current);
+  assert.deepEqual(normalizePublishDraft(current),{...current,category:'game',devices:'desktop'});
  }
  // An unknown source becomes a file upload from the first step; media prepared for it is not reused.
- assert.deepEqual(normalizePublishDraft({name:'x',source:'zip',url:'https://old.example/',step:1,media:{key:'zip:1'}}),{name:'x',source:'html',url:'https://old.example/',step:0});
- assert.deepEqual(normalizePublishDraft(undefined),{source:'html',step:0});
+ assert.deepEqual(normalizePublishDraft({name:'x',source:'zip',url:'https://old.example/',step:1,media:{key:'zip:1'}}),{category:'game',devices:'desktop',name:'x',source:'html',url:'https://old.example/',step:0});
+ assert.deepEqual(normalizePublishDraft(undefined),{category:'game',devices:'desktop',source:'html',step:0});
  assert.equal(publishStepIssue(0,{...draft,file:null}),null);
  // The notice written for the short time the link source was withdrawn is gone with it.
  assert.equal('retiredSourceNote' in wizard,false);
@@ -54,13 +54,13 @@ test('the details step holds the cover slot, not the old existing-cover button o
  assert.match(source,/<section class="publish-cover-slot" data-cover-slot>/);
  for(const text of ['封面已选好。','先填写介绍，随后选择封面。','选择已有封面'])assert.doesNotMatch(source,new RegExp(text));
  setLocale('en');
- try{for(const text of ['封面','选择作品','填写介绍','预览结果'])assert.doesNotMatch(t(text),chinese);}
+ try{for(const text of ['封面','选择游戏','填写介绍','预览结果'])assert.doesNotMatch(t(text),chinese);}
  finally{setLocale('zh-CN');}
 });
 test('publishing has three steps and the details step is the last form step',()=>{
  assert.equal(wizard.PUBLISH_LAST_FORM_STEP,1);
  const bar=wizard.publishProgress(1);
- assert.deepEqual([...bar.matchAll(/<span>([^<]+)<\/span>/g)].map(m=>m[1]),['选择作品','填写介绍','预览结果']);
+ assert.deepEqual([...bar.matchAll(/<span>([^<]+)<\/span>/g)].map(m=>m[1]),['选择游戏','填写介绍','预览结果']);
  assert.doesNotMatch(bar,/选择封面/);
  assert.match(bar,/class="current" aria-current="step"><b>2<\/b><span>填写介绍/);
  // The published page marks the first two done and the result current.
@@ -190,5 +190,5 @@ test('game drafts and validation require at least one device, including legacy d
   assert.equal(publishStepIssue(1,draft)?.field,valid?undefined:'publish-devices');
   assert.equal(normalizePublishDraft(draft).devices,valid?devices:'desktop');
  }
- assert.equal(normalizePublishDraft({source:'url',category:'website'}).devices,undefined);
+ assert.equal(normalizePublishDraft({source:'url',category:'website'}).devices,'desktop');
 });

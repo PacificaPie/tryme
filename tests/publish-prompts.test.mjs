@@ -35,8 +35,8 @@ test('each source has a Chinese and an English prompt that states the real uploa
     assert.match(zh,/第一步问完我再动手/);assert.match(en,/ask me what step 1 asks before you change anything/);
     assert.match(zh,/交付前自检/);assert.match(en,/Check before you deliver/);
     // Network and multiplayer are not promised: they are named as what this source cannot do, with the way out.
-    assert.match(zh,/多人游戏.*不能联网.*先停下来告诉我.*「已有网站」发布.*不要为了能上传就删掉/s);
-    assert.match(en,/multiplayer.*no network access.*stop and tell me.*"Live website" source.*Do not remove these features/s);
+    assert.match(zh,/多人游戏.*不能联网.*先停下来告诉我.*「游戏链接」发布.*不要为了能上传就删掉/s);
+    assert.match(en,/multiplayer.*no network access.*stop and tell me.*"Game link" source.*Do not remove these features/s);
     // A save is asked about, not added unasked.
     assert.match(zh,/没有：问我要不要加存档。我说要再加，我说不要就不加。/);assert.match(en,/ask me whether to add saving\. Add it only if I say yes/);
     // The work is kept as it is.
@@ -217,7 +217,7 @@ test('the Agent prompt packs like the HTML prompt and uploads with one safe curl
       assert(text.includes(zh?'按 message 改好再传':'fix what its messageEn says'),locale);
       // Every number comes from its constant.
       for(const fact of [`${NAME_MAX} `,Math.floor(COVER_MAX_BYTES/1e6)+' MB',CAPTURE_SIZE.width+'×'+CAPTURE_SIZE.height,AGENT_HANDOFF.codeHours+(zh?' 小时':' hours'),...PICKABLE_CATEGORIES.map(c=>c.id)])assert(text.includes(fact),fact);
-      assert.equal(NAME_MAX,80);assert.equal(AGENT_HANDOFF.codeHours,2);assert.deepEqual(PICKABLE_CATEGORIES.map(c=>c.id).sort(),['game','website']);
+      assert.equal(NAME_MAX,80);assert.equal(AGENT_HANDOFF.codeHours,2);assert.deepEqual(PICKABLE_CATEGORIES.map(c=>c.id).sort(),['game']);
       assert(text.includes(zh?'内嵌了哪些资源，以及上传返回的结果':'the result the upload returned'));
       assert(text.includes(zh?'不要把它写进项目文件或提交到仓库':'Do not write it into project files or commit it to a repository'));
     }

@@ -14,7 +14,7 @@ test('workspace displays only the current own card and exposes its view/share/re
   assert.match(html,new RegExp(`href="#/card/${card.id}"`));assert(html.includes(`href="#/cards/me?editCard=${card.id}">`));
   assert(html.includes(`data-share-url="${shareURL}"`));assert.match(html,/data-share-title="My saved card"/);assert.match(html,/data-share-text="Take a look at my card!"/);
   assert(html.includes(`data-delete-card="${card.id}"`));assert.match(html,/data-card-name="My saved card"/);
-  assert.match(html,/src="\/media\/version-one"/);assert.match(html,/名片中有 1 件作品/);assert.deepEqual(card,before);
+  assert.match(html,/src="\/media\/version-one"/);assert.match(html,/名片中有 1 款游戏/);assert.deepEqual(card,before);
   assert.doesNotMatch(html,/#\/author\/|data-creator-follow|data-feed-scope|data-collect/);
 });
 
@@ -69,7 +69,7 @@ test('workspace and an earlier saved layout’s name localize while the user’s
   try{
     const empty=renderCardWorkspace({user}),saved=renderCardWorkspace({user,card:{...card,name:'制作名片 {name}'},shareURL,hasDraft:true});
     assert.match(empty,/<h1>My card<\/h1>/);assert.doesNotMatch(empty,/See what a card looks like/);assert.doesNotMatch(empty,/Lit city/);assert.match(empty,/Make your first card/);assert.doesNotMatch(empty,/[\u3400-\u9fff]/);
-    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/1 works in this card/);
+    assert.match(saved,/制作名片 \{name\}/);assert.match(saved,/Continue draft/);assert.match(saved,/Share card/);assert.match(saved,/1 games in this card/);
   }finally{setLocale(previous);}
 });
 

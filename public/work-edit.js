@@ -55,6 +55,7 @@ async function context(view, work) {
     })();
   }
   await ctx.loading;
+  if (work.category==='game' && ctx.categoryEdit?.value!=='game') ctx.categoryEdit=null;
   if (ctx.categoryEdit?.value === 'game') {
     const edit = ctx.categoryEdit;
     edit.gameplay??=work.gameplay||'';

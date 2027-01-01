@@ -6,9 +6,9 @@ import {fixture,OTHER,html} from './helpers/router-fixture.mjs';
 test('categories filter by content across URL and HTML with matching totals and pagination',async t=>{
   const f=fixture(t),urlGame=(await f.publish({source:'url',url:'https://example.com/game',category:'game'})).work;
   const htmlGame=(await f.publish({bytes:html('game'),category:'game'})).work;
-  const website=(await f.publish({bytes:html('portfolio'),category:'website'})).work;
-  const legacy=(await f.publish({source:'url',url:'https://example.com/unclassified',category:null})).work;
-  assert.equal(legacy.category,'other');
+  f.seed({bytes:html('portfolio'),category:'website'});
+  const legacy=f.seed({source:'url',url:'https://example.com/unclassified',category:'other'});
+  assert.equal((await f.get(legacy.id)).work.category,'other');
   const a=await f.api('/api/public/discover?category=game&sort=newest&limit=1',{owner:null});
   assert.equal(a.status,200);assert.equal(a.total,2);assert(a.nextCursor);assert.equal(a.works[0].category,'game');
   const b=await f.api('/api/public/discover?category=game&sort=newest&limit=1&cursor='+a.nextCursor,{owner:null});
@@ -31,12 +31,13 @@ test('category is validated and participates in publish idempotency without brea
 
 test('only the owner can change category; stale changes conflict without altering visibility, versions or cards',async t=>{
   const f=fixture(t),{work}=await f.publish({category:'game'});
+  f.database.prepare("UPDATE ft_work_discovery SET category='website' WHERE work_id=?").run(work.id);
   await f.api('/api/cards',{method:'POST',body:{template:'fold',name:'Creator',workIds:[work.id]}});
   const tables=['ft_works','ft_work_versions','ft_work_metadata','ft_cards'];
   const before=tables.map(table=>f.database.prepare('SELECT * FROM '+table).all());
-  const path='/api/works/'+work.id+'/discovery',body={action:'categorize',category:'website',expectedRevision:1};
+  const path='/api/works/'+work.id+'/discovery',body={action:'categorize',category:'game',expectedRevision:1};
   assert.equal((await f.api(path,{method:'PATCH',owner:OTHER,body})).status,403);
-  const changed=await f.api(path,{method:'PATCH',body});assert.equal(changed.status,200);assert.equal(changed.work.category,'website');assert.equal(changed.work.discovery.visibility,'listed');
+  const changed=await f.api(path,{method:'PATCH',body});assert.equal(changed.status,200);assert.equal(changed.work.category,'game');assert.equal(changed.work.discovery.visibility,'listed');
   assert.equal((await f.api(path,{method:'PATCH',body})).error.code,'DISCOVERY_CONFLICT');
   tables.forEach((table,i)=>assert.deepEqual(f.database.prepare('SELECT * FROM '+table).all(),before[i]));
   await f.discovery(work.id,'hide');await f.discovery(work.id,'categorize',{category:'game'});

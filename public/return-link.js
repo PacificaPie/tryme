@@ -26,7 +26,7 @@ const labels={
  works:['我的作品','My works','works'],archive:['已归档作品','Archived works','archive'],inbox:['作品草稿箱','Work drafts','draft'],history:['版本历史','Version history','clock'],
  cards:['我的名片','My card','cards'],cardInbox:['名片草稿箱','Card drafts','draft'],cardHistory:['历史版本','Card history','clock'],card:['名片','Card','cards'],
  choice:['名片选择','Card options','choice'],published:['发布完成页','Published work','done'],stats:['数据概览','Overview','stats'],detail:['作品详情','Work details','details'],preview:['名片预览','Card preview','cards'],
- feed:['Feed','Feed','feed'],game:['游戏','Games','game'],website:['网站灵感','Websites','web'],user:['个人主页','Profile','user'],search:['搜索结果','Results','search'],following:['关注列表','Following','user'],favorites:['收藏','Favorites','star'],notifications:['互动消息','Notifications','bell'],
+ feed:['Feed','Feed','feed'],game:['游戏','Games','game'],website:['游戏','Games','game'],user:['个人主页','Profile','user'],search:['搜索结果','Results','search'],following:['关注列表','Following','user'],favorites:['收藏','Favorites','star'],notifications:['互动消息','Notifications','bell'],
  welcome:['创作方式','Choices','choice'],unknown:['返回','Back','arrow']
 }
 const name=(key,en=false)=>labels[key]?.[en?1:0]||labels.unknown[+en]

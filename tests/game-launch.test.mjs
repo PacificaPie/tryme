@@ -31,7 +31,9 @@ test('gameplay is optional, validated, request-bound and guarded by owner + disc
   assert.equal((await f.discovery(work.id,'categorize',{category:'game',devices:'mobile'})).work.gameplay,'story');
   assert.equal((await edit('',undefined,3)).work.gameplay,undefined);
   assert.equal((await edit('party',undefined,4)).work.devices,'mobile');
-  assert.equal((await f.discovery(work.id,'categorize',{category:'website'})).status,200);
+  assert.equal((await f.discovery(work.id,'categorize',{category:'website'})).status,422);
+  assert.equal(f.readWork(work.id).gameplay,'party');
+  f.database.prepare("UPDATE ft_work_discovery SET category='website' WHERE work_id=?").run(work.id);
   assert.equal(f.readWork(work.id).gameplay,null);
   assert.throws(()=>f.database.prepare("UPDATE ft_works SET gameplay='foo'").run(),/CHECK/);
 });
@@ -119,6 +121,14 @@ test('ordered visit matching does not mix different games or sessions, replays d
 const endpoint='/api/public/reach',admin='/api/operations/reach';
 const options={FUNTRACK_ADMIN_IDS:REVIEWER,FUNTRACK_SITE_REACH:'1'};
 const body=()=>({visit:randomUUID(),device:'mobile',entry:'feed',channel:'social',surface:'featured',stage:1,direct:0,second:0});
+test('production rejects over-budget reach or missing/broken limiter before D1',async t=>{
+  for(const [REACH_LIMIT,status] of [[undefined,503],[{limit:()=>{throw Error('offline');}},503],[{limit:({key})=>({success:key!=='site-reach'})},429],[{limit:()=>({success:true})},200]]){
+    const f=fixture(t,{bindings:{...options,APP_ORIGIN:'https://trymecard.com',REACH_LIMIT}});
+    assert.equal((await f.api(endpoint,{method:'POST',body:body()})).status,status);
+    assert.equal(f.database.prepare('SELECT count(*) n FROM ft_site_reach').get().n,status===200?1:0);
+  }
+});
+
 test('off switch, DNT, origin, schema, payload and operations gates fail closed',async t=>{
   const disabled=fixture(t,{bindings:{FUNTRACK_ADMIN_IDS:REVIEWER}});
   assert.equal((await disabled.api(endpoint,{method:'POST',body:body()})).enabled,false);

@@ -21,7 +21,9 @@ test('portrait follows the source, visibility and permanent deletion',async t=>{
 
 test('websites can store a second cover without a game device label',async t=>{
  const f=fixture(t),portrait=new File([new Uint8Array([137,80,78,71,13,10,26,10,8,9,10])],'p.png',{type:'image/png'});
- const {work}=await f.publish({category:'website',cover:true,extra:{portrait}});
+ const {work}=await f.publish({category:'game',cover:true,extra:{devices:'both',portrait}});
+ f.database.prepare('UPDATE ft_works SET devices=NULL WHERE id=?').run(work.id);
+ f.database.prepare("UPDATE ft_work_discovery SET category='website' WHERE work_id=?").run(work.id);
  const cover=aspect=>handleAPI(new Request('https://site.test/api/public/works/'+work.id+'/cover'+aspect)).then(r=>r.arrayBuffer());
  assert.deepEqual(await cover('?aspect=portrait'),await portrait.arrayBuffer());
  assert.notDeepEqual(await cover(''),await portrait.arrayBuffer());

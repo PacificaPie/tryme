@@ -141,7 +141,7 @@ async function worksByIds(ids:string[],user:User) {
 function publicWorks(works:Row[]){
   // Explicit DTO: no identity IDs, external play URLs, version/artifact paths,
   // provenance, moderation state or viewer-specific data cross this boundary.
-  return works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,...(w.gameplay?{gameplay:w.gameplay}:{}),authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
+  return works.map((w:Row)=>({id:w.id,name:w.name,desc:w.desc,source:w.source,category:w.category,...(w.category==='game'&&w.devices?{devices:w.devices}:{}),...(w.gameplay?{gameplay:w.gameplay}:{}),authorName:w.authorName,authorAvatarUrl:safeAvatarURL(w.authorAvatarUrl),coverUrl:w.coverUrl?`/api/public/works/${encodeURIComponent(w.id)}/cover`:'',...(w.preview?{preview:w.preview}:{}),likesCount:w.likesCount,commentsCount:w.commentsCount,viewsCount:w.viewsCount}));
 }
 // Preview and both public/signed-in shelves use identical selection. Decorate
 // the unique works once even when a banner work also appears in its category.
@@ -313,14 +313,14 @@ async function publish(request:Request,user:User) {
   const form=await readPublicationForm(request,PUBLICATION_MAX_BYTES+4*1024*1024);
   const name=requiredText(form.get('name'),'作品名',NAME_MAX),description=requiredText(form.get('desc'),'作品简介',DESC_MAX);
   const source=form.get('source');if(source!=='html'&&source!=='url')throw new ApiError(422,'INVALID_SOURCE','选择 HTML 上传或外部链接');
-  const category=form.has('category')?workCategory(form.get('category')):'other';
+  const category=form.has('category')?workCategory(form.get('category')):'game';
   const devices=gameDevices(category,form.get('devices')),gameplay=gamePlayChoice(category,form.get('gameplay'));
   const url=source==='url'?safeURL(form.get('url')):null;
   let {gameBytes,coverBytes,coverMime,provenanceJSON,buildId,...uploaded}=await readArtifact(form,source,user.id);
   const inbox=form.has('inboxId')?inboxRef(form.get('inboxId'),Number(form.get('inboxRevision'))):null;
   const portrait=form.get('portrait');
   if(portrait!==null&&((category!=='website'&&devices!=='both')||!coverBytes||typeof portrait==='string'||!portrait.size||portrait.size>4*1024*1024))
-    throw new ApiError(422,'INVALID_PORTRAIT','请为网站或双端游戏同时提供主封面和有效的手机封面');
+    throw new ApiError(422,'INVALID_PORTRAIT','请为双端游戏同时提供主封面和有效的手机封面');
   const portraitBytes=portrait instanceof File?new Uint8Array(await portrait.arrayBuffer()):null;
   const portraitMime=portraitBytes&&portrait instanceof File?coverType(portraitBytes,portrait.type):null;
   const mediaChoices=publicationChoices(form);
@@ -330,6 +330,8 @@ async function publish(request:Request,user:User) {
   async function initialResponse(found:Row,status=200){if(found.request_hash!==requestHash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','同一次提交的内容已变化，请创建新的提交标识');return json({work:workJSON({...found,name:found.initial_name??found.name,description:found.initial_description??found.description,current_metadata_id:found.initial_metadata_id,current_version_id:found.initial_version_id,revision:1,updated_at:found.created_at}),current:{versionId:found.current_version_id,revision:found.revision}},status);}
   async function replay(){const found=await first(initialQuery+' WHERE w.author_id=? AND w.idempotency_key=?',user.id,key);return found?initialResponse(found):null;}
   const prior=await replay();if(prior)return prior;
+  // Honor exact pre-cutover replays without ever publishing a legacy draft as a game.
+  if(category!=='game')fail(422,'GAME_ONLY','现在仅支持发布游戏，请保留原稿并刷新。');
   await duplicates.assertNew(user.id,source,fingerprint);
   if(!mediaChoices.draftId&&bindings().FUNTRACK_PREPUBLISH_MEDIA_REQUIRED==='1')fail(422,'MEDIA_REVIEW_REQUIRED','请刷新上传页面，在发布前确认封面和预览');
   const prepared=mediaChoices.draftId?await publishDrafts.prepare(form,user,{source,gameBytes,url,coverBytes,coverMime,contentHash:uploaded.contentHash}):null;

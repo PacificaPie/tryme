@@ -48,10 +48,10 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
   assert.equal(zh.match(/class="source-recommended"/g)?.length,2);
   for (const value of ['html','folder']) assert.match(zh,new RegExp('value="'+value+'" [^>]*>[^<]+<span class="source-recommended">推荐</span>'));
   const sources=[...zh.replaceAll('<span class="source-recommended">推荐</span>','').matchAll(/<label><input type="radio" name="source" value="([^"]+)" ([^>]*)>([^<]+)<\/label>/g)].map(match=>[match[1],match[3],match[2].trim()]);
-  assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','已有网站','']]);
+  assert.deepEqual(sources,[['html','单个 HTML 文件','checked'],['folder','文件夹',''],['github','GitHub 项目',''],['url','游戏链接','']]);
   for(const id of ['html-field','folder-field','github-field','url-field','game-file','folder-input','github-url','publish-url','publish-prompts'])assert.equal(zh.split('id="'+id+'"').length-1,1,id);
   assert.match(zh,/<input id="folder-input" type="file" webkitdirectory multiple>/);assert.match(zh,/<input id="game-file" type="file" accept="\.html,\.htm,text\/html">/);
-  assert.match(zh,/<label for="publish-url">作品链接<\/label><input id="publish-url" name="url" type="url" placeholder="https:\/\/" value=""><small id="embed-status" role="status" aria-live="polite"><\/small>/);
+  assert.match(zh,/<label for="publish-url">游戏链接<\/label><input id="publish-url" name="url" type="url" placeholder="https:\/\/" value=""><small id="embed-status" role="status" aria-live="polite"><\/small>/);
   // The prompt block follows the selected source of the draft.
   assert(zh.includes(esc(publishPrompt('html','zh-CN'))));assert.doesNotMatch(zh,/<section id="publish-prompts"[^>]* hidden>/);
   assert(publishForm('zh-CN',{name:'',desc:'',source:'folder',key:'k'}).includes(esc(publishPrompt('folder','zh-CN'))));
@@ -63,7 +63,7 @@ test('the publish form offers a single HTML file, a folder, a GitHub project or 
   assert(link.includes('value="https://my-site.vercel.app/?a=1&amp;b=&quot;2&quot;"'));
   // Every label of the form has an English version.
   const en=publishForm('en');
-  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project'],['url','Live website'],['runtime','Connected work']]);
+  assert.deepEqual([...en.matchAll(/name="source" value="([^"]+)" [^>]*>([^<]+)</g)].map(match=>[match[1],match[2]]),[['html','Single HTML file'],['folder','Folder'],['github','GitHub project'],['url','Game link'],['runtime','Connected work']]);
   assert.doesNotMatch(en,chinese);assert(en.includes(esc(publishPrompt('html','en'))));
 });
 
@@ -126,9 +126,9 @@ test('submitting publishes the packed file of a folder, or the address of a link
   assert.equal(link.requests.length,1);
   const sent=link.requests[0].options.body;
   assert.equal(sent.get('source'),'url');assert.equal(sent.get('url'),'https://my-site.vercel.app/');assert.equal(sent.has('file'),false);
-  assert.deepEqual([sent.get('name'),sent.get('desc'),sent.get('category'),sent.get('draftId')],['我的网站','介绍','website','draft-1']);
+  assert.deepEqual([sent.get('name'),sent.get('desc'),sent.get('category'),sent.get('draftId')],['我的网站','介绍','game','draft-1']);
   assert.deepEqual({...link.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'next-key'});
-  const cases=[[{source:'folder',devices:''},'请选择至少一种支持设备。'],[{source:'folder'},'请先选择作品文件夹。'],[{source:'html'},'请先选择 HTML 文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
+  const cases=[[{source:'folder',devices:''},'请选择至少一种支持设备。'],[{source:'folder'},'请先选择游戏文件夹。'],[{source:'html'},'请先选择 HTML 文件。'],[{source:'github'},'请先完成当前 GitHub 项目的导入。'],
     [{source:'url',url:''},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'example.com'},'请输入完整的 http:// 或 https:// 链接。'],[{source:'url',url:'https://user:secret@example.com/'},'请输入完整的 http:// 或 https:// 链接。'],
     [{source:'url',url:'https://github.com/owner/repo'},'这是 GitHub 仓库页面，请选择 GitHub 导入，或填写部署后的 GitHub Pages 地址。']];
   for(const [draft,message] of cases){
@@ -154,20 +154,20 @@ test('a stored link draft comes back as it was when the account loads',async()=>
   const link={name:'我的网站',desc:'部署在 Vercel 的网站',category:'website',source:'url',url:'https://my-site.vercel.app/',key:'old-key',step:2,media:{key:'url:https://my-site.vercel.app/',id:'d1',coverChoice:'candidate'}};
   const f=activation({'funtrack.real.publish:owner-1':link});
   await f.context.activateDrafts({id:'owner-1'});
-  assert.deepEqual({...f.context.publishDraft},link);
+  assert.deepEqual({...f.context.publishDraft},{...link,category:'game',devices:'desktop',confirmGame:true,splitCovers:true});
   assert.ok(hasUpload(f.context.publishDraft,null));
   // A draft that holds only an address is progress that can be resumed too.
   const only=activation({'funtrack.real.publish:owner-2':{source:'url',url:'https://only-link.example/',key:'k'}});
   await only.context.activateDrafts({id:'owner-2'});
-  assert.deepEqual({...only.context.publishDraft},{name:'',desc:'',source:'url',url:'https://only-link.example/',key:'k'});
+  assert.deepEqual({...only.context.publishDraft},{category:'game',devices:'desktop',splitCovers:true,name:'',desc:'',source:'url',url:'https://only-link.example/',key:'k'});
   assert.ok(hasUpload(only.context.publishDraft,null));
   // A source this page does not know starts again as a file upload, with its text kept.
   const unknown=activation({'funtrack.real.publish:owner-3':{name:'旧草稿',source:'zip',step:2,media:{key:'zip:1'}}});
   await unknown.context.activateDrafts({id:'owner-3'});
-  assert.deepEqual({...unknown.context.publishDraft},{name:'旧草稿',desc:'',source:'html',url:'',key:'fresh-key',step:0});
+  assert.deepEqual({...unknown.context.publishDraft},{category:'game',devices:'desktop',splitCovers:true,name:'旧草稿',desc:'',source:'html',url:'',key:'fresh-key',step:0});
   // No stored draft: a clean default.
   const empty=activation({});await empty.context.activateDrafts({id:'owner-4'});
-  assert.deepEqual({...empty.context.publishDraft},{name:'',desc:'',source:'html',url:'',key:'fresh-key'});
+  assert.deepEqual({...empty.context.publishDraft},{category:'game',devices:'desktop',splitCovers:true,name:'',desc:'',source:'html',url:'',key:'fresh-key'});
 });
 
 test('a packed folder comes back after a reload as the same file with its saved summary',async()=>{

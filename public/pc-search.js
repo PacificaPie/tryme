@@ -155,11 +155,11 @@ export function mountQuickSearch(header,{api,currentUser,ui,route,isPhone}){
           api(discoverURL(user)+'type=works&category=game&device=desktop&limit=48',{signal}).catch(()=>({works:[]}))
         ]);
         if(signal.aborted||!active()||currentUser()!==user)return;
-        const pool=new Map([...games.works,...result.works].map(w=>[w.id,w]));
+        const pool=new Map([...games.works,...result.works].filter(w=>w.category==='game').map(w=>[w.id,w]));
         items=searchOrder([...pool.values()],q,recent(user||'guest'));
         // Preserve additional matches supplied by the site's full-text search.
         const ids=new Set(items.map(w=>w.id));
-        items.push(...result.works.filter(w=>!ids.has(w.id)));
+        items.push(...result.works.filter(w=>w.category==='game'&&!ids.has(w.id)));
         const {cursor,enter}=pending;
         pending=null;
         panel.inert=false;
