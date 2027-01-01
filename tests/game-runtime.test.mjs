@@ -38,6 +38,9 @@ test('signed runtime serves real indexed files with CSP; no write, unsigned mint
   const launched=await runtime.launch({key:'games/version-123.html',workId:'work-12345',versionId:'version-123',actorId:OWNER,parentOrigin:env.APP_ORIGIN});
   const ticket=new URL(launched.gameUrl).pathname.split('/').pop(),claim=JSON.parse(Buffer.from(ticket.split('.')[0],'base64url')),base='https://w-work-12345-'+claim.scope+'.tryme-content.test/p/'+ticket+'/';
   const shell=await runtime.fetch(request(launched.gameUrl));assert.equal(shell.status,200);assert.match(shell.headers.get('content-security-policy'),/frame-src https:\/\/w-work-12345-/);
+  const page=await shell.text();
+  assert.match(page,/measure\?'&reach=1':''/);
+  assert.match(page,/measure&&m.type==='engaged'/);
   const json=await runtime.fetch(request(base+'data/level-7.json'));assert.deepEqual(await json.json(),{level:7,name:'雨'});
   assert.match(json.headers.get('content-security-policy'),/connect-src 'self'/);assert.equal(json.headers.get('access-control-allow-origin'),null);
   const binary=await runtime.fetch(request(base+'bytes.bin'));assert.deepEqual(new Uint8Array(await binary.arrayBuffer()),Uint8Array.from([0,255,128,1]));

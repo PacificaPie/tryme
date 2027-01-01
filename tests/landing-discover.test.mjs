@@ -6,7 +6,7 @@ import {reviewedText} from '../public/work-localization.js';
 import {galleryFeatures} from '../public/landing/discover.js';
 
 const id='670d7657-72f4-47f4-816b-32e09f821234';
-const published={id,name:'末班检票',desc:'核对证件，盯住乘客的破绽，别让冒名者登上末班车。',authorName:'Bingo',coverUrl:'/api/public/works/'+id+'/cover'};
+const published={id,category:'game',name:'末班检票',desc:'核对证件，盯住乘客的破绽，别让冒名者登上末班车。',authorName:'Bingo',coverUrl:'/api/public/works/'+id+'/cover'};
 
 test('Discover pairs the curated slot and English copy with current public metadata',async()=>{
   const list=galleryFeatures([published,published]);
@@ -23,7 +23,7 @@ test('Discover pairs the curated slot and English copy with current public metad
 });
 
 test('a missing, renamed, uncurated or mismatched work is omitted from Discover',()=>{
-  for(const works of [undefined,{},[],[null],[{...published,name:'New title'}],[{...published,id:'someone-else'}],
+  for(const works of [undefined,{},[],[null],[{...published,category:'website'}],[{...published,name:'New title'}],[{...published,id:'someone-else'}],
     [{...published,coverUrl:''}],[{...published,coverUrl:'/api/public/works/another/cover'}],
     [{...published,coverUrl:'https://example.org/cover.jpg'}],[{...published,desc:null}]]){
     assert.deepEqual(galleryFeatures(works),[]);
@@ -41,7 +41,7 @@ test('the landing shelf only returns eligible picks, independent of newest-page 
   }
   for(let n=0;n<50;n++)f.seed({at:'2021-01-01T00:00:00.000Z'});
   const ids=landingPicks.map(([,id])=>id);
-  assert.equal(new Set(ids).size,9);
+  assert.equal(new Set(ids).size,7);
   const read=async()=>{
     const page=await f.api(path);
     assert.equal(page.status,200);

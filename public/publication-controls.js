@@ -5,6 +5,9 @@ import './publication.messages.js';
 import { isArchived, archivedWorkPath, hasPendingArchiveControl, disposeArchiveControls } from './archive-controls.js';
 
 registerMessages({
+  '仅通过链接或名片分享，不进入游戏发现页':'Shared by link or card only. Not listed in game discovery.',
+  '该类型不进入游戏发现页，链接和名片仍可分享。':'This type stays out of game discovery. Links and cards still work.',
+  '展示设置已恢复':'Listing preference restored',
   '公开展示':'Public listing','在首页、搜索和个人主页展示':'Show on the home page, in search and on your profile',
   '仅通过链接或名片访问':'Accessible via links or cards only',
   '关闭公开展示':'Turn off public listing','开启公开展示':'Turn on public listing',
@@ -16,7 +19,7 @@ export const discoveryPath=id=>'/studio/works/'+encodeURIComponent(id)+'/discove
 export function discoveryState(work){
   if(isArchived(work))return {listed:false,canHide:false,canRestore:false,label:'已归档'};
   const listed=work.discovery?.visibility==='listed';
-  return {listed,canHide:listed,canRestore:!listed,label:work.discovery?.operationsHidden?'运营已下架':listed?'已进入 Feed':'已从 Feed 隐藏'};
+  return {listed,canHide:listed,canRestore:!listed,label:work.discovery?.operationsHidden?'运营已下架':listed?work.category&&work.category!=='game'?'仅通过链接或名片分享，不进入游戏发现页':'已进入 Feed':'已从 Feed 隐藏'};
 }
 export function publicationFailureMessage(error){
   if(error?.code==='DUPLICATE_WORK'&&isArchived(error.existingWork))return '这份内容已在归档作品中。请恢复已有作品，无需重复上传。';
@@ -47,14 +50,14 @@ export function changeVisibility(work,action,h){
   dialog.setAttribute('aria-describedby','listing-description');
   dialog.innerHTML=`<div class="confirm-copy"><h2 id="listing-title">${h.esc(t(label))}</h2>
     <strong class="listing-work">${h.esc(work.name)}</strong>
-    <p id="listing-description">${t(action==='hide'?'作品将退出 Feed、搜索和作者作品列表。原链接、名片与历史数据保留；持有链接的人仍可访问。':work.discovery?.operationsHidden?'作品仍由运营下架；此次只恢复你的展示设置。':'作品将重新出现在 Feed、搜索和作者作品列表。')}</p>
+    <p id="listing-description">${t(work.category&&work.category!=='game'?'该类型不进入游戏发现页，链接和名片仍可分享。':action==='hide'?'作品将退出 Feed、搜索和作者作品列表。原链接、名片与历史数据保留；持有链接的人仍可访问。':work.discovery?.operationsHidden?'作品仍由运营下架；此次只恢复你的展示设置。':'作品将重新出现在 Feed、搜索和作者作品列表。')}</p>
     <p class="error" role="alert"></p></div>
     <div class="confirm-actions"><button class="button" data-back autofocus>${t('取消')}</button><button class="button primary" data-confirm>${t(label)}</button></div>`;
   dialog.addEventListener('cancel',event=>{if(q('[data-confirm]',dialog).disabled)event.preventDefault();});
   document.body.appendChild(dialog);q('[data-back]',dialog).onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   q('[data-confirm]',dialog).onclick=async()=>{
     const button=q('[data-confirm]',dialog);if(button.disabled)return;button.disabled=true;q('[data-back]',dialog).disabled=true;pending++;
-    try{const result=await h.api('/api/works/'+encodeURIComponent(work.id)+'/discovery',{method:'PATCH',body:{action,expectedRevision:work.discovery.revision}});h.onChanged();dialog.close();h.notify(t(action==='hide'?'已从 Feed 隐藏':result.work?.discovery?.operationsHidden?'作者展示设置已恢复，运营下架仍生效':'已恢复到 Feed'));if(h.isCurrent())h.onVisibility(result.work);}
+    try{const result=await h.api('/api/works/'+encodeURIComponent(work.id)+'/discovery',{method:'PATCH',body:{action,expectedRevision:work.discovery.revision}});h.onChanged();dialog.close();h.notify(t(action==='hide'?'已从 Feed 隐藏':result.work?.discovery?.operationsHidden?'作者展示设置已恢复，运营下架仍生效':work.category&&work.category!=='game'?'展示设置已恢复':'已恢复到 Feed'));if(h.isCurrent())h.onVisibility(result.work);}
     catch(error){if(dialog.isConnected){q('.error',dialog).textContent=t(error.message);if(error.code==='DISCOVERY_CONFLICT'){button.textContent=t('刷新状态');button.onclick=()=>{dialog.close();if(h.isCurrent())h.reload();};}}}
     finally{pending--;if(dialog.isConnected){button.disabled=false;q('[data-back]',dialog).disabled=false;}}
   };
@@ -68,7 +71,7 @@ export function mountEditDiscovery(root,work,h){
   const visibility=q('[data-visibility]',root);
   function syncVisibility(){
     const state=discoveryState(work);
-    q('#listing-scope',root).textContent=t(work.discovery?.operationsHidden?state.label:state.listed?'在首页、搜索和个人主页展示':'仅通过链接或名片访问');
+    q('#listing-scope',root).textContent=t(work.discovery?.operationsHidden?state.label:state.listed?work.category&&work.category!=='game'?state.label:'在首页、搜索和个人主页展示':'仅通过链接或名片访问');
     visibility.dataset.visibility=state.canHide?'hide':'restore';
     visibility.setAttribute('aria-checked',String(state.listed));
     visibility.disabled=!state.canHide&&!state.canRestore;

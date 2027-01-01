@@ -55,6 +55,7 @@ export const profileAvatars = sqliteTable('ft_profile_avatars', {
   byteSize: integer('byte_size').notNull(), createdAt: text('created_at').notNull(),
 }, t=>[index('ft_profile_avatars_owner').on(t.ownerId,t.createdAt)]);
 export const works = sqliteTable('ft_works', {
+  devices: text('devices'), gameplay: text('gameplay'),
   id: text('id').primaryKey(), authorId: text('author_id').notNull(), authorName: text('author_name').notNull(),
   name: text('name').notNull(), description: text('description').notNull(), source: text('source').notNull(),
   currentVersionId: text('current_version_id').notNull(), url: text('url'), createdAt: text('created_at').notNull(),
@@ -283,3 +284,13 @@ export const cardDrafts = sqliteTable('ft_card_drafts', {
   ownerId:text('owner_id').notNull(), id:text('id').notNull(), revision:integer('revision').notNull(),
   contentJson:text('content_json'), updatedAt:text('updated_at').notNull(),
 }, t=>[primaryKey({columns:[t.ownerId,t.id]}),index('ft_card_drafts_owner_updated').on(t.ownerId,t.updatedAt)]);
+
+export const siteReach = sqliteTable('ft_site_reach', {
+  day:text('day').notNull(),visit:text('visit').notNull(),channel:text('channel').notNull(),
+  device:text('device').notNull(),entry:text('entry').notNull(),surface:text('surface').notNull(),
+  stage:integer('stage').notNull(),direct:integer('direct').notNull(),second:integer('second').notNull()
+},t=>[primaryKey({columns:[t.day,t.visit]})]);
+export const reachBudget = sqliteTable('ft_reach_budget', {
+  day:text('day').primaryKey(),minute:text('minute').notNull(),writes:integer('writes').notNull(),
+  peak:integer('peak').notNull()
+});

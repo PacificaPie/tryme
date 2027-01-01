@@ -64,7 +64,7 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const field=id=>form.querySelector('#'+id)?.closest('.field');
  const move=(i,nodes)=>nodes.filter(Boolean).forEach(node=>panels[i].append(node));
  move(0,[form.querySelector('#agent-pending'),form.querySelector('#publish-via'),form.querySelector('#agent-panel'),form.querySelector('.source-picker'),form.querySelector('#publish-import-availability'),field('game-file'),field('folder-input'),form.querySelector('#runtime-field'),field('github-url'),field('publish-url'),form.querySelector('#publish-size-notice'),form.querySelector('#publish-prompts'),form.querySelector('#publish-related')]);
- move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category'),form.querySelector('.game-devices')]);
+ move(1,[form.querySelector('#agent-ready'),field('publish-name'),field('publish-desc'),field('publish-category'),field('main-gameplay'),form.querySelector('.game-devices')]);
  const titles=['选择作品的来源','介绍你的作品'],subtitles=['','让大家一眼知道这是什么、有什么值得体验。'];
  panels.forEach((p,i)=>{const intro=document.createElement('header');intro.className='publish-step-intro';intro.innerHTML=`<h2 tabindex="-1">${t(titles[i])}</h2>${subtitles[i]?`<p>${t(subtitles[i])}</p>`:''}`;p.prepend(intro);});
  // The cover slot itself is mounted by the page into the body of this section; the upload input,

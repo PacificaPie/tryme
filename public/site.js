@@ -30,6 +30,9 @@ import { consumeCardView, includedNotice, additionOrigin, additionBack, profileB
 import { createPublishedCardPrompt, publishedCardChoiceMarkup, mountPublishedCardChoice, explainFirstCard } from './published-card-prompt.js';
 import { createNotificationCenter } from './notifications.js';
 import {mountPortrait} from './game-portrait.js';
+import {startReach,reach,reachEnabled} from './site-reach.js';
+import {mountGameplay} from './gameplay-field.js';
+import {isGameplay,suggestGameplay,gameplayLabels} from './gameplay.js';
 import {mountDevices} from './game-devices.js';
 import { mountPublishWizard, publishProgress, normalizePublishDraft } from './publish-wizard.js';
 import { mountPublishDraft, sourceForm } from './publish-draft.js';
@@ -653,6 +656,12 @@ async function renderRoute(options={}){
   }
   activeVisit=globalThis.navigation?.currentEntry?.key;
   const r=route(),number=++routeNumber;siteFrame?.dispose();siteFrame=null;
+  if(r.path==='/feed'&&['website','other'].includes(r.params.get('category'))){
+    r.params.set('category','game');r.params.set('view','all');
+    for(const key of ['cursor','page','mood'])r.params.delete(key);
+    r.raw='/feed?'+r.params;
+    history.replaceState(history.state,'','#'+r.raw);
+  }
   if(me?.id)workspaceNavigation.beforeRoute(currentRoute,r,me.id,main);
   discussionPanel?.dispose();discussionPanel=null;publishWizard?.dispose();publishWizard=null;publishDesc?.dispose();publishDesc=null;publishUploadDraft?.dispose();publishUploadDraft=null;stopBuildPolling();publishAvailability?.dispose();publishAvailability=null;disposeVersioning();disposeWorkEdit();disposePublicationControls();analyticsPanel?.dispose();analyticsPanel=null;discoveryPanel?.dispose();discoveryPanel=null;creatorPanel?.dispose();creatorPanel=null;
   desktopPage?.dispose();desktopPage=null;
@@ -1019,7 +1028,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
         ${originalWorkMarkup(work,esc)}
         <div class="detail-social">${socialControls(work)}<button class="discussion-jump" data-action="discussion" aria-label="${t("查看讨论")}">${commentIcon()}<span>${t("讨论")}</span></button></div>
         <details class="work-metadata"><summary>${t('作品信息')}</summary>
-          <dl class="work-facts"><div><dt>${t('作品类型')}</dt><dd>${t(workCategoryLabel(work.category))}</dd></div><div><dt>${t("版本")}</dt><dd>${esc(work.version)}</dd></div>${work.createdAt?`<div><dt>${t("发布日期")}</dt><dd>${date(work.createdAt)}</dd></div>`:''}</dl>
+          <dl class="work-facts"><div><dt>${t('作品类型')}</dt><dd>${t(workCategoryLabel(work.category))}${work.category==='game'&&work.gameplay&&isGameplay(work.gameplay)?' · '+t(gameplayLabels[work.gameplay]):''}</dd></div><div><dt>${t("版本")}</dt><dd>${esc(work.version)}</dd></div>${work.createdAt?`<div><dt>${t("发布日期")}</dt><dd>${date(work.createdAt)}</dd></div>`:''}</dl>
           ${work.build?`<p class="work-origin">${t("来源")} <a href="${esc(safeExternal(work.build.sourceUrl||'https://github.com/'+work.build.repository+'/tree/'+work.build.commitSha))}" target="_blank" rel="noopener noreferrer">${esc(work.build.repository)}</a><span>${esc((work.build.commitSha||'').slice(0,7))}</span></p>`:''}
           ${ownerActions}
         </details>
@@ -1028,6 +1037,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
     <div class="work-lower"><section id="discussion" class="discussion" aria-label="${t("作品讨论")}"></section><aside id="related-works" class="related-works"></aside></div>
     <div class="work-browse-back"><a class="button quiet" href="#${esc(from)}">← ${t('继续浏览')}</a></div>
   </div>`,number))return;
+  reach('detail',work);
   if(countView){postAction('work_view',{workId:id,versionId:work.versionId});visitRecorded=true;}
   // The fifth work a visitor opens suggests signing in once more (guest-visits.js). Whatever opens by itself waits for their answer.
   const suggestion=!me&&countView&&guestVisits.opened()?openGuestPrompt('fifth',{signInHref:signInTo(r.raw)}):null;
@@ -1399,6 +1409,9 @@ function renderPublish(number,r){
   const deviceField=mountDevices($('#publish-category',form),d.devices,value=>{
     d.splitCovers=true;d.devices=value;d.key=uid();publishError='';savePublish();refreshPublishState();
   });
+  const gameplayField=mountGameplay($('#publish-category',form),d.gameplay,value=>{
+    d.gameplay=value;d.gameplayManual=true;d.gameplayAI=false;d.key=uid();savePublish();
+  },d.gameplayAI);
   // Preselecting the game category bypasses the category input event.
   // Persist the device that the native control actually shows on first load.
   if(isGameEntry)d.devices=deviceField.value;
@@ -1485,7 +1498,11 @@ function renderPublish(number,r){
   // The description's copy is made small enough for the server (4 MiB) when a file's PNG is larger; it never changes the cover's.
   const describeShot=async()=>{const blob=await shootWork();if(!blob)return null;try{return await fitCoverFile(blob);}catch{return null;}};
   publishDesc=mountDescSuggestion($('#publish-desc'),$('#publish-desc-status'),{api,lang:()=>getLocale()==='en'?'en':'zh',getDraft:()=>publishDraft,
-    remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot});
+    remember:value=>{publishDraft.autoDesc=value;savePublish();},isCurrent:()=>$('#publish-form')===form,getShot:describeShot,
+    onGameplay:key=>{
+      if(d!==publishDraft||publishPending||!suggestGameplay(d,key))return;
+      gameplayField.update(d.gameplay,d.gameplayAI);d.key=uid();savePublish();
+    }});
   const publishAi=mountPublishAi(form,{api,phoneOnly:()=>target?.phone(),onCover:view=>{aiCover=view;refreshCoverSlot();},isCurrent:()=>$('#publish-form')===form,getFile:()=>publishSource().file,getLink:()=>publishDraft.source==='url'?String(publishDraft.url||'').trim():'',applyCover:file=>{if(!publishPending)void useCoverFile(file,null,'ai');},
     getCoverContext:()=>{const upload=publishUploadDraft?.state||{};return {key:upload.key||'',draftId:upload.id,active:publishDraft.step===1&&upload.status==='ready',pending:publishPending||githubPending,choice:(target?.phone()?phoneFile:coverFile)?'manual':'',reference:'',manualOnly:true};},
     savedCovers:d.aiCovers||{},
@@ -1574,6 +1591,8 @@ function renderPublish(number,r){
       form.autosaver.beginHandoff();
       const images=handoffImages(received);
       const html=$('input[name="source"][value="html"]',form);html.checked=true;html.dispatchEvent(new Event('input',{bubbles:true}));
+      delete d.gameplay;delete d.gameplayAI;delete d.gameplayManual;
+      gameplayField.update('',false);
       await selectGameFile(file);if(!here())return;
       deviceField.update(images.devices);
       if(images.devices){d.devices=images.devices;d.splitCovers=true;}
@@ -1674,7 +1693,7 @@ async function submitPublish(form){
   if(!publishUploadDraft?.canPublish){publishError='正在准备上传…';refreshPublishState();return;}
   if(form?.autosaver)await form.autosaver.settle();
   if(publishPending||d!==publishDraft||owner!==draftOwner||form?.isConnected===false)return;
-  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
+  const body=sourceForm({...publishSource(),uploadId:publishUploadDraft?.state?.uploadId});body.set('category',d.category);if(d.category==='game'&&d.gameplay&&isGameplay(d.gameplay))body.set('gameplay',d.gameplay);if(d.category==='game'&&d.devices)body.set('devices',d.devices);body.set('name',d.name.trim());body.set('desc',d.desc.trim());
   if(d.inbox){body.set('inboxId',d.inbox.id);body.set('inboxRevision',String(d.inbox.revision));}
   const mobile=d.category==='game'&&d.devices==='mobile',both=d.category==='game'&&d.devices==='both';
   let primary=mobile?phoneFile:coverFile;
@@ -2037,7 +2056,7 @@ function failGameLoad(session){
 }
 function gameLoadReady(session){
   if(activeSession!==session||session.ready)return;
-  session.ready=true;clearGameLoad(session);
+  session.ready=true;clearGameLoad(session);reach('ready',session);
   session.shell.dataset.gameStatus='ready';session.shell.setAttribute('aria-busy','false');session.loadState.hidden=true;
   session.frame.removeAttribute('aria-hidden');session.frame.removeAttribute('tabindex');
   const button=$('#expand-game',session.shell);button.hidden=false;
@@ -2087,7 +2106,7 @@ async function startGame(work,{auto=false}={}){
     const session=me?await api('/api/sessions',{method:'POST',body:{workId:work.id,versionId:work.versionId}}):await guestSession(api,work),queue=makeQueue(session,work.id,ownerId,!me);
     if(originRoute!==routeNumber){queue.closed=true;enqueueSession(queue,'session_end',{label:'exit'});return;}
     const gameUrl=new URL(session.gameUrl,location.origin),isolated=session.runtime?.mode==='isolated'&&session.runtime.origin===gameUrl.origin&&gameUrl.protocol==='https:'&&gameUrl.origin!==location.origin&&gameUrl.pathname.startsWith('/launch/');if(gameUrl.origin!==location.origin&&!isolated)throw new Error(t("作品地址不正确，请重试。"));
-    const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge);
+    const bridge=uid();gameUrl.hash='bridge='+encodeURIComponent(bridge)+(reachEnabled()&&work.category==='game'?'&reach=1':'');
     const area=$('#play-area'),coverHTML=previousCover||area.innerHTML;
     area.innerHTML=`<section class="game-shell" data-game-status="loading" aria-busy="true"><div class="game-tools"><span class="game-title">${workText('name',work.name,esc)}</span><div class="game-tool-actions">${auto?'':`<span class="game-save-state" role="status" aria-live="polite" hidden></span><button class="button quiet small" id="reset-save" type="button" hidden>${t("重置进度")}</button>`}<button class="button quiet small" id="expand-game" type="button" aria-controls="game-frame" aria-pressed="false" hidden>${t("全屏")}</button>${auto?'':`<button class="button quiet small" id="exit-game" type="button">${t(wording.exit)}</button>`}</div></div><div class="game-load-state" role="status" aria-live="polite">${loadingMark()}<p>${t(wording.loading)}</p></div><iframe id="game-frame" class="game-frame" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" title="${esc(work.name)}" aria-hidden="true" tabindex="-1"></iframe><div id="game-result" class="game-result" hidden></div></section>`;
     const frame=$('#game-frame');if(isolated)frame.setAttribute('sandbox','allow-scripts allow-pointer-lock allow-same-origin');activeSession={...session,queue,bridge,frame,work,auto,ready:false,started:false,completed:false,ended:false,coverHTML,shell:$('.game-shell',area),loadState:$('.game-load-state',area),clock:createPlayClock(()=>performance.now(),!document.hidden)};
@@ -2140,7 +2159,8 @@ function receiveGame(event){
   if(message.type==='save'){if(session.runtime?.mode==='isolated'){const save=normalizeSave(message.save?.data);if(save.ok)session.initialSave=save.data;}session.saves?.receive(message.save);return;}
   if(session!==activeSession)return;
   if(message.type==='ready')gameLoadReady(session);
-  else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');}
+  else if(message.type==='input'&&session.ready&&!session.started&&!session.ended){session.started=true;session.clock.start();enqueueSession(session.queue,'play_start');reach('input',session);}
+  else if(message.type==='engaged'&&session.started&&!session.ended)reach('engage',session);
   else if(message.type==='complete'&&session.started&&!session.completed&&!session.ended){
     session.completed=true;const result={};if(message.result&&typeof message.result==='object'){if(typeof message.result.score==='number'&&Number.isFinite(message.result.score))result.score=message.result.score;if(typeof message.result.label==='string')result.label=message.result.label.slice(0,120);}
     const timing=session.clock.finish();enqueueSession(session.queue,'game_complete',result);session.ended=true;enqueueSession(session.queue,'session_end',timing);session.queue.closed=true;
@@ -2228,6 +2248,7 @@ window.addEventListener('funtrack:localechange',()=>{
   $('#share-link-dialog')?.close();renderRoute({localeOnly:true});
 });
 for(const draft of Object.values(feedbackDrafts))draft.pending=false;
+void startReach();
 renderChrome();
 mountPhone({
   mountSaved:root=>mountFavorites(root,{api,workTile,syncSocial,userId:me.id}),

@@ -17,7 +17,7 @@ registerMessages({
  '保存草稿并返回':'Save draft and return',
 });
 const path='/api/work-inbox';
-const fields=['suggestions','splitCovers','source','name','desc','url','githubURL','category','devices','coverOrigin','phoneOrigin','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
+const fields=['suggestions','splitCovers','source','name','desc','url','githubURL','category','devices','gameplay','gameplayAI','gameplayManual','coverOrigin','phoneOrigin','step','folderPack','githubBuild','githubImport','autoName','autoDesc'];
 const pick=draft=>Object.fromEntries(fields.filter(k=>draft[k]!=null).map(k=>[k,draft[k]]));
 export function hasUpload(d,file){
   return Boolean(file||d.name?.trim()||d.desc?.trim()||d.githubURL?.trim()||d.url?.trim()||(typeof d.html==='string'&&d.html.trim())||d.inbox);

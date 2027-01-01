@@ -59,8 +59,8 @@ export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=fals
     return new Request('https://site.test'+path,{method,headers,...(method==='GET'?{}:{body:body instanceof FormData?body:JSON.stringify(body||{})})});
   }
   const api=async(path,options)=>{const response=await handleAPI(request(path,options));return {status:response.status,...await response.json()};};
-  const publish=({bytes=html('v1'),owner=OWNER,key=randomUUID(),name='A game',source='html',url,cover=false,buildId,extra={},category}={})=>{
-    const form=new FormData();form.set('name',name);form.set('desc','Click to explore the game');form.set('source',source);if(category!==undefined)form.set('category',category);
+  const publish=({bytes=html('v1'),owner=OWNER,key=randomUUID(),name='A game',source='html',url,cover=false,buildId,extra={},category='game'}={})=>{
+    const form=new FormData();form.set('name',name);form.set('desc','Click to explore the game');form.set('source',source);if(category!=null)form.set('category',category);
     if(source==='url')form.set('url',url);else if(buildId)form.set('buildId',buildId);else form.set('file',new File([bytes],'game.html',{type:'text/html'}));
     if(cover)form.set('cover',new File([png],'cover.png',{type:'image/png'}));for(const [name,value] of Object.entries(extra))form.set(name,value);
     return api('/api/works',{method:'POST',body:form,owner,key});
@@ -76,10 +76,12 @@ export function fixture(t,{legacy=false,through=legacy?6:Infinity,autoCover=fals
   const count=table=>database.prepare('SELECT COUNT(*) n FROM '+table).get().n;
   const readWork=id=>database.prepare('SELECT * FROM ft_works WHERE id=?').get(id);
   const feed=async()=>{const r=await api('/api/discover');assert.equal(r.status,200,JSON.stringify(r));return r.works.map(w=>w.id);};
-  function seed({id=randomUUID(),owner=OWNER,bytes=html('legacy'),at='2026-01-01T00:00:00.000Z',source='html',url=null}={}){
+  function seed({id=randomUUID(),owner=OWNER,bytes=html('legacy'),at='2026-01-01T00:00:00.000Z',source='html',url=null,category='game'}={}){
     const versionId=randomUUID(),gameKey=source==='html'?'games/'+versionId+'.html':null;
     database.prepare('INSERT INTO ft_works(id,author_id,author_name,name,description,source,current_version_id,url,created_at,idempotency_key,request_hash,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(id,owner,owner,'Legacy','Legacy game',source,versionId,url,at,randomUUID(),'legacy-hash',at);
     database.prepare('INSERT INTO ft_work_versions(id,work_id,version,game_key,created_at,content_hash,created_by) VALUES(?,?,?,?,?,?,?)').run(versionId,id,'v1',gameKey,at,gameKey?digest(bytes):null,owner);
+    // Synthetic games on schemas with explicit categories. Pre-0017 rows keep their real legacy defaults.
+    if(through>=17)database.prepare('UPDATE ft_work_discovery SET category=? WHERE work_id=?').run(category,id);
     if(gameKey)objects.set(gameKey,new TextEncoder().encode(bytes));return {id,versionId};
   }
   const migrate=()=>{assert(added.length,'Expected an additive publication migration');for(const file of added)database.exec(readFileSync('drizzle/'+file,'utf8'));};

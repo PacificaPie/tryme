@@ -79,7 +79,7 @@ test('default category order matches hot-v1; pins reserve later positions before
   f.likes(games[17],20);f.likes(games[14],10);f.likes(games[13],8);f.likes(sites[9],12);
   const original=await f.api('/api/discover?category=game&sort=recommended&limit=8');
   assert.deepEqual(ids((await read(f,'game')).works),ids(original.works));
-  assert.deepEqual(ids((await read(f,'featured')).works).slice(0,3),[games[17].id,sites[9].id,games[14].id]);
+  assert.deepEqual(ids((await read(f,'featured')).works).slice(0,3),[games[17].id,games[14].id,games[13].id]);
   assert.deepEqual((await read(f,'featured')).title,HOME_TITLE);
   const config=defaultHomepage();
   config.game[1].rule='likes';config.game[2].rule='newest';
@@ -95,9 +95,9 @@ test('default category order matches hot-v1; pins reserve later positions before
   assert.deepEqual(ids(game.works),[16,14,0,1,2,13,17,12].map(i=>games[i].id));
   assert.deepEqual(ids(game.works),ids(preview.shelves.game));
   assert.deepEqual(ids(game.works),ids((await read(f,'game',true)).works));
-  assert.equal(site.works[0].id,sites[0].id);
+  assert.deepEqual(site.works,[]);assert.equal(preview.shelves.website,undefined);
   assert.deepEqual(ids(hero.works),ids(preview.shelves.featured));
-  assert.equal(hero.works[0].id,games[12].id);assert.equal(hero.works[1].id,sites[8].id);
+  assert.equal(hero.works[0].id,games[12].id);assert.equal(hero.works[1].id,games[17].id);
   assert.deepEqual(hero.title,{zh:'周末精选',en:HOME_TITLE.en});
   assert.equal(hero.sort,'recommended');
   assert.deepEqual(ids((await f.api('/api/discover?category=game&sort=recommended&limit=8')).works),ids(original.works));
@@ -172,7 +172,7 @@ test('operator exclusion, author hide, admin hide, archive and recategorization 
     assert.equal(hero.works.length,5);assert.equal(row.works.length,8);
     assert.deepEqual(ids(row.works),ids(games.slice(5,13)));
     assert(!ids(hero.works).some(id=>ids(games.slice(0,4)).includes(id)));
-    assert.equal(hero.works[4].id,games[4].id);
+    assert(!ids(hero.works).includes(games[4].id));
   }
   const list=await f.api('/api/operations/works?state=recommendable&category=game',{owner:REVIEWER});
   assert.deepEqual(new Set(ids(list.works)),new Set(ids(games.slice(5))));
@@ -241,4 +241,22 @@ test('past and future previews apply only the pin clock; current works, eligibil
   assert.deepEqual(again.slice(0,3),[games[6].id,games[8].id,games[0].id]);
   assert(!again.includes(games[5].id));assert(!again.includes(games[9].id));
   assert.equal(f.count('ft_runtime_config_revisions'),0);
+});
+
+test('a dormant website draft never replaces its published layout or a published game',async t=>{
+  const f=setup(t),[game]=f.seed('game',1),[site]=f.seed('website',1);
+  const published=defaultHomepage(),draft=defaultHomepage();
+  published.website[0].pin=pin(site,{start:null,end:null});
+  draft.website[4].rule='newest';
+  f.database.prepare("INSERT INTO ft_runtime_config(key,revision,value_json,updated_at,updated_by) VALUES('feed.homepage',1,?,?,'operator')")
+    .run(JSON.stringify({published,draft,publishedRevision:1}),iso(now));
+  const next=defaultHomepage();next.game[0].pin=pin(game);
+  assert.equal((await send(f,'draft',{config:next,expectedRevision:1})).status,200);
+  assert.deepEqual((await inspect(f)).draft.website,draft.website);
+  assert.equal((await publish(f,next,2)).status,200);
+  const after=await inspect(f);
+  assert.deepEqual(after.published.website,published.website);
+  assert.deepEqual(after.websiteDraft,draft.website);
+  next.featured[0].pin=pin(site);
+  assert.equal((await publish(f,next,3)).status,422);
 });

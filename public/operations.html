@@ -5,7 +5,7 @@
 <a class="skip" href="#admin-main">跳至内容</a>
 <header class="site-header"><a href="/site.html#/feed" class="brand"><img class="tryme-brand-mark" src="/assets/tryme-logo.svg" width="29" height="29" alt="">TryMe</a><span class="header-context">运营后台</span><a class="return-site" href="/site.html#/feed">返回主站 <span aria-hidden="true">↗</span></a></header>
 <div class="admin-shell">
-  <aside class="admin-sidebar"><p class="nav-label">工作空间</p><nav aria-label="后台导航"><button class="nav-item active" type="button" data-section="works" aria-current="page"><span aria-hidden="true">▦</span>作品管理</button><button class="nav-item" type="button" data-section="config"><span aria-hidden="true">⌘</span>AI 动态配置</button></nav><div class="sidebar-account"><span class="account-indicator" aria-hidden="true">●</span><div><strong id="current-actor">正在验证账号…</strong><small>管理员工作空间</small></div></div></aside>
+  <aside class="admin-sidebar"><p class="nav-label">工作空间</p><nav aria-label="后台导航"><button class="nav-item active" type="button" data-section="works" aria-current="page"><span aria-hidden="true">▦</span>作品管理</button><button class="nav-item" type="button" data-section="reach"><span aria-hidden="true">↗</span>站点数据</button><button class="nav-item" type="button" data-section="config"><span aria-hidden="true">⌘</span>AI 动态配置</button></nav><div class="sidebar-account"><span class="account-indicator" aria-hidden="true">●</span><div><strong id="current-actor">正在验证账号…</strong><small>管理员工作空间</small></div></div></aside>
   <main id="admin-main" tabindex="-1">
     <div id="status" class="status-line" role="status" aria-live="polite">正在验证管理权限…</div>
     <div id="console" hidden>
@@ -23,6 +23,22 @@
         <div class="pagination"><p id="page-description" class="help">每次只加载当前页作品。</p><div><button class="button" id="previous" type="button" disabled>上一页</button><button class="button" id="next" type="button" disabled>下一页</button></div></div>
         <details class="scope-note"><summary>运营操作会影响哪些展示？</summary><p>运营下架会使作品退出公开发现，现有作品链接与历史版本仍可访问。更换封面更新当前作品卡片及对应顶部轮播；历史版本和已生成名片保留原图。每次修改都会记录操作者和原因。</p></details>
         </div>
+      </section>
+      <section id="reach-section" aria-labelledby="reach-title" hidden>
+        <div class="page-heading"><div><p class="eyebrow">DISCOVERY / 游戏运营</p><h1 id="reach-title">站点数据</h1></div>
+        </div>
+        <section id="ga4-import" aria-labelledby="traffic-title">
+          <h2 id="traffic-title">GA4 流量 · 本机预览</h2>
+          <p>选择配套脚本生成的 GA4 汇总文件。文件仅在本页读取，刷新即清除。统计范围和日期取自文件，独立于站内试玩。</p>
+          <div class="reach-actions"><input aria-label="导入 GA4 汇总" type="file" accept=".json,application/json">
+          <button type="button" class="button" data-clear-ga4>清除</button></div>
+          <div aria-live="polite" data-ga4-output>未导入 GA4 汇总。UV、PV 暂无数据。</div>
+        </section>
+        <div class="reach-heading"><h2>站内试玩</h2>
+          <div class="reach-actions"><select aria-label="试玩统计日期"><option value="7">近 7 天</option><option value="1">今天</option></select>
+          <button type="button" class="button" data-refresh-reach>刷新试玩</button></div></div>
+        <p>主应用或发布指南首次可见后记录页面加载。刷新另计，站内切换不增加访问。此处没有跨页访客标识，不能代替 UV 或路由 PV。</p>
+        <div data-output aria-live="polite"></div>
       </section>
       <section id="config-section" aria-labelledby="config-title" hidden>
         <div class="page-heading"><div><p class="eyebrow">AI / 运行配置</p><h1 id="config-title">AI 动态配置<span class="heading-dot">.</span></h1><p class="lead">调整提示词与使用额度，发布后对新请求生效。</p></div><span class="subtle-badge">版本记录 · 可恢复</span></div>

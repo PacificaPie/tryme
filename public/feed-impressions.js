@@ -1,5 +1,6 @@
 // An impression means a card was at least half visible for one continuous
 // second. These client observations are not evidence of a human attention span.
+import {reach,onReachEnabled,reachEnabled} from './site-reach.js';
 const ledgers = new Map();
 const MAX_PENDING = 96, MAX_SEEN = 600, BATCH_SIZE = 24;
 
@@ -19,9 +20,16 @@ export function mountFeedImpressions(container, { api, userId, sort, host = cont
   const cancel = environment.clearTimeout || globalThis.clearTimeout;
   const now = environment.now || Date.now;
   const randomUUID = environment.randomUUID || (() => globalThis.crypto.randomUUID());
-  if (!Observer || !userId) return { refresh() {}, dispose() {} };
+  if (!Observer) return { refresh() {}, dispose() {} };
+  if(!userId&&!reachEnabled()){
+    let mounted;
+    const stop=onReachEnabled(()=>{
+      if(container.isConnected&&host.isConnected)mounted=mountFeedImpressions(container,{api,userId,sort,host,environment});
+    });
+    return {refresh(){mounted?.refresh();},dispose(){stop();mounted?.dispose();}};
+  }
   const day = () => new Date(now()).toISOString().slice(0, 10);
-  const ledger = ledgerFor(userId, day()), tracked = new Map();
+  const ledger = userId?ledgerFor(userId, day()):{pending:new Map(),seen:new Map()}, tracked = new Map();
   let stopped = false, flushTimer = null, inFlight = false;
   const alive = () => !stopped && container.isConnected && host.isConnected;
 
@@ -80,10 +88,12 @@ export function mountFeedImpressions(container, { api, userId, sort, host = cont
   function start(element, record) {
     if (record.timer !== null || doc.visibilityState !== 'visible' || !alive()) return;
     const key = day() + ':' + record.workId;
-    if (ledger.seen.has(key) || ledger.pending.has(key)) return;
+    if (!reachEnabled()&&(ledger.seen.has(key) || ledger.pending.has(key))) return;
     record.timer = later(() => {
       record.timer = null;
       if (!alive() || !element.isConnected || doc.visibilityState !== 'visible' || record.ratio < 0.5 || !visibleEnough(element)) return;
+      reach('see',{id:record.workId,featured:!!element.closest?.('.pc-slides,.feed-hero')});
+      if(!userId)return;
       const currentKey = day() + ':' + record.workId;
       if (ledger.seen.has(currentKey) || ledger.pending.has(currentKey) || ledger.pending.size >= MAX_PENDING) return;
       ledger.pending.set(currentKey, { key: currentKey, eventId: randomUUID(), workId: record.workId, sort, attempts: 0 });

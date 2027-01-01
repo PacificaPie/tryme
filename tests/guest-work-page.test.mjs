@@ -23,7 +23,7 @@ function page(work,{me=null,path='/work/'+work.id+'?from=%2Ffeed',fifth=false,an
   const [route,query='']=path.split('?'),r={path:route,raw:path,params:new URLSearchParams(query)};
   let release;const prompt=new Promise(resolve=>{release=()=>resolve(answer);});
   const context=vm.createContext({
-    phoneHeader:{matches:false},desktopPage:null,disposeHall:null,mountHall(){},recordPlay(){},mountDetail(){},gameDiscussion:{},browseOptions(){return {};},me,routeNumber:1,visitRecorded:false,updateSnapshot:null,preview:null,draftOwner:me?.id||null,siteFrame:null,discussionPanel:null,sessionQueues:new Set(),
+    reach(){},phoneHeader:{matches:false},desktopPage:null,disposeHall:null,mountHall(){},recordPlay(){},mountDetail(){},gameDiscussion:{},browseOptions(){return {};},me,routeNumber:1,visitRecorded:false,updateSnapshot:null,preview:null,draftOwner:me?.id||null,siteFrame:null,discussionPanel:null,sessionQueues:new Set(),
     URLSearchParams,decodeURIComponent,encodeURIComponent,location:{origin:'https://site.test'},matchMedia:()=>({matches:true}),requestAnimationFrame:callback=>callback(),
     ApiError:class extends Error{constructor(message,status,code){super(message);this.status=status;this.code=code;}},
     api:async(target,options)=>{calls.push(target);

@@ -324,8 +324,16 @@ test('only two large uploads of one creator are received at once',async t=>{
     const {code}=await create(f);let release,at=0;const wait=new Promise(resolve=>{release=resolve;});
     const arriving=new ReadableStream({async pull(controller){if(at>=9*MiB)await wait;if(at>=payload.length){controller.close();return;}controller.enqueue(payload.slice(at,at+300000));at+=300000;}});
     stalled.push({release,done:send(code,[],{payload:arriving,length:payload.length})});
+    // Issuing another code before this stream is admitted can invalidate it on a busy runner.
+    const limit=Date.now()+10000;
+    while([...f.r2.open.values()].filter(u=>u.parts.size>0).length<n+1){
+      if(Date.now()>=limit){
+        for(const upload of stalled)upload.release();
+        assert.fail('Timed out waiting for both concurrent multipart streams');
+      }
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
   }
-  while(f.r2.log.parts.length<1)await new Promise(resolve=>setTimeout(resolve,5));
   // create() replaces the creator's waiting code, so the first of the two is refused in the end; both are still arriving now.
   const third=await create(f),busy=await send(third.code,standard(work(page(17*MiB))),{pieces:300000});
   assert.equal(busy.status,429,JSON.stringify(busy));assert.equal(busy.error.code,'UPLOAD_BUSY');english(busy.error.messageEn);assert.notEqual(busy.error.messageEn,GENERIC_ENGLISH);

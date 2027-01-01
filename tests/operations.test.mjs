@@ -92,7 +92,7 @@ test('all mutations require CSRF, expected account, valid reason, bounded fields
 });
 
 test('atomic audit captures before/after state, actor, reason, time and versions; identical retries have one receipt',async t=>{
-  const f=setup(t),w=f.seed(),key=randomUUID(),expected=(await inspect(f,w.id)).work.revisions;
+  const f=setup(t),w=f.seed({category:'other'}),key=randomUUID(),expected=(await inspect(f,w.id)).work.revisions;
   const options={owner:REVIEWER,method:'POST',key,body:{action:'categorize',reason:'Move to games',category:'game',expected}};
   const first=await f.api('/api/operations/works/'+w.id,options),second=await f.api('/api/operations/works/'+w.id,options);
   assert.equal(first.status,200);assert.equal(second.duplicate,true);assert.deepEqual(second.receipt,first.receipt);assert.equal(audit(f).length,1);
@@ -131,7 +131,7 @@ test('recommendation weighting no longer moves works in the Feed; exclusion is r
   await change(f,older.id,'recommend',{boost:0,excluded:false});assert.deepEqual((await feed(f)).works.map(w=>w.id),order);
 });
 test('audit history is paginated and a replay cannot undo a newer decision',async t=>{
-  const f=setup(t),w=f.seed(),key=randomUUID(),expected=(await inspect(f,w.id)).work.revisions;
+  const f=setup(t),w=f.seed({category:'other'}),key=randomUUID(),expected=(await inspect(f,w.id)).work.revisions;
   const options={owner:REVIEWER,method:'POST',key,body:{action:'hide',reason:'Initial decision',expected}};
   await f.api('/api/operations/works/'+w.id,options);
   for(let i=0;i<31;i++)assert.equal((await change(f,w.id,i%2?'hide':'restore')).status,200);

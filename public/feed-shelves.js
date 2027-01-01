@@ -6,12 +6,12 @@ import { mountFeedImpressions } from './feed-impressions.js';
 import { mountBannerDots } from './feed-dots.js';
 import { loadingMark } from './empty-state.js';
 
-registerMessages({ '查看全部网站':'See all websites', '查看全部游戏':'See all games', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
+registerMessages({ '查看全部游戏':'See all games', '看全部': 'See all', '看全部{category}': 'See all {category}', '第 {index} 件，共 {total} 件': 'Item {index} of {total}', '上一组': 'Previous', '下一组': 'Next', '正在加载作品…':'Loading works…', '还在加载，请稍候或重试。':'Still loading. Please wait or retry.', '部分作品暂时无法加载。':'Some works could not load.', '重试':'Retry' });
 
 // The Feed's front page: published picks turn one at a time under the configured title, then one
 // sideways row per category; a row's title (with its ↗) opens that category under 看全部. Only the default view shows
 // this (no category, recommended order, no search, not following, not 看全部).
-const ORDER = ['game', 'website'];
+const ORDER = ['game'];
 const FEATURED = HOME_AREAS.featured, MIN_HERO = 3, ROW = HOME_AREAS.game, MIN_ROW = 3, TURN = 4000;
 const cache = new Map();
 export function clearFeedShelves() { cache.clear(); }
@@ -26,8 +26,8 @@ function shelfEnd(id, action) {
   return `<div class="feed-shelf-more" role="listitem"><button type="button" data-shelf-category="${id}" aria-label="${action}">
     <span class="feed-more-stack" aria-hidden="true">
       <svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        ${id === 'website' ? '<rect x="6" y="5" width="52" height="38" rx="6"/><path d="M6 16h52M14 11h1m6 0h1m8 11 11 5-5 2-2 5z"/>' : `<path d="M23 10c4 2 14 2 18 0 7-2 11 2 13 9l3 14c1 6-4 9-9 5l-7-7H23l-7 7c-5 4-10 1-9-5l3-14c2-7 6-11 13-9Z"/>
-        <path d="M16 21h10m-5-5v10"/><circle cx="40" cy="23" r="2.3" stroke="none" fill="currentColor"/><circle cx="46" cy="18" r="2.3" stroke="none" fill="currentColor"/>`}
+        <path d="M23 10c4 2 14 2 18 0 7-2 11 2 13 9l3 14c1 6-4 9-9 5l-7-7H23l-7 7c-5 4-10 1-9-5l3-14c2-7 6-11 13-9Z"/>
+        <path d="M16 21h10m-5-5v10"/><circle cx="40" cy="23" r="2.3" stroke="none" fill="currentColor"/><circle cx="46" cy="18" r="2.3" stroke="none" fill="currentColor"/>
       </svg>
     </span>
     <span class="tile-info tile-meta"><span class="tile-title">${action}</span><span class="feed-more-arrow" aria-hidden="true">→</span></span>
@@ -69,8 +69,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
       if (works.length < MIN_ROW) return rowHTML[id]=data.rows[id]===null?placeholder(id):'';
       const label = t(WORK_CATEGORIES.find(category => category.id === id).short);
       const steps = `<button type="button" class="feed-shelf-step" data-shelf-step="-1" aria-label="${esc(t('上一组'))}" disabled>${chevron(-1)}</button><button type="button" class="feed-shelf-step" data-shelf-step="1" aria-label="${esc(t('下一组'))}">${chevron(1)}</button>`;
-      const game = id === 'game';
-      const action = esc(game ? t('查看全部游戏') : t('查看全部网站'));
+      const action = esc(t('查看全部游戏'));
       const hint = `<span class="feed-shelf-hint" aria-hidden="true">${action}</span>`;
       // Keep navigation outside the work tiles so it never generates impressions.
       const end = shelfEnd(id, action);
@@ -102,7 +101,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     // Each list uses its actual ranking. The shared per-viewer ledger prevents
     // the same work being counted again in another shelf or the main grid.
     // A slide counts once it is half on screen, like a tile; slides scrolled aside are not.
-    if ((heroChanged||rowsChanged) && !guest && userId && !host.hidden){
+    if ((heroChanged||rowsChanged) && !host.hidden){
       const lists=new Set(host.querySelectorAll('[data-feed-sort]'));
       for(const [list,observer] of observers)if(!lists.has(list)){observer.dispose();observers.delete(list);}
       for(const list of lists)if(!observers.has(list))observers.set(list,impressions(list,{api,userId,sort:list.dataset.feedSort,host}));
@@ -217,7 +216,7 @@ export function mountFeedShelves(host, { api, guest, userId, workTile, workHero,
     const requestedAt = performance.now(), current = ++version;
     controller?.abort(); controller = new AbortController();
     clearTimeout(slowTimer);clearTimeout(deadline);slow=false;failures=false;
-    const prior=availableData||cache.get(key),data={title:prior?.title,bannerSort:prior?.bannerSort,featured:prior?.featured??null,rows:{game:prior?.rows.game??null,website:prior?.rows.website??null}};
+    const prior=availableData||cache.get(key),data={title:prior?.title,bannerSort:prior?.bannerSort,featured:prior?.featured??null,rows:{game:prior?.rows.game??null}};
     availableData=data;reading=new Set(['featured',...ORDER]);
     const active=()=>!disposed&&current===version;
     const draw=()=>{if(!active()||renderQueued)return;renderQueued=true;queueMicrotask(()=>{renderQueued=false;if(active())render(data);});};

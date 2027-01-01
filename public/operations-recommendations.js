@@ -1,8 +1,8 @@
 import {HOME_AREAS,HOME_TITLE,HOME_RULES,pinState} from './homepage-rules.js';
 
 const base='/api/operations/recommendations';
-const labels={featured:'Banner',game:'游戏',website:'网站灵感'};
-const areas=Object.keys(HOME_AREAS);
+const labels={featured:'精选游戏',game:'更多游戏'};
+const areas=Object.keys(labels);
 const pad=i=>String(i+1).padStart(2,'0');
 const localTime=iso=>{
   if(!iso)return '';

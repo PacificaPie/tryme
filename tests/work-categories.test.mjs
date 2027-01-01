@@ -7,14 +7,14 @@ test('categories filter by content across URL and HTML with matching totals and 
   const f=fixture(t),urlGame=(await f.publish({source:'url',url:'https://example.com/game',category:'game'})).work;
   const htmlGame=(await f.publish({bytes:html('game'),category:'game'})).work;
   const website=(await f.publish({bytes:html('portfolio'),category:'website'})).work;
-  const legacy=(await f.publish({source:'url',url:'https://example.com/unclassified'})).work;
+  const legacy=(await f.publish({source:'url',url:'https://example.com/unclassified',category:null})).work;
   assert.equal(legacy.category,'other');
   const a=await f.api('/api/public/discover?category=game&sort=newest&limit=1',{owner:null});
   assert.equal(a.status,200);assert.equal(a.total,2);assert(a.nextCursor);assert.equal(a.works[0].category,'game');
   const b=await f.api('/api/public/discover?category=game&sort=newest&limit=1&cursor='+a.nextCursor,{owner:null});
   assert.deepEqual(new Set([...a.works,...b.works].map(w=>w.id)),new Set([urlGame.id,htmlGame.id]));assert.equal(b.nextCursor,null);
   assert.equal((await f.api('/api/public/discover?category=website&sort=newest&limit=1&cursor='+a.nextCursor,{owner:null})).error.code,'INVALID_CURSOR');
-  const page=await f.api('/api/public/discover?category=website',{owner:null});assert.deepEqual(page.works.map(w=>w.id),[website.id]);
+  const page=await f.api('/api/public/discover?category=website',{owner:null});assert.deepEqual(page.works.map(w=>w.id),[]);
   const searched=await f.api('/api/public/discover?category=game&q=no-match',{owner:null});assert.equal(searched.total,0);
   assert.equal((await f.api('/api/public/discover?category=invalid',{owner:null})).error.code,'INVALID_CATEGORY');
 });
@@ -25,8 +25,8 @@ test('category is validated and participates in publish idempotency without brea
   assert.equal((await f.publish({key,category:'game'})).status,200);
   assert.equal((await f.publish({key,category:'website'})).error.code,'IDEMPOTENCY_CONFLICT');
   assert.equal((await f.publish({bytes:html('new'),category:'html'})).error.code,'INVALID_CATEGORY');
-  const oldKey=randomUUID();assert.equal((await f.publish({key:oldKey,bytes:html('legacy')})).status,201);
-  assert.equal((await f.publish({key:oldKey,bytes:html('legacy')})).status,200);
+  const oldKey=randomUUID();assert.equal((await f.publish({key:oldKey,category:null,bytes:html('legacy')})).status,201);
+  assert.equal((await f.publish({key:oldKey,category:null,bytes:html('legacy')})).status,200);
 });
 
 test('only the owner can change category; stale changes conflict without altering visibility, versions or cards',async t=>{

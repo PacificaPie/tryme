@@ -35,8 +35,8 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
   const en=getLocale()==='en', say=(zh,english)=>en?english:zh;
   const title=w=>en?w.en:w.zh;
   const gallery=new Map();
-  const feed=say('逛逛作品','Explore works'), publish=say('发布作品','Publish a work');
-  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="${link('/publish')}">${publish}${icon('launch')}</a><a href="#/feed">${feed}${icon('arrow')}</a></div>`;
+  const feed=say('发现游戏','Explore games'), publish=say('发布游戏','Publish a game');
+  const calls=`<div class="lp-actions"><a class="lp-primary feed-hero-play" href="#/feed">${feed}${icon('arrow')}</a><a href="${link('/publish?category=game')}">${publish}${icon('launch')}</a></div>`;
   const searchLabel=say('搜索作品或创作者','Search works or creators');
   const idLink=signedIn?'#/feed':link('/feed');
   const summaries=['A mech duel in a rain-soaked shipyard.','Take a walk through a city that never sleeps.','Circle the summit of a volcano.','Enter the ancient gates after dark.','Drive a jeep around the pyramids.','Follow a forest path to Grandma’s house.','Find a route through a dust storm.','Watch fireflies around an old tree.','Grow a cherry tree and watch its petals fall.'];
@@ -68,7 +68,7 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
         <div class="lp-copy">
           <button class="lp-film" data-film>${icon('play')}${say('观看开场','Watch intro')}<small>00:24</small></button>
           <h1>${say('作品就是<br>你的名片','Your work.<br>Your card')}<i></i></h1>
-          <p>${say('一张创作卡片，分享你的网站和游戏。','Share your websites and games on one creator card.')}</p>
+          <p>${say('用一张创作卡片，分享你的游戏。','Share your games on one creator card.')}</p>
           ${calls}
         </div>
         <div class="lp-demo">
@@ -117,12 +117,12 @@ export function mountLanding(root,{render,link,signedIn,autoPlay=false,search}){
       <div class="lp-plot"></div></div>
     </section>
     <section class="lp-chapter lp-gallery" data-part="gallery">
-      <div class="lp-width"><div><div class="lp-kicker">04 / DISCOVER</div><h2>${say('体验有趣的游戏，<span>发现网站灵感。</span>','Play new games. <span>Find web design inspiration.</span>')}</h2>
+      <div class="lp-width"><div><div class="lp-kicker">04 / DISCOVER</div><h2>${say('发现新游戏，<span>挑一款试玩。</span>','Discover games. <span>Pick one to play.</span>')}</h2>
       <p>${say('试玩自己的作品，也看看其他创作者的新点子。','Try your own projects and explore what other creators have built.')}</p>
       <form class="lp-search" role="search" aria-label="${searchLabel}">${icon('search')}<input type="search" name="q" maxlength="100" placeholder="${searchLabel}" aria-label="${searchLabel}" enterkeyhint="search"><button aria-label="${say('搜索','Search')}">${icon('arrow')}</button></form></div>
       <div class="lp-paging"><button disabled data-prev aria-label="${say('上一件','Previous')}">${icon('left')}</button><button disabled data-next aria-label="${say('下一件','Next')}">${icon('right')}</button></div></div>
       <div class="lp-rail" aria-busy="true">${landingPicks.map(gallerySlot).join('')}</div>
-      <div class="lp-width"><a class="lp-more" href="#/feed">${say('浏览全部作品','Explore more works')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
+      <div class="lp-width"><a class="lp-more" href="#/feed?category=game&amp;view=all">${say('浏览全部游戏','Explore all games')}${icon('arrow')}</a><div class="lp-track" aria-hidden="true"><i></i></div></div>
     </section>
     <section class="lp-end"><h2>${say('把你的作品分享出去。','Share what you built.')}</h2>${calls}
       <div class="feed-city" aria-hidden="true"><canvas></canvas></div>

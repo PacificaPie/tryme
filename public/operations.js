@@ -1,3 +1,5 @@
+import {mountGA4} from './ga4-summary.js';
+import {mountReach} from './operations-reach.js';
 import {mountRecommendations} from './operations-recommendations.js';
 import {mountConfigManager} from './operations-config.js';
 import {ensureAuth,authHeaders,assertAuthAccount,authURL} from './auth-client.js';
@@ -22,7 +24,7 @@ async function api(path,body,key){
   return data;
 }
 function recommendButton(w){
-  return w.eligible&&!w.operations.excluded?`<button type="button" class="recommend-work" data-recommend="${esc(w.id)}">推荐到首页</button>`:'';
+  return w.category==='game'&&w.eligible&&!w.operations.excluded?`<button type="button" class="recommend-work" data-recommend="${esc(w.id)}">推荐到首页</button>`:'';
 }
 function listMarkup(){
   $('#works').innerHTML=works.map(w=>`<tr class="ops-row ${w.id===selected?.id?'is-selected':''}"><td><button type="button" class="work" data-id="${esc(w.id)}" aria-current="${w.id===selected?.id}">${w.coverUrl?`<img class="work-thumb" src="${esc(w.coverUrl)}" alt="" loading="lazy">`:'<span class="work-thumb work-placeholder" aria-hidden="true">↗</span>'}<span class="work-copy"><span class="work-title">${esc(w.name)}</span><span class="work-id" title="${esc(w.id)}">${esc(w.authorName)} · ${esc(w.id.slice(0,8))}</span></span></button></td><td class="author-column">${esc(w.authorName)}</td><td class="category-column">${esc(categoryLabel(w.category))}<span class="cell-secondary">${w.source==='url'?'外部链接':'托管作品'}</span></td><td><span class="state-badge ${w.eligible?'live':w.operations.hidden?'hidden-state':''}">${stateLabel(w)}</span></td><td class="recommend-column"><span class="recommendation ${w.operations.boost?'boosted':''}">${recommendationLabel(w)}</span>${recommendButton(w)}</td><td class="date-column"><span class="cell-secondary">${esc(w.createdAt?new Date(w.createdAt).toLocaleDateString('zh-CN'):'—')}</span></td><td><button class="row-open" type="button" data-id="${esc(w.id)}" aria-label="管理 ${esc(w.name)}">›</button></td></tr>`).join('');
@@ -138,12 +140,19 @@ document.addEventListener('click',event=>{
     (button.isConnected?button:$('[data-work-tab=list]')).focus();
   });
 });
+let loadReach;
 async function section(name){
   if(busy)return;
   const config=name==='config';notice(config?'配置修改发布后对新请求生效。':'找到作品后，点击打开详情。');
-  $('#works-section').hidden=config;$('#config-section').hidden=!config;
+  const reach=name==='reach';$('#reach-section').hidden=!reach;
+  $('#works-section').hidden=config||reach;$('#config-section').hidden=!config;
   document.querySelectorAll('[data-section]').forEach(el=>{el.classList.toggle('active',el.dataset.section===name);if(el.dataset.section===name)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
-  history.replaceState(null,'',location.pathname+location.search+(config?'#config':''));
+  history.replaceState(null,'',location.pathname+location.search+(config?'#config':reach?'#reach':''));
+  if(reach){
+    notice('仅管理员可见。匿名访问记录与创作者报表口径不同。');
+    loadReach??=mountReach($('#reach-section'),api);
+    return loadReach();
+  }
   if(!config)workTab($('#recommendations').hidden?'list':'recommendations');
   if(config&&!configManager)configManager=mountConfigManager($('#config-root'),{api,notice});
 }
@@ -154,5 +163,6 @@ try{
   $('#filters').elements.category.innerHTML='<option value="all">全部分类</option>'+categories.map(c=>`<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
   const params=new URLSearchParams(location.search);
   for(const name of filterNames){const input=$('#filters').elements[name],value=params.get(name);if(value!==null&&(name==='q'||[...input.options].some(o=>o.value===value)))input.value=value;}
-  $('#console').hidden=false;await list();if(location.hash==='#config')await section('config');else if(location.hash==='#recommendations')workTab('recommendations');
+  mountGA4($('#ga4-import'));
+  $('#console').hidden=false;await list();if(location.hash==='#reach')await section('reach');else if(location.hash==='#config')await section('config');else if(location.hash==='#recommendations')workTab('recommendations');
 }catch(error){notice(error.message,true);if(error.status===401){const a=document.createElement('a');a.href=authURL('sign-in','/operations.html');a.textContent='登录后继续';$('#status').append(' ',a);}}

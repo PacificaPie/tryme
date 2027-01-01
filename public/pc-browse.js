@@ -150,7 +150,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
   let turn=0,likes=own&&r.params.get('tab')==='likes';
   const mood=Number(r.params.get('mood'));
   let genre=Number.isInteger(mood)&&genreLabels[mood]&&!profile&&!personal?mood:0;
-  let works=[],total=0,cursor='',shown=home?12:48,loading=false,failed=false,stopHero,exposure,webExposure;
+  let works=[],total=0,cursor='',shown=home?12:48,loading=false,failed=false,stopHero,exposure;
   let order=r.params.get('sort')==='likes'?'likes':profile?'newest':'recommended';
   const base=discoverURL(user);
   const read=(params)=>api(base+new URLSearchParams({type:'works',...params}),{signal});
@@ -194,7 +194,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
       ${profile||personal?'':`<div class="moods"><div class="rail pc-rail" role="group" aria-label="${t('选择玩法')}">${genreLabels.map((name,i)=>`<button style="--mood:${colors[i]}" data-genre="${i}" aria-pressed="${genre===i}">${i?`<i aria-hidden="true" class="prize art${i}"></i>`:glyph.GameControllerFill}${t(name)}</button>`).join('')}</div></div>`}
       <div class="pc-grid collection${profile&&!likes?' ownGames':''}"></div><div class="pc-feedback" role="status">${t('正在加载…')}</div>
       ${home?`<a class="pc-more expandList" href="#${library}">${t('浏览游戏库')} ${glyph.ArrowRight}</a>`:''}
-    </section></div>${home?'<section class="pc-websites" hidden></section>':''}`;
+    </section></div>`;
   let grid=root.querySelector('.pc-grid'),previousGenre,previousOrder;
   const feedback=root.querySelector('.pc-feedback'),dice=root.querySelector('.pc-dice');
   const rail=root.querySelector('.pc-rail'),select=root.querySelector('.sorting select');
@@ -411,14 +411,7 @@ export function mountBrowse(root,{r,api,user,ui,syncSocial,mode,creator,onWorks,
   }
   const gamesRequest=home&&read({shelf:'game',category:'game',sort:'recommended',device:'desktop',limit:HOME_AREAS.game}).catch(()=>({}));
   const featuredRequest=home&&read({shelf:'featured',sort:'likes',device:'desktop',limit:HOME_AREAS.featured}).catch(()=>({}));
-  if(home)read({shelf:'website',category:'website',sort:'recommended',device:'desktop',limit:HOME_AREAS.website}).then(data=>{
-    if(signal.aborted||!data.works?.length)return;
-    const web=root.querySelector('.pc-websites');web.hidden=false;
-    data.works.forEach(w=>syncSocial(w,requestedAt));
-    web.innerHTML=`<div class="pc-heading"><h2>${t('网站灵感')}</h2><a href="#/feed?category=website&view=all">${t('查看全部网站')} ${icon('arrow')}</a></div><div class="pc-grid">${data.works.map(w=>ui.tile(w)).join('')}</div>`;
-    webExposure=mountFeedImpressions(web.querySelector('.pc-grid'),{api,userId:user,sort:'recommended'});
-  }).catch(()=>{});
   grid.hidden=true;
   void next();
-  return {dispose(){abort.abort();images();media.dispose();stopHero?.();exposure?.dispose();webExposure?.dispose();stopDice();},refresh:draw};
+  return {dispose(){abort.abort();images();media.dispose();stopHero?.();exposure?.dispose();stopDice();},refresh:draw};
 }

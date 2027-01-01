@@ -7,7 +7,7 @@ export function galleryFeatures(works) {
     const work=listed.get(id);
     const cover='/api/public/works/'+id+'/cover';
     // Never expose a stale work or use an arbitrary URL from its metadata.
-    if(work?.name!==zh || work.coverUrl!==cover || typeof work.desc!=='string')return [];
+    if(work?.category!=='game' || work.name!==zh || work.coverUrl!==cover || typeof work.desc!=='string')return [];
     return [{slot,id,zh,en,cover,note:work.desc,author:typeof work.authorName==='string'?work.authorName:''}];
   });
 }

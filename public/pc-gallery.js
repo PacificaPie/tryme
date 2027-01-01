@@ -27,10 +27,13 @@ registerMessages({
 export const pcSurface = path => path==='/feed'?'discover':path==='/favorites'?'favorites':
   path.startsWith('/author/')?'profile':path.startsWith('/work/')?'detail':
   path.startsWith('/card/')||path.startsWith('/cards/')&&isCardId(path.slice(7))?'card':'';
-export const genreLabels=['全部玩法','轻松解压','挑战手速','动动脑筋','和朋友玩','模拟经营','沉浸剧情'];
+import {gameplayLabels,isGameplay} from './gameplay.js';
+export const genreLabels=['全部玩法',...Object.values(gameplayLabels)];
 export const colors=['#3b88ff','#06b48f','#ed5036','#0c93eb','#de4276','#f49816','#885bf7'];
 const genres=[/休闲|解压|放松|casual|relax/i,/动作|射击|弹幕|竞速|手速|shooter|action/i,/益智|策略|解谜|塔防|puzzle|strategy/i,/联机|多人|双人|multiplayer/i,/经营|模拟|养成|simulation/i,/剧情|故事|冒险|story|adventure/i];
 export function tagsFor(work){
+  if(work.category&&work.category!=='game')return [];
+  if(work.category==='game'&&isGameplay(work.gameplay))return [Object.keys(gameplayLabels).indexOf(work.gameplay)+1];
   return artwork.get(work.id)?.tags ?? genres.flatMap((re,i)=>re.test([work.name,work.desc,work.playDescription].join(' '))?[i+1]:[]);
 }
 const paths={

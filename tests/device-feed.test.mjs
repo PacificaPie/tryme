@@ -17,7 +17,7 @@ test('game recommendation eligibility before pagination',async t=>{
  assert.equal((await feed('desktop','&limit=1&cursor='+nextCursor)).status,400);
 });
 
-test('guest mobile recommendations keep sites, and search ignores device gating',async t=>{
+test('guest mobile recommendations exclude sites, and search ignores device gating',async t=>{
  const f=fixture(t);
  for(const [i,device] of ['desktop','mobile','both',null,'website'].entries()){
    const site=device==='website';
@@ -25,6 +25,6 @@ test('guest mobile recommendations keep sites, and search ignores device gating'
    assert.equal(res.status,201);
  }
  const feed=async query=>(await f.api('/api/public/discover?sort=recommended&device=mobile'+query)).works.map(x=>x.name).sort();
- assert.deepEqual(await feed(''),['Example 1','Example 2','Example 4']);
- assert.equal((await feed('&q=Example')).length,5);
+ assert.deepEqual(await feed(''),['Example 1','Example 2']);
+ assert.equal((await feed('&q=Example')).length,4);
 });
