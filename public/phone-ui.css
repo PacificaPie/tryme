@@ -178,6 +178,8 @@
  .card-builder-footer{bottom:var(--dock);background:var(--bg)}
  .card-builder-page .card-actions{top:0}
  .card-view-top{display:flex;align-items:center;gap:10px;margin:0;min-height:54px;flex-wrap:wrap}
+ /* When Back leads to a profile or history, Manage cards is still a separate destination. */
+ #main .card-view-top>.back[href="#/cards"]+.card-return-works[href="#/cards"]{display:none}
  .card-view-top .button{margin-left:auto;min-height:38px}
  .card-count-scope{margin:4px 0 12px;font-size:12px}
  .card-management{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:18px}

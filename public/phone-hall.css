@@ -1,20 +1,10 @@
 /* Loaded only at PHONE_VIEWPORT. The intro and the game frame keep their own palette. */
 #phone-shortcuts,#phone-cancel{display:none}
 html[data-phone]:not(.intro-route,.home-pending){
-  --sun:#ffda2d;--ocean:#081c45;--sky:#1646a0;--top-safe:env(safe-area-inset-top,0px);
-  --bottom-safe:env(safe-area-inset-bottom,0px);--left-safe:env(safe-area-inset-left,0px);
-  --right-safe:env(safe-area-inset-right,0px);--gutter:clamp(14px,4vw,20px);
-  --dock:calc(62px + var(--bottom-safe));--bg:var(--ocean);--surface:#112e62;--surface-raised:#163770;
-  --surface-hover:#204889;--soft:#ffffff12;--text:white;--text-secondary:#ccdefc;--text-tertiary:#a7c0ea;
-  --line:#b1ccff30;--border:#b1ccff54;--primary:var(--sun);--primary-hover:#ffe974;--on-primary:#201902;
-  --focus:#ffdf47;--skeleton:#ffffff16;--skeleton-sheen:#ffffff1c;--header-bg:#092057f7;--success:#81ffd0;
-  --success-bg:#103f54;--danger:#ffbbb4;--danger-bg:#561d3d;--warning:#ffda8e;--warning-bg:#3f3542;
-  color-scheme:dark;background-color:var(--bg);color:var(--text);
+  --top-safe:env(safe-area-inset-top,0px);--bottom-safe:env(safe-area-inset-bottom,0px);
+  --left-safe:env(safe-area-inset-left,0px);--right-safe:env(safe-area-inset-right,0px);
+  --gutter:clamp(14px,4vw,20px);--dock:calc(62px + var(--bottom-safe));
   scroll-padding-block:calc(12px + var(--top-safe)) calc(18px + var(--dock));-webkit-text-size-adjust:100%;
-}
-html[data-phone]:not(.intro-route,.home-pending) body{
-  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  background:radial-gradient(ellipse 115% 470px at 50% 0,#194fb9,transparent),var(--bg);min-height:100svh;
 }
 html[data-phone]:not(.intro-route,.home-pending) #site-shell,html[data-phone]:not(.intro-route,.home-pending) #main{background:transparent}
 html[data-phone]:not(.intro-route,.home-pending) #main{padding-inline:var(--left-safe) var(--right-safe)}
@@ -23,6 +13,7 @@ html[data-phone]:not(.intro-route,.home-pending) :is(a,button,summary,select,inp
 html[data-phone]:not(.intro-route,.home-pending) :is(a,button,summary):focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
 html[data-phone]:not(.intro-route,.home-pending) :is(input[type=text],input[type=search],input[type=url],textarea,select){font-size:16px}
 html[data-phone]:not(.intro-route,.home-pending) :is(.button.primary,.studio-entry):not(:disabled){background:var(--sun);color:var(--on-primary);border-color:transparent}
+html[data-phone] .guest-prompt.share-dialog{padding-bottom:calc(20px + var(--bottom-safe))}
 html[data-phone]:not(.intro-route,.home-pending) #dock{
   height:var(--dock);padding:0 var(--right-safe) var(--bottom-safe) var(--left-safe);background:#081c45f7;
   border-top:1px solid #bfd5ff26;backdrop-filter:blur(14px);

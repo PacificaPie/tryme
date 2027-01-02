@@ -127,6 +127,20 @@ try{
       await wait('.mine-saved .work-entry');
       await tap('.studio-entry');
       await wait('.works-list');
+      const workRow=el('.work-row');
+      assert(!await workRow.locator('.pc-work-shortcuts').isVisible());
+      await workRow.locator('.work-row-more summary').tap();
+      assert.deepEqual(await workRow.locator('.action-menu-panel :is(a,button):visible').allInnerTexts(),
+        ['编辑游戏信息','上传新版本','版本历史','数据','互动','加入名片','归档作品']);
+      await workRow.locator('.work-row-more summary').tap();
+      await tap('.creator-workspace-nav a[href="#/cards"]');
+      await tap('.card-workspace-stage');
+      await wait('.card-view-top .back[href="#/cards"]');
+      assert.equal(await page.locator('.card-view-top a[href="#/cards"]:visible').count(),1);
+      await tap('.card-view-top .back');
+      await wait('.card-workspace-stage');
+      await tap('.creator-workspace-nav a[href="#/studio/works"]');
+      await wait('.works-list');
       await tap('.phone-plus');
       await tap('#phone-sheet a[href="#/publish"]');
       await wait('#game-file');

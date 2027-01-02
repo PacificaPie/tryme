@@ -82,9 +82,9 @@ html[data-creator-route]:not([data-phone]){
   }
   & .pc-profile .pc-tabs a{font-size:inherit}
   & :is(#share-link-dialog,#profile-editor-dialog){
-    color:white;background:linear-gradient(135deg,#143c7c,#0f2b58);border:1px solid #d3e6ff36;
-    box-shadow:0 20px 74px #030d3144;border-radius:20px;
-    &::backdrop{background:#01112b88;backdrop-filter:blur(8px)}
+    color:white;background:var(--hall-panel);border:var(--hall-panel-border);
+    box-shadow:var(--hall-panel-shadow);border-radius:var(--hall-panel-radius);
+    &::backdrop{background:var(--hall-scrim);backdrop-filter:blur(8px)}
     & :is(input:not([type=range]),textarea){background:#071d484d;color:white;border:1px solid #bcd4fa57;border-radius:10px}
     & .button{border-radius:40px;color:white;border:1px solid var(--border);background:transparent}
     & .button.primary{background:#fff;color:#123673}

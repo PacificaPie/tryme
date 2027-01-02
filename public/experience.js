@@ -99,7 +99,9 @@ export function mountMenus(doc = document) {
     const menu = event.target.closest?.('[data-action-menu]');
     if (!menu || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault(); menu.open = true; position(menu);
-    const items = [...menu.querySelectorAll('.action-menu-panel a,.action-menu-panel button:not(:disabled)')];
+    // At desktop widths some menu actions are already available beside the trigger.
+    const items = [...menu.querySelectorAll('.action-menu-panel a,.action-menu-panel button:not(:disabled)')]
+      .filter(item => item.getClientRects().length);
     const current = items.indexOf(doc.activeElement);
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (current + 1) % items.length : (current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length);
     items[index]?.focus({ preventScroll: true });

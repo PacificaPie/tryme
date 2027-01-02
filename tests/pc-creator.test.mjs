@@ -153,6 +153,9 @@ test('studio publication date preserves local time, includes past years and reje
   assert.equal(stamp.iso, date.toISOString());
   assert.doesNotMatch(stamp.short, /2025/);
   assert.match(stamp.label, /2025.*13:26/);
+  assert.equal(stamp.time, '13:26');
+  assert.doesNotMatch(stamp.label, /GMT|UTC/);
+  assert.equal(workPublicationDate(new Date(2025, 5, 1, 0, 8), date).time, '00:08');
   assert.deepEqual(workPublicationDate(date.getTime() / 1000, date), stamp);
   assert.match(workPublicationDate(date.getTime(), new Date(2026, 0, 1)).short, /2025/);
   for (const value of [null, undefined, '', 'not-a-time']) assert.equal(workPublicationDate(value), null);

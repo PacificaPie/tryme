@@ -1,0 +1,133 @@
+/* Site and standalone account pages share one palette per device. Keep it
+   off the intro, artwork, game frames and administration pages. */
+:root {
+  --hall-font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --hall-pill:24px;
+  --hall-input:#06193955;
+  --hall-input-radius:11px;
+  --hall-outline:#d6eaff;
+  --hall-transition:background-color .18s,color .18s,border-color .18s,box-shadow .2s,transform .22s;
+  --hall-panel:linear-gradient(135deg,#143c7c,#0f2b58);
+  --hall-panel-border:1px solid #d3e6ff36;
+  --hall-panel-shadow:0 20px 74px #030d3144;
+  --hall-panel-radius:20px;
+  --hall-scrim:#01112b88;
+}
+@media(min-width:721px){
+  html[data-creator-route]:not([data-phone]),:root.auth-page,html:not([data-phone]):has(:where(#main)>.sign-in-page) {
+    color-scheme:dark;
+    --hall-edge:5.35vw;
+    --hall-bar:clamp(64px,5.4vw,98px);
+    --hall-brand:900 clamp(24px,2.13vw,46px)/1 system-ui;
+    --hall-mark:clamp(28px,2.45vw,54px);
+    --bg:#0b224c;
+    --surface:#142f62;
+    --surface-raised:#183669;
+    --surface-hover:#254879;
+    --header-bg:transparent;
+    --text:#f9fbff;
+    --text-primary:var(--text);
+    --text-secondary:#cfdef9;
+    --text-tertiary:#adc2e7;
+    --ink:var(--text);
+    --muted:var(--text-tertiary);
+    --border:#c4deff38;
+    --line:#bfdbff29;
+    --soft:#c7dfff13;
+    --accent:#ffdd36;
+    --focus:#ffdd36;
+    --primary:#fff;
+    --primary-hover:#eaf3ff;
+    --on-primary:#103675;
+    --danger:#ffabb3;
+    --danger-bg:#512745;
+    --success:#7be5c0;
+    --success-bg:#123f50;
+    --warning:#ffda79;
+    --warning-bg:#473444;
+    --shadow-popover:0 12px 40px #0314344d;
+    background:var(--bg);
+    color:var(--text);
+
+    & body {
+      color:var(--text);
+      background:radial-gradient(ellipse 86% 530px at 8% -65px,#1856bb88,transparent),
+                 linear-gradient(#103b86,#0e2b5e 430px,var(--bg) 850px);
+      min-height:100dvh;
+    }
+    & body:has(#main :is(a.back,a.studio-return):not([hidden])) .site-header .pc-return,
+    & :where(.auth-header) .pc-return{
+      position:absolute;left:calc(var(--header-inset) - min(2.5vw,52px));transform:translateX(-50%);
+      place-items:center;width:clamp(36px,3vw,48px);aspect-ratio:1;
+      color:#fff;background:transparent;border:0;border-radius:50%;padding:0;cursor:pointer;
+      transition:var(--hall-transition)
+    }
+    & body:has(#main :is(a.back,a.studio-return)) .site-header .pc-return:is(:hover,:focus-visible),
+    & :where(.auth-header) .pc-return:is(:hover,:focus-visible){
+      background:#ffffff24
+    }
+    & .pc-return::after{
+      content:attr(aria-label);position:absolute;top:calc(100% + 8px);left:0;
+      background:#071f52;border-radius:10px;padding:7px 12px;font-size:13px;white-space:nowrap;
+      opacity:0;pointer-events:none;transition:opacity .15s
+    }
+    & .pc-return:is(:hover,:focus-visible)::after{opacity:1;transition-delay:.18s}
+  }
+}
+
+/* Match phone-viewport.js, including a phone rotated mid-flow. */
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
+  html[data-phone]:not(.intro-route,.home-pending),:root.auth-page {
+    --sun:#ffda2d;--ocean:#081c45;--sky:#1646a0;
+    --bg:var(--ocean);--surface:#112e62;--surface-raised:#163770;
+    --surface-hover:#204889;--soft:#ffffff12;--text:white;--text-secondary:#ccdefc;--text-tertiary:#a7c0ea;
+    --line:#b1ccff30;--border:#b1ccff54;--primary:var(--sun);--primary-hover:#ffe974;--on-primary:#201902;
+    --focus:#ffdf47;--skeleton:#ffffff16;--skeleton-sheen:#ffffff1c;--header-bg:#092057f7;--success:#81ffd0;
+    --success-bg:#103f54;--danger:#ffbbb4;--danger-bg:#561d3d;--warning:#ffda8e;--warning-bg:#3f3542;
+    --hall-outline:var(--focus);
+    --hall-edge:clamp(14px,4vw,20px);--hall-bar:64px;--hall-brand:900 23px/1 system-ui;--hall-mark:26px;
+    color-scheme:dark;background-color:var(--bg);color:var(--text);
+    & body{
+      font-family:var(--hall-font);
+      background:radial-gradient(ellipse 115% 470px at 50% 0,#194fb9,transparent),var(--bg);min-height:100svh;
+    }
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  :root{--hall-transition:none}
+  :root .pc-return::after{transition:none}
+}
+
+/* Account actions in the hall and on the standalone pages share their
+   geometry and state changes. Clerk owns its markup, including busy states. */
+:is(.sign-in-action,.guest-prompt,.discussion-guest,.auth-main) {
+  & :is(.button,.auth-button,.cl-formButtonPrimary,.cl-socialButtonsBlockButton){
+    border-radius:var(--hall-pill);min-height:44px;padding:10px 20px;
+    font:600 14px/1.45 var(--hall-font);transition:var(--hall-transition);
+    &:focus-visible{outline:2px solid var(--hall-outline);outline-offset:3px}
+    @media(prefers-reduced-motion:no-preference){
+      &:active:not(:disabled,[aria-disabled=true]){transform:scale(.97)}
+    }
+  }
+  & :is(.button.primary,.auth-button:not(.secondary),.cl-formButtonPrimary){
+    background:var(--primary);color:var(--on-primary);border:1px solid transparent;box-shadow:none;
+    &:hover:not(:disabled,[aria-disabled=true]){background-color:var(--primary-hover)}
+  }
+}
+
+/* The same suggestion is used for a play, favorite, like or return visit. */
+.guest-prompt.share-dialog{
+  width:min(392px,100% - 32px);padding:24px;overflow:auto;
+  background:var(--hall-panel);border:var(--hall-panel-border);
+  border-radius:var(--hall-panel-radius);box-shadow:var(--hall-panel-shadow);
+  &::backdrop{background:var(--hall-scrim);backdrop-filter:blur(8px)}
+  & h2{margin:0 0 10px;font-size:20px;font-weight:700;line-height:1.4}
+  & p{margin:0;color:var(--text-secondary);font-size:14px;line-height:1.7}
+  & .form-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:22px 0 0;padding:0}
+  & .button.quiet{color:var(--text-secondary);background:transparent;border-color:transparent}
+  & .button.quiet:hover{background:var(--soft);color:var(--text)}
+  @media(max-width:480px){
+    & .form-footer{flex-direction:column-reverse;align-items:stretch}
+    & .button{justify-content:center;text-align:center}
+  }
+}

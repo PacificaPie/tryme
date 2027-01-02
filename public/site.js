@@ -1219,17 +1219,46 @@ async function renderMyWorks(r,number){
       <button type="button" aria-label="${esc(stamp.label)}" aria-expanded="false">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <time datetime="${stamp.iso}">${esc(stamp.short)}</time>
+        <span class="pc-date-detail" aria-hidden="true">${esc(stamp.time)}</span>
       </button>
-      <span class="pc-date-detail" hidden>${esc(stamp.label)}</span>
     </span>`;
   }
   const renderRow=w=>{
     const d=discoveryState(w),id=encodeURIComponent(w.id),archivedWork=isArchived(w);
-    const shortcuts=archivedWork?'':`<div class="pc-work-shortcuts"><a href="#/studio/works/${id}/edit">${t('编辑信息')}</a><a href="#/studio/data?work=${id}&amp;via=works">${t('数据')}</a></div>`;
-    const management=archivedWork
-      ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
-      : `<a href="#/studio/works/${id}/edit">${t(phone&&w.category==='game'?'编辑游戏信息':'编辑作品信息')}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("上传新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
-    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(phone&&d.label==='已进入 Feed'?'已公开':d.label))}</span></div><div class="row-actions">${shortcuts}${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
+    const origin=archived?'archive':'works';
+    const editHref=`#/studio/works/${id}/edit`,dataHref=`#/studio/data?work=${id}&amp;via=${origin}`;
+    const shortcuts=archivedWork?'':`<div class="pc-work-shortcuts">
+      <a href="${editHref}">${t('编辑信息')}</a>
+      <a href="${dataHref}">${t('数据')}</a>
+    </div>`;
+    const menu=`<details class="work-row-more" data-action-menu>
+      <summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary>
+      <div class="action-menu-panel">
+        <div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>
+        ${archivedWork?'':`<a class="work-quick-action" href="${editHref}">${t(phone&&w.category==='game'?'编辑游戏信息':'编辑作品信息')}</a>`}
+        ${!archivedWork&&w.source==='html'?`<a href="#/studio/works/${id}/update">${t('上传新版本')}</a>`:''}
+        ${w.source==='html'?`<a href="#/studio/works/${id}/versions">${t('版本历史')}</a>`:''}
+        <a class="work-quick-action" href="${dataHref}">${t('数据')}</a>
+        <a href="#/notifications?work=${id}&amp;from=${origin}">${t('互动')}</a>
+        ${archivedWork?`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`:`
+          <a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a>
+          <span class="archive-menu-separator" role="separator"></span>
+          <button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`}
+      </div>
+    </details>`;
+    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">
+      ${cover(w,workHref(w),false)}
+      <div>
+        <a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a>
+        <p>${esc(w.desc)}</p>
+        <span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(phone&&d.label==='已进入 Feed'?'已公开':d.label))}</span>
+      </div>
+      <div class="row-actions">
+        ${shortcuts}
+        ${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}
+        ${menu}
+      </div>
+    </article>`;
   };
   const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一款游戏"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的游戏链接。"),`<a class="button primary" href="#/publish">${t("发布游戏")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
@@ -1524,9 +1553,9 @@ function renderPublish(number,r){
   const wizard=mountPublishWizard(form,{initialStep:d.step,getState:()=>({...publishDraft,devices:publishDraft.devices||'',via:agentEnabled?publishDraft.via:'self',file:publishFile,ready:githubReady(),pending:publishPending||githubPending}),onStep:step=>{
     publishDraft.step=step;savePublish();publishAi.refresh();
     syncPublishProgress(form,['html','folder'].includes(d.source)?publishFile?.name:null);
-  },onError:message=>{publishError=message;refreshPublishState();}});
-  const entry=mountPublishChoice(form,fresh,()=>{
-    if(d===publishDraft && d.source==='url' && !githubPending && !publishPending)wizard.goTo(1);
+  },onBack:()=>entry?.restore(d,publishFile),onError:message=>{publishError=message;refreshPublishState();}});
+  const entry=mountPublishChoice(form,fresh,source=>{
+    if(d===publishDraft && d.source===source && !githubPending && !publishPending)wizard.goTo(1);
   });
   // The details step ends with the cover slot. Upload goes through the cover input; capture opens the window over the work.
   const slotRoot=$('.publish-cover-slot-body',form);

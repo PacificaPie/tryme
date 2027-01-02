@@ -1,3 +1,4 @@
+import {headerBack} from './header-back.js';
 import {registerMessages, t, localeDate} from './i18n.js';
 
 registerMessages({
@@ -68,10 +69,7 @@ export function previousSiteEntry(nav, current) {
 }
 
 export function mountCreatorBack(header, main) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'pc-return';
-  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>';
+  const button = headerBack();
   button.addEventListener('click', () => {
     const publishing=main.querySelector('#publish-form[data-from-chooser]:not([data-entry])');
     if(publishing){
@@ -155,21 +153,15 @@ export function workPublicationDate(value, now = new Date()) {
   if (!Number.isFinite(date.getTime())) return null;
   const day = {month:'short', day:'numeric'};
   if (date.getFullYear() !== now.getFullYear()) day.year = 'numeric';
-  const full = localeDate(date, {year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
-  return {iso:date.toISOString(), short:localeDate(date, day), label:t('发布于 {date}', {date:full})};
+  const clock = {hour:'2-digit', minute:'2-digit', hourCycle:'h23'};
+  const full = localeDate(date, {year:'numeric',month:'long',day:'numeric',...clock});
+  return {iso:date.toISOString(), short:localeDate(date, day), time:localeDate(date, clock), label:t('发布于 {date}', {date:full})};
 }
 
 // Work list search replaces rows. Delegate to the stable workspace element.
 export function mountPublicationDates(root) {
   const show = (button, open) => {
     button.setAttribute('aria-expanded', String(open));
-    const detail = button.nextElementSibling;
-    detail.hidden = !open;
-    if (open) {
-      const header = root.ownerDocument.querySelector('.site-header');
-      const top = header?.getBoundingClientRect().bottom || 0;
-      detail.classList.toggle('below', button.getBoundingClientRect().top < top + detail.offsetHeight + 6);
-    }
   };
   root.addEventListener('pointerover', event => {
     const button = event.target.closest('.pc-work-date button');
@@ -260,7 +252,7 @@ const methodIcon = {
   agent: '<path d="M32 18V9" stroke="#a6caff" stroke-width="3"/><circle cx="32" cy="8" r="4" fill="#ffdf54"/><rect x="3" y="26" width="58" height="17" rx="6" fill="#6595fa"/><rect x="8" y="15" width="48" height="38" rx="15" fill="url(#pc-agent)"/><defs><linearGradient id="pc-agent" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#9fbfff"/></linearGradient></defs><rect x="14" y="22" width="36" height="23" rx="11" fill="#143269"/><path d="M25 31v5m14-5v5" stroke="#70e4ff" stroke-width="4" stroke-linecap="round"/><path fill="#ffe176" d="m53 4 2.6 7.4L63 14l-7.4 2.6L53 24l-2.6-7.4L43 14l7.4-2.6z"/>',
 };
 
-export function mountPublishChoice(form, fresh, reviewLink) {
+export function mountPublishChoice(form, fresh, review) {
   if(!desktopPublish())return;
   const entry=document.createElement('section');
   entry.className='pc-upload-choice';
@@ -271,7 +263,12 @@ export function mountPublishChoice(form, fresh, reviewLink) {
     <span class="pc-drop-caption">${t('拖入 HTML 文件或已构建的文件夹')}
       <button type="button" data-package-help aria-label="${t('如何打包？')}" title="${t('如何打包？')}"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.83c-1 .4-1 1-1 1.67M12 17v-.2"/></svg></button>
     </span>
+    <div class="pc-selected-file" hidden>
+      <span id="pc-selected-name"></span>
+      <button type="button" data-remove-file aria-label="${t('移除文件')}">${t('移除')}</button>
+    </div>
     <div class="pc-file-actions">
+      <button type="button" data-resume-file aria-describedby="pc-selected-name" hidden>${t('继续')} <span aria-hidden="true">→</span></button>
       <button type="button" data-file="html">${t('选择 HTML')}</button>
       <button type="button" data-file="folder">${t('选择文件夹')}</button>
     </div></div>
@@ -309,26 +306,44 @@ export function mountPublishChoice(form, fresh, reviewLink) {
         ${t('从草稿箱继续')}
       </a>
     </div>`;
-  form.prepend(entry);
+  form.querySelector('.publish-stage').before(entry);
   const files=entry.querySelector('.pc-upload-files');
+  const selected=files.querySelector('.pc-selected-file');
+  const resume=files.querySelector('[data-resume-file]');
   const agent=entry.querySelector('[data-via="agent"]');
   const change=document.createElement('button');
   change.type='button';
   change.className='pc-change-method';
   change.textContent=t('切换上传方式');
   form.querySelector('.form-footer').prepend(change);
+  function showChoice(source){
+    form.dataset.entry='choose';
+    if(source==='github'||source==='url'){
+      if(linkArea.dataset.kind!==source)toggleSource(entry.querySelector(`[data-link-kind="${source}"]`));
+      const current=form.querySelector(source==='github'?'#github-url':'#publish-url').value;
+      if(publishLink(link.value)?.href!==current){
+        link.value=current;
+        updateLink();
+      }
+      return link;
+    }
+    const open=entry.querySelector('[data-link-kind][aria-expanded=true]');
+    if(open)toggleSource(open);
+    return files.querySelector(source==='folder'?'[data-file=folder]':'[data-file=html]');
+  }
   change.onclick=()=>{
     const source=form.querySelector('input[name="source"]:checked')?.value;
-    if(source==='github'||source==='url'){
-      link.value=form.querySelector(source==='github'?'#github-url':'#publish-url').value;
-      updateLink();
-    }
-    form.dataset.entry='choose';
-    files.querySelector('[data-file=html]').focus({preventScroll:true});
+    const viaAgent=!form.querySelector('#agent-panel').hidden;
+    const target=showChoice(viaAgent?'':source);
+    if(viaAgent)agent.focus();
+    else if(form.dataset.fromChooser==='help')files.querySelector('[data-package-help]').focus();
+    else if(source==='runtime')entry.querySelector('[data-source=runtime]').focus();
+    else target.focus();
   };
 
-  function select(via,source){
-    form.dataset.fromChooser='true';
+  function select(via,source,origin='options'){
+    selected.hidden=resume.hidden=true;
+    form.dataset.fromChooser=origin;
     delete form.dataset.entry;
     const radio=form.querySelector(`input[name="via"][value="${via}"]`);
     radio.checked=true;
@@ -376,7 +391,8 @@ export function mountPublishChoice(form, fresh, reviewLink) {
       return;
     }
     const {source,href}=parsed;
-    select('self',source);
+    const direct=source==='url' && href.startsWith('https://');
+    select('self',source,direct?'quick':'options');
     const input=form.querySelector(source==='github'?'#github-url':'#publish-url');
     if(input.disabled)return; // An existing repository build still owns the field.
     if(input.value!==href){
@@ -384,7 +400,7 @@ export function mountPublishChoice(form, fresh, reviewLink) {
       input.dispatchEvent(new Event('input',{bubbles:true}));
       input.dispatchEvent(new Event('change',{bubbles:true}));
     }
-    if(source==='url' && href.startsWith('https://'))reviewLink();
+    if(direct)review(source);
     else input.focus();
   }
   link.oninput=updateLink;
@@ -402,8 +418,15 @@ export function mountPublishChoice(form, fresh, reviewLink) {
     const button=event.target.closest('button');
     if(button?.dataset.linkKind)toggleSource(button);
     else if(button===useLink)continueLink();
-    else if(button?.hasAttribute('data-package-help')){
-      select('self','html');
+    else if(button===resume){
+      delete form.dataset.entry;
+      review(resume.dataset.resumeFile);
+    }else if(button?.hasAttribute('data-remove-file')){
+      selected.hidden=resume.hidden=true;
+      form.querySelector('#game-file-remove').click();
+      files.querySelector(`[data-file="${resume.dataset.resumeFile}"]`).focus();
+    }else if(button?.hasAttribute('data-package-help')){
+      select('self','html','help');
       help.open=true;
       help.querySelector('summary').focus();
     }else if(files.contains(event.target)){
@@ -414,8 +437,8 @@ export function mountPublishChoice(form, fresh, reviewLink) {
   };
   form.addEventListener('change',event=>{
     if(!form.dataset.entry || !event.target.files?.length)return;
-    if(event.target.id==='game-file')select('self','html');
-    if(event.target.id==='folder-input')select('self','folder');
+    if(event.target.id==='game-file')select('self','html','quick');
+    if(event.target.id==='folder-input')select('self','folder','quick');
   },true);
   files.ondragover=event=>{
     if(!event.dataTransfer?.types.includes('Files'))return;
@@ -431,7 +454,7 @@ export function mountPublishChoice(form, fresh, reviewLink) {
     const dataTransfer=event.dataTransfer;
     if(!dataTransfer?.types.includes('Files'))return;
     const source=dataTransfer.items[0]?.webkitGetAsEntry?.()?.isDirectory?'folder':'html';
-    select('self',source);
+    select('self',source,'quick');
     form.querySelector('#'+source+'-field').dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
   };
 
@@ -460,6 +483,20 @@ export function mountPublishChoice(form, fresh, reviewLink) {
 
   if(fresh)form.dataset.entry='choose';
   return {
+    // Only a user-initiated Back may bypass a source screen they never saw.
+    // Drafts, build options, Agent handoffs and folder diagnostics keep their own step.
+    restore(draft,file){
+      if(!desktopPublish()||form.dataset.fromChooser!=='quick'||draft.fromAgent)return;
+      const source=draft.source;
+      if(source==='url')return {panel:entry,target:showChoice(source)};
+      if(!file||!canSkipSourceReview(draft,source))return;
+      showChoice(source);
+      const name=selected.querySelector('#pc-selected-name');
+      name.title=name.textContent=draft.folderPack?.folder||file.name;
+      resume.dataset.resumeFile=source;
+      selected.hidden=resume.hidden=false;
+      return {panel:entry,target:resume};
+    },
     available(enabled){agent.hidden=!enabled;},
     refresh(busy,pending){
       change.disabled=busy;
