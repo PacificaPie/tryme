@@ -25,3 +25,56 @@
 .reach-actions,.reach-heading {display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .reach-heading {justify-content:space-between}
 #reach-section .reach-heading h2 {margin:0}
+
+/* Administrator insights. Keep numbers aligned and wide comparisons locally scrollable. */
+#reach-section {max-width:1120px;margin:0 auto;font-variant-numeric:tabular-nums}
+#reach-section .page-heading {gap:14px;flex-wrap:wrap;margin-bottom:22px}
+#reach-section .reach-tabs {display:grid;grid-template-columns:repeat(4,1fr);padding:5px;gap:4px;border:1px solid var(--line);border-radius:14px;background:var(--soft);margin-bottom:20px}
+.reach-tabs button {border:0;background:transparent;border-radius:10px;padding:12px 6px;font-size:14px;color:var(--text-secondary);cursor:pointer}
+.reach-tabs button[aria-pressed=true] {background:var(--primary);color:var(--on-primary);font-weight:600}
+#reach-section [data-output]>p {margin:10px 0;max-width:86ch}
+#reach-section .insight-notice {border-left:3px solid #d99431;padding:9px 14px;background:var(--soft);color:var(--text)}
+#reach-section .reach-cards {grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
+#reach-section .reach-cards div {min-width:0;background:var(--panel);color:var(--text-secondary);overflow-wrap:anywhere}
+#reach-section .reach-cards strong {margin:5px 0;color:var(--text);font-size:clamp(20px,2.2vw,30px);letter-spacing:-.03em}
+#reach-section .reach-cards small {font-size:12px;color:var(--muted)}
+#reach-section .insight-table {max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+#reach-section .insight-table table {width:100%;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap}
+.insight-table th,.insight-table td {padding:13px 15px;text-align:right;border-bottom:1px solid var(--line)}
+.insight-table th {font-weight:500}
+.insight-table thead th {color:var(--text-secondary);background:var(--soft)}
+.insight-table tr>:first-child {text-align:left;position:sticky;left:0;background:var(--bg);box-shadow:1px 0 var(--line)}
+.insight-table tbody tr:last-child>* {border-bottom:0}
+#reach-section .insight-steps,.insight-trend {max-width:100%;padding:10px 18px;border:1px solid var(--line);border-radius:12px}
+.trend-row,#reach-section .insight-steps li {display:grid;grid-template-columns:5em 1fr repeat(3,4em);align-items:center;gap:12px;margin:10px 0;font-size:13px}
+#reach-section .insight-steps li {grid-template-columns:7em 1fr 4em 5em}
+.trend-row:first-child,.insight-steps li span:last-child {color:var(--muted);text-align:right}
+.trend-row:first-child span:first-child {text-align:left}
+#reach-section b {font-weight:500}
+#reach-section progress {appearance:none;width:100%;min-width:0;height:8px;border:0;border-radius:6px;background:var(--soft);overflow:hidden}
+#reach-section progress::-webkit-progress-bar {background:var(--soft)}
+#reach-section progress::-webkit-progress-value {background:#5588ed;border-radius:6px}
+#reach-section progress::-moz-progress-bar {background:#5588ed}
+#reach-section [data-google] {border-top:1px solid var(--line);margin-top:36px}
+#reach-section input[type=file] {max-width:100%;width:auto;min-width:0}
+[data-gsc-output] {margin:14px 0;font-size:14px}
+@media(max-width:700px){
+  #reach-section .reach-tabs,#reach-section .reach-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #reach-section .reach-cards div {padding:12px}
+  #reach-section .reach-cards strong {font-size:21px}
+  #reach-section .insight-steps,.insight-trend {padding:8px 10px}
+  .trend-row,#reach-section .insight-steps li {gap:5px;font-size:12px}
+  .trend-row {grid-template-columns:4em 1fr repeat(3,3.4em)}
+  #reach-section .insight-steps li {grid-template-columns:6em 1fr 3.4em 4.3em}
+  .insight-table th,.insight-table td {padding:12px 10px}
+  #reach-section select {min-height:44px}
+}
+@media(max-width:540px){
+  .admin-sidebar nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .admin-sidebar .nav-item {justify-content:center;gap:5px;white-space:nowrap;padding:10px 2px;min-height:44px}
+  .admin-sidebar .nav-item span {width:auto}
+  #reach-section [data-output] p {text-wrap:pretty}
+}
+@media(max-width:360px){
+  .admin-sidebar .nav-item span,.operations-page .header-context {display:none}
+}

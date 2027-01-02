@@ -288,7 +288,9 @@ export const cardDrafts = sqliteTable('ft_card_drafts', {
 export const siteReach = sqliteTable('ft_site_reach', {
   day:text('day').notNull(),visit:text('visit').notNull(),channel:text('channel').notNull(),
   device:text('device').notNull(),entry:text('entry').notNull(),surface:text('surface').notNull(),
-  stage:integer('stage').notNull(),direct:integer('direct').notNull(),second:integer('second').notNull()
+  stage:integer('stage').notNull(),direct:integer('direct').notNull(),second:integer('second').notNull(),
+  site:text('site'),audience:text('audience'),source:text('source'),attribution:text('attribution'),
+  landing:integer('landing'),latency:text('latency'),ttfb:text('ttfb')
 },t=>[primaryKey({columns:[t.day,t.visit]})]);
 export const reachBudget = sqliteTable('ft_reach_budget', {
   day:text('day').primaryKey(),minute:text('minute').notNull(),writes:integer('writes').notNull(),

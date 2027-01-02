@@ -140,7 +140,7 @@ document.addEventListener('click',event=>{
     (button.isConnected?button:$('[data-work-tab=list]')).focus();
   });
 });
-let loadReach;
+let loadReach,worksLoaded=false;
 async function section(name){
   if(busy)return;
   const config=name==='config';notice(config?'配置修改发布后对新请求生效。':'找到作品后，点击打开详情。');
@@ -153,7 +153,10 @@ async function section(name){
     loadReach??=mountReach($('#reach-section'),api);
     return loadReach();
   }
-  if(!config)workTab($('#recommendations').hidden?'list':'recommendations');
+  if(!config){
+    if(!worksLoaded){worksLoaded=true;await list();}
+    workTab($('#recommendations').hidden?'list':'recommendations');
+  }
   if(config&&!configManager)configManager=mountConfigManager($('#config-root'),{api,notice});
 }
 document.querySelectorAll('[data-section]').forEach(button=>button.addEventListener('click',()=>section(button.dataset.section)));
@@ -164,5 +167,10 @@ try{
   const params=new URLSearchParams(location.search);
   for(const name of filterNames){const input=$('#filters').elements[name],value=params.get(name);if(value!==null&&(name==='q'||[...input.options].some(o=>o.value===value)))input.value=value;}
   mountGA4($('#ga4-import'));
-  $('#console').hidden=false;await list();if(location.hash==='#reach')await section('reach');else if(location.hash==='#config')await section('config');else if(location.hash==='#recommendations')workTab('recommendations');
+  $('#console').hidden=false;
+  if(location.hash==='#reach')await section('reach');
+  else {
+    worksLoaded=true;await list();
+    if(location.hash==='#config')await section('config');else if(location.hash==='#recommendations')workTab('recommendations');
+  }
 }catch(error){notice(error.message,true);if(error.status===401){const a=document.createElement('a');a.href=authURL('sign-in','/operations.html');a.textContent='登录后继续';$('#status').append(' ',a);}}

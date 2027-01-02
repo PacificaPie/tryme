@@ -92,7 +92,8 @@ export function mountFeedImpressions(container, { api, userId, sort, host = cont
     record.timer = later(() => {
       record.timer = null;
       if (!alive() || !element.isConnected || doc.visibilityState !== 'visible' || record.ratio < 0.5 || !visibleEnough(element)) return;
-      reach('see',{id:record.workId,featured:!!element.closest?.('.pc-slides,.feed-hero')});
+      reach('see',{id:record.workId,member:!!userId,featured:!!element.closest?.('.pc-slides,.feed-hero'),
+        recommend:!!element.closest?.('[data-reach-surface="recommend"],.mh[data-mode="home"] .mh-list,.feed-shelf--game')});
       if(!userId)return;
       const currentKey = day() + ':' + record.workId;
       if (ledger.seen.has(currentKey) || ledger.pending.has(currentKey) || ledger.pending.size >= MAX_PENDING) return;

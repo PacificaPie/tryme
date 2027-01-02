@@ -23,8 +23,12 @@ try{
   await db.prepare("UPDATE ft_work_discovery SET category='other'").run();
   assert.equal(await gameplay(),null);
   await migrate('0046_site_reach.sql');
+  await db.prepare("INSERT INTO ft_site_reach VALUES('2019-01-01','legacy','direct','mobile','feed','grid',1,0,0)").run();
+  await migrate('0047_reach_dimensions.sql');
+  assert.equal(await db.prepare("SELECT site FROM ft_site_reach WHERE visit='legacy'").first('site'),null);
+  await expireReach(db);
   const ctx={env:{FUNTRACK_SITE_REACH:'1',FUNTRACK_REACH_PER_MINUTE:'3'},db:()=>db,
-    bodyJSON:r=>r.json(),json:Response.json};
+    bodyJSON:r=>r.json(),json:(data,status=200)=>Response.json(data,{status})};
   const read=()=>reachReport(new URLSearchParams(),ctx);
   const send=async data=>(await publicReach(new Request('https://local.test/api/public/reach',{
     method:'POST',headers:{'X-Funtrack-CSRF':'1',Origin:'https://local.test','Content-Type':'application/json'},
@@ -37,7 +41,7 @@ try{
   assert.equal((await send(data)).advanced,false);
   assert.equal((await send({...data,stage:5,direct:3,second:1})).advanced,true);
   const attempts=await Promise.all(Array.from({length:8},()=>send({...data,entry:'guide',surface:'none',stage:0,visit:crypto.randomUUID()})));
-  assert.equal(attempts.filter(r=>r.advanced).length,1);
+  assert.equal(attempts.filter(r=>r.advanced).length,1);assert.equal(attempts.filter(r=>r.limited).length,7);
   const report=await read();
   assert.equal(report.peak,3);
   assert.equal(report.totals.visits,2);assert.equal(report.totals.guides,1);

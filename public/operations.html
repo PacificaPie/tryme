@@ -25,8 +25,20 @@
         </div>
       </section>
       <section id="reach-section" aria-labelledby="reach-title" hidden>
-        <div class="page-heading"><div><p class="eyebrow">DISCOVERY / 游戏运营</p><h1 id="reach-title">站点数据</h1></div>
+        <div class="page-heading"><div><p class="eyebrow">INSIGHTS / 游戏运营</p><h1 id="reach-title">站点数据<span class="heading-dot">.</span></h1></div>
+          <div class="reach-actions"><select aria-label="统计日期（UTC）" data-days>
+            <option value="7">近 7 天含今天</option><option value="7,1">此前 7 个完整日</option>
+            <option value="1">今天</option><option value="1,1">昨天</option>
+          </select><button type="button" class="button" data-refresh-reach>刷新 ↻</button></div>
         </div>
+        <div class="reach-tabs" role="group" aria-label="站点数据视图">
+          <button type="button" data-view="traffic" aria-pressed="true">流量与来源</button>
+          <button type="button" data-view="play" aria-pressed="false">试玩路径</button>
+          <button type="button" data-view="supply" aria-pressed="false">创作者与供给</button>
+          <button type="button" data-view="health" aria-pressed="false">性能与质量</button>
+        </div>
+        <div data-output aria-live="polite"></div>
+        <div data-google>
         <section id="ga4-import" aria-labelledby="traffic-title">
           <h2 id="traffic-title">GA4 流量 · 本机预览</h2>
           <p>选择配套脚本生成的 GA4 汇总文件。文件仅在本页读取，刷新即清除。统计范围和日期取自文件，独立于站内试玩。</p>
@@ -34,11 +46,14 @@
           <button type="button" class="button" data-clear-ga4>清除</button></div>
           <div aria-live="polite" data-ga4-output>未导入 GA4 汇总。UV、PV 暂无数据。</div>
         </section>
-        <div class="reach-heading"><h2>站内试玩</h2>
-          <div class="reach-actions"><select aria-label="试玩统计日期"><option value="7">近 7 天</option><option value="1">今天</option></select>
-          <button type="button" class="button" data-refresh-reach>刷新试玩</button></div></div>
-        <p>主应用或发布指南首次可见后记录页面加载。刷新另计，站内切换不增加访问。此处没有跨页访客标识，不能代替 UV 或路由 PV。</p>
-        <div data-output aria-live="polite"></div>
+        <section id="gsc-import" aria-labelledby="gsc-title">
+          <h2 id="gsc-title">Search Console · 发布指南</h2>
+          <p>仅预览本机脚本生成的正式指南页搜索汇总。文件不会上传，刷新即清除。</p>
+          <div class="reach-actions"><input aria-label="导入 Search Console 汇总" type="file" accept=".json,application/json">
+          <button type="button" class="button" data-clear-gsc>清除</button></div>
+          <div aria-live="polite" data-gsc-output>未导入搜索汇总。曝光、点击与排名暂无数据。</div>
+        </section>
+        </div>
       </section>
       <section id="config-section" aria-labelledby="config-title" hidden>
         <div class="page-heading"><div><p class="eyebrow">AI / 运行配置</p><h1 id="config-title">AI 动态配置<span class="heading-dot">.</span></h1><p class="lead">调整提示词与使用额度，发布后对新请求生效。</p></div><span class="subtle-badge">版本记录 · 可恢复</span></div>

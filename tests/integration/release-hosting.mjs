@@ -45,7 +45,9 @@ await api('/api/operations/reach',undefined,403,{user:other});
 const first=await publish('single',{file:file(html('single'))});
 const versions='/api/works/'+first.id+'/versions',update=form({file:file(html('updated-game')),expectedRevision:1,releaseNotes:'Mint version'});
 await api(versions,update,403,{user:other});
-await new Promise(r=>setTimeout(r,100));
+// Verify the local worker is still serving after rejection of a multipart body.
+await api('/api/operations/insights',undefined,401,{user:null});
+await api('/api/operations/insights',undefined,403,{user:other});
 const v2=await api(versions,update,201);
 assert.equal((await api(versions)).currentVersionId,v2.version.id);
 assert((await game(v2.version.id)).includes('updated-game'));
@@ -80,7 +82,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
  for(const mobile of [true,false]){
-  const page=await browser.newPage({isMobile:mobile,hasTouch:mobile,locale:'zh-CN',viewport:mobile?{width:390,height:844}:{width:1440,height:900}});
+  const page=await browser.newPage({reducedMotion:'reduce',isMobile:mobile,hasTouch:mobile,locale:'zh-CN',viewport:mobile?{width:390,height:844}:{width:1440,height:900}});
   page.setDefaultTimeout(10000);
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   page.on('pageerror',e=>console.error(e.message.slice(0,100)));
@@ -94,6 +96,8 @@ try{
       const confirm=page.getByText('不登录，直接玩',{exact:true});
       await Promise.race([button.waitFor(),confirm.waitFor()]);
       if(await confirm.isVisible())await click(confirm);
+      await page.locator('[data-game-status=ready]').waitFor();
+      await button.waitFor();
       await click(button);await page.waitForTimeout(600);await click(button);
       if(work===first)await page.waitForTimeout(4900);
       await click(button);assert.equal(await button.innerText(),'Tap 3');
@@ -104,6 +108,15 @@ try{
   await page.close();
  }
  const totals=await stats();
+ const actual=await api('/api/operations/insights',undefined,200,{user:'qa-owner'});
+ for(const section of ['catalog','reservations','system','ledger'])assert.equal(actual[section].state,'ok',section);
+ assert(actual.catalog.published>=4);
+ assert.equal(actual.system.inventoryReady,1);
+ assert(actual.reservations.retained>=1);
+ assert(actual.ledger.rows.some(row=>row.audience==='guest'&&row.starts>=4));
+ assert(!JSON.stringify(actual).includes(owner));
+ console.log('PASS D1 supply, inventory, reservations and separate guest event ledger',actual.catalog,actual.reservations);
+
  for(const key of ['allStarts','allEngaged','second'])assert(totals[key]>=(prior[key]||0)+2,key);
  console.log('PASS desktop and mobile touch, top left button, sustained input and second game, admin only');
 }finally{await browser.close();}
