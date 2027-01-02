@@ -10,6 +10,7 @@ import {cropImage} from './cover-crop-dialog.js';
 import {mountTargets} from './cover-targets.js';
 import {phoneViewport} from './phone-viewport.js';
 import {mountPhone} from './phone-ui.js';
+import {mountPhoneHall,clearPhoneVisits,phoneGame} from './phone-hall.js';
 import {createReturnNavigation} from './return-navigation.js';
 import {hasUpload,saveUpload,showWorkInbox} from './work-inbox.js';
 import {workText,originalWorkMarkup} from './work-localization.js';
@@ -84,7 +85,7 @@ import { mountGameDisplay } from './game-display.js';
 import { mountSiteFrame, frameableAddress, embedFeedback } from './site-frame.js';
 import { authHeaders, assertAuthAccount, authURL, getAuthConfig } from './auth-client.js';
 import { previewReferences, isPinnedPreview, prepareCardPreview, frozenAction } from './versioning-state.js';
-import { mountDiscovery, clearDiscovery, updateDiscoveryWork } from './discovery.js';
+import { mountDiscovery, clearDiscovery as clearLists, updateDiscoveryWork } from './discovery.js';
 import { HTML_UPLOAD_HINT, htmlFileError, htmlImportSizeNotice, isGithubHTMLURL, importErrorText, repositoryImportBlocked, buildAvailabilityMarkup, createBuildAvailability } from './import-status.js';
 import {setUploadCapabilities,uploadSizeHint,HTML_MAX_BYTES} from './import-status.js';
 // Keep authoring tools out of the browsing module graph. Load only the route's tools;
@@ -329,6 +330,7 @@ function pcGrid(grid){
   grid.classList.add('pc-grid');
   return {refresh(){},dispose(){}};
 }
+function clearDiscovery(){clearLists();clearPhoneVisits();}
 function browseOptions(r){
   return {r,user:me?.id,api,syncSocial,ui:gallery,
     replaceRoute(current){
@@ -809,9 +811,17 @@ async function renderDiscover(r,number,fromHall){
     if(number!==routeNumber||me?.id!==owner)return;
     onboardingInvitation.dismiss(me);
     $('.onboarding-invitation')?.remove();
-    $('#work-search')?.focus();
+    if(phoneHeader.matches&&!document.documentElement.classList.contains('finding'))$('#phone-find')?.click();
+    else $('#work-search')?.focus();
   });
-  const mode=!phoneHeader.matches&&browseMode(r.params);
+  if(phoneHeader.matches){
+    const root=$('.discovery-content');
+    const invite=$('.onboarding-invitation');if(invite)root.after(invite);
+    discoveryPanel=mountPhoneHall(root,{...browseOptions(r),search:$('#work-search'),
+      restore:()=>requestAnimationFrame(()=>{if(number===routeNumber)window.scrollTo(0,scrolls.get(r.raw)||0);})});
+    return;
+  }
+  const mode=browseMode(r.params);
   if(mode){
     const root=$('.discovery-content');
     root.parentElement.classList.add('pc-page');
@@ -1013,7 +1023,7 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   // A hosted website opens by itself in the frame; its start control stays out of sight unless opening fails.
   const inline=opensInline(work);
   const pinned=!me?'':r.params.get('card')?t('名片中的版本'):canonicalPath(from.split('?')[0])==='/cards/me/preview'?t('名片预览版本'):'';
-  const ownerActions=me&&work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t("编辑作品信息")}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}&amp;via=detail">${t("数据")}</a></div>`:'';
+  const ownerActions=me&&work.authorId===me.id&&!pinned?`<div class="owner-work-actions"><a href="#/studio/works/${encodeURIComponent(work.id)}/edit?from=${encodeURIComponent(r.raw)}">${t(phoneHeader.matches&&work.category==='game'?'编辑游戏信息':'编辑作品信息')}</a><a href="#/studio/data?work=${encodeURIComponent(work.id)}&amp;via=detail">${t("数据")}</a></div>`:'';
   if(!applyHTML(`<div class="page work-page">
     <a class="back" href="#${esc(from)}">${esc(backLabel(from))}</a>
     <div class="work-detail">
@@ -1047,9 +1057,10 @@ async function renderWork(r,number,countView=true,autoPlay=true){
   if(!me)$('#discussion').innerHTML=guestDiscussionMarkup({count:work.commentsCount,signInHref:signInTo(withParam(r.raw,'discussion','1')),esc,n});
   else{const discussionOwner=me.id;
   discussionPanel=mountDiscussion($('#discussion'),{work,user:me,api,esc,notify,compact:!phoneHeader.matches&&work.category==='game'?gameDiscussion:null,beforeRootSubmit:async()=>{await waitForPendingPlayStart(sessionQueues,{workId:work.id,ownerId:discussionOwner,flush:flushSession});if(draftOwner!==discussionOwner)throw new ApiError(t('请重新登录后重试。'),401,'AUTH_SESSION_CHANGED');},focusId:r.params.get('comment')||'',onCount:count=>{updateDiscoveryWork(work.id,{commentsCount:count});const label=$('.discussion-jump span');if(label)label.textContent=count?t("讨论 ")+n(count):t("讨论");}});}
-  if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.category==='game'&&w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他游戏")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
+  if(me)api('/api/discover?author='+encodeURIComponent(work.authorId)+'&limit=4').then(({works})=>{if(number!==routeNumber)return;const others=works.filter(w=>w.category==='game'&&(!phoneHeader.matches||phoneGame(w))&&w.authorId===work.authorId&&w.id!==id).slice(0,3);if(others.length)$('#related-works').innerHTML=`<h2>${t("作者的其他游戏")}</h2>${others.map(w=>`<a class="related-work" href="${esc(workHref(w,from))}">${workImage(w)}<div><strong>${workText('name',w.name,esc)}</strong><p>${workText('desc',w.desc,esc)}</p></div></a>`).join('')}`;}).catch(()=>{});
   if(!phoneHeader.matches)disposeHall=mountHall(work.category==='game'?'player':'website');
   if(!phoneHeader.matches)desktopPage=mountDetail($('.work-page'),{...browseOptions(r),work,inline});
+  if(phoneHeader.matches&&work.category==='game'&&!phoneGame(work))autoPlay=false;
   const open=()=>{if(number!==routeNumber)return;
   if(inline)startGame(work,{auto:true});
   else if(autoPlay&&r.params.get('play')==='1'&&work.source==='html')startGame(work);};
@@ -1186,12 +1197,14 @@ async function renderMyWorks(r,number){
       render:html=>applyHTML(studio(html,'works'),number)});
   }
   const archived=r.params.get('state')==='archived',works=await readMine(archived?'archived':'active');
+  const phone=!!main.closest?.('html[data-phone]');
+  const gamesOnly=phone&&works.every(w=>w.category==='game');
   const actions=archived?'':`<div class="works-page-actions">
     ${works.length?`<a class="button primary" href="#/publish">${t("＋ 发布游戏")}</a>`:''}
     <div class="works-collections">
       <a class="draft-nav" href="#/studio/works?inbox=1">
         <svg class="draft-tray" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g><rect x="5" y="3" width="14" height="11" rx="2"/><path d="M8 7h5M8 10h8"/></g><path fill="var(--surface)" d="M3 12h5l2 3h4l2-3h5v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        <span>${t("作品草稿箱")}</span>
+        <span>${t(phone?'草稿箱':'作品草稿箱')}</span>
       </a>
       <a href="#${archivedWorksPath}">
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></svg>
@@ -1215,12 +1228,12 @@ async function renderMyWorks(r,number){
     const shortcuts=archivedWork?'':`<div class="pc-work-shortcuts"><a href="#/studio/works/${id}/edit">${t('编辑信息')}</a><a href="#/studio/data?work=${id}&amp;via=works">${t('数据')}</a></div>`;
     const management=archivedWork
       ? `<a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`
-      : `<a href="#/studio/works/${id}/edit">${t("编辑作品信息")}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("上传新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
-    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(d.label))}</span></div><div class="row-actions">${shortcuts}${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
+      : `<a href="#/studio/works/${id}/edit">${t(phone&&w.category==='game'?'编辑游戏信息':'编辑作品信息')}</a>${w.source==='html'?`<a href="#/studio/works/${id}/update">${t("上传新版本")}</a><a href="#/studio/works/${id}/versions">${t("版本历史")}</a>`:''}`;
+    return `<article class="work-row" data-work-row-id="${esc(w.id)}" data-archived="${archivedWork}">${cover(w,workHref(w),false)}<div><a href="${esc(workHref(w))}"${archivedWork?' tabindex="-1"':''}><h3>${esc(w.name)}</h3></a><p>${esc(w.desc)}</p><span class="tiny muted work-source-meta">${esc(w.version)} · ${w.source==='url'?t("外链"):'HTML'} · ${date(w.createdAt)}</span>${publicationTime(w.createdAt)}<span class="discovery-status work-discovery-status" data-listed="${d.listed}">${esc(t(phone&&d.label==='已进入 Feed'?'已公开':d.label))}</span></div><div class="row-actions">${shortcuts}${archivedWork?`<button type="button" class="button small" data-work-archive="restore" data-work-id="${esc(w.id)}">${t('恢复作品')}</button>`:''}<details class="work-row-more" data-action-menu><summary aria-label="${esc(t('管理 {name}',{name:w.name}))}"><span aria-hidden="true">···</span></summary><div class="action-menu-panel"><div class="pc-work-meta">${esc(t(w.source==='url'?'外部链接':'HTML 文件'))}${w.version?' · '+esc(t('版本 {version}',{version:String(w.version).replace(/^v/i,'')})):''}${d.listed?' · '+esc(t(d.label)):''}</div>${archivedWork&&w.source!=='html'?'':management}<a href="#/studio/data?work=${id}&amp;via=${archived?"archive":"works"}">${t("数据")}</a><a href="#/notifications?work=${id}&amp;from=${archived?'archive':'works'}">${t("互动")}</a>${!archivedWork?`<a href="#/cards/me?addWork=${id}&amp;from=works">${t('加入名片')}</a><span class="archive-menu-separator" role="separator"></span><button type="button" data-work-archive="archive" data-work-id="${esc(w.id)}">${t('归档作品')}</button>`:`<button type="button" class="danger-text" data-purge-work="${id}">${t('永久删除')}</button>`}</div></details></div></article>`;
   };
   const rows=archived?works.map(renderRow).join(''):works.length?'<div class="works-list"></div>':'';
   const none=archived?empty(t('还没有归档作品'),t('归档的作品会保留在这里，可以随时恢复。'),`<a class="button primary" href="#/studio/works">${t('返回我的作品')}</a>`):empty(t("发布你的第一款游戏"),t("上传一个 HTML 文件或整个文件夹，导入 GitHub 项目，或放入已经上线的游戏链接。"),`<a class="button primary" href="#/publish">${t("发布游戏")}</a><a class="button quiet" href="#/cards">${t("制作名片")}</a>`);
-  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':'款已发布游戏')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
+  if(!applyHTML(studio(`${archived?`<a class="back" href="#/studio/works">${t('← 我的作品')}</a>`:''}${head(t(archived?'已归档作品':gamesOnly?'我的游戏':'我的作品'),works.length?`${works.length} ${t(archived?'件已归档作品':phone&&!gamesOnly?'件已发布作品':'款已发布游戏')}`:'',actions)}${archived&&works.length?`<p class="archive-note">${t('归档后仍可查看历史和数据；编辑或更新前请先恢复。')}</p>`:''}${rows||none}`,'works'),number))return;
   if(works.length)mountPublicationDates($('.studio-main'));
   const list=$('.works-list');
   if(list)mountWorkList(list,{
@@ -1361,6 +1374,7 @@ function renderPublish(number,r){
     </form></div>`,number))return;
   publishRelatedWorks=[];readMine().then(works=>{if(number===routeNumber){publishRelatedWorks=works;refreshPublishState();}}).catch(()=>{});
   const form=$('#publish-form');
+  if(phoneHeader.matches)form.querySelector('label[for="game-file"]').innerHTML=glyph.UploadSimple+t('选择 HTML 文件');
 
   const saveButton=form.querySelector('[data-save-upload]');
   autosaver=form.autosaver=watchUpload(d,form,draftOwner);
@@ -1719,7 +1733,8 @@ async function renderPublished(r,number){
   const owner=draftOwner;
   const {work}=await api('/api/works/'+encodeURIComponent(r.path.split('/')[2]));
   if(number!==routeNumber||owner!==draftOwner||me?.id!==owner)return;
-  if(!applyHTML(`<div class="page narrow published-result"><a class="back" href="#/studio/works?work=${encodeURIComponent(work.id)}">← ${t("我的作品")}</a>${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t("作品已发布")}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{published:true,publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
+  if(!applyHTML(`<div class="page narrow published-result"><a class="back" href="#/studio/works?work=${encodeURIComponent(work.id)}">← ${t("我的作品")}</a>${publishProgress(2)}<header class="result-heading"><h1>${esc(work.name)}</h1><span role="status"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M6 10l3 3 5-6"/></svg>${t(phoneHeader.matches&&work.category==='game'?'游戏已发布':'作品已发布')}</span></header><div id="published-work-tile" class="work-grid">${workTile(work,{published:true,publishedActions:publishedCardChoiceMarkup(owner,work,publishedCardPrompt.shouldOffer(owner,work))})}</div></div>`,number))return;
+  if(phoneHeader.matches)$('#published-work-tile .empty-cover')?.setAttribute('data-title',work.name);
   syncPublishProgress($('.published-result'));
   const root=$('#published-card-choice'),current=()=>number===routeNumber&&owner===draftOwner&&me?.id===owner;
   mountPublishedCardChoice(root,{prompt:publishedCardPrompt,owner,work,current,go});
@@ -2061,7 +2076,7 @@ function gameLoadReady(session){
   session.shell.dataset.gameStatus='ready';session.shell.setAttribute('aria-busy','false');session.loadState.hidden=true;
   session.frame.removeAttribute('aria-hidden');session.frame.removeAttribute('tabindex');
   const button=$('#expand-game',session.shell);button.hidden=false;
-  if(!phoneHeader.matches&&session.shell.closest?.('.pc-detail')){
+  if((phoneHeader.matches&&session.work.category==='game')||session.shell.closest?.('.pc-detail')){
     // Play is an entry action. A later Back or refresh must not silently relaunch.
     const here=route();
     if(here.params.get('play')==='1'){
@@ -2070,7 +2085,7 @@ function gameLoadReady(session){
       history.replaceState(history.state,'','#'+currentRoute);
     }
     recordPlay(me?.id||'guest',session.work);
-    playTools(session.shell,()=>startGame(session.work,{auto:session.auto}));
+    if(!phoneHeader.matches)playTools(session.shell,()=>startGame(session.work,{auto:session.auto}));
   }
   session.display=mountGameDisplay(session.shell,{button,labels:{enter:t("全屏"),exitNative:t("退出全屏"),exitExpanded:t("退出大屏")}});
 }

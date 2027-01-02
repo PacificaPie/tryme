@@ -1,12 +1,18 @@
-import {channelOf} from './reach-contract.js';
+import {phoneViewport} from './phone-viewport.js';
+import {attributionOf} from './reach-contract.js';
 
 // The only identifiers transmitted are random per-document visit keys. Matching a tile to
 // a rendered detail and an active iframe stays in this tab, including the work and session IDs.
-export function visitFunnel(initial,send){
+export function visitFunnel(initial,send,landingId){
   const seen=new Map(), state={...initial,stage:0,direct:0,second:0,surface:'none'};
   let detail,playing,firstPlayed;
-  const advance=(stage,surface,direct=0,second=0)=>{
-    if(stage<=state.stage&&direct<=state.direct&&second<=state.second)return;
+  if(landingId)state.landing=0;
+  function observeAudience(member){
+    if(typeof member==='boolean')state.audience??=member?'member':'guest';
+  }
+  const advance=(stage,surface,direct=0,second=0,landing=0)=>{
+    if(stage<=state.stage&&direct<=state.direct&&second<=state.second&&landing<=(state.landing||0))return;
+    if(landing)state.landing=Math.max(landing,state.landing||0);
     state.second=Math.max(state.second,second);
     if(stage>state.stage){state.stage=stage;state.surface=surface;}
     state.direct=Math.max(state.direct,direct);
@@ -14,28 +20,32 @@ export function visitFunnel(initial,send){
   };
   send({...state});
   return {
-    see(id,surface){
+    see(id,surface,member){
+      observeAudience(member);
       seen.set(id,surface);
       if(seen.size>300)seen.delete(seen.keys().next().value);
       advance(1,surface);
     },
     detail(id){
       detail={id,surface:seen.get(id)};
-      if(detail.surface)advance(2,detail.surface);
+      advance(detail.surface?2:0,detail.surface,0,0,landingId&&id===landingId?1:0);
     },
     ready(session){
       const surface=detail?.id===session.work.id?detail.surface:null;
-      playing={session,surface,started:false};
-      advance(surface?3:0,surface,1);
+      observeAudience(typeof session.queue?.guest==='boolean'?!session.queue.guest:undefined);
+      const ms=performance.now()-session.queue?.startedAt;
+      if(!state.direct&&Number.isFinite(ms)&&ms>=0)state.latency=ms<2000?'fast':ms<5000?'medium':'slow';
+      playing={session,surface,started:false,landing:landingId&&session.work.id===landingId&&detail?.id===landingId};
+      advance(surface?3:0,surface,1,0,playing.landing?2:0);
     },
     input(session){
       if(playing?.session!==session)return;
       playing.started=true;
       firstPlayed??=session.work.id;
-      advance(playing.surface?4:0,playing.surface,2,Number(firstPlayed!==session.work.id));
+      advance(playing.surface?4:0,playing.surface,2,Number(firstPlayed!==session.work.id),playing.landing?3:0);
     },
     engage(session){
-      if(playing?.session===session&&playing.started)advance(playing.surface?5:0,playing.surface,3);
+      if(playing?.session===session&&playing.started)advance(playing.surface?5:0,playing.surface,3,0,playing.landing?4:0);
     }
   };
 }
@@ -55,7 +65,7 @@ export function reach(action,value){
       const [path,query]=location.hash.slice(1).split('?');
       if(path!=='/feed'&&path!=='/'&&path!=='')return;
       const params=new URLSearchParams(query);
-      visit.see(value.id,params.get('q')?'search':value.featured?'featured':params.has('category')?'library':'grid');
+      visit.see(value.id,params.get('q')?'search':value.featured?'featured':value.recommend?'recommend':params.has('category')||params.get('view')==='all'?'library':'grid',value.member);
     }else if(action==='detail'){
       if(value.category==='game'&&value.source==='html')visit.detail(value.id);
     }else if(value.work?.category==='game')visit[action](value);
@@ -69,7 +79,11 @@ export async function startReach(guide=false){
     const route=location.hash.split('?')[0],entry=guide?'guide':route==='#/feed'?'feed':
       route.startsWith('#/work/')?'work':route.startsWith('#/publish')?'publish':
       ['','#/','#/intro'].includes(route)?'home':'other';
-    const channel=channelOf(new URL(location.href),document.referrer);
+    const attribution=attributionOf(new URL(location.href),document.referrer);
+    const site=location.hostname==='trymecard.cn'?'cn':location.hostname==='trymecard.com'?'com':'other';
+    const landingId=route.match(/^#\/work\/([a-zA-Z0-9_-]{8,128})$/)?.[1];
+    const nav=performance.getEntriesByType?.('navigation')?.[0];
+    const ttfb=nav?.responseStart>0?(nav.responseStart<800?'fast':nav.responseStart<1800?'medium':'slow'):undefined;
     const path='/api/public/reach',options={credentials:'omit',referrerPolicy:'no-referrer',mode:'same-origin',redirect:'error'};
     const response=await fetch(path,{...options,signal:AbortSignal.timeout(3500)});
     if(!response.ok||(await response.json()).enabled!==true)return;
@@ -78,17 +92,22 @@ export async function startReach(guide=false){
       document.addEventListener('visibilitychange',show);
     });
     const start=Date.now(),day=new Date(start).toISOString().slice(0,10);
-    let timer,pending;
+    let timer,pending,until=0;
     function flush(){
       clearTimeout(timer);
       const data=pending;pending=null;
-      if(!data||Date.now()-start>=1800000||new Date().toISOString().slice(0,10)!==day)return;
+      if(!data||Date.now()<until||Date.now()-start>=1800000||new Date().toISOString().slice(0,10)!==day)return;
       void fetch(path,{...options,method:'POST',headers:{'Content-Type':'application/json','X-Funtrack-CSRF':'1'},
-        body:JSON.stringify(data),keepalive:true,signal:AbortSignal.timeout(4500)}).catch(()=>{});
+        body:JSON.stringify(data),keepalive:true,signal:AbortSignal.timeout(4500)}).then(response=>{
+        if(response.status===429||response.status===503)until=Date.now()+60000;
+      }).catch(()=>{});
     }
-    visit=visitFunnel({visit:crypto.randomUUID(),entry,channel,device:matchMedia('(max-width: 760px)').matches?'mobile':'desktop'},data=>{
-      pending=data;clearTimeout(timer);timer=setTimeout(flush,450);
-    });
+    visit=visitFunnel({visit:crypto.randomUUID(),entry,site,ttfb,...attribution,device:phoneViewport().matches?'mobile':'desktop'},data=>{
+      // Let a fast feed impression replace the initial page write, and inputs replace readiness.
+      // The most advanced state always contains the earlier steps. No retry or heartbeat.
+      const delay=data.direct>=2?450:data.stage===1?650:1500;
+      pending=data;clearTimeout(timer);timer=setTimeout(flush,delay);
+    },landingId);
     window.addEventListener('pagehide',flush);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
     for(const notify of listeners)notify();

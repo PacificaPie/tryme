@@ -1,0 +1,10 @@
+{
+  "format": "tryme-gsc-guide-v1",
+  "example": true,
+  "host": "trymecard.com",
+  "from": "2026-12-25",
+  "to": "2026-12-31",
+  "clicks": 17,
+  "impressions": 250,
+  "position": 8.6
+}

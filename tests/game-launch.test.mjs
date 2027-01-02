@@ -179,7 +179,7 @@ test('the operations ceiling refuses partial totals, and a missing denominator i
   await f.api(endpoint,{method:'POST',body:{...body(),stage:0,surface:'none'}});
   const read=()=>reachReport(new URLSearchParams(),{env:options,db:()=>f.db});
   assert.match(reachMarkup(await read()),/—/);
-  f.database.exec("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000) INSERT INTO ft_site_reach SELECT date('now'),i,'other','mobile','feed','none',0,0,0 FROM n");
+  f.database.exec("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000) INSERT INTO ft_site_reach(day,visit,channel,device,entry,surface,stage,direct,second) SELECT date('now'),i,'other','mobile','feed','none',0,0,0 FROM n");
   assert.equal((await read()).state,'overflow');
 });
 

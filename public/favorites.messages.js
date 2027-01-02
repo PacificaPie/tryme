@@ -2,6 +2,8 @@ import {registerMessages} from './i18n.js';
 // Shared list wording (加载更多, 重试, {count} 件作品, 去发现作品…) stays owned by
 // discovery-messages.js and creator-social.messages.js; only new keys live here.
 registerMessages({
+  '还没有收藏游戏':'No games saved yet','在游戏详情页点书签，就能在这里找到它。':'Tap the bookmark on a game to find it here.',
+  '1 款游戏':'1 game','{count} 款游戏':'{count} games',
   '已加入收藏':'Added to favorites','已取消收藏':'Removed from favorites','撤销':'Undo','已撤销':'Undone',
   '收藏':'Favorite','取消收藏':'Unfavorite','我的收藏':'My favorites',
   '已收藏，可在头像菜单的“我的收藏”里找到。':'Saved. Find it under My favorites in the account menu.','已取消收藏。':'Removed from favorites.','已收藏':'Saved',
