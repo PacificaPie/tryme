@@ -141,7 +141,7 @@ export function mountDiscussion(element,{work,user,api,esc,compact,onCount=()=>{
     if(!state.loaded){draw(state.error?`<button type="button" class="comments-retry">${t('重新加载评论')}</button>`:`<div class="comment-loading" role="status">${t('加载讨论…')}</div>`,'');more.hidden=true;return;}
     const reply=answering(),open=reply?state.roots.indexOf(find(reply.targetId).root):-1;let head='',tail='';
     state.roots.forEach((root,index)=>{const [first,rest]=thread(root,index===open?reply.targetId:'');if(open<0||index<=open)head+=first;else tail+=first;tail+=rest;});
-    draw(state.roots.length?head:compact?`<div class="noTalk">${compact.empty}${t('还没有留言，来聊聊吧')}</div>`:`<p class="discussion-empty">${t('还没有评论，来聊聊这件作品。')}</p>`,tail);
+    draw(state.roots.length?head:compact?`<div class="noTalk">${compact.empty}${t('还没有留言，来聊聊吧')}</div>`:`<p class="discussion-empty">${t(work.category==='game'?'还没有留言，来聊聊吧':'还没有评论，来聊聊这件作品。')}</p>`,tail);
     for(const c of all())drawnIds.add(c.id);
     more.hidden=!state.cursor;more.disabled=state.loading;more.textContent=t(state.loading?'加载中…':'查看更多评论');
   }

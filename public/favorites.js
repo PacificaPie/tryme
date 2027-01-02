@@ -97,8 +97,11 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
     if(!alive())return;
     results.setAttribute('aria-busy',String(pending));status.textContent=pending?t('正在加载收藏…'):'';
     // Archived works of other creators are withheld by the server; say so instead of silently shrinking the list.
+    const phone=!!root.closest?.('html[data-phone]');
     const withheld=unavailable===1?t('另有 1 件收藏的作品已被作者归档，作者恢复后会重新出现在这里。'):unavailable?t('另有 {count} 件收藏的作品已被作者归档，作者恢复后会重新出现在这里。',{count:number(unavailable)}):'';
-    count.hidden=!works.length;count.textContent=works.length?total===1?t('1 件作品'):t('{count} 件作品',{count:number(total)}):'';
+    const allGames=phone&&works.length===total&&works.every(w=>w.category==='game');
+    count.hidden=!works.length;
+    count.textContent=works.length?total===1?t(allGames?'1 款游戏':'1 件作品'):t(allGames?'{count} 款游戏':'{count} 件作品',{count:number(total)}):'';
     note.hidden=!works.length||!withheld;note.textContent=note.hidden?'':withheld;
     if(!works.length){
       resetGrid();
@@ -106,7 +109,7 @@ export function mountFavorites(root,{api,workTile,syncSocial=()=>{},userId,layou
       results.innerHTML=error?emptyState({kind:'works',title:t('暂时没能加载收藏'),description:error,action:`<button type="button" class="button" data-retry>${t('重试')}</button>`})
         :!loaded?`<div class="feed-loading-caption">${loadingMark()}<span>${t('正在加载收藏…')}</span></div>`
         :withheld?emptyState({kind:'works',title:t('收藏的作品暂时无法查看'),description:withheld,action:feed})
-        :emptyState({kind:'works',title:t('还没有收藏的作品'),description:t('在作品页点一下收藏，以后就能在这里找到它。'),action:feed});
+        :emptyState({kind:'works',title:t(phone?'还没有收藏游戏':'还没有收藏的作品'),description:t(phone?'在游戏详情页点书签，就能在这里找到它。':'在作品页点一下收藏，以后就能在这里找到它。'),action:feed});
     }else{
       if(!grid){results.innerHTML=`<div class="store-grid feed-grid favorites-grid" role="list" aria-label="${escape(t('我的收藏'))}"></div><p class="error favorites-error" role="alert" hidden></p>`;grid=results.querySelector('.favorites-grid');}
       const added=works.length>drawn;

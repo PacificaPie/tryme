@@ -72,7 +72,7 @@ export async function showWorkInbox({api,download,local,render,esc,current,notif
   const items=inboxRows(local,cloud?.items||[]);
   const title=d=>d.name||d.url||d.githubURL||t('未命名作品');
   render(`<a class="back" href="#/studio/works">← ${t('我的作品')}</a>
-    <div class="page-head"><h1>${t('作品草稿箱')}</h1></div>
+    <div class="page-head"><h1>${t(globalThis.document?.documentElement?.hasAttribute?.('data-phone')?'草稿箱':'作品草稿箱')}</h1></div>
     ${cloud?'':`<p role="alert">${t('暂时无法加载账号草稿，请刷新重试。')}</p>`}
     ${!items.length&&cloud?`<div class="draft-empty">
       <svg aria-hidden="true" width="136" height="108" viewBox="0 0 136 108" fill="none" stroke-linejoin="round" stroke-linecap="round">

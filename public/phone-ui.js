@@ -1,5 +1,6 @@
 import {enableInstall, installButton, notePlayExit} from './phone-install.js';
 import {mountPhoneGameTools} from './phone-game-tools.js';
+import {library} from './pc-gallery.js';
 import {phoneViewport} from './phone-viewport.js';
 // Phone chrome is scoped to the current viewport, never inferred from the user agent.
 export function mountPhone({ mountSaved, refreshReadOnly }) {
@@ -31,17 +32,17 @@ function installPhone(mountSaved) {
     html.dataset.phone = '';
     enableInstall(signal);
     const icon = d => '<svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
-    const home = icon('M3 10 12 3l9 7v10H3z M9 20v-7h6v7'), follow = icon('M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a7 7 0 0 1 14 0M19 7v6m-3-3h6'), studio = icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z');
+    const home = icon('M3 10 12 3l9 7v10H3z M9 20v-7h6v7'), studio = icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z');
     const en = html.lang.startsWith('en'), label = (a, b) => en ? b : a;
     document.body.insertAdjacentHTML('beforeend', `<button id="phone-find" aria-label="${label('搜索', 'Search')}">${icon('M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6')}</button>
-<nav id="dock"><a href="#/feed" aria-current="page">${home}${label('首页', 'Home')}</a><a href="#/following">${follow}${label('关注', 'Following')}</a><button aria-label="${label('新建', 'Create')}" class="phone-plus">${icon('M5 12h14M12 5v14')}</button><a href="#/notifications">${icon("M21 11a9 8 0 0 1-9 8H9l-5 2 1-5a9 8 0 1 1 16-5M8 11h.1M12 11h.1M16 11h.1")}${label("消息", "Inbox")}</a><button class="phone-me">${icon('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 8 0 0 1 16 0')}${label('我的', 'Me')}</button></nav>
-<dialog id="phone-sheet"><button class="phone-handle" aria-label="${label('关闭', 'Close')}"></button><section></section></dialog>`);
-    const feedTitle = document.createElement('div');
-    feedTitle.id = 'phone-feed-title';
-    feedTitle.setAttribute('role', 'heading');
-    feedTitle.setAttribute('aria-level', '1');
-    feedTitle.textContent = label('推荐', 'For you');
-    document.body.append(feedTitle);
+<nav id="dock"><a href="#/feed" aria-current="page">${home}${label('推荐', 'Home')}</a><a href="#${library}">${studio}${label('游戏库', 'Games')}</a><button aria-label="${label('新建', 'Create')}" class="phone-plus">${icon('M5 12h14M12 5v14')}</button><a href="#/notifications">${icon("M21 11a9 8 0 0 1-9 8H9l-5 2 1-5a9 8 0 1 1 16-5M8 11h.1M12 11h.1M16 11h.1")}${label("消息", "Inbox")}</a><button class="phone-me">${icon('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 8 0 0 1 16 0')}${label('我的', 'Me')}</button></nav>
+<dialog id="phone-sheet" aria-label="${label('操作菜单','Actions')}"><button class="phone-handle" aria-label="${label('关闭', 'Close')}"></button><section></section></dialog>`);
+    const shortcuts = document.createElement('nav');
+    shortcuts.id = 'phone-shortcuts';
+    shortcuts.setAttribute('aria-label',label('我的游戏','My games'));
+    shortcuts.innerHTML = `<a href="#/feed?view=recent" aria-label="${label('最近玩过','Recently played')}">${icon('M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2')}</a>
+      <a href="#/favorites" aria-label="${label('收藏','Saved')}">${icon('M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4z')}</a>`;
+    document.body.append(shortcuts);
     const sheet = $('#phone-sheet'), find = $('#phone-find');
     function show(sel) {
         const source = $(sel);
@@ -66,18 +67,32 @@ function installPhone(mountSaved) {
     function search(open) {
         html.classList.toggle('finding', open);
         find.setAttribute('aria-expanded', String(open));
-        if (open)
-            $('#work-search').focus();
+        if (open) $('#work-search').focus();
+        else $('#work-search').blur();
     }
-    find.onclick = () => search(!html.classList.contains('finding'));
+    find.setAttribute('aria-controls','work-search');
+    const cancel = document.createElement('button');
+    cancel.id = 'phone-cancel';
+    cancel.textContent = label('取消','Cancel');
+    document.body.append(cancel);
+    find.onclick = () => {
+        returnFromSearch = location.hash.startsWith('#/feed') ? location.hash : '#/feed';
+        search(true);
+    };
+    cancel.onclick = () => {
+        const input = $('#work-search');
+        input.value = '';
+        search(false);
+        if (new URLSearchParams(location.hash.split('?')[1]).has('q')) location.replace(returnFromSearch);
+        find.focus({preventScroll:true});
+    };
     listen(document, 'keydown', e => { if (e.key === 'Escape' && html.classList.contains('finding')) {
-        search(false);
-        find.focus();
+        cancel.click();
     } });
-    window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/feed')) {
-        search(false);
+    listen(window, 'hashchange', () => {
+        if (!location.hash.startsWith('#/feed')) search(false);
         sheet.close();
-    } });
+    });
     let handleStart;
     listen(document, 'pointerdown', e => {
         handleStart = e.isPrimary && e.button === 0 && sheet.open && e.target.closest('.phone-handle') ? e.clientY : null;
@@ -99,7 +114,8 @@ function installPhone(mountSaved) {
     }
     const identityWatcher = new MutationObserver(personalize);
     identityWatcher.observe($('#identity'), { childList: true, subtree: true });
-    const dock = $('#dock'), meButton = $('.phone-me'), homeLink = dock.querySelector('a');
+    let returnFromSearch = '#/feed';
+    const dock = $('#dock'), meButton = $('.phone-me'), homeLink = dock.querySelector('a'), gamesLink = dock.children[1];
     const selfLink = () => $('.account-options a[href^="#/author/"]')?.hash;
     let savedPanel, savedRoot, lastPersonalTab = 0, account;
     dock.setAttribute('aria-label', label('主导航', 'Main navigation'));
@@ -108,6 +124,9 @@ function installPhone(mountSaved) {
     function syncDock() {
         const [path, q] = location.hash.split('?'), params = new URLSearchParams(q);
         const key = (path === '' || path === '#/discover') ? 'feed' : path === selfLink() ? 'mine' : path === '#/following' ? 'following' : path === '#/notifications' && !params.has('work') && !params.has('from') ? 'notifications' : path === '#/feed' || path === '#/' ? 'feed' : '';
+        const historyLink = shortcuts.firstElementChild;
+        if (params.get('view') === 'recent' && !params.get('q')) historyLink.setAttribute('aria-current','page');
+        else historyLink.removeAttribute('aria-current');
         if (key)
             section = key;
         else if (/^#\/(studio|cards|publish|published|favorites|welcome)(\/|$)/.test(path))
@@ -116,7 +135,11 @@ function installPhone(mountSaved) {
         if (html.dataset.primary !== key)
             html.dataset.primary = key;
         for (const item of dock.children) {
-            const selected = item === meButton ? section === 'mine' : item.hash === '#/' + section;
+            const browsing = section === 'feed' && !params.get('q') && params.get('view') !== 'recent';
+            const libraryOpen = params.get('category') === 'game' || params.get('view') === 'all';
+            const selected = item === meButton ? ['mine','following'].includes(section)
+                : item === gamesLink ? browsing && libraryOpen
+                : item === homeLink ? browsing && !libraryOpen : item.hash === '#/' + section;
             if (selected)
                 item.setAttribute('aria-current', 'page');
             else
@@ -129,7 +152,7 @@ function installPhone(mountSaved) {
     });
     dock.addEventListener('click', e => {
         const active = e.target.closest('[aria-current]');
-        if (active && html.dataset.inner === "no") {
+        if (active && html.dataset.inner === "no" && !(active === gamesLink && location.hash !== gamesLink.hash)) {
             e.preventDefault();
             if (active.hash === "#/notifications" && document.querySelector(".group-back"))
                 document.querySelector(".group-back").click();
@@ -310,10 +333,6 @@ function installPhone(mountSaved) {
         }
         syncDock();
     }
-    homeLink.onclick = e => { if (html.classList.contains('feed-route')) {
-        e.preventDefault();
-        scrollTo(0, 0);
-    } };
     meButton.onclick = () => {
         if (html.classList.contains('mine-mobile'))
             scrollTo(0, 0);
@@ -442,6 +461,7 @@ function installPhone(mountSaved) {
                     return;
                 const wide = img.naturalWidth > img.naturalHeight;
                 frame.classList.toggle('wide-source', wide);
+                frame.style.setProperty('--ratio',img.naturalWidth + '/' + img.naturalHeight);
                 frame.style.setProperty('--art', 'url(' + JSON.stringify(img.src) + ')');
             }
             img.onload = adapt;
@@ -461,6 +481,7 @@ function installPhone(mountSaved) {
         }
     };
     const lang = (zh, en) => document.documentElement.lang.startsWith('en') ? en : zh;
+    const playLabel = page => page.querySelector('.desktop-hint') ? lang('仍要试玩','Try anyway') : lang('立即试玩','Play');
     function mobileWork() {
         const path = location.hash.split('?')[0];
         const page = document.querySelector('.work-page');
@@ -514,7 +535,12 @@ function installPhone(mountSaved) {
                 stage.moveBefore(media, null);
             else if (!media.querySelector('iframe'))
                 stage.append(media);
-            stage.append(launchBox);
+            const heading = page.querySelector('.work-summary h1');
+            const titleRow = document.createElement('div');
+            titleRow.className = 'phone-game-title';
+            heading.before(titleRow);
+            titleRow.append(heading,launchBox);
+            undo.push(() => titleRow.replaceWith(heading));
             undo.push(() => {
                 if (stage.contains(media)) {
                     if (stage.isConnected && stage.parentNode?.moveBefore)
@@ -538,13 +564,13 @@ function installPhone(mountSaved) {
                 if (!launch.disabled) launch.replaceChildren(...originalLabel);
             });
             launch.classList.add('phone-start');
-            if (!launch.disabled) launch.textContent = lang('立即试玩', 'Play');
-            if (media.dataset.devices === 'desktop') {
+            if (!['both','mobile'].includes(media.dataset.devices)) {
                 const hint = document.createElement('span');
                 hint.className = 'desktop-hint';
-                hint.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>' + lang('建议用电脑试玩', 'Best on desktop');
+                hint.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>' + (media.dataset.devices === 'desktop' ? lang('仅适配电脑', 'Desktop only') : lang('未标注手机支持', 'Mobile support unknown'));
                 stage.append(hint);
             }
+            if (!launch.disabled) launch.textContent = playLabel(page);
             const rememberCover = () => {
                 // A landscape poster fits above the interaction bar. Restore its back button too.
                 page.dataset.playScroll = String(innerWidth > innerHeight ? 0 : scrollY);
@@ -562,7 +588,7 @@ function installPhone(mountSaved) {
             const line = document.createElement('div');
             line.className = 'author-line';
             const desc = summary.querySelector('.work-description');
-            (desc || summary.querySelector('h1')).after(line);
+            (desc || summary.querySelector('.phone-game-title,h1')).after(line);
             remember(author);
             if (author)
                 line.append(author);
@@ -574,7 +600,7 @@ function installPhone(mountSaved) {
             const more = document.createElement('button');
             more.type = 'button';
             more.className = 'about-work';
-            more.ariaLabel = lang('更多作品选项', 'More options');
+            more.ariaLabel = lang(media ? '游戏信息' : '更多选项', 'More options');
             more.setAttribute('aria-haspopup', 'dialog');
             more.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
             line.append(more);
@@ -652,7 +678,7 @@ function installPhone(mountSaved) {
         if (!shell) {
             if (prev) {
                 const launch = document.querySelector('.work-page .phone-start');
-                if (launch && !launch.disabled) launch.textContent = lang('立即试玩', 'Play');
+                if (launch && !launch.disabled) launch.textContent = playLabel(launch.closest('.work-page'));
             }
             if (prev)
                 requestAnimationFrame(() => {
@@ -712,7 +738,7 @@ function installPhone(mountSaved) {
             routes.delete(link.hash);
     }, true);
     function updateWall() {
-        for (const t of document.querySelectorAll('.creator-home-works .feed-grid .work-tile')) {
+        for (const t of document.querySelectorAll('.creator-home-works .feed-grid .work-tile,.favorites-grid .work-tile')) {
             if (tracked.has(t))
                 continue;
             tracked.add(t);
@@ -725,8 +751,8 @@ function installPhone(mountSaved) {
                 else
                     img.addEventListener('load', ratio, { once: true });
             }
-            if (frame && t.dataset.kind === 'game' && t.dataset.screen === 'desktop' && !frame.querySelector('.pc-mark')) {
-                const label = document.documentElement.lang.startsWith('en') ? 'Desktop only' : '仅支持电脑';
+            if (frame && t.dataset.kind === 'game' && !['both','mobile'].includes(t.dataset.screen) && !frame.querySelector('.pc-mark')) {
+                const label = t.dataset.screen === 'desktop' ? lang('仅支持电脑','Desktop only') : lang('未标注手机支持','Mobile support unknown');
                 const tag = document.createElement('span');
                 tag.className = 'pc-mark';
                 tag.title = label;
@@ -734,6 +760,7 @@ function installPhone(mountSaved) {
                 tag.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>';
                 frame.append(tag);
                 const a = t.querySelector('.work-entry');
+                if (!a) continue;
                 a.dataset.originalLabel = a.ariaLabel;
                 a.ariaLabel += ' · ' + label;
             }
@@ -766,6 +793,7 @@ function installPhone(mountSaved) {
         if (cover) {
             cover.parentElement.classList.remove('wide-source');
             cover.parentElement.style.removeProperty('--art');
+            cover.parentElement.style.removeProperty('--ratio');
             cover.onload = cover.onerror = null;
             cover.src = cover.dataset.original;
             delete cover.dataset.phone;
@@ -779,7 +807,7 @@ function installPhone(mountSaved) {
                 a.ariaLabel = a.dataset.originalLabel;
             el.remove();
         }
-        for (const el of [dock, find, sheet, feedTitle])
+        for (const el of [dock, find, sheet, shortcuts, cancel])
             el.remove();
         html.classList.remove('finding', 'mine-mobile', 'phone-publish');
         for (const key of ['phone', 'dockMode', 'primary', 'inner'])

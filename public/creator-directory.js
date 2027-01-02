@@ -3,10 +3,11 @@ import {avatarMarkup} from './avatars.js';
 import {emptyState,loadingMark} from './empty-state.js';
 import './creator-social.messages.js';
 
-registerMessages({'取消关注':'Unfollow'});
+registerMessages({'取消关注':'Unfollow','在游戏详情页点作者头像，就能关注创作者。':'Tap the creator on a game page to follow them.'});
 
 export function mountCreatorDirectory(root,{api,esc,me,changeFollow}){
   let disposed=false,controller=null,request=0,pending=false,creators=[],nextAfter=null,error='';
+  const phone=!!root.closest?.('html[data-phone]');
   const updating=new Set();
   function followAction(person){
     if(!changeFollow||person.id===me.id)return '';
@@ -25,7 +26,7 @@ export function mountCreatorDirectory(root,{api,esc,me,changeFollow}){
     if(!creators.length){
       if(pending)result.innerHTML=`<div class="feed-loading-caption">${loadingMark()}<span>${t('正在加载关注列表…')}</span></div>`;
       else if(error)result.innerHTML=emptyState({kind:'cards',title:t('暂时没能加载关注列表'),description:error,action:`<button type="button" class="button" data-retry>${t('重试')}</button>`});
-      else result.innerHTML=emptyState({kind:'cards',title:t('还没有关注创作者'),description:t('遇到喜欢的作品，可以进入作者主页关注。'),action:`<a class="button primary" href="#/feed">${t('去发现作品')}</a>`});
+      else result.innerHTML=emptyState({kind:'cards',title:t('还没有关注创作者'),description:t(phone?'在游戏详情页点作者头像，就能关注创作者。':'遇到喜欢的作品，可以进入作者主页关注。'),action:`<a class="button primary" href="#/feed">${t(phone?'去发现游戏':'去发现作品')}</a>`});
     }else{
       result.innerHTML=`<div class="creator-people-grid">${creators.map(person=>`<article class="creator-person"><a href="#/author/${encodeURIComponent(person.id)}?from=%2Ffollowing" class="creator-person-link">${avatarMarkup(person,{className:'creator-person-avatar'})}<div class="creator-person-copy"><h2>${esc(person.name)}</h2>${person.headline||person.bio?`<p>${esc(person.headline||person.bio)}</p>`:''}<div class="creator-person-meta"><span>${t('{count} 件作品',{count:Number(person.worksCount||0).toLocaleString(getLocale())})}</span>${person.id===me.id?`<span>${t('我的主页')}</span>`:person.followedByMe?`<span>${t('已关注')}</span>`:''}</div></div><span class="creator-person-arrow" aria-hidden="true">↗</span></a>${followAction(person)}</article>`).join('')}</div>${error?`<p class="error" role="alert">${esc(error)}</p>`:''}`;
     }

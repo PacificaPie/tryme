@@ -41,7 +41,7 @@ let lastView;
 export function mountWorkList(root, {owner, works, focusId, renderRow, releaseTarget}) {
   const view = lastView?.owner === owner ? lastView : {owner, query:'', page:1};
   lastView = view;
-  const label = t('搜索我的作品');
+  const label = t(root.closest?.('html[data-phone]')&&works.every(w=>w.category==='game')?'搜索我的游戏':'搜索我的作品');
   root.innerHTML = `<div class="works-filter" role="search" aria-label="${label}">
     <div class="works-field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
