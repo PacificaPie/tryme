@@ -31,7 +31,10 @@
 .sign-in-copy{animation:sign-in-arrive .45s cubic-bezier(.2,.7,.2,1) .08s both}
 .sign-in-copy h1{margin:0;font-size:30px;font-weight:600;line-height:1.35;letter-spacing:-.045em;color:var(--ink,#25282d)}
 .sign-in-action{margin-top:24px}
-.sign-in-action .button{min-height:46px;min-width:172px;padding:12px 24px;font-size:14px;font-weight:550;border-radius:10px}
+.sign-in-action .button{min-width:172px}
+.sign-in-copy p{font-size:14px;line-height:1.65;color:var(--text-secondary)}
+.sign-in-copy p a{display:inline-flex;align-items:center;min-height:44px;transition:var(--hall-transition)}
+.sign-in-copy p a:is(:hover,:focus-visible){color:var(--text);text-decoration:underline;text-underline-offset:4px}
 @keyframes sign-in-arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:720px){.sign-in-page{padding:36px 22px 48px}.sign-in-state{min-height:calc(100svh - 152px)}.sign-in-art{max-width:470px;margin-bottom:34px}.sign-in-cover{padding:4px;border-radius:11px}.sign-in-cover svg{border-radius:6px}.sign-in-copy h1{font-size:26px}.sign-in-action{margin-top:22px}}
 @media(max-height:660px) and (min-width:721px){.sign-in-art{width:400px;margin-bottom:28px}.sign-in-page{padding-top:24px;padding-bottom:32px}.sign-in-state{min-height:calc(100svh - 124px)}}

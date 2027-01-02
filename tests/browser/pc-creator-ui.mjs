@@ -33,9 +33,14 @@ try {
   const date = await stamp.locator('time').getAttribute('datetime');
   assert(Number.isFinite(Date.parse(date)));
   assert(!await detail.isVisible());
+  const initialBounds = await stamp.boundingBox();
   await stamp.hover();
   await detail.waitFor();
-  assert.match(await detail.innerText(), /发布于.*\d{2}:\d{2}/);
+  assert.match(await detail.innerText(), /^\d{2}:\d{2}$/);
+  assert.match(await stamp.getAttribute('aria-label'), /发布于.*\d{2}:\d{2}$/);
+  assert.deepEqual(await stamp.boundingBox(),initialBounds,'time expands in place');
+  const descriptionBounds = await row.locator('p').boundingBox();
+  assert((await detail.boundingBox()).y >= descriptionBounds.y + descriptionBounds.height);
   await row.locator('h3').hover();
   await detail.waitFor({state:'hidden'});
   await row.locator('h3').locator('..').focus();
@@ -48,20 +53,68 @@ try {
   await stamp.click();
   await detail.waitFor();
   const menu = row.locator('.work-row-more');
-  await menu.locator('summary').click();
+  const trigger = menu.locator('summary');
+  await trigger.click();
   assert(!await detail.isVisible());
   const actions = menu.locator('.action-menu-panel :is(a,button):visible');
-  assert.deepEqual(await actions.allInnerTexts(),
-    ['编辑作品信息','上传新版本','版本历史','数据','互动','加入名片','归档作品']);
+  const shortcuts = row.locator('.pc-work-shortcuts a:visible');
   const workId = await row.getAttribute('data-work-row-id');
-  for (const [index, target] of ['edit','update','versions','data?work=','notifications?work=','me?addWork='].entries()) {
-    const href = await actions.nth(index).getAttribute('href');
-    assert(href.includes(target) && href.includes(workId), href);
+  const all = ['编辑作品信息','上传新版本','版本历史','数据','互动','加入名片','归档作品'];
+  const links = row.locator('.row-actions a:visible');
+  // Resize with the menu open. Each command must be reachable exactly once.
+  for (const width of [1180,1099,1100]) {
+    await page.setViewportSize({width,height:780});
+    if (!await menu.evaluate(el=>el.open)) await trigger.click();
+    const wide = width>=1100;
+    assert.deepEqual(await shortcuts.allInnerTexts(),wide?['编辑信息','数据']:[]);
+    assert.deepEqual(await actions.allInnerTexts(),wide?['上传新版本','版本历史','互动','加入名片','归档作品']:all);
+    const hrefs = await links.evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+    assert.equal(hrefs.length,6);
+    for (const target of ['edit','update','versions','data?work=','notifications?work=','me?addWork=']) {
+      assert.equal(hrefs.filter(href=>href.includes(target)&&href.includes(workId)).length,1,target);
+    }
+    assert.equal(await actions.last().getAttribute('data-work-archive'), 'archive');
+    await trigger.focus();
+    for (let i=0;i<await actions.count();i++) {
+      await page.keyboard.press('ArrowDown');
+      assert(await focused(actions.nth(i)), 'keyboard item '+i+' at '+width);
+    }
+    await page.keyboard.press('Home');
+    assert(await focused(actions.first()));
   }
-  assert.equal(await actions.last().getAttribute('data-work-archive'), 'archive');
   await page.keyboard.press('Escape');
   assert(!await actions.count());
-  console.log('Publication time and seven original work actions passed');
+  assert(await focused(trigger));
+  await page.setViewportSize({width:1180,height:780});
+  console.log('Inline local time and seven unique work actions across the shortcut breakpoint passed');
+
+  const variants = await browser.newPage({viewport:{width:1280,height:800}});
+  variants.setDefaultTimeout(6000);
+  variants.on('pageerror', err => errors.push(err.message));
+  await variants.route('**/api/works?mine=1&state=active&*', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.works[0].source = 'url';
+    await route.fulfill({response,json});
+  });
+  await variants.goto(new URL('/site.html#/studio/works',base).href);
+  const variant = variants.locator('.work-row').first();
+  const more = variant.locator('summary');
+  const commands = variant.locator('.action-menu-panel :is(a,button):visible');
+  await more.click();
+  assert.deepEqual(await commands.allInnerTexts(),['互动','加入名片','归档作品']);
+  await variants.setViewportSize({width:900,height:800});
+  if (!await more.evaluate(el=>el.parentElement.open)) await more.click();
+  assert.deepEqual(await commands.allInnerTexts(),['编辑作品信息','数据','互动','加入名片','归档作品']);
+  await variants.setViewportSize({width:1280,height:800});
+  await variants.request.get(new URL('/__workspace?account=archived',base).href);
+  await variants.goto(new URL('/site.html?case=archive#/studio/works?state=archived',base).href);
+  await variant.locator('[data-work-archive="restore"]').waitFor();
+  await more.click();
+  assert.deepEqual(await commands.allInnerTexts(),['版本历史','数据','互动','永久删除']);
+  assert.match(await commands.nth(1).getAttribute('href'),/via=archive$/);
+  await variants.close();
+  console.log('External work and archived work menus passed');
   await account.click();
   assert.equal(await panel.locator('a[href="#/favorites"]:visible').count(),0);
   await find('.pc-nav a[href="#/favorites"]').waitFor();
@@ -108,6 +161,14 @@ try {
 
   await at('publish?category=game');
   await find('.pc-upload-files').waitFor();
+  const chooser = find('.pc-upload-choice');
+  const sourceTabs = find('.source-picker .segmented');
+  const frame = () => find('#publish-form').evaluate(el => {
+    const {x,width} = el.getBoundingClientRect();
+    return {x,width};
+  });
+  const start = await frame();
+  assert(await find('.publish-progress .current').isVisible());
   await failOnce('**/api/publish-drafts');
   await failOnce('**/api/work-inbox');
   await find('#game-file').setInputFiles({
@@ -129,6 +190,23 @@ try {
   await saved.waitFor({state:'hidden'});
   console.log('Upload failure, retry, persistent unsynced warning and temporary success passed');
 
+  assert.deepEqual(await frame(),start);
+  await find('#publish-name').fill('手动填写的名称');
+  await find('#main-gameplay').selectOption('action');
+  await find('.publish-step-back').click();
+  await chooser.waitFor();
+  assert.deepEqual(await frame(),start);
+  assert(!await sourceTabs.isVisible());
+  assert.equal(await find('.pc-selected-file span').innerText(),'quick-test.html');
+  assert(await focused(find('[data-resume-file]')));
+  await page.keyboard.press('Enter');
+  await description.waitFor();
+  assert.equal(await find('#publish-name').inputValue(),'手动填写的名称');
+  assert.equal(await description.inputValue(),'本地验收，检查保存成功');
+  assert.equal(await find('#main-gameplay').inputValue(),'action');
+  assert.equal(await find('#game-file-name').textContent(),'quick-test.html');
+  console.log('Quick file Back restores the chooser, file and manual details without a second upload');
+
   await page.locator('.game-devices .device-choice button').nth(1).click();
   await page.locator('.cover-targets button').nth(1).click();
   const phone = find('.publish-cover-slot-body.phone-only .cover-slot');
@@ -145,6 +223,48 @@ try {
   assert.equal(await description.inputValue(),'本地验收，检查保存成功');
   assert.equal(await find('#game-file-name').textContent(),'quick-test.html');
   console.log('Phone cover alignment and draft recovery passed');
+
+  // A restored draft has no previous chooser. Retain its source controls and keyboard navigation.
+  await find('.form-footer [data-return-step]').click();
+  await sourceTabs.waitFor();
+  await sourceTabs.locator('input:checked').focus();
+  await page.keyboard.press('ArrowRight');
+  await find('#folder-field').waitFor();
+  const focus = sourceTabs.locator('label:has(input:focus-visible)');
+  assert(await focus.evaluate(el => getComputedStyle(el).outlineStyle==='none' && getComputedStyle(el).boxShadow!=='none'));
+
+  const linksPage = await browser.newPage({viewport:{width:1160,height:770}});
+  linksPage.setDefaultTimeout(6000);
+  linksPage.on('pageerror', err => errors.push(err.message));
+  await linksPage.goto(new URL('/site.html#/publish?category=game',base).href);
+  const url = linksPage.locator('#pc-publish-link');
+  await linksPage.locator('[data-link-kind=url]').click();
+  await url.fill('example.org/test');
+  await url.press('Enter');
+  await linksPage.fill('#publish-desc','保留这段介绍');
+  for (const back of ['.form-footer [data-return-step]','.pc-return']) {
+    await linksPage.click(back);
+    await url.waitFor();
+    assert(await focused(url));
+    assert.equal(await url.inputValue(),'example.org/test');
+    assert(!await linksPage.locator('.source-picker').isVisible());
+    await linksPage.click('[data-use-link]');
+    await linksPage.waitForSelector('#publish-desc');
+    assert.equal(await linksPage.inputValue('#publish-desc'),'保留这段介绍');
+  }
+  await linksPage.click('.publish-step-back');
+  await linksPage.click('[data-link-kind=github]');
+  await url.fill('https://github.com/owner/project');
+  await linksPage.click('[data-use-link]');
+  await linksPage.waitForSelector('#github-url');
+  assert(!await linksPage.locator('.source-picker .segmented').isVisible());
+  await linksPage.fill('#github-url','https://github.com/owner/other');
+  await linksPage.click('.pc-change-method');
+  assert.equal(await url.inputValue(),'https://github.com/owner/other');
+  await linksPage.click('[data-link-kind=url]');
+  assert.equal(await url.inputValue(),'example.org/test');
+  await linksPage.close();
+  console.log('Draft source keyboard focus, URL Back and independent GitHub input passed');
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

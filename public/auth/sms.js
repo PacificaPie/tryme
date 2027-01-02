@@ -53,6 +53,7 @@ export function mountSms(root,{owner,returnTo}){
           <button type="button" data-resend></button></div>
       </div>
       <div role="status" class="sms-status"></div>
+      <p class="auth-error" id="sms-field-error" role="alert"></p>
       <button class="auth-button" type="submit"></button>
       <button type="button" data-edit hidden>${say('更换手机号','Change number')}</button>
       <p class="sms-notice">${say('验证码由阿里云发送并核验。请阅读','Alibaba Cloud sends and verifies your code. Review our ')}<a href="/privacy.html" target="_blank" rel="noopener">${say('隐私政策','Privacy Policy')}</a>${say('和',' and ')}<a href="/terms.html" target="_blank" rel="noopener">${say('服务条款','Terms')}</a>${say('。','.')}</p>
@@ -64,7 +65,15 @@ export function mountSms(root,{owner,returnTo}){
   const q=s=>root.querySelector(s);
   const phone=q('#sms-phone'),code=q('#sms-code'),form=q('form'),otp=q('[data-otp]');
   const submit=q('[type=submit]'),resend=q('[data-resend]'),edit=q('[data-edit]'),message=q('.sms-status');
-  const error=q('.auth-error'),remove=q('[data-remove]');
+  const error=q('.sms-panel > .auth-error'),fieldError=q('#sms-field-error'),remove=q('[data-remove]');
+  function clearError(){
+    error.textContent=fieldError.textContent='';
+    for(const field of [phone,code]){
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+  }
+  form.addEventListener('input',clearError);
   let busy=false,id=null,until=0,timer;
   function update(){
     const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
@@ -79,9 +88,20 @@ export function mountSms(root,{owner,returnTo}){
   }
   async function run(fn){
     if(busy)return;
-    error.textContent='';busy=true;update();
+    clearError();busy=true;update();
     try{await fn();}
-    catch(e){error.textContent=say(...(errors[e.message]||['短信认证暂不可用，请稍后重试或使用邮箱登录。','Phone verification is unavailable. Try again later or use email.']));}
+    catch(e){
+      const field=e.message==='SMS_PHONE_INVALID'?phone:e.message==='SMS_CODE_INVALID'?code:null;
+      const text=say(...(errors[e.message]||['短信认证暂不可用，请稍后重试或使用邮箱登录。','Phone verification is unavailable. Try again later or use email.']));
+      message.textContent='';
+      if(field){
+        fieldError.textContent=text;
+        field.setAttribute('aria-invalid','true');
+        field.setAttribute('aria-describedby',fieldError.id);
+        field.focus();
+        field.select();
+      }else error.textContent=text;
+    }
     finally{busy=false;update();}
   }
   const number=()=>phone.value.replace(/[\s-]/g,'').replace(/^\+86/,'');
@@ -112,7 +132,7 @@ export function mountSms(root,{owner,returnTo}){
   // continues through Clerk, with the same token path as the email UI.
   async function authHeadersAfterLogin(){return getClerk()?.session?authHeaders():{};}
   resend.onclick=()=>run(send);
-  edit.onclick=()=>{clearInterval(timer);until=0;id=null;message.textContent=error.textContent=code.value='';update();phone.focus();};
+  edit.onclick=()=>{clearInterval(timer);until=0;id=null;clearError();message.textContent=code.value='';update();phone.focus();};
   remove.onclick=()=>{
     if(!confirm(say('解除绑定后，需用原来的邮箱或第三方方式登录。确认解除？','Unlink this phone and use your original sign-in method instead?')))return;
     void run(async()=>{await request('remove',{},owner);location.replace(returnTo);});

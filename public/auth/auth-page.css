@@ -1,32 +1,154 @@
-:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#252927;background:#fcfcfb;font-synthesis:none;color-scheme:light}
-*{box-sizing:border-box}body{margin:0;min-width:280px}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.55}a,button{-webkit-tap-highlight-color:transparent}a:focus-visible,button:focus-visible{outline:3px solid #79aa9c;outline-offset:4px}
-.auth-header{height:84px;padding:0 clamp(20px,5vw,64px);display:flex;align-items:center;justify-content:space-between}.auth-brand{font-size:24px;font-weight:650;letter-spacing:-1px}.auth-header button{border:1px solid #e2e4df;border-radius:8px;background:transparent;min-width:44px;min-height:36px;color:#60665f;font-size:12px}
-.auth-main{width:min(100% - 40px,440px);margin:clamp(38px,12vh,136px) auto 56px}.auth-panel{padding:30px;border:1px solid #e5e6e1;background:white;border-radius:16px}.auth-panel h1{font-size:24px;line-height:1.3;letter-spacing:-.6px;margin:0 0 12px;font-weight:600}.auth-panel p{color:#70766f;font-size:14px;line-height:1.65;margin:0 0 24px}.auth-actions{display:flex;flex-direction:column;gap:10px}.auth-button{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid #252927;border-radius:9px;background:#252927;color:white;font-size:14px;font-weight:550;padding:10px 16px;transition:background .15s}.auth-button:hover{background:#424942}.auth-button.secondary{background:white;color:#5b625b;border-color:#e2e4df}.auth-button.secondary:hover{background:#f4f5f1}.auth-panel .auth-error{color:#a34035;margin:16px 0 0}.auth-panel .auth-error:empty{display:none}
-.auth-badge{display:table;color:#8a6a2c;background:#faf3e3;border:1px solid #eadcbd;padding:4px 8px;border-radius:5px;font-size:11px;line-height:1.3;letter-spacing:.02em;margin:0 0 20px}.auth-component{display:flex;align-items:center;flex-direction:column}.auth-component .auth-badge{align-self:flex-start}.auth-component #clerk-sign-in{width:100%;min-width:0}.auth-component .cl-rootBox,.auth-component .cl-cardBox{width:100%;max-width:100%}.auth-back{display:block;margin:24px auto 0;font-size:13px;color:#737972;padding:8px 14px}.auth-back:hover{color:#252927}.auth-loading{min-height:180px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;color:#737972}.auth-loading:before{content:"";width:14px;height:14px;border:2px solid #e4e8e2;border-top-color:#758d81;border-radius:50%;animation:auth-spin .9s linear infinite}noscript{display:block;text-align:center;font-size:14px;padding:24px}
-@keyframes auth-spin{to{transform:rotate(360deg)}}@media(max-width:480px){.auth-header{height:68px}.auth-main{margin-top:42px}.auth-panel{padding:24px}.auth-panel h1{font-size:22px}}@media(prefers-reduced-motion:reduce){.auth-loading:before{animation:none}.auth-button{transition:none}}
-
-.auth-actions a.auth-button.secondary,.auth-back{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:0;background:none;color:#5b625b;font-size:14px;font-weight:500}
-.auth-actions a.auth-button.secondary::before,.auth-back::before{content:"←";font-size:17px}
-.auth-actions a.auth-button.secondary:is(:hover,:focus-visible),.auth-back:is(:hover,:focus-visible){background:none;color:#252927;text-decoration:underline;text-underline-offset:4px}
-.auth-actions a.auth-button.secondary:focus-visible,.auth-back:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-@media(prefers-reduced-motion:no-preference){
-  .auth-actions a.auth-button.secondary::before,.auth-back::before{transition:transform .18s}
-  .auth-actions a.auth-button.secondary:is(:hover,:focus-visible)::before,.auth-back:is(:hover,:focus-visible)::before{transform:translateX(-3px)}
+/* Clerk's documented CSS variables update without remounting an in-progress
+   sign-in form, so changing appearance never discards a typed address/code. */
+.auth-component{
+  --auth-border:var(--border);
+  --clerk-color-background:var(--surface);--clerk-color-foreground:var(--text);
+  --clerk-color-muted:var(--soft);--clerk-color-muted-foreground:var(--text-secondary);
+  --clerk-color-input:var(--hall-input);--clerk-color-input-foreground:var(--text);
+  --clerk-color-primary:var(--primary);--clerk-color-primary-foreground:var(--on-primary);
+  --clerk-color-neutral:var(--text);--clerk-color-border:var(--auth-border);
+  --clerk-color-ring:var(--hall-outline);--clerk-color-danger:var(--danger);
+  --clerk-color-success:var(--success);--clerk-color-warning:var(--warning);
+  --clerk-color-modal-backdrop:var(--backdrop);--clerk-border-radius:var(--hall-input-radius);
 }
 
-.sms-methods{width:100%;display:flex;gap:4px;margin-bottom:18px;background:var(--soft);border-radius:12px;padding:4px}
-.sms-methods a{flex:1;display:grid;place-items:center;text-align:center;min-height:42px;color:var(--text-secondary);font-size:14px;border-radius:9px}
-.sms-methods a[aria-current]{box-shadow:0 1px 4px #0002;background:var(--surface-raised);color:var(--text);font-weight:600}
+*{box-sizing:border-box}
+body{
+  margin:0;display:flex;flex-direction:column;
+  font:14px/1.55 var(--hall-font);-webkit-text-size-adjust:100%;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+a,button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{cursor:default;opacity:.55}
+:is(a,button):focus-visible{outline:2px solid var(--hall-outline);outline-offset:3px}
+.auth-header{
+  --header-inset:var(--hall-edge);
+  position:relative;display:flex;align-items:center;min-height:var(--hall-bar);padding-inline:var(--header-inset)
+}
+.auth-brand{font:var(--hall-brand);letter-spacing:-.05em;color:var(--text)}
+.auth-header .tryme-brand-mark{width:var(--hall-mark);height:auto}
+.auth-header-actions{margin-left:auto}
+.auth-header .pc-return{
+  display:grid;place-items:center;color:var(--text);border-radius:50%;transition:var(--hall-transition)
+}
+#auth-locale{
+  border:1px solid var(--border);border-radius:var(--hall-pill);background:var(--soft);
+  color:var(--text);min-width:52px;min-height:38px;font-size:13px;font-weight:600;
+  transition:var(--hall-transition)
+}
+#auth-locale:enabled:hover{background-color:var(--surface-hover);border-color:var(--text-tertiary)}
+.auth-main{
+  --inset:clamp(20px,5vw,32px);
+  width:min(100% - 2 * var(--hall-edge),440px);margin:clamp(26px,9svh,110px) auto 40px;
+}
+.auth-main:not(:has(.sms-methods)){margin-block:auto;padding-block:32px 12vh}
+.auth-page .site-information{margin-top:auto;max-width:none;width:calc(100% - 2 * var(--hall-edge));justify-content:center}
+.site-information nav{justify-content:center;column-gap:20px}
+.site-information a{color:var(--text-tertiary);text-decoration:none;transition:var(--hall-transition)}
+.site-information a:is(:hover,:focus-visible){color:var(--text);text-decoration:underline}
+.auth-panel,.auth-component .cl-cardBox{
+  border:var(--hall-panel-border);background:var(--hall-panel);border-radius:var(--hall-panel-radius);
+  box-shadow:var(--hall-panel-shadow);width:100%;min-width:0;
+}
+.auth-panel,.auth-component .cl-card{padding:var(--inset)}
+.auth-panel h1,.auth-component .cl-headerTitle{
+  font:720 22px/1.35 var(--hall-font);letter-spacing:-.02em;color:var(--text);text-align:center;margin:0
+}
+.auth-panel p,.auth-component .cl-headerSubtitle{text-wrap:pretty;color:var(--text-secondary);margin:12px 0 0;line-height:1.65}
+.auth-panel:not(.sms-panel){text-align:center}
+.auth-actions{display:grid;gap:10px;margin-top:24px}
+.auth-button{display:flex;align-items:center;justify-content:center;width:100%}
+.auth-badge{display:table;color:var(--warning);background:var(--soft);border:1px solid var(--border);padding:4px 10px;border-radius:var(--hall-pill);font-size:12px;margin:0 auto 12px}
+.auth-loading,noscript{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--text-secondary)}
+.auth-loading::before,#clerk-sign-in:empty::before{
+  content:"";display:block;width:18px;height:18px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--focus)
+}
+#clerk-sign-in:empty{display:grid;place-items:center;min-height:300px}
+
+/* The switch never moves when the selected form grows or loads. */
+.sms-methods{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;isolation:isolate;
+  padding:3px;margin-bottom:16px;border-radius:28px;background:var(--hall-input);border:1px solid var(--border)
+}
+.sms-methods::before{
+  content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);
+  border-radius:var(--hall-pill);background:color-mix(in srgb,var(--text) 17%,transparent);z-index:-1;
+  transition:var(--hall-transition)
+}
+.sms-methods:has(a:last-child[aria-current])::before{transform:translateX(100%)}
+.sms-methods a{
+  display:grid;place-items:center;min-height:42px;color:var(--text-secondary);font-weight:550;
+  border-radius:var(--hall-pill);transition:var(--hall-transition)
+}
+.sms-methods a[aria-current]{color:var(--text);font-weight:700}
+.sms-methods a:not([aria-current]):is(:hover,:focus-visible){background:var(--soft);color:var(--text)}
+.sms-methods a:focus-visible{outline-offset:-2px}
+
 .sms-panel [hidden]{display:none}
-.sms-panel label{display:block;font-size:14px;font-weight:550;margin:17px 0 8px}
-.sms-phone,.sms-code{display:flex;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:0 13px;min-height:48px}
-.sms-panel input:focus-visible{outline:none;box-shadow:none}
-.sms-panel p{text-wrap:pretty}
-.sms-panel input{min-width:0;flex:1;font:inherit;font-size:16px;color:var(--text);padding:10px 0;background:transparent;outline:0;border:0}
-.sms-phone span{border-right:1px solid var(--border);padding-right:12px;margin-right:12px;font-size:15px}
-.sms-phone:focus-within,.sms-code:focus-within{border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-ring)}
-.sms-panel button:not(.auth-button){background:none;border:0;color:var(--text-secondary);font-size:13px;padding:8px 0;min-height:42px}
-.sms-panel .auth-button,.sms-panel [data-edit]{width:100%}
-.sms-panel .sms-notice{font-size:12px;margin:18px 0 0}
-.sms-panel a{text-decoration:underline;text-underline-offset:2px}
-.sms-status{font-size:13px;color:var(--text-secondary);margin:10px 0 20px}
+.sms-panel label,.auth-component .cl-formFieldLabel{
+  display:block;color:var(--text);font:600 14px/1.45 var(--hall-font)
+}
+.sms-panel label{margin:20px 0 8px}
+.sms-phone,.sms-code{display:flex;align-items:center;gap:10px}
+.sms-phone span{border-right:1px solid var(--border);padding-right:10px;color:var(--text-secondary);font-size:15px}
+.sms-panel input,.auth-main .sms-panel input[type]:focus{
+  min-width:0;width:0;flex:1;padding:10px 0;background:transparent;color:var(--text);font-size:16px;
+  outline:0;border:0;box-shadow:none
+}
+.sms-panel input:read-only{color:var(--text-secondary)}
+.sms-panel button:not(.auth-button){
+  background:none;border:0;color:var(--text-secondary);font-size:13px;padding:6px 0;min-height:42px;transition:var(--hall-transition)
+}
+.sms-panel button:not(.auth-button):enabled:is(:hover,:focus-visible){color:var(--text);text-decoration:underline}
+.sms-panel [data-edit]{width:100%;margin-top:6px}
+.sms-panel .sms-notice{font-size:12px;color:var(--text-tertiary);margin-top:18px}
+.sms-notice a{color:var(--text-secondary);text-decoration:underline;text-underline-offset:3px}
+.sms-notice a:hover{color:var(--text)}
+.sms-status{font-size:13px;color:var(--success);margin-top:12px}
+.sms-status:empty,.auth-error:empty{display:none}
+.sms-panel .auth-button{margin-top:22px}
+.auth-panel [role=alert]{color:var(--danger);font-size:14px}
+#auth-content :is(.sms-phone,.sms-code,.cl-formFieldInput:not([type=checkbox],[type=radio])){
+  padding:0 13px;min-height:46px;border:1px solid var(--border);border-radius:var(--hall-input-radius);
+  color:var(--text);background:var(--hall-input);font:400 16px/1.5 var(--hall-font);
+  box-shadow:none;transition:var(--hall-transition);
+  &:hover{border-color:var(--text-tertiary)}
+  &:focus-within{outline:0;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-ring)}
+  &[aria-invalid=true],&:has([aria-invalid=true]){border-color:var(--danger)}
+}
+
+/* Only target Clerk's public component classes. Keep its verification,
+   challenge UI, provider controls and attribution in the normal flow. */
+.auth-component .cl-rootBox,.auth-component .cl-cardBox{width:100%;max-width:100%}
+.auth-component .cl-card,.auth-component .cl-footer{
+  width:100%;margin:0;background:transparent;box-shadow:none;border:none;border-radius:0;font-family:var(--hall-font)
+}
+.auth-component .cl-footer{border-top:1px solid var(--line);background:var(--hall-input)}
+.auth-main .auth-component .cl-socialButtonsBlockButton,.auth-button.secondary{
+  background:var(--soft);border:1px solid var(--auth-border,var(--border));color:var(--text);box-shadow:none
+}
+.auth-component .cl-socialButtonsBlockButton:enabled:hover,.auth-button.secondary:enabled:hover{
+  background:var(--surface-hover);border-color:var(--text-tertiary)
+}
+.auth-component .cl-socialButtonsBlockButtonText{font:inherit;color:inherit}
+.auth-component .cl-dividerText{color:var(--text-tertiary)}
+.auth-component .cl-dividerLine{background:var(--line)}
+.auth-component .cl-formFieldInput::placeholder{color:var(--text-tertiary)}
+.auth-component .cl-formFieldAction,.auth-component .cl-footerActionLink{color:var(--text);text-decoration:underline}
+@media(max-width:720px), (orientation:landscape) and (pointer:coarse) and (max-height:540px) and (max-width:1024px){
+  :root.auth-page .auth-header .pc-return{
+    position:static;transform:none;width:44px;height:44px;margin:0 4px 0 -10px
+  }
+  :root.auth-page .auth-header .pc-return::after{content:none}
+  .auth-main{margin-top:clamp(12px,4svh,34px);margin-bottom:24px}
+  .auth-panel h1,.auth-component .cl-headerTitle{font-size:20px}
+  .site-information nav{gap:0 14px}
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes auth-spin{to{transform:rotate(360deg)}}
+  @keyframes auth-arrive{from{opacity:.5;transform:translateY(5px)}}
+  .auth-loading::before,#clerk-sign-in:empty::before{animation:auth-spin .9s linear infinite}
+  .auth-panel,.auth-component .cl-cardBox{animation:auth-arrive .24s cubic-bezier(.22,1,.36,1)}
+}

@@ -53,7 +53,7 @@ export function publishProgress(current){
  });
  return `<nav class="publish-progress" aria-label="${t('上传步骤')}">${steps.join('')}</nav>`;
 }
-export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0}){
+export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0,onBack}){
  const last=PUBLISH_LAST_FORM_STEP;
  // A draft saved on the retired cover step comes back to the details step, where the cover now lives.
  let step=Math.max(0,Math.min(last,Number(initialStep)||0)),disposed=false;
@@ -78,16 +78,22 @@ export function mountPublishWizard(form,{getState,onStep,onError,initialStep=0})
  const back=document.createElement('button');back.type='button';back.className='button quiet';back.textContent=t('上一步');back.dataset.returnStep='unknown';
  const next=document.createElement('button');next.type='button';next.className='button primary';next.textContent=t('下一步');footer.prepend(back);submit.before(next);
  function validate(index){const issue=publishStepIssue(index,getState());if(issue){onError(issue.message);form.querySelector('#'+issue.field)?.focus();return false;}return true;}
- function show(nextStep,focus=true){
+ function show(nextStep,focus=true,restore){
   const direction=nextStep<step?-1:1;step=nextStep;progress.innerHTML=publishProgress(step);
   stepBack=progress.querySelector('.publish-step-back');
   if(stepBack)stepBack.onclick=previous;
   panels.forEach((p,i)=>p.hidden=i!==step);
-  const panel=panels[step];if(focus&&!matchMedia('(prefers-reduced-motion: reduce)').matches)panel.animate([{opacity:0,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.7,.2,1)'});
-  back.hidden=step===0;next.hidden=step===last;submit.hidden=step!==last;onStep(step);refresh();if(focus){panel.querySelector('h2').focus({preventScroll:true});form.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
+  back.hidden=step===0;next.hidden=step===last;submit.hidden=step!==last;onStep(step);refresh();
+  if(!focus)return;
+  const {panel=panels[step],target}=restore?.()||{};
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduced)panel.animate([{opacity:0,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.7,.2,1)'});
+  (target||panel.querySelector('h2')).focus({preventScroll:true});
+  const belowFold=target && target.getBoundingClientRect().bottom-form.getBoundingClientRect().top+parseFloat(getComputedStyle(form).scrollMarginTop)>innerHeight;
+  (belowFold?target:form).scrollIntoView({block:belowFold?'center':'start',behavior:reduced?'instant':'smooth'});
  }
  function advance(){if(getState().pending||!validate(step))return;onError('');show(Math.min(last,step+1));}
- const previous=()=>{if(!disposed&&step>0&&!getState().pending){onError('');show(Math.max(0,step-1));}};
+ const previous=()=>{if(!disposed&&step>0&&!getState().pending){onError('');show(Math.max(0,step-1),true,onBack);}};
  const enter=event=>{if(step<last){event.preventDefault();event.stopImmediatePropagation();advance();}else{for(let index=0;index<=last;index++)if(publishStepIssue(index,getState())){event.preventDefault();event.stopImmediatePropagation();show(index);validate(index);break;}}};
  // 交给 Agent has nothing to go on with on the first step: the page moves on by itself once the work arrives.
  function refresh(){if(disposed)return;const state=getState();back.disabled=next.disabled=Boolean(state.pending);if(stepBack)stepBack.disabled=back.disabled;next.hidden=step===last||step===0&&state.via==='agent';submit.textContent=t(state.pending?'正在发布…':'确认并发布');}

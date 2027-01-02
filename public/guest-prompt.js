@@ -18,7 +18,7 @@ export function openGuestPrompt(kind,{signInHref='',category='game',document:doc
       dialog=doc.createElement('dialog');
       dialog.id='guest-prompt';dialog.className='share-dialog guest-prompt';
       dialog.setAttribute('aria-labelledby','guest-prompt-title');dialog.setAttribute('aria-describedby','guest-prompt-body');
-      dialog.innerHTML='<div class="guest-prompt-mark" aria-hidden="true"></div><h2 id="guest-prompt-title"></h2><p id="guest-prompt-body"></p><div class="form-footer"><button class="button quiet" data-stay type="button"></button><a class="button primary" data-sign-in target="_top"></a></div>';
+      dialog.innerHTML='<h2 id="guest-prompt-title"></h2><p id="guest-prompt-body"></p><div class="form-footer"><button class="button quiet" data-stay type="button"></button><a class="button primary" data-sign-in target="_top"></a></div>';
       const stay=dialog.querySelector('[data-stay]'),signIn=dialog.querySelector('[data-sign-in]');
       dialog.querySelector('h2').textContent=copy.title;dialog.querySelector('p').textContent=copy.body;
       stay.textContent=copy.stay;signIn.textContent=copy.signIn;signIn.setAttribute('href',signInHref);signIn.setAttribute('target','_top');

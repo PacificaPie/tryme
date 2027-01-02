@@ -66,12 +66,12 @@ header .pc-publish svg{width:1em;height:1em;stroke:currentColor;fill:none;stroke
 .site-header :is(.pc-nav,.pc-publish){display:none}
 @media(min-width:721px){
  html[data-creator-route]:not([data-phone]) .site-header {
-   --header-inset:5.35vw;
+   --header-inset:var(--hall-edge);
    --tool-gap:clamp(12px,1.6vw,26px);
-   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-   gap:var(--tool-gap);height:clamp(64px,5.4vw,98px);
-   & .brand{font:900 clamp(24px,2.13vw,46px)/1 system-ui;letter-spacing:-.05em;gap:.43vw;margin-right:calc(3.68vw - var(--tool-gap))}
-   & .brand img{width:clamp(28px,2.45vw,54px);height:auto}
+   font-family:var(--hall-font);
+   gap:var(--tool-gap);height:var(--hall-bar);
+   & .brand{font:var(--hall-brand);letter-spacing:-.05em;gap:.43vw;margin-right:calc(3.68vw - var(--tool-gap))}
+   & .brand img{width:var(--hall-mark);height:auto}
    & .pc-nav{display:flex;gap:2.8vw;align-items:center;font-size:clamp(15px,1.21vw,26px);font-weight:560;flex:none;height:auto}
    & .pc-nav a{display:block;font:inherit;line-height:1.6;color:#e1ecff;padding:0;margin:0;text-decoration:none;height:auto}
    & .pc-nav a:hover{color:white;text-shadow:0 1px 9px #fff5}

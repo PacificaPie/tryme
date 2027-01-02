@@ -37,8 +37,8 @@ input[type="checkbox"],input[type="radio"],progress{accent-color:var(--primary)}
 input[type="file"]::file-selector-button{background:var(--surface);color:var(--text);border-color:var(--border)}
 input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,textarea:focus,select:focus{border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-ring)}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible,.work-entry:focus-visible{outline-color:var(--focus)}
-.button.primary,.auth-button{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-.button.primary:hover:not(:disabled),.auth-button:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)}
+.button.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.button.primary:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)}
 .button.quiet,.locale-toggle,.work-actions button,.discussion-jump,.comment-meta button,.comment-like,.replies-more,.share-close,.order-chip button,.feed-controls select{background:transparent}
 .button:not(.primary):not(:disabled):hover,.button.quiet:hover,.locale-toggle:hover,.work-actions button:hover,.work-comment-count:hover,.discussion-jump:hover{background:var(--surface-hover);border-color:var(--border);color:var(--text)}
 .button.quiet:hover{border-color:transparent}
@@ -109,7 +109,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .version-conflict{background:var(--warning-bg);border-color:var(--border);color:var(--warning)}
 .version-current-label,.version-notice{background:var(--success-bg);color:var(--success)}
 .error-state{background:var(--danger-bg);color:var(--danger)}
-.error-state p,.error,.auth-panel .auth-error{color:var(--danger)}
+.error-state p,.error{color:var(--danger)}
 .feed-status{color:var(--danger)}
 .success,.share-dialog .share-status.success{color:var(--success)}
 .notice{background:var(--primary);color:var(--on-primary);box-shadow:var(--shadow-popover)}
@@ -126,27 +126,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 :root[data-theme="dark"] .sign-in-cover{box-shadow:0 3px 8px #0003,0 18px 40px -15px #0009}
 :root[data-theme="dark"] .sign-in-art svg>rect:first-child{fill:var(--soft)}
 
-.auth-header-actions{display:flex;gap:12px;align-items:center}
-.auth-header #auth-locale{border-color:var(--border);color:var(--text-secondary)}
-.auth-panel{background:var(--surface);border-color:var(--border)}
-.auth-panel p,.auth-back,.auth-loading{color:var(--text-secondary)}
-.auth-back:hover{color:var(--text)}
-.auth-button.secondary{background:var(--surface);color:var(--text-secondary);border-color:var(--border)}
-.auth-button.secondary:hover{background:var(--surface-hover);color:var(--text)}
-.auth-badge{background:var(--warning-bg);color:var(--warning);border-color:var(--border)}
-.auth-loading:before{border-color:var(--border);border-top-color:var(--focus)}
-/* Clerk's documented CSS variables update without remounting an in-progress
-   sign-in form, so changing appearance never discards a typed address/code. */
-.auth-component{
-  --clerk-color-background:var(--surface);--clerk-color-foreground:var(--text);
-  --clerk-color-muted:var(--soft);--clerk-color-muted-foreground:var(--text-secondary);
-  --clerk-color-input:var(--surface);--clerk-color-input-foreground:var(--text);
-  --clerk-color-primary:var(--primary);--clerk-color-primary-foreground:var(--on-primary);
-  --clerk-color-neutral:var(--text);--clerk-color-border:var(--border);
-  --clerk-color-ring:var(--focus);--clerk-color-danger:var(--danger);
-  --clerk-color-success:var(--success);--clerk-color-warning:var(--warning);
-  --clerk-color-modal-backdrop:var(--backdrop);--clerk-border-radius:.75rem;
-}
 /* Same-origin portfolio embeds share the stored preference and storage events.
    Only navigation, lists and fallback surfaces follow the site theme; canvas
    materials, lights, cover textures and the authored 3D stage stay untouched. */
