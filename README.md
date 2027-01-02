@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2027-01-02 | 统一发布手机游戏大厅与运营数据看板 | [#212](https://github.com/PacificaPie/tryme/pull/212) |
 | 2027-01-01 | 介绍页恢复黑色背景，首屏改为「进入我的游戏世界」 | [#211](https://github.com/PacificaPie/tryme/pull/211) |
 | 2027-01-01 | 修复未登录访客直达发布页和创作中心时的登录提示 | [#210](https://github.com/PacificaPie/tryme/pull/210) |
 | 2027-01-01 | 游戏首发：游戏库、站内托管发布、可选主玩法和运营数据 | [#209](https://github.com/PacificaPie/tryme/pull/209) |
 | 2026-12-28 | Agent 上传保留游戏适配设备和双端封面，过滤已发布的重复提醒 | [#208](https://github.com/PacificaPie/tryme/pull/208) |
 | 2026-12-28 | 手机试玩菜单默认放到左上角，保留拖动和全屏 | [#207](https://github.com/PacificaPie/tryme/pull/207) |
 | 2026-12-28 | 限制编辑页封面缩略图尺寸，避免大图撑破布局 | [#206](https://github.com/PacificaPie/tryme/pull/206) |
-| 2026-12-28 | 游戏发布和编辑至少保留一种支持设备 | [#205](https://github.com/PacificaPie/tryme/pull/205) |
 
 ## 仓库配置
 
@@ -30,7 +30,7 @@
 | 发布辅助 | 交给 Agent（开） · 自动封面（开） |
 | 预览与运行 | 视频预览（关） · 联网作品（关） |
 | 开发环境 | [Node.js](package.json) `>=22.13.0` |
-| 最新 D1 迁移文件 | [0046_site_reach.sql](drizzle/0046_site_reach.sql) |
+| 最新 D1 迁移文件 | [0047_reach_dimensions.sql](drizzle/0047_reach_dimensions.sql) |
 
 上传上限和开关来自[生产配置](wrangler.standalone.production.jsonc)和[上传策略](lib/funtrack/upload-guardrails-policy.mjs)。大文件通道就绪后才能使用完整额度，实际可用大小以发布页为准。
 <!-- tryme:auto:end -->
