@@ -13,13 +13,13 @@
 
 | 日期 | 改动 | 来源 |
 | --- | --- | --- |
+| 2027-01-03 | 统一登录与主站主题，精简作品操作并修复发布返回体验 | [#213](https://github.com/PacificaPie/tryme/pull/213) |
 | 2027-01-02 | 统一发布手机游戏大厅与运营数据看板 | [#212](https://github.com/PacificaPie/tryme/pull/212) |
 | 2027-01-01 | 介绍页恢复黑色背景，首屏改为「进入我的游戏世界」 | [#211](https://github.com/PacificaPie/tryme/pull/211) |
 | 2027-01-01 | 修复未登录访客直达发布页和创作中心时的登录提示 | [#210](https://github.com/PacificaPie/tryme/pull/210) |
 | 2027-01-01 | 游戏首发：游戏库、站内托管发布、可选主玩法和运营数据 | [#209](https://github.com/PacificaPie/tryme/pull/209) |
 | 2026-12-28 | Agent 上传保留游戏适配设备和双端封面，过滤已发布的重复提醒 | [#208](https://github.com/PacificaPie/tryme/pull/208) |
 | 2026-12-28 | 手机试玩菜单默认放到左上角，保留拖动和全屏 | [#207](https://github.com/PacificaPie/tryme/pull/207) |
-| 2026-12-28 | 限制编辑页封面缩略图尺寸，避免大图撑破布局 | [#206](https://github.com/PacificaPie/tryme/pull/206) |
 
 ## 仓库配置
 
