@@ -72,7 +72,9 @@ try{
   await page.evaluate(workId=>{location.hash='#/work/'+workId+'?play=1';},other);
   await page.frameLocator('#game-frame').locator('button').filter({hasNotText:oldButton}).first().waitFor();
   await el('[data-game-status=ready]').waitFor();
-  await game.click();await page.waitForTimeout(850);
+  const second=page.waitForResponse(r=>r.url()===origin+'/api/public/reach'&&r.request().method()==='POST'&&
+    r.request().postDataJSON().second===1&&r.ok());
+  await game.click();await second;
   const report=await get('/api/operations/reach');
   assert.equal(report.totals.second,1);
   assert.equal(report.totals.engaged,1);

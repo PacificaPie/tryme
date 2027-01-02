@@ -74,15 +74,39 @@ try{
   if(!mobileHall)await page.locator('[data-action=start-game]').first().tap();
   await page.getByText('不登录，直接玩',{exact:true}).tap();
   await page.locator('[data-game-status=ready]').waitFor();
-  await game().tap();await page.waitForTimeout(750);
+  const receipt=match=>page.waitForResponse(r=>r.url()===base+'/api/public/reach'&&
+    r.request().method()==='POST'&&match(r.request().postDataJSON())&&r.ok());
+  const start=receipt(data=>data.stage===4);
+  await game().tap();await start;
   const last=reports.at(-1);
   assert.equal(last.stage,4);assert.equal(last.audience,'guest');assert.equal(last.source,'wechat');
-  if(mobileHall)assert.equal(last.surface,'featured');
+  if(mobileHall){
+    assert.equal(last.surface,'featured');
+    const firstGame=await game().innerText();
+    const frame=await page.locator('#game-frame').elementHandle();
+    await page.setViewportSize({width:844,height:390});
+    assert(await frame.evaluate(node=>node.isConnected));
+    await game().tap();await page.waitForTimeout(5100);
+    const engaged=receipt(data=>data.stage===5&&data.visit===last.visit&&data.device==='mobile');
+    await game().tap();await engaged;
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#exit-game').tap();
+    await page.locator('.phone-start').waitFor();
+    await page.goBack();
+    await page.locator('.mh-game .work-entry').first().tap();
+    await page.locator('.phone-start').tap();
+    await page.locator('[data-game-status=ready]').waitFor();
+    assert.notEqual(await game().innerText(),firstGame);
+    const another=receipt(data=>data.second===1&&data.visit===last.visit&&data.stage===5);
+    await game().tap();await another;
+    console.log('PASS guest featured → rotate → sustained touch → return to grid → second game on same visit');
+  }
   console.log('PASS hosted creator direct, second game, QA exclusion and mobile guest recommendation',last.surface);
   await page.close();
   const r=await get('/api/operations/reach');
   assert.equal(r.qa,1);assert.equal(r.totals.visits,2);assert.equal(r.totals.workEngaged,1);
-  assert.equal(r.totals.allStarts,2);assert.equal(r.totals.second,1);
+  assert.equal(r.totals.allStarts,2);assert.equal(r.totals.second,mobileHall?2:1);
+  if(mobileHall)assert.equal(r.totals.engaged,1);
   assert.equal(r.audiences.length,2);
   page=await setup(false);
   await page.goto(base+'/operations.html#reach');
